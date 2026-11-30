@@ -532,6 +532,7 @@ export async function* runBackendTurnLoop(
         accToolCalls,
         deps.clock(),
         accReasoning,
+        inference.reasoningPayload,
       );
       yield* emit({ type: "assistant.final", message: finalMsg });
 

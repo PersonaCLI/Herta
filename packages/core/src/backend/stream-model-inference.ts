@@ -7,6 +7,7 @@ import type {
   ProviderPromptFrame,
 } from "../types/provider.js";
 import type { ToolCallRequest } from "../types/tool.js";
+import type { ReasoningPayload } from "../types/transcript.js";
 
 /** A call's streaming arguments go out on the bus at most this often… */
 export const ARGS_DELTA_MS = 40;
@@ -18,6 +19,9 @@ export interface ModelInferenceResult {
   text: string;
   /** Accumulated reasoning deltas (for providers that emit them). */
   reasoning: string;
+  /** The reply's reasoning payload, for a provider that sends one back
+   *  (ADR 0088 §6). */
+  reasoningPayload?: ReasoningPayload;
   /** Tool calls the model emitted this inference. Empty if finishReason="stop". */
   toolCalls: ToolCallRequest[];
   /** Why the inference ended. */
@@ -55,6 +59,7 @@ export async function streamModelInference(
 ): Promise<ModelInferenceResult> {
   let text = "";
   let reasoning = "";
+  let reasoningPayload: ReasoningPayload | undefined;
   const toolCalls: ToolCallRequest[] = [];
   const deltas: AgentEvent[] = [];
   let finishReason: ModelInferenceResult["finishReason"] = "error";
@@ -97,6 +102,8 @@ export async function streamModelInference(
       text += pevent.text;
     } else if (pevent.type === "reasoning-delta") {
       reasoning += pevent.text;
+    } else if (pevent.type === "reasoning-payload") {
+      reasoningPayload = pevent.payload;
     } else if (pevent.type === "tool-call-delta") {
       // Bus only: the live view of a call being written (ADR 0073). Not a
       // generator delta — nothing downstream replays argument text.
@@ -122,7 +129,14 @@ export async function streamModelInference(
   }
   for (const id of heldArgs.keys()) publishArgs(id);
 
-  return { text, reasoning, toolCalls, finishReason, deltas };
+  return {
+    text,
+    reasoning,
+    ...(reasoningPayload !== undefined ? { reasoningPayload } : {}),
+    toolCalls,
+    finishReason,
+    deltas,
+  };
 }
 
 // The ONE abort predicate lives in ../errors.ts since 2026-09-11 (with the

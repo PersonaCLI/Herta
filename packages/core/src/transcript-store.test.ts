@@ -25,6 +25,20 @@ describe("TranscriptStore", () => {
     expect(t.all()).toEqual([msg]);
   });
 
+  it("keeps an assistant message's reasoning payload as given, and adds no field when there is none (ADR 0088 §6)", () => {
+    const t = new TranscriptStore();
+    const payload = {
+      provider: "openai",
+      model: "gpt-6.2-sol",
+      data: [{ type: "reasoning", encrypted_content: "x" }],
+    };
+    const withIt = t.appendAssistant("a", [], T, undefined, payload);
+    const without = t.appendAssistant("b", [], T);
+    expect(withIt.reasoningPayload).toBe(payload);
+    expect(without).not.toHaveProperty("reasoningPayload");
+    expect(t.all()).toEqual([withIt, without]);
+  });
+
   it("appends tool messages", () => {
     const t = new TranscriptStore();
     const msg = t.appendTool("tc1", { ok: true, summary: "read 12 lines" }, T);

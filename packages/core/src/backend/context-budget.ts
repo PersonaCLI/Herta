@@ -59,6 +59,8 @@ function toolResultText(m: ToolMessage): string {
 
 function messageText(m: Message): string {
   if (m.role === "user") return m.text;
+  // A reasoning payload (ADR 0088 §6) is not sized: it is opaque here, and
+  // each provider bills what it sends back its own way.
   if (m.role === "assistant") {
     const calls = m.toolCalls.length > 0 ? JSON.stringify(m.toolCalls) : "";
     return `${m.text}\n${m.reasoningContent ?? ""}\n${calls}`;

@@ -2,6 +2,7 @@ import type { ToolCallRequest, ToolResult } from "./types/tool.js";
 import type {
   AssistantMessage,
   Message,
+  ReasoningPayload,
   ToolMessage,
   UserMessage,
 } from "./types/transcript.js";
@@ -37,6 +38,7 @@ export class TranscriptStore {
     toolCalls: ToolCallRequest[],
     ts: Date,
     reasoningContent?: string,
+    reasoningPayload?: ReasoningPayload,
   ): AssistantMessage {
     const msg: AssistantMessage = {
       role: "assistant",
@@ -46,6 +48,9 @@ export class TranscriptStore {
     };
     if (reasoningContent !== undefined && reasoningContent.length > 0) {
       msg.reasoningContent = reasoningContent;
+    }
+    if (reasoningPayload !== undefined) {
+      msg.reasoningPayload = reasoningPayload;
     }
     this.messages.push(msg);
     this.onAppend?.(msg);

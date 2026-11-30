@@ -139,6 +139,42 @@ describe("streamModelInference", () => {
     expect(result.reasoning).toBe("let me think still thinking");
   });
 
+  it("keeps the reply's reasoning payload as the provider sent it, the last one if it sent two (ADR 0088 §6); a reply with none has none", async () => {
+    const payload = (n: number) => ({
+      provider: "anthropic",
+      model: "claude-opus-5-5",
+      data: { blocks: [n] },
+    });
+    const provider = new FakeProvider({
+      turns: [
+        [
+          { type: "reasoning-payload", payload: payload(1) },
+          { type: "text-delta", text: "a" },
+          { type: "reasoning-payload", payload: payload(2) },
+          { type: "finish", reason: "stop" },
+        ],
+        [
+          { type: "text-delta", text: "b" },
+          { type: "finish", reason: "stop" },
+        ],
+      ],
+    });
+    const run = () =>
+      streamModelInference({
+        provider,
+        frame: fakeFrame(),
+        signal: new AbortController().signal,
+        bus: new InMemoryEventBus<AgentEvent>(),
+        layer: "backend",
+      });
+
+    const first = await run();
+    expect(first.text).toBe("a");
+    expect(first.reasoningPayload).toEqual(payload(2));
+    const second = await run();
+    expect(second).not.toHaveProperty("reasoningPayload");
+  });
+
   it("propagates AbortError when signal aborts mid-stream", async () => {
     const bus = new InMemoryEventBus<AgentEvent>();
     const ac = new AbortController();

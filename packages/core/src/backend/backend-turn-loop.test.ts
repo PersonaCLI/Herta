@@ -587,6 +587,65 @@ describe("runBackendTurnLoop", () => {
     }
   });
 
+  it("a reply's reasoning payload stays on its assistant message and goes back to the provider on the next call (ADR 0088 §6)", async () => {
+    const tools = new InMemoryToolRegistry();
+    tools.register({
+      name: "read_file",
+      schema: () => ({
+        name: "read_file",
+        description: "Read a file from the workspace",
+        inputSchema: {
+          type: "object",
+          properties: { path: { type: "string" } },
+        },
+      }),
+      run: async () => ({ ok: true, data: { content: "x" }, summary: "read" }),
+    });
+    const payload = {
+      provider: "anthropic",
+      model: "claude-opus-5-5",
+      data: [{ type: "thinking", thinking: "", signature: "sig" }],
+    };
+    let secondFrame: ProviderPromptFrame | undefined;
+    const provider = new FakeProvider({
+      turns: [
+        [
+          { type: "reasoning-payload", payload },
+          {
+            type: "tool-call-request",
+            call: { id: "call-1", tool: "read_file", input: { path: "a" } },
+          },
+          { type: "finish", reason: "tool_calls" },
+        ],
+        (frame) => {
+          secondFrame = frame;
+          return [{ type: "finish", reason: "stop" }];
+        },
+      ],
+    });
+    const deps = { ...buildDeps(provider), tools };
+    deps.backendBuilder = new BackendContextBuilder({ tools });
+
+    for await (const _ of runBackendTurnLoop(deps, sampleBrief, {
+      signal: new AbortController().signal,
+      userMessages: sampleUserMessages,
+    })) {
+      // drain
+    }
+
+    const [first, last] = deps.transcript
+      .all()
+      .filter((m) => m.role === "assistant");
+    expect(first?.role === "assistant" && first.reasoningPayload).toEqual(
+      payload,
+    );
+    expect(last).not.toHaveProperty("reasoningPayload");
+    const sent = secondFrame?.messages.find((m) => m.role === "assistant");
+    expect(sent?.role === "assistant" && sent.reasoningPayload).toEqual(
+      payload,
+    );
+  });
+
   it("classifies a tool that throws AbortError as interrupted, not tool_failed (audit M4)", async () => {
     const tools = new InMemoryToolRegistry();
     tools.register({

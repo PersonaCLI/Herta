@@ -43,6 +43,9 @@ export interface ProviderUsage {
   /** Which wire shape answered: chat (`/chat/completions`) or completion
    *  (`/beta/completions` — the narrative actor). */
   readonly endpoint: "chat" | "completion";
+  /** Whose API answered: "anthropic", "openai", "gemini" (ADR 0088). Absent
+   *  = DeepSeek, every call before ADR 0088. */
+  readonly provider?: string;
   readonly model: string;
   readonly promptTokens: number;
   readonly completionTokens: number;
@@ -50,6 +53,10 @@ export interface ProviderUsage {
    *  `null` when the provider does not say (a non-DeepSeek gateway). */
   readonly cacheHitTokens: number | null;
   readonly cacheMissTokens: number | null;
+  /** Prompt tokens written to the cache on this call, which Claude and GPT
+   *  bill above the plain input price (ADR 0088 §9). Absent where the API
+   *  charges no write (DeepSeek, Gemini). Counted inside `promptTokens`. */
+  readonly cacheWriteTokens?: number;
   /** Who made the call when it is not the session's own providers: "dream"
    *  for the idle pass (its client is @herta/knowledge's, not these).
    *  Absent = the actor, 板砖 or a sidecar. */
@@ -67,6 +74,8 @@ export interface ProviderUsage {
  *  before the usage chunk. */
 export interface ProviderCallFailure {
   readonly endpoint: "chat" | "completion";
+  /** As on `ProviderUsage`: absent = DeepSeek. */
+  readonly provider?: string;
   readonly model: string;
   readonly site?: string;
   /** A `ProviderError`'s code ("network", "http", "stall", "sse", …),
@@ -130,7 +139,10 @@ function outcomeOf(err: unknown): string {
   return "unknown";
 }
 
-type Observed = Pick<ProviderCallFailure, "endpoint" | "model" | "site">;
+type Observed = Pick<
+  ProviderCallFailure,
+  "endpoint" | "provider" | "model" | "site"
+>;
 type Stated = (usage: Omit<ProviderUsage, "endpoint" | "model">) => void;
 
 /** One call's clock and its one report. */

@@ -157,6 +157,38 @@ describe("installUsageLog — whose call, how long, and the calls with no usage 
     expect(rows[1]).not.toHaveProperty("ms");
   });
 
+  it("another provider's call says whose it was and what it wrote to the cache; DeepSeek's line is unchanged (ADR 0088 §9)", async () => {
+    const file = join(dir, "usage.jsonl");
+    const uninstall = installUsageLog(file);
+    reportProviderUsage({
+      ...call(1),
+      provider: "anthropic",
+      model: "claude-opus-5-5",
+      cacheWriteTokens: 49_380,
+    });
+    reportProviderFailure({
+      endpoint: "chat",
+      provider: "openai",
+      model: "gpt-6.2-sol",
+      outcome: "http",
+      ms: 7,
+    });
+    reportProviderUsage(call(2));
+    await uninstall();
+    const rows = readFileSync(file, "utf8")
+      .trimEnd()
+      .split("\n")
+      .map((l) => JSON.parse(l));
+    expect(rows[0]).toMatchObject({
+      provider: "anthropic",
+      model: "claude-opus-5-5",
+      write: 49_380,
+    });
+    expect(rows[1]).toMatchObject({ note: "call", provider: "openai" });
+    expect(rows[2]).not.toHaveProperty("provider");
+    expect(rows[2]).not.toHaveProperty("write");
+  });
+
   it("a call that stated no usage leaves a `call` note with what ended it", async () => {
     const file = join(dir, "usage.jsonl");
     const uninstall = installUsageLog(file);

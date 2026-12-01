@@ -41,6 +41,30 @@ describe("toAnthropicRequest", () => {
     ]);
   });
 
+  it("opens with a fixed user turn when the transcript has none, or opens on the model (板砖's first call, the trim's note)", () => {
+    const empty = toAnthropicRequest(frame([]), MODEL);
+    expect(empty.messages).toEqual([
+      { role: "user", content: "Begin the task described above." },
+    ]);
+    const trimmed = toAnthropicRequest(
+      frame([
+        { role: "assistant", text: "(context trimmed)", toolCalls: [], ts: "" },
+        { role: "user", text: "go on", ts: T },
+      ]),
+      MODEL,
+    );
+    expect(trimmed.messages.map((m) => m.role)).toEqual([
+      "user",
+      "assistant",
+      "user",
+    ]);
+    const normal = toAnthropicRequest(
+      frame([{ role: "user", text: "go", ts: T }]),
+      MODEL,
+    );
+    expect(normal.messages).toHaveLength(1);
+  });
+
   it("puts the trailing state last as a system message after the user's turn, or as a user message when the transcript ends on the model", () => {
     const after = toAnthropicRequest(
       frame([{ role: "user", text: "go", ts: T }], {

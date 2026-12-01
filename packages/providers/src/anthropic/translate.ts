@@ -17,6 +17,9 @@ type ToolResultBlockParam = Anthropic.Beta.Messages.BetaToolResultBlockParam;
 /** The adapter's name on a reasoning payload and a usage line (ADR 0088). */
 export const ANTHROPIC = "anthropic";
 
+/** The user turn a conversation opens with when the transcript has none. */
+export const OPENING_USER_TURN = "Begin the task described above.";
+
 /**
  * What a Claude reply's reasoning payload holds (ADR 0088 §6): the reply's
  * content blocks in order. Thinking blocks and text are kept as returned; a
@@ -60,6 +63,13 @@ export function toAnthropicRequest(
   if (last !== undefined) last.cache_control = { type: "ephemeral" };
 
   const messages = toAnthropicMessages(frame.messages, model);
+  // The API wants the conversation to open with a user turn. 板砖's first
+  // call has none (the task is in the system text), and after the trim drops
+  // old groups the transcript opens with the trim's note; a fixed turn, the
+  // same on every call, opens it instead.
+  if (messages[0]?.role !== "user") {
+    messages.unshift({ role: "user", content: OPENING_USER_TURN });
+  }
   const trailing =
     "backendSystem" in frame
       ? (frame as BackendPromptFrame).trailingState

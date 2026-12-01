@@ -1,3 +1,12 @@
+export type {
+  AnthropicEffort,
+  AnthropicProviderOpts,
+} from "./anthropic/provider.js";
+export {
+  ANTHROPIC_BETAS,
+  AnthropicProvider,
+  anthropicProvider,
+} from "./anthropic/provider.js";
 export type { ResolveOpts } from "./config/resolve-deepseek-key.js";
 export {
   resolveDeepSeekKey,

@@ -22,8 +22,9 @@ const ROTATE_AT_BYTES = 4 * 1024 * 1024;
  * — so "is the prompt cache holding?" has a measured answer: `hit / prompt`
  * per call, by endpoint (completion = Herta; chat = 板砖 and the sidecars)
  * and model. Numbers only; see `ProviderUsage` for what is deliberately not
- * in it. A call to another provider (ADR 0088) adds `"provider"` and, where
- * the API bills a cache write, `"write"`.
+ * in it. A call to another provider (ADR 0088) adds `"provider"`; where the
+ * API bills a cache write, `"write"`; and where Claude dropped thinking
+ * blocks whose history had changed, `"dropped"`.
  *
  * Beside them, one line per 板砖 run and per Herta turn (long-run study item
  * 6, `UsageNote` in @herta/core), told apart by `note`:
@@ -94,6 +95,9 @@ export function installUsageLog(filePath: string): () => Promise<void> {
       miss: u.cacheMissTokens,
       ...(u.cacheWriteTokens !== undefined
         ? { write: u.cacheWriteTokens }
+        : {}),
+      ...(u.reasoningDropped !== undefined
+        ? { dropped: u.reasoningDropped }
         : {}),
       completion: u.completionTokens,
       // The idle dream pass says so: it spends while the user is away.

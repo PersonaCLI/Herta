@@ -16,6 +16,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.10.0",
     "@herta/core": "workspace:*"
   },
   "devDependencies": {

@@ -57,6 +57,9 @@ export interface ProviderUsage {
    *  bill above the plain input price (ADR 0088 §9). Absent where the API
    *  charges no write (DeepSeek, Gemini). Counted inside `promptTokens`. */
   readonly cacheWriteTokens?: number;
+  /** Thinking blocks the API dropped from the request because the history
+   *  under them had changed (Claude, ADR 0088 §7). Absent when none. */
+  readonly reasoningDropped?: number;
   /** Who made the call when it is not the session's own providers: "dream"
    *  for the idle pass (its client is @herta/knowledge's, not these).
    *  Absent = the actor, 板砖 or a sidecar. */

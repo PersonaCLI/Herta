@@ -43,6 +43,9 @@ export type BackendErrorReason =
   | "bad-request"
   | "missing-key"
   | "malformed-tool-args"
+  /** The model declined the request (ADR 0088 §18): the same request is
+   *  declined again, so it is never retried. */
+  | "refused"
   | "unknown";
 
 export interface BackendErrorClass {
@@ -114,6 +117,8 @@ export function classifyBackendInferenceError(err: unknown): BackendErrorClass {
       // that still raises it: never blind-retry a call we could not read.
       case "tool-args":
         return terminal("malformed-tool-args");
+      case "refusal":
+        return terminal("refused");
       case "http": {
         const status = err.status;
         if (status === 429) return retry("rate-limited", 2000);

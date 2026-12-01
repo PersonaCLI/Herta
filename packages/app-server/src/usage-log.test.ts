@@ -165,6 +165,7 @@ describe("installUsageLog — whose call, how long, and the calls with no usage 
       provider: "anthropic",
       model: "claude-opus-5-5",
       cacheWriteTokens: 49_380,
+      reasoningDropped: 3,
     });
     reportProviderFailure({
       endpoint: "chat",
@@ -183,10 +184,12 @@ describe("installUsageLog — whose call, how long, and the calls with no usage 
       provider: "anthropic",
       model: "claude-opus-5-5",
       write: 49_380,
+      dropped: 3,
     });
     expect(rows[1]).toMatchObject({ note: "call", provider: "openai" });
     expect(rows[2]).not.toHaveProperty("provider");
     expect(rows[2]).not.toHaveProperty("write");
+    expect(rows[2]).not.toHaveProperty("dropped");
   });
 
   it("a call that stated no usage leaves a `call` note with what ended it", async () => {

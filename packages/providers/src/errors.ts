@@ -16,7 +16,10 @@ export type ProviderErrorCode =
    *  was consumed); mid-stream stalls are not (partial output already
    *  yielded). */
   | "stall"
-  | "tool-args";
+  | "tool-args"
+  /** The model declined the request (Claude's `stop_reason: "refusal"`,
+   *  ADR 0088 §18). Never retryable: the same request is declined again. */
+  | "refusal";
 
 export interface ProviderErrorInit {
   code: ProviderErrorCode;

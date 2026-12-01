@@ -56,6 +56,12 @@ describe("classifyBackendInferenceError", () => {
     ).toMatchObject({ reason: "bad-request", retryable: false });
   });
 
+  it("a refusal is terminal: the same request would be declined again (ADR 0088 §18)", () => {
+    expect(
+      classifyBackendInferenceError(providerError("refusal")),
+    ).toMatchObject({ reason: "refused", retryable: false });
+  });
+
   it("classifies malformed tool-args as terminal", () => {
     expect(
       classifyBackendInferenceError(providerError("tool-args")),

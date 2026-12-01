@@ -33,6 +33,9 @@ export interface RetryPostOpts {
    * phase only — once headers arrive the SSE idle watchdog owns the body.
    * 0 disables. Default 30s. */
   headersTimeoutMs?: number;
+  /** The header the key rides in, as is, instead of `authorization: Bearer`
+   *  (Gemini's `x-goog-api-key`, ADR 0088). */
+  keyHeader?: string;
 }
 
 const DEFAULT_MAX_RETRIES = 2;
@@ -47,10 +50,12 @@ export async function postJsonWithRetry(
   signal: AbortSignal,
 ): Promise<Response> {
   const fetchImpl = opts.fetchImpl ?? providerFetch();
-  const headers = new Headers({
-    "content-type": "application/json",
-    authorization: `Bearer ${resolveApiKey(opts.apiKey)}`,
-  });
+  const headers = new Headers({ "content-type": "application/json" });
+  if (opts.keyHeader !== undefined) {
+    headers.set(opts.keyHeader, resolveApiKey(opts.apiKey));
+  } else {
+    headers.set("authorization", `Bearer ${resolveApiKey(opts.apiKey)}`);
+  }
   if (opts.headers) {
     for (const [k, v] of Object.entries(opts.headers)) headers.set(k, v);
   }

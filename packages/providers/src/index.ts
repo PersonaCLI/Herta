@@ -30,6 +30,11 @@ export {
 } from "./deepseek/web-client.js";
 export type { ProviderErrorCode, ProviderErrorInit } from "./errors.js";
 export { ProviderError } from "./errors.js";
+export type {
+  GeminiProviderOpts,
+  GeminiThinkingLevel,
+} from "./gemini/provider.js";
+export { GeminiProvider, geminiProvider } from "./gemini/provider.js";
 export type { OpenAIEffort, OpenAIProviderOpts } from "./openai/provider.js";
 export { OpenAIProvider, openaiProvider } from "./openai/provider.js";
 export type { ApiKey } from "./openai-compat/api-key.js";

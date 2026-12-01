@@ -30,6 +30,8 @@ export {
 } from "./deepseek/web-client.js";
 export type { ProviderErrorCode, ProviderErrorInit } from "./errors.js";
 export { ProviderError } from "./errors.js";
+export type { OpenAIEffort, OpenAIProviderOpts } from "./openai/provider.js";
+export { OpenAIProvider, openaiProvider } from "./openai/provider.js";
 export type { ApiKey } from "./openai-compat/api-key.js";
 export { resolveApiKey } from "./openai-compat/api-key.js";
 export type { OpenAICompatibleCompletionProviderOpts } from "./openai-compat/completion-provider.js";

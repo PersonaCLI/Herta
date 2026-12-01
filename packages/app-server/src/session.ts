@@ -2077,6 +2077,12 @@ export class SessionImpl implements Session {
           ...(config.providers.anthropicApiKey !== undefined
             ? { anthropicApiKey: config.providers.anthropicApiKey }
             : {}),
+          ...(config.providers.openaiApiKey !== undefined
+            ? { openaiApiKey: config.providers.openaiApiKey }
+            : {}),
+          ...(config.providers.geminiApiKey !== undefined
+            ? { geminiApiKey: config.providers.geminiApiKey }
+            : {}),
         });
         backendProviderKey = key;
       }

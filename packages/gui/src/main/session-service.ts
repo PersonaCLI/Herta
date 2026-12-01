@@ -196,6 +196,38 @@ export function appWorkspaceRoot(): string {
   );
 }
 
+/** The keys for the other providers' backend models (ADR 0088 step 1). */
+export interface ProviderKeys {
+  readonly anthropic?: string;
+  readonly openai?: string;
+  readonly gemini?: string;
+}
+
+/** The step-1 env names for those keys. Read by the caller only in an
+ *  unpackaged run. */
+export function providerKeysFromEnv(env: NodeJS.ProcessEnv): ProviderKeys {
+  return {
+    ...(env.HERTA_ANTHROPIC_API_KEY !== undefined
+      ? { anthropic: env.HERTA_ANTHROPIC_API_KEY }
+      : {}),
+    ...(env.HERTA_OPENAI_API_KEY !== undefined
+      ? { openai: env.HERTA_OPENAI_API_KEY }
+      : {}),
+    ...(env.HERTA_GEMINI_API_KEY !== undefined
+      ? { gemini: env.HERTA_GEMINI_API_KEY }
+      : {}),
+  };
+}
+
+/** A key as a config field: trimmed, and absent when blank. */
+function keyField<K extends string>(
+  name: K,
+  value: string | undefined,
+): Partial<Record<K, string>> {
+  const v = value?.trim() ?? "";
+  return v.length > 0 ? ({ [name]: v } as Record<K, string>) : {};
+}
+
 export async function buildConfig(
   cwd: string,
   home: string,
@@ -218,9 +250,10 @@ export async function buildConfig(
   // utilityProcess. Absent → sessions run the paced text reveal, exactly as
   // before.
   speechSynthesizer?: SpeechSynthesizer,
-  // A Claude backend model's key (ADR 0088 step 1). The CALLER passes it
-  // only in an unpackaged run, from HERTA_ANTHROPIC_API_KEY.
-  anthropicKey?: string,
+  // The keys for a Claude, GPT or Gemini backend model (ADR 0088 step 1).
+  // The CALLER passes them only in an unpackaged run, from the env
+  // (`providerKeysFromEnv`).
+  providerKeys: ProviderKeys = {},
 ): Promise<AppServerConfig> {
   // The GUI reads the DeepSeek key from the encrypted secure store ONLY — no
   // env var, no legacy `deepseek-api-key.txt`. So "No key set" is honest: when
@@ -270,11 +303,11 @@ export async function buildConfig(
       actorModel: live.actorModel,
       backendModel: live.backendModel,
       routerModel: "deepseek-flash",
-      // A Claude backend model's key (ADR 0088 step 1), with
+      // The other providers' keys (ADR 0088 step 1), with
       // HERTA_BACKEND_MODEL; the keys panel comes with step 2.
-      ...(anthropicKey !== undefined && anthropicKey.trim() !== ""
-        ? { anthropicApiKey: anthropicKey.trim() }
-        : {}),
+      ...keyField("anthropicApiKey", providerKeys.anthropic),
+      ...keyField("openaiApiKey", providerKeys.openai),
+      ...keyField("geminiApiKey", providerKeys.gemini),
       ...(devBaseUrl !== undefined && devBaseUrl !== ""
         ? { baseUrl: devBaseUrl }
         : {}),
@@ -964,12 +997,10 @@ export function createSessionService(
           ? undefined
           : process.env.HERTA_DEEPSEEK_BASE_URL,
         speech,
-        // A Claude backend model's key (ADR 0088 step 1), for a dev or lab
-        // run only: an installed app reads keys from its secure store, and
-        // the store's panel for this key is step 2.
-        installMode().installed
-          ? undefined
-          : process.env.HERTA_ANTHROPIC_API_KEY,
+        // The other providers' keys (ADR 0088 step 1), for a dev or lab run
+        // only: an installed app reads keys from its secure store, and the
+        // store's panel for them is step 2.
+        installMode().installed ? {} : providerKeysFromEnv(process.env),
       );
       dreamRunning = config.dream?.enabled === true;
       host = createSessionHost({

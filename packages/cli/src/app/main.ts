@@ -231,7 +231,13 @@ export async function main(
   // vision flash has been the default since 2026-08-28, ADR 0048 §5a/§5b).
   // Pro stays one env var away.
   const backendModel = process.env.HERTA_BACKEND_MODEL ?? "deepseek-flash";
-  const anthropicKey = process.env.HERTA_ANTHROPIC_API_KEY?.trim() || undefined;
+  // The other providers' keys for a `claude-`, `gpt-` or `gemini-`
+  // HERTA_BACKEND_MODEL (ADR 0088 step 1).
+  const otherKeys = {
+    anthropicApiKey: process.env.HERTA_ANTHROPIC_API_KEY?.trim() || undefined,
+    openaiApiKey: process.env.HERTA_OPENAI_API_KEY?.trim() || undefined,
+    geminiApiKey: process.env.HERTA_GEMINI_API_KEY?.trim() || undefined,
+  };
   // The one way both hosts build it (@herta/app-server's session-wiring):
   // the env supplies the model and the thinking level (HERTA_BACKEND_THINKING
   // accepts low/high/max/false; default "high"), the wiring supplies
@@ -264,10 +270,9 @@ export async function main(
           ? { thinking: cliModels.thinking }
           : {}),
         ...baseUrl,
-        // A `claude-` HERTA_BACKEND_MODEL's key (ADR 0088 step 1).
-        ...(anthropicKey !== undefined
-          ? { anthropicApiKey: anthropicKey }
-          : {}),
+        ...Object.fromEntries(
+          Object.entries(otherKeys).filter(([, v]) => v !== undefined),
+        ),
       });
       backendProviderKey = key;
     }

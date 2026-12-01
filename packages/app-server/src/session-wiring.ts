@@ -89,6 +89,10 @@ import {
   deepseekCompletionProvider,
   deepseekProvider,
   deepseekWebClient,
+  type GeminiThinkingLevel,
+  geminiProvider,
+  type OpenAIEffort,
+  openaiProvider,
 } from "@herta/providers";
 import {
   browserActTool,
@@ -150,11 +154,40 @@ export const BACKEND_PROVIDER_MAX_RETRIES = 0;
 
 /**
  * Whose API serves a backend model (ADR 0088). Until the catalog (step 2) it
- * is read from the name alone: a `claude-` model is Anthropic's, anything
- * else DeepSeek's.
+ * is read from the name alone: `claude-` is Anthropic's, `gpt-` OpenAI's,
+ * `gemini-` Google's, anything else DeepSeek's.
  */
-export function backendProviderOf(model: string): "deepseek" | "anthropic" {
-  return model.startsWith("claude-") ? "anthropic" : "deepseek";
+export function backendProviderOf(
+  model: string,
+): "deepseek" | "anthropic" | "openai" | "gemini" {
+  if (model.startsWith("claude-")) return "anthropic";
+  if (model.startsWith("gpt-")) return "openai";
+  if (model.startsWith("gemini-")) return "gemini";
+  return "deepseek";
+}
+
+/** ADR 0081's effort for a GPT model: as for Claude, "off" is the lowest
+ *  effort every one of them takes ("none" is refused on Astra and Sol). */
+export function gptEffort(
+  thinking: "low" | "high" | "max" | "off" | false | undefined,
+): OpenAIEffort {
+  return claudeEffort(thinking);
+}
+
+/** ADR 0081's effort for a Gemini model as its thinking level. Thinking
+ *  cannot be turned off; "max" is the highest the model has (Carbon stops at
+ *  "high", Neon and Hydrogen go to "xhigh"). */
+export function geminiThinkingLevel(
+  model: string,
+  thinking: "low" | "high" | "max" | "off" | false | undefined,
+): GeminiThinkingLevel {
+  if (thinking === "off" || thinking === false || thinking === "low") {
+    return "low";
+  }
+  if (thinking === "max") {
+    return model.startsWith("gemini-4-carbon") ? "high" : "xhigh";
+  }
+  return "high";
 }
 
 /** ADR 0081's effort for a Claude model. These models cannot turn their
@@ -186,21 +219,44 @@ export function createBackendProvider(opts: {
   readonly thinking?: "low" | "high" | "max" | "off" | false;
   /** The dev-only chaos/staging base URL (see AppServerConfig.providers). */
   readonly baseUrl?: string;
-  /** The key for a `claude-` model (ADR 0088 step 1: from the env). */
+  /** The keys for a `claude-`, `gpt-` or `gemini-` model (ADR 0088 step 1:
+   *  from the env). No key is the adapter's own `missing-key` failure at the
+   *  dispatch, which names what is missing. */
   readonly anthropicApiKey?: string;
+  readonly openaiApiKey?: string;
+  readonly geminiApiKey?: string;
   /** Test seam. */
   readonly fetchImpl?: typeof fetch;
 }): ProviderAdapter {
-  if (backendProviderOf(opts.model) === "anthropic") {
-    return anthropicProvider({
-      site: "backend",
-      // No key is the adapter's own `missing-key` failure at the dispatch,
-      // which names what is missing.
-      apiKey: opts.anthropicApiKey ?? "",
-      model: opts.model,
-      effort: claudeEffort(opts.thinking),
-      ...(opts.fetchImpl !== undefined ? { fetchImpl: opts.fetchImpl } : {}),
-    });
+  const fetchImpl =
+    opts.fetchImpl !== undefined ? { fetchImpl: opts.fetchImpl } : {};
+  switch (backendProviderOf(opts.model)) {
+    case "anthropic":
+      return anthropicProvider({
+        site: "backend",
+        apiKey: opts.anthropicApiKey ?? "",
+        model: opts.model,
+        effort: claudeEffort(opts.thinking),
+        ...fetchImpl,
+      });
+    case "openai":
+      return openaiProvider({
+        site: "backend",
+        apiKey: opts.openaiApiKey ?? "",
+        model: opts.model,
+        effort: gptEffort(opts.thinking),
+        ...fetchImpl,
+      });
+    case "gemini":
+      return geminiProvider({
+        site: "backend",
+        apiKey: opts.geminiApiKey ?? "",
+        model: opts.model,
+        thinkingLevel: geminiThinkingLevel(opts.model, opts.thinking),
+        ...fetchImpl,
+      });
+    case "deepseek":
+      break;
   }
   return deepseekProvider({
     site: "backend",
@@ -232,8 +288,8 @@ export function createBackendProvider(opts: {
  * itself from the model name it is handed.
  */
 export function isVisionModel(model: string): boolean {
-  // Claude's models all read pictures (ADR 0088).
-  if (backendProviderOf(model) === "anthropic") return true;
+  // Claude's, GPT's and Gemini's models all read pictures (ADR 0088).
+  if (backendProviderOf(model) !== "deepseek") return true;
   return model === "deepseek-flash" || model.includes("vision");
 }
 

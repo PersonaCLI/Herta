@@ -72,10 +72,13 @@ export interface AppServerConfig {
   readonly voiceAssetsDir?: string;
   readonly providers: {
     readonly deepseekApiKey: string;
-    /** The key for a `claude-` backend model (ADR 0088). Step 1 reaches it
-     *  only through the env (HERTA_ANTHROPIC_API_KEY, with
-     *  HERTA_BACKEND_MODEL); absent, a Claude dispatch fails naming it. */
+    /** The keys for a `claude-`, `gpt-` or `gemini-` backend model (ADR
+     *  0088). Step 1 reaches them only through the env
+     *  (HERTA_ANTHROPIC_API_KEY, HERTA_OPENAI_API_KEY, HERTA_GEMINI_API_KEY,
+     *  with HERTA_BACKEND_MODEL); absent, a dispatch fails naming it. */
     readonly anthropicApiKey?: string;
+    readonly openaiApiKey?: string;
+    readonly geminiApiKey?: string;
     /** DeepSeek completion model used by the actor. */
     readonly actorModel: string;
     /** DeepSeek chat model used by the coding backend. */

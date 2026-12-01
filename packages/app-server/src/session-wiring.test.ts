@@ -18,6 +18,8 @@ import {
   claudeEffort,
   createBackendProvider,
   createBackendStack,
+  geminiThinkingLevel,
+  gptEffort,
   hostNoteFor,
   isVisionModel,
 } from "./session-wiring.js";
@@ -161,6 +163,66 @@ describe("createBackendProvider — the one backend provider both hosts build (2
     expect(
       createBackendProvider({ apiKey: "k", model: "deepseek-flash" }).provider,
     ).toBeUndefined();
+  });
+
+  it("a `gpt-` model gets the GPT adapter and a `gemini-` model the Gemini one, each with its own key and its effort mapped (ADR 0088 step 1)", async () => {
+    expect(backendProviderOf("gpt-6.2-sol")).toBe("openai");
+    expect(backendProviderOf("gemini-4-neon")).toBe("gemini");
+    expect(gptEffort("off")).toBe("low");
+    expect(gptEffort("max")).toBe("max");
+    expect(geminiThinkingLevel("gemini-4-hydrogen", "max")).toBe("xhigh");
+    expect(geminiThinkingLevel("gemini-4-carbon", "max")).toBe("high");
+    expect(geminiThinkingLevel("gemini-4-neon", false)).toBe("low");
+    expect(geminiThinkingLevel("gemini-4-neon", undefined)).toBe("high");
+
+    const seen: Array<{ url: string; headers: Headers; body: unknown }> = [];
+    const fetchImpl = (async (url: unknown, init?: RequestInit) => {
+      seen.push({
+        url: String(url),
+        headers: new Headers(init?.headers),
+        body: JSON.parse(String(init?.body)),
+      });
+      return new Response("{}", { status: 400 });
+    }) as unknown as typeof fetch;
+    const drain = async (p: ReturnType<typeof createBackendProvider>) => {
+      try {
+        for await (const _ev of p.streamChat(
+          frame,
+          new AbortController().signal,
+        )) {
+          // consume
+        }
+      } catch {
+        // the 400 is what we want
+      }
+    };
+    const gpt = createBackendProvider({
+      apiKey: "deepseek-key",
+      openaiApiKey: "gpt-key",
+      model: "gpt-6.2-sol",
+      thinking: "low",
+      fetchImpl,
+    });
+    expect(gpt.provider).toBe("openai");
+    await drain(gpt);
+    expect(seen[0]?.url).toBe("https://api.openai.com/v1/responses");
+    expect(seen[0]?.headers.get("authorization")).toBe("Bearer gpt-key");
+    expect(seen[0]?.body).toMatchObject({ reasoning: { effort: "low" } });
+
+    const gemini = createBackendProvider({
+      apiKey: "deepseek-key",
+      geminiApiKey: "gemini-key",
+      model: "gemini-4-carbon",
+      thinking: "max",
+      fetchImpl,
+    });
+    expect(gemini.provider).toBe("gemini");
+    await drain(gemini);
+    expect(seen[1]?.url).toContain("generativelanguage.googleapis.com");
+    expect(seen[1]?.headers.get("x-goog-api-key")).toBe("gemini-key");
+    expect(seen[1]?.body).toMatchObject({
+      generation_config: { thinking_level: "high" },
+    });
   });
 
   it("honours the base-URL lever", async () => {
@@ -334,6 +396,8 @@ describe("createBackendStack", () => {
     expect(isVisionModel("deepseek-v4-pro")).toBe(false);
     // Claude's models all read pictures (ADR 0088).
     expect(names("claude-opus-5-5")).toContain("view_image");
+    expect(names("gpt-6.2-sol")).toContain("view_image");
+    expect(names("gemini-4-hydrogen")).toContain("view_image");
   });
 
   it("resolves 板砖's provider and the vision tool when a dispatch starts, from the live model (ADR 0081)", () => {

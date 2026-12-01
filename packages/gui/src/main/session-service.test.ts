@@ -19,6 +19,7 @@ import {
   isSafeSessionId,
   mainNavigationBlock,
   pickLatest,
+  providerKeysFromEnv,
   recordPage,
   recordWindowFor,
   resolveWorkspaceRoot,
@@ -250,7 +251,7 @@ describe("buildConfig", () => {
     vi.unstubAllEnvs();
   });
 
-  it("carries a Claude key only when the caller hands one (ADR 0088 step 1); a blank one is none", async () => {
+  it("carries the other providers' keys only when the caller hands them (ADR 0088 step 1); a blank one is none", async () => {
     const cwd = mkdtempSync(join(tmpdir(), "herta-bc-cwd-"));
     const home = mkdtempSync(join(tmpdir(), "herta-bc-home-"));
     const withKey = await buildConfig(
@@ -260,9 +261,11 @@ describe("buildConfig", () => {
       undefined,
       undefined,
       undefined,
-      " claude-key ",
+      { anthropic: " claude-key ", openai: "gpt-key", gemini: "" },
     );
     expect(withKey.providers.anthropicApiKey).toBe("claude-key");
+    expect(withKey.providers.openaiApiKey).toBe("gpt-key");
+    expect(withKey.providers).not.toHaveProperty("geminiApiKey");
     const blank = await buildConfig(
       cwd,
       home,
@@ -270,11 +273,24 @@ describe("buildConfig", () => {
       undefined,
       undefined,
       undefined,
-      "  ",
+      { anthropic: "  " },
     );
     expect(blank.providers).not.toHaveProperty("anthropicApiKey");
     const none = await buildConfig(cwd, home, "sk-test-123");
     expect(none.providers).not.toHaveProperty("anthropicApiKey");
+  });
+
+  it("reads the other providers' keys from their step-1 env names, and nothing else", () => {
+    expect(
+      providerKeysFromEnv({
+        HERTA_ANTHROPIC_API_KEY: "a",
+        HERTA_OPENAI_API_KEY: "o",
+        HERTA_GEMINI_API_KEY: "g",
+        ANTHROPIC_API_KEY: "not this",
+        OPENAI_API_KEY: "not this",
+      }),
+    ).toEqual({ anthropic: "a", openai: "o", gemini: "g" });
+    expect(providerKeysFromEnv({})).toEqual({});
   });
 
   it("returns a config with the secure-store key, dirs, models, and thinking", async () => {

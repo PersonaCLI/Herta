@@ -14,6 +14,8 @@ import { ANTHROPIC, toAnthropicRequest } from "./translate.js";
 /** Lets a request set `thinking.block_binding` (ADR 0088 §7). */
 export const ANTHROPIC_BETAS = ["thinking-binding-controls-2026-08-01"];
 
+export const ANTHROPIC_API_BASE = "https://api.anthropic.com";
+
 export type AnthropicEffort = "low" | "medium" | "high" | "xhigh" | "max";
 
 export interface AnthropicProviderOpts {
@@ -58,7 +60,10 @@ export class AnthropicProvider implements ProviderAdapter {
   constructor(private readonly opts: AnthropicProviderOpts) {
     this.client = new Anthropic({
       apiKey: opts.apiKey,
-      ...(opts.baseUrl !== undefined ? { baseURL: opts.baseUrl } : {}),
+      // Always explicit: left out, the SDK reads ANTHROPIC_BASE_URL from the
+      // process environment, and a variable set for another tool would send
+      // this key to that tool's host.
+      baseURL: opts.baseUrl ?? ANTHROPIC_API_BASE,
       maxRetries: opts.maxRetries ?? 0,
       // Resolved per request, so a transport installed after construction
       // (the desktop's `net.fetch`, a lab's proxy) is the one used.

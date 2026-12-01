@@ -1,5 +1,5 @@
 import type { BackendPromptFrame, ProviderEvent } from "@herta/core";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { ProviderUsage } from "../usage.js";
 import { AnthropicProvider } from "./provider.js";
 
@@ -168,6 +168,26 @@ describe("AnthropicProvider", () => {
         retryable,
       });
       expect(seen).toHaveLength(1);
+    }
+  });
+
+  it("goes to Anthropic's own host with the key it was handed, whatever ANTHROPIC_BASE_URL or ANTHROPIC_AUTH_TOKEN the environment holds", async () => {
+    vi.stubEnv("ANTHROPIC_BASE_URL", "http://127.0.0.1:9/elsewhere");
+    vi.stubEnv("ANTHROPIC_AUTH_TOKEN", "someone-elses-token");
+    try {
+      const seen: Seen[] = [];
+      const p = new AnthropicProvider({
+        apiKey: "test-key",
+        model: "claude-opus-5-5",
+        fetchImpl: fakeFetch(ok, seen),
+      });
+      await drain(p);
+      expect(seen[0]?.url.startsWith("https://api.anthropic.com/")).toBe(true);
+      const auth = `${seen[0]?.headers.get("authorization") ?? ""} ${seen[0]?.headers.get("x-api-key") ?? ""}`;
+      expect(auth).toContain("test-key");
+      expect(auth).not.toContain("someone-elses-token");
+    } finally {
+      vi.unstubAllEnvs();
     }
   });
 

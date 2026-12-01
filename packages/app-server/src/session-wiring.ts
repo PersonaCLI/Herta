@@ -83,7 +83,9 @@ import {
 } from "@herta/knowledge/dream-prompt";
 import { FileMemoryManager } from "@herta/memory";
 import {
+  type AnthropicEffort,
   type ApiKey,
+  anthropicProvider,
   deepseekCompletionProvider,
   deepseekProvider,
   deepseekWebClient,
@@ -147,6 +149,26 @@ export { installUsageLog } from "./usage-log.js";
 export const BACKEND_PROVIDER_MAX_RETRIES = 0;
 
 /**
+ * Whose API serves a backend model (ADR 0088). Until the catalog (step 2) it
+ * is read from the name alone: a `claude-` model is Anthropic's, anything
+ * else DeepSeek's.
+ */
+export function backendProviderOf(model: string): "deepseek" | "anthropic" {
+  return model.startsWith("claude-") ? "anthropic" : "deepseek";
+}
+
+/** ADR 0081's effort for a Claude model. These models cannot turn their
+ *  thinking off, so "off" is the lowest effort; nothing chosen is "high". */
+export function claudeEffort(
+  thinking: "low" | "high" | "max" | "off" | false | undefined,
+): AnthropicEffort {
+  if (thinking === "off" || thinking === false || thinking === "low") {
+    return "low";
+  }
+  return thinking ?? "high";
+}
+
+/**
  * The backend (板砖) model's provider, built the ONE way both hosts build it
  * (2026-09-03). The desktop session and the CLI each spelled this out —
  * model, thinking level, the retry constant, the base-URL lever — and the
@@ -164,9 +186,22 @@ export function createBackendProvider(opts: {
   readonly thinking?: "low" | "high" | "max" | "off" | false;
   /** The dev-only chaos/staging base URL (see AppServerConfig.providers). */
   readonly baseUrl?: string;
+  /** The key for a `claude-` model (ADR 0088 step 1: from the env). */
+  readonly anthropicApiKey?: string;
   /** Test seam. */
   readonly fetchImpl?: typeof fetch;
 }): ProviderAdapter {
+  if (backendProviderOf(opts.model) === "anthropic") {
+    return anthropicProvider({
+      site: "backend",
+      // No key is the adapter's own `missing-key` failure at the dispatch,
+      // which names what is missing.
+      apiKey: opts.anthropicApiKey ?? "",
+      model: opts.model,
+      effort: claudeEffort(opts.thinking),
+      ...(opts.fetchImpl !== undefined ? { fetchImpl: opts.fetchImpl } : {}),
+    });
+  }
   return deepseekProvider({
     site: "backend",
     apiKey: opts.apiKey,
@@ -197,6 +232,8 @@ export function createBackendProvider(opts: {
  * itself from the model name it is handed.
  */
 export function isVisionModel(model: string): boolean {
+  // Claude's models all read pictures (ADR 0088).
+  if (backendProviderOf(model) === "anthropic") return true;
   return model === "deepseek-flash" || model.includes("vision");
 }
 

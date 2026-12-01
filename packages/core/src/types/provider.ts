@@ -24,6 +24,9 @@ export type ProviderEvent =
 export type ProviderPromptFrame = ActorPromptFrame | BackendPromptFrame;
 
 export interface ProviderAdapter {
+  /** Whose API this adapter calls, as a run journal records it (ADR 0088
+   *  §6): "anthropic", "openai", "gemini". Absent = DeepSeek. */
+  readonly provider?: string;
   streamChat(
     frame: ProviderPromptFrame,
     signal: AbortSignal,

@@ -283,6 +283,47 @@ describe("a run keeps its journal (ADR 0071 §1.1)", () => {
     // in a loaded suite (2026-11-03).
   }, 30_000);
 
+  it("records the provider a run started on, and will not continue it on another (ADR 0088 §6)", async () => {
+    const path = dispatchJournalPath(join(root, "sessions"), "sess");
+    const claude = Object.assign(
+      new FakeProvider({
+        turns: [
+          [
+            {
+              type: "tool-call-request",
+              call: { id: "c1", tool: "slow", input: {} },
+            },
+            { type: "finish", reason: "tool_calls" },
+          ],
+        ],
+      }),
+      { provider: "anthropic" },
+    );
+    const { runtime, ran } = runtimeWith(claude, path);
+    const stop = new AbortController();
+    const first = runtime.runBrief(
+      { taskId: "task-1" },
+      { signal: stop.signal, userMessages: [{ text: "go" }], recordLength: 3 },
+    );
+    while (!ran.includes("slow")) {
+      await new Promise((r) => setTimeout(r, 5));
+    }
+    stop.abort();
+    expect((await first).status).toBe("interrupted");
+    const entries = (await readDispatchJournal(path)) ?? [];
+    expect(entries[0]).toMatchObject({ kind: "start", provider: "anthropic" });
+
+    // The same session, 板砖 now on DeepSeek: the run is not continued.
+    const { runtime: onDeepSeek } = runtimeWith(
+      new FakeProvider({ turns: [] }),
+      path,
+    );
+    await expect(onDeepSeek.resumeBrief({})).rejects.toMatchObject({
+      kind: "resume_unavailable",
+      message: expect.stringContaining("anthropic"),
+    });
+  });
+
   it("will not continue a run that ended, or one started under another contract", async () => {
     const path = dispatchJournalPath(join(root, "sessions"), "sess");
     const { runtime } = runtimeWith(

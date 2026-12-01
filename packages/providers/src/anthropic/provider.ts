@@ -55,6 +55,7 @@ export interface AnthropicProviderOpts {
  *   model in the usage log is the model that answered (§18).
  */
 export class AnthropicProvider implements ProviderAdapter {
+  readonly provider = ANTHROPIC;
   private readonly client: Anthropic;
 
   constructor(private readonly opts: AnthropicProviderOpts) {

@@ -13,7 +13,9 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   BACKEND_PROVIDER_MAX_RETRIES,
   BackendUnavailableError,
+  backendProviderOf,
   backendRunId,
+  claudeEffort,
   createBackendProvider,
   createBackendStack,
   hostNoteFor,
@@ -112,6 +114,53 @@ describe("createBackendProvider — the one backend provider both hosts build (2
       thinking: "low",
     });
     expect(low[0]?.reasoning_effort).toBe("low");
+  });
+
+  it("a `claude-` model gets the Claude adapter with the key it is handed and the effort mapped; anything else stays on DeepSeek (ADR 0088 step 1)", async () => {
+    expect(backendProviderOf("claude-opus-5-5")).toBe("anthropic");
+    expect(backendProviderOf("deepseek-flash")).toBe("deepseek");
+    expect(claudeEffort("off")).toBe("low");
+    expect(claudeEffort(false)).toBe("low");
+    expect(claudeEffort("low")).toBe("low");
+    expect(claudeEffort(undefined)).toBe("high");
+    expect(claudeEffort("max")).toBe("max");
+
+    const seen: Array<{ url: string; key: string | null; body: unknown }> = [];
+    const fetchImpl = (async (url: unknown, init?: RequestInit) => {
+      seen.push({
+        url: String(url),
+        key: new Headers(init?.headers).get("authorization"),
+        body: JSON.parse(String(init?.body)),
+      });
+      return new Response("{}", { status: 429 });
+    }) as unknown as typeof fetch;
+    const provider = createBackendProvider({
+      apiKey: "deepseek-key",
+      anthropicApiKey: "claude-key",
+      model: "claude-sonnet-5-5",
+      thinking: "max",
+      fetchImpl,
+    });
+    expect(provider.provider).toBe("anthropic");
+    await (async () => {
+      for await (const _ev of provider.streamChat(
+        frame,
+        new AbortController().signal,
+      )) {
+        // consume
+      }
+    })().catch(() => undefined);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]?.url.startsWith("https://api.anthropic.com/")).toBe(true);
+    // This SDK sends the key as a bearer token.
+    expect(seen[0]?.key).toBe("Bearer claude-key");
+    expect(seen[0]?.body).toMatchObject({
+      model: "claude-sonnet-5-5",
+      output_config: { effort: "max" },
+    });
+    expect(
+      createBackendProvider({ apiKey: "k", model: "deepseek-flash" }).provider,
+    ).toBeUndefined();
   });
 
   it("honours the base-URL lever", async () => {
@@ -283,6 +332,8 @@ describe("createBackendStack", () => {
     expect(names("deepseek-v4-pro")).not.toContain("view_image");
     expect(isVisionModel("deepseek-v4-flash")).toBe(false);
     expect(isVisionModel("deepseek-v4-pro")).toBe(false);
+    // Claude's models all read pictures (ADR 0088).
+    expect(names("claude-opus-5-5")).toContain("view_image");
   });
 
   it("resolves 板砖's provider and the vision tool when a dispatch starts, from the live model (ADR 0081)", () => {

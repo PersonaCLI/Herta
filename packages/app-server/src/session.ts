@@ -2074,6 +2074,9 @@ export class SessionImpl implements Session {
           model: m.backendModel,
           ...(m.thinking !== undefined ? { thinking: m.thinking } : {}),
           ...baseUrl,
+          ...(config.providers.anthropicApiKey !== undefined
+            ? { anthropicApiKey: config.providers.anthropicApiKey }
+            : {}),
         });
         backendProviderKey = key;
       }

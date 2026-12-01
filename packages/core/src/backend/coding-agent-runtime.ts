@@ -277,8 +277,8 @@ export class CodingAgentRuntime {
    * same journal under a `resume` entry. Nothing is re-run.
    *
    * Rejects with `kind: "resume_unavailable"` when the journal holds no run
-   * that can be continued, or one started under another contract (its calls
-   * name that contract's tools).
+   * that can be continued, one started under another contract (its calls
+   * name that contract's tools), or one started on another provider.
    */
   async resumeBrief(opts: ResumeBriefOptions): Promise<AgentExecutionReport> {
     const unavailable = (why: string): Error =>
@@ -296,6 +296,13 @@ export class CodingAgentRuntime {
       throw unavailable(
         `it ran under the ${plan.start.contract ?? "unknown"} contract`,
       );
+    }
+    // A run goes on only on the API it began on (ADR 0088 §6): its replies'
+    // reasoning, and how they were written, are that provider's.
+    const began = plan.start.provider ?? "deepseek";
+    const now = this.deps.provider.provider ?? "deepseek";
+    if (began !== now) {
+      throw unavailable(`it ran on ${began}, and 板砖 is now on ${now}`);
     }
     return this.run(
       plan.start.brief,
@@ -707,6 +714,9 @@ export class CodingAgentRuntime {
           at: this.deps.clock().toISOString(),
           ...(this.deps.contract !== undefined
             ? { contract: this.deps.contract }
+            : {}),
+          ...(this.deps.provider.provider !== undefined
+            ? { provider: this.deps.provider.provider }
             : {}),
           ...(opts.recordLength !== undefined
             ? { recordLength: opts.recordLength }

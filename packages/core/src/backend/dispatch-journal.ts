@@ -73,6 +73,9 @@ export interface JournalStartEntry {
   readonly at: string;
   /** The execution contract the run started with (ADR 0040). */
   readonly contract?: string;
+  /** Whose API the run started on (ADR 0088 §6). Absent = DeepSeek, every
+   *  run journalled before ADR 0088. */
+  readonly provider?: string;
   /** The session record's length when the run was dispatched — the seal's
    *  second gate (ADR 0071 §1.2). */
   readonly recordLength?: number;

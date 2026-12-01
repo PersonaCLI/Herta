@@ -218,6 +218,9 @@ export async function buildConfig(
   // utilityProcess. Absent → sessions run the paced text reveal, exactly as
   // before.
   speechSynthesizer?: SpeechSynthesizer,
+  // A Claude backend model's key (ADR 0088 step 1). The CALLER passes it
+  // only in an unpackaged run, from HERTA_ANTHROPIC_API_KEY.
+  anthropicKey?: string,
 ): Promise<AppServerConfig> {
   // The GUI reads the DeepSeek key from the encrypted secure store ONLY — no
   // env var, no legacy `deepseek-api-key.txt`. So "No key set" is honest: when
@@ -267,6 +270,11 @@ export async function buildConfig(
       actorModel: live.actorModel,
       backendModel: live.backendModel,
       routerModel: "deepseek-flash",
+      // A Claude backend model's key (ADR 0088 step 1), with
+      // HERTA_BACKEND_MODEL; the keys panel comes with step 2.
+      ...(anthropicKey !== undefined && anthropicKey.trim() !== ""
+        ? { anthropicApiKey: anthropicKey.trim() }
+        : {}),
       ...(devBaseUrl !== undefined && devBaseUrl !== ""
         ? { baseUrl: devBaseUrl }
         : {}),
@@ -956,6 +964,12 @@ export function createSessionService(
           ? undefined
           : process.env.HERTA_DEEPSEEK_BASE_URL,
         speech,
+        // A Claude backend model's key (ADR 0088 step 1), for a dev or lab
+        // run only: an installed app reads keys from its secure store, and
+        // the store's panel for this key is step 2.
+        installMode().installed
+          ? undefined
+          : process.env.HERTA_ANTHROPIC_API_KEY,
       );
       dreamRunning = config.dream?.enabled === true;
       host = createSessionHost({

@@ -250,6 +250,33 @@ describe("buildConfig", () => {
     vi.unstubAllEnvs();
   });
 
+  it("carries a Claude key only when the caller hands one (ADR 0088 step 1); a blank one is none", async () => {
+    const cwd = mkdtempSync(join(tmpdir(), "herta-bc-cwd-"));
+    const home = mkdtempSync(join(tmpdir(), "herta-bc-home-"));
+    const withKey = await buildConfig(
+      cwd,
+      home,
+      "sk-test-123",
+      undefined,
+      undefined,
+      undefined,
+      " claude-key ",
+    );
+    expect(withKey.providers.anthropicApiKey).toBe("claude-key");
+    const blank = await buildConfig(
+      cwd,
+      home,
+      "sk-test-123",
+      undefined,
+      undefined,
+      undefined,
+      "  ",
+    );
+    expect(blank.providers).not.toHaveProperty("anthropicApiKey");
+    const none = await buildConfig(cwd, home, "sk-test-123");
+    expect(none.providers).not.toHaveProperty("anthropicApiKey");
+  });
+
   it("returns a config with the secure-store key, dirs, models, and thinking", async () => {
     vi.stubEnv("HERTA_ACTOR_MODEL", undefined);
     vi.stubEnv("HERTA_BACKEND_MODEL", undefined);

@@ -54,6 +54,12 @@ import {
   V2ActorDriver,
 } from "@herta/herta";
 import { type ApiKey, deepseekVisionCaptioner } from "@herta/providers";
+import {
+  actorFormOf,
+  DEFAULT_HERTA_MODEL,
+  type ProviderId,
+  providerOf,
+} from "@herta/providers/catalog";
 import type {
   BranchList,
   CommitDescription,
@@ -100,10 +106,16 @@ import {
   defaultDigestModel,
   defaultWebClient,
   digestModelFrom,
+  liveActorChat,
   liveBackendProvider,
   prepareBackendStack,
 } from "./session-wiring.js";
 import type { StagedImage } from "./staged-images.js";
+import {
+  ProviderStandDown,
+  providerFailureOf,
+  standDownNote,
+} from "./stand-down.js";
 import { SteerChannel } from "./steer-channel.js";
 import type {
   ApprovalResult,
@@ -522,8 +534,16 @@ export class SessionImpl implements Session {
     /** The contract this session's backend runs (ADR 0040): an interrupted
      *  run that started under another cannot be continued here. */
     contract: string;
+    /** Refusals and stand-down (ADR 0088 §18, §19), shared with the bus
+     *  listener that counts 板砖's. */
+    standDown?: ProviderStandDown;
+    /** The models as chosen, before a stand-down moves a role off its
+     *  provider. */
+    chosenModels?: () => SessionModels;
   }) {
     this.contract = opts.contract;
+    this.standDown = opts.standDown ?? new ProviderStandDown();
+    this.chosenModels = opts.chosenModels ?? null;
     this.steer = opts.steer;
     this.bus = opts.bus;
     this.onWorkspaceChanged = opts.onWorkspaceChanged;
@@ -601,6 +621,66 @@ export class SessionImpl implements Session {
    */
   /** Launcher events waiting for a moment between turns (ADR 0083 §5). */
   private readonly pendingServerNotes: ServerNote[] = [];
+
+  /** Refusals and stand-down (ADR 0088 §18, §19). */
+  private readonly standDown: ProviderStandDown;
+  private readonly chosenModels: (() => SessionModels) | null;
+  /** Their `→ 系统` notes, landing between turns. */
+  private readonly pendingProviderNotes: string[] = [];
+
+  /** A refusal or a stand-down to tell, after the turn it happened in. */
+  queueProviderNote(body: string): void {
+    this.pendingProviderNotes.push(body);
+    this.flushProviderNotes();
+  }
+
+  private flushProviderNotes(): void {
+    if (this.pendingProviderNotes.length === 0 || this.currentTurn !== null)
+      return;
+    for (const body of this.pendingProviderNotes.splice(0)) {
+      this.driver.appendSystemBlock(
+        sanitizeSystemBlock({ kind: "system", label: "系统", body }),
+      );
+    }
+    this._record = this.driver.getRecord();
+  }
+
+  /**
+   * A turn of hers ended: answered (`err` null) or failed. A refusal is a
+   * harness event, never her line (ADR 0088 §18): the record says so
+   * between turns, and the stand-down counts it (§19).
+   */
+  private countHerTurn(provider: ProviderId, err: unknown): void {
+    if (provider === "deepseek") return;
+    if (err === null) {
+      this.standDown.answered("herta", provider);
+      return;
+    }
+    const failure = providerFailureOf(err);
+    if (failure === null) return;
+    this.queueProviderNote(
+      standDownNote(this.lang, { kind: "refused", role: "herta", provider }),
+    );
+    const roles = this.standDown.failed("herta", provider, failure);
+    if (roles.length > 0) {
+      this.queueProviderNote(
+        standDownNote(this.lang, {
+          kind: "stood-down",
+          roles,
+          provider,
+          suspended: failure === "suspended",
+        }),
+      );
+    }
+  }
+
+  /** The provider Herta's turn runs on now, as the stand-down leaves it. */
+  private actorProviderNow(): ProviderId {
+    const chosen = this.chosenModels?.().actorModel;
+    return chosen === undefined
+      ? "deepseek"
+      : providerOf(this.standDown.modelFor("herta", chosen));
+  }
 
   noteServer(note: ServerNote): void {
     this.pendingServerNotes.push(note);
@@ -740,6 +820,8 @@ export class SessionImpl implements Session {
       if (this.currentTurn?.turnId === turnId) this.currentTurn = null;
       // A launcher event that came mid-turn lands now (ADR 0083 §5).
       this.flushServerNotes();
+      // So does a refusal's note (ADR 0088 §18).
+      this.flushProviderNotes();
       // A dispatch, a Stop or a 继续 may have changed what can be continued
       // (ADR 0071 §1.4).
       void this.refreshResumable();
@@ -1072,6 +1154,7 @@ export class SessionImpl implements Session {
     }
     this.setResumable(false);
     const text = this.lang === "en" ? "Continue" : "继续";
+    const herProvider = this.actorProviderNow();
     const turnId = await this.runAsTurn(
       async (signal) => {
         // A send: a withdrawn turn's edits are past undoing now (ADR 0074).
@@ -1079,8 +1162,12 @@ export class SessionImpl implements Session {
         return this.driver.runTurn(text, signal, true, [], { resume: true });
       },
       {
-        onFinished: () => this.recordTurnEnd("completed"),
+        onFinished: () => {
+          this.countHerTurn(herProvider, null);
+          this.recordTurnEnd("completed");
+        },
         onFailed: (err) => {
+          this.countHerTurn(herProvider, err);
           this.reconcileRecordAfterFailure();
           this.recordTurnEnd(isAbortError(err) ? "interrupted" : "failed");
         },
@@ -1127,6 +1214,9 @@ export class SessionImpl implements Session {
     // the contract-fallback note — between turns, before this turn's user
     // block. One-shot no-op everywhere else.
     this.flushContractNote();
+    // The provider her turn runs on (ADR 0088 §19), read before it starts:
+    // a refusal is counted against it.
+    const herProvider = this.actorProviderNow();
     const turnId = await this.runAsTurn(
       async (signal) => {
         // A send: a withdrawn turn's edits are past undoing now — the rewind
@@ -1177,8 +1267,12 @@ export class SessionImpl implements Session {
         });
       },
       {
-        onFinished: () => this.recordTurnEnd("completed"),
+        onFinished: () => {
+          this.countHerTurn(herProvider, null);
+          this.recordTurnEnd("completed");
+        },
         onFailed: (err) => {
+          this.countHerTurn(herProvider, err);
           this.reconcileRecordAfterFailure();
           // Durably record HOW this turn ended, so reopening can tell a
           // deliberate stop from a crash (audit 2026-07-24, 1.6). An
@@ -2067,13 +2161,25 @@ export class SessionImpl implements Session {
     // The live choice (ADR 0081): Herta's model is read at each turn's
     // start, 板砖's model and effort at each dispatch's — a change in
     // Settings lands at the next one, never inside a call.
-    const models: () => SessionModels =
+    const chosenModels: () => SessionModels =
       opts.models ??
       (() => ({
         actorModel: config.providers.actorModel,
         backendModel: config.providers.backendModel,
         ...(config.thinking !== undefined ? { thinking: config.thinking } : {}),
       }));
+    // Refusals and stand-down (ADR 0088 §19): a role stood down from its
+    // provider runs on DeepSeek for the rest of the session, whatever the
+    // choice says.
+    const standDown = new ProviderStandDown();
+    const models = (): SessionModels => {
+      const m = chosenModels();
+      return {
+        ...m,
+        actorModel: standDown.modelFor("herta", m.actorModel),
+        backendModel: standDown.modelFor("banzhuan", m.backendModel),
+      };
+    };
     // One provider per model, effort and key, built when a dispatch first
     // needs it; a run in flight keeps the one it started with.
     const liveBackend = liveBackendProvider({
@@ -2254,6 +2360,27 @@ export class SessionImpl implements Session {
       if (ev.type === "turn.started") s.backendRunning = true;
       else if (ev.type === "turn.finished" || ev.type === "turn.failed") {
         s.backendRunning = false;
+        // 板砖's refusals (ADR 0088 §18, §19): the run's failure already
+        // says the provider declined; a stand-down says what happens next.
+        const runsOn = providerOf(models().backendModel);
+        if (ev.type === "turn.finished") standDown.answered("banzhuan", runsOn);
+        else if (runsOn !== "deepseek") {
+          const failure = providerFailureOf(ev.error);
+          const roles =
+            failure !== null
+              ? standDown.failed("banzhuan", runsOn, failure)
+              : [];
+          if (roles.length > 0 && failure !== null) {
+            s.queueProviderNote(
+              standDownNote(lang, {
+                kind: "stood-down",
+                roles,
+                provider: runsOn,
+                suspended: failure === "suspended",
+              }),
+            );
+          }
+        }
         // Nothing drains the channel from here. A steer left in it would
         // open a second dispatch in this turn as a message from nowhere
         // (ADR 0063; review 2026-11-05).
@@ -2391,9 +2518,23 @@ export class SessionImpl implements Session {
     //     supervisor reference disables the supervisor; the two-phase
     //     rhythm is unconditional. The per-turn AbortSignal is threaded by
     //     submitText into driver.runTurn so interrupt() can cancel.
+    // Herta on a chat model (ADR 0088 §11): built per model and key, the
+    // keys read live from the host's holder.
+    const actorChat = liveActorChat({ site: "actor", providerKeys });
     const driver = new V2ActorDriver({
       provider: actor.actorProvider,
       model: () => models().actorModel,
+      ...(stubs === undefined ? { chat: actorChat } : {}),
+      chatHints: actor.chatHints,
+      chatMetaThinkCorpus: actor.chatMetaThinkCorpus,
+      // The prediction is a completion call: it stays on DeepSeek while Herta
+      // runs on a chat model, until its own choice (ADR 0088 §17, step 4).
+      predictionModel: () => {
+        const m = models().actorModel;
+        return actorFormOf(m) === "completion"
+          ? m
+          : DEFAULT_HERTA_MODEL.deepseek;
+      },
       staticPrefix: actor.staticPrefix,
       bus,
       runtimeFactory,
@@ -2461,6 +2602,8 @@ export class SessionImpl implements Session {
     const session = new SessionImpl({
       steer,
       bus,
+      standDown,
+      chosenModels,
       // ADR 0067: the digest tool waits for a document, decided by the
       // backend stack.
       // The session's dev servers stop when its workspace moves (ADR 0083

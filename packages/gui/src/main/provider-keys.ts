@@ -1,5 +1,6 @@
 import {
   DEFAULT_BANZHUAN_MODEL,
+  DEFAULT_HERTA_MODEL,
   type ModelRole,
   modelsFor,
   PROVIDERS,
@@ -9,7 +10,7 @@ import type {
   ModelCatalog,
   ModelOption,
 } from "../renderer/ipc/bridge-types.js";
-import { DEFAULT_ACTOR_MODEL, type KeyedProviders } from "./app-settings.js";
+import type { KeyedProviders } from "./app-settings.js";
 import { readSecretPlain } from "./key-store.js";
 
 /**
@@ -89,8 +90,9 @@ export function keyedBy(keys: ProviderKeys): KeyedProviders {
 /** The model a role takes when its provider is picked and none of that
  *  provider's was chosen before. */
 function preferredFor(role: ModelRole, provider: ProviderId): string {
-  if (role === "herta" && provider === "deepseek") return DEFAULT_ACTOR_MODEL;
-  return DEFAULT_BANZHUAN_MODEL[provider];
+  return role === "banzhuan"
+    ? DEFAULT_BANZHUAN_MODEL[provider]
+    : DEFAULT_HERTA_MODEL[provider];
 }
 
 function optionsFor(role: ModelRole): readonly ModelOption[] {

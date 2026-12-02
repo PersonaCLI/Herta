@@ -24,6 +24,8 @@ import type {
   FlowStateView,
 } from "../shared/flow.js";
 import { flowImageUrl } from "./flow-protocol.js";
+import { installMode } from "./install-mode.js";
+import { liveProviderKeys } from "./provider-keys.js";
 
 /**
  * Flow in the desktop's main process (ADR 0084): one service for the app,
@@ -118,6 +120,10 @@ export function createFlowHost(deps: FlowHostDeps): FlowHost {
         apiKey: deps.apiKey,
         ...baseUrl,
         model: () => deps.host()?.models?.().actorModel ?? DEFAULT_WORD_MODEL,
+        // Her word follows her model, a chat model's key with it (ADR 0088
+        // §16).
+        providerKeys: () =>
+          liveProviderKeys(installMode().installed, process.env),
       }),
       workspaceRoots: () => recentWorkspaces(deps.host(), now()),
       lang: deps.lang,

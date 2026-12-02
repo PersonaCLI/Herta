@@ -78,6 +78,54 @@ export const MOCK_CATALOG: Omit<ModelCatalog, "keyed"> = {
       label: "DeepSeek Flash",
       preferred: false,
     },
+    {
+      id: "claude-fable-5-2",
+      provider: "anthropic",
+      label: "Claude Fable 5.2",
+      preferred: false,
+    },
+    {
+      id: "claude-opus-5-5",
+      provider: "anthropic",
+      label: "Claude Opus 5.5",
+      preferred: true,
+    },
+    {
+      id: "gpt-6.2-astra",
+      provider: "openai",
+      label: "GPT-6.2 Astra",
+      preferred: false,
+    },
+    {
+      id: "gpt-6.2-sol",
+      provider: "openai",
+      label: "GPT-6.2 Sol",
+      preferred: true,
+    },
+    {
+      id: "gpt-6.1-terra",
+      provider: "openai",
+      label: "GPT-6.1 Terra",
+      preferred: false,
+    },
+    {
+      id: "gemini-4-carbon",
+      provider: "gemini",
+      label: "Gemini 4 Carbon",
+      preferred: false,
+    },
+    {
+      id: "gemini-4-neon",
+      provider: "gemini",
+      label: "Gemini 4 Neon",
+      preferred: false,
+    },
+    {
+      id: "gemini-4-hydrogen",
+      provider: "gemini",
+      label: "Gemini 4 Hydrogen",
+      preferred: true,
+    },
   ],
   banzhuan: [
     {

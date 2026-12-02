@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  actorFormOf,
   catalogModel,
   claudeEffort,
   DEFAULT_BANZHUAN_MODEL,
+  DEFAULT_HERTA_MODEL,
   geminiThinkingLevel,
   MODEL_CATALOG,
   modelsFor,
@@ -23,12 +25,19 @@ describe("the model catalog (ADR 0088 §3)", () => {
     }
   });
 
-  it("Herta and the prediction stay on DeepSeek until the ADR's steps 3 and 4", () => {
-    for (const role of ["herta", "prediction"] as const) {
-      expect(modelsFor(role).map((m) => m.provider)).toEqual([
-        "deepseek",
-        "deepseek",
-      ]);
+  it("Herta runs on every chat model but Sonnet; the prediction stays on DeepSeek until step 4", () => {
+    expect(modelsFor("prediction").map((m) => m.provider)).toEqual([
+      "deepseek",
+      "deepseek",
+    ]);
+    expect(modelsFor("herta", "anthropic").map((m) => m.id)).toEqual([
+      "claude-fable-5-2",
+      "claude-opus-5-5",
+    ]);
+    expect(modelsFor("herta", "openai")).toHaveLength(3);
+    expect(modelsFor("herta", "gemini")).toHaveLength(3);
+    for (const p of PROVIDERS) {
+      expect(catalogModel(DEFAULT_HERTA_MODEL[p])?.roles, p).toContain("herta");
     }
     expect(modelsFor("banzhuan", "anthropic").map((m) => m.id)).toEqual([
       "claude-fable-5-2",
@@ -37,12 +46,20 @@ describe("the model catalog (ADR 0088 §3)", () => {
     ]);
   });
 
+  it("how her record is completed: DeepSeek by completion, Claude her speech alone, GPT and Gemini one reply", () => {
+    expect(actorFormOf("deepseek-v4-pro")).toBe("completion");
+    expect(actorFormOf("claude-opus-5-5")).toBe("speech-only");
+    expect(actorFormOf("gpt-6.1-terra")).toBe("one-reply");
+    expect(actorFormOf("gemini-4-neon")).toBe("one-reply");
+  });
+
   it("a retired name reads as its successor; an unknown one, or one the role does not take, as nothing", () => {
     expect(normalizeModel("deepseek-v4-flash-vision-exp", "banzhuan")).toBe(
       "deepseek-flash",
     );
     expect(normalizeModel("gpt-6.1-sol", "banzhuan")).toBe("gpt-6.2-sol");
-    expect(normalizeModel("claude-opus-5-5", "herta")).toBeUndefined();
+    expect(normalizeModel("claude-sonnet-5-5", "herta")).toBeUndefined();
+    expect(normalizeModel("claude-opus-5-5", "prediction")).toBeUndefined();
     expect(normalizeModel("gpt-9", "banzhuan")).toBeUndefined();
     expect(normalizeModel(7, "banzhuan")).toBeUndefined();
   });

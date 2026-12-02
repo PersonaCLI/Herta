@@ -774,7 +774,7 @@ describe("/model and /effort (ADR 0081)", () => {
     });
     expect(out.full()).toContain("usage: /model actor|backend <model>");
     expect(out.full()).toContain(
-      "usage: /model actor <deepseek-v4-pro|deepseek-flash>",
+      "usage: /model actor <deepseek-v4-pro|deepseek-flash|claude-fable-5-2",
     );
   });
 
@@ -789,14 +789,20 @@ describe("/model and /effort (ADR 0081)", () => {
     // A retired name reads as its successor.
     await handleSlashCommand("/model backend claude-opus-5", ctx);
     expect(models.backendModel).toBe("claude-opus-5-5");
-    // Herta stays on DeepSeek until the ADR's step 3.
-    await handleSlashCommand("/model actor claude-opus-5-5", ctx);
+    // Herta takes Opus, never Sonnet (ADR 0088 §12).
+    await handleSlashCommand("/model actor claude-sonnet-5-5", ctx);
     expect(models.actorModel).toBe("deepseek-v4-pro");
+    await handleSlashCommand("/model actor claude-opus-5-5", ctx);
+    expect(models.actorModel).toBe("claude-opus-5-5");
     await handleSlashCommand("/model", ctx);
     expect(out.full()).toContain(
       "backend: deepseek-v4-pro, deepseek-flash, claude-fable-5-2",
     );
-    expect(out.full()).not.toContain("gpt-6.2-sol");
+    const listing = out
+      .full()
+      .split("\n")
+      .filter((l) => l.trimStart().startsWith("backend:"));
+    expect(listing.join("\n")).not.toContain("gpt-6.2-sol");
   });
 
   it("/effort shows the default, and switches it for the next dispatch", async () => {

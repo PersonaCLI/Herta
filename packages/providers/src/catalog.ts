@@ -12,8 +12,9 @@
 export type ProviderId = "deepseek" | "anthropic" | "openai" | "gemini";
 
 /** What a model may be chosen for: Herta's own replies, the composer's
- *  prediction, or 板砖's runs. Herta and the prediction stay on DeepSeek
- *  until ADR 0088's steps 3 and 4. */
+ *  prediction, or 板砖's runs. The prediction stays on DeepSeek until ADR
+ *  0088's step 4; Sonnet 5.5 is not offered for Herta (item 12: it refused
+ *  a plain dispatch with nothing about her thought in its prompt). */
 export type ModelRole = "herta" | "prediction" | "banzhuan";
 
 export interface CatalogModel {
@@ -27,6 +28,7 @@ export interface CatalogModel {
 }
 
 const BANZHUAN: readonly ModelRole[] = ["banzhuan"];
+const HERTA_BANZHUAN: readonly ModelRole[] = ["herta", "banzhuan"];
 const ALL: readonly ModelRole[] = ["herta", "prediction", "banzhuan"];
 
 export const MODEL_CATALOG: readonly CatalogModel[] = [
@@ -48,14 +50,14 @@ export const MODEL_CATALOG: readonly CatalogModel[] = [
     id: "claude-fable-5-2",
     provider: "anthropic",
     label: "Claude Fable 5.2",
-    roles: BANZHUAN,
+    roles: HERTA_BANZHUAN,
     vision: true,
   },
   {
     id: "claude-opus-5-5",
     provider: "anthropic",
     label: "Claude Opus 5.5",
-    roles: BANZHUAN,
+    roles: HERTA_BANZHUAN,
     vision: true,
   },
   {
@@ -69,42 +71,42 @@ export const MODEL_CATALOG: readonly CatalogModel[] = [
     id: "gpt-6.2-astra",
     provider: "openai",
     label: "GPT-6.2 Astra",
-    roles: BANZHUAN,
+    roles: HERTA_BANZHUAN,
     vision: true,
   },
   {
     id: "gpt-6.2-sol",
     provider: "openai",
     label: "GPT-6.2 Sol",
-    roles: BANZHUAN,
+    roles: HERTA_BANZHUAN,
     vision: true,
   },
   {
     id: "gpt-6.1-terra",
     provider: "openai",
     label: "GPT-6.1 Terra",
-    roles: BANZHUAN,
+    roles: HERTA_BANZHUAN,
     vision: true,
   },
   {
     id: "gemini-4-carbon",
     provider: "gemini",
     label: "Gemini 4 Carbon",
-    roles: BANZHUAN,
+    roles: HERTA_BANZHUAN,
     vision: true,
   },
   {
     id: "gemini-4-neon",
     provider: "gemini",
     label: "Gemini 4 Neon",
-    roles: BANZHUAN,
+    roles: HERTA_BANZHUAN,
     vision: true,
   },
   {
     id: "gemini-4-hydrogen",
     provider: "gemini",
     label: "Gemini 4 Hydrogen",
-    roles: BANZHUAN,
+    roles: HERTA_BANZHUAN,
     vision: true,
   },
 ];
@@ -127,6 +129,41 @@ export const DEFAULT_BANZHUAN_MODEL: Readonly<Record<ProviderId, string>> = {
   openai: "gpt-6.2-sol",
   gemini: "gemini-4-hydrogen",
 };
+
+/** The model Herta takes when her provider is picked and no model of it
+ *  was chosen before: the bake-off's cheapest passing row per provider
+ *  (ADR 0088, "What was measured"), Pro on DeepSeek (the default since
+ *  2026-08-17). */
+export const DEFAULT_HERTA_MODEL: Readonly<Record<ProviderId, string>> = {
+  deepseek: "deepseek-v4-pro",
+  anthropic: "claude-opus-5-5",
+  openai: "gpt-6.2-sol",
+  gemini: "gemini-4-hydrogen",
+};
+
+/**
+ * How Herta's record is completed on a model (ADR 0088 §11, §12):
+ * - `completion`: DeepSeek's completion mode, her thought and her speech
+ *   as two calls — the default;
+ * - `one-reply`: a chat model writes her thought and then her speech in a
+ *   single reply (GPT, Gemini);
+ * - `speech-only`: a chat model writes her speech alone, and nothing in its
+ *   prompt asks for a thought (Claude: Anthropic's classifier refused the
+ *   written thought, and repeated refusals suspended the organization).
+ */
+export type ActorForm = "completion" | "one-reply" | "speech-only";
+
+export function actorFormOf(model: string): ActorForm {
+  switch (providerOf(model)) {
+    case "deepseek":
+      return "completion";
+    case "anthropic":
+      return "speech-only";
+    case "openai":
+    case "gemini":
+      return "one-reply";
+  }
+}
 
 /** Names a settings file may still carry, and what each means today. */
 const SUCCESSORS: Readonly<Record<string, string>> = {

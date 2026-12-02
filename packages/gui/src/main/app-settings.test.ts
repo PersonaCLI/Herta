@@ -141,10 +141,13 @@ describe("app-settings", () => {
     expect(chosenModel("claude-opus-5", "banzhuan", everyone)).toBe(
       "claude-opus-5-5",
     );
-    // Not a name the app knows, or not one the role takes (Herta stays on
-    // DeepSeek until ADR 0088's step 3).
+    // Not a name the app knows, or not one the role takes (Herta never runs
+    // on Sonnet, ADR 0088 §12).
     expect(chosenModel("deepseek-v4-base", "herta", everyone)).toBeUndefined();
-    expect(chosenModel("claude-opus-5-5", "herta", everyone)).toBeUndefined();
+    expect(chosenModel("claude-sonnet-5-5", "herta", everyone)).toBeUndefined();
+    expect(chosenModel("claude-opus-5-5", "herta", everyone)).toBe(
+      "claude-opus-5-5",
+    );
     expect(chosenModel(undefined, "banzhuan", everyone)).toBeUndefined();
     expect(chosenModel(5, "banzhuan", everyone)).toBeUndefined();
   });

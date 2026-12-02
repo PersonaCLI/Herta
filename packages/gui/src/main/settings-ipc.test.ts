@@ -281,11 +281,11 @@ describe("settings IPC — models and effort apply live (ADR 0081)", () => {
     };
     expect(read.backend).toBe("claude-opus-5-5");
     expect(read.catalog.keyed).toEqual(["deepseek", "anthropic"]);
-    // Herta stays on DeepSeek until the ADR's step 3.
-    expect(read.catalog.herta.map((m) => m.id)).toEqual([
-      "deepseek-v4-pro",
-      "deepseek-flash",
-    ]);
+    // Herta runs on every chat model but Sonnet (ADR 0088 §12).
+    const herta = read.catalog.herta.map((m) => m.id);
+    expect(herta).toContain("claude-opus-5-5");
+    expect(herta).toContain("gpt-6.1-terra");
+    expect(herta).not.toContain("claude-sonnet-5-5");
     expect(
       read.catalog.banzhuan.filter((m) => m.preferred).map((m) => m.id),
     ).toEqual([

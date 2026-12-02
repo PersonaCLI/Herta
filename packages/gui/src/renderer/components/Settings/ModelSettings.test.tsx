@@ -1,4 +1,4 @@
-import { fireEvent, waitFor } from "@testing-library/react";
+import { fireEvent, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { HertaBridgeProvider } from "../../context/HertaBridgeContext.js";
 import { renderWithLocale } from "../../i18n/test-util.js";
@@ -30,7 +30,7 @@ describe("ModelSettings — Settings → 模型 (ADR 0088 §21)", () => {
     });
     const { getByLabelText } = renderPane(mock);
     const actor = getByLabelText("Conversation model");
-    const provider = getByLabelText("Provider");
+    const provider = getByLabelText("Coprocessor provider");
     const backend = getByLabelText("Coprocessor model");
     await waitFor(() => expect(actor.textContent).toContain("Flash"));
     expect(provider.textContent).toContain("DeepSeek");
@@ -55,7 +55,7 @@ describe("ModelSettings — Settings → 模型 (ADR 0088 §21)", () => {
   it("a provider without a key is listed but not pickable, and says it needs one", async () => {
     const mock = createMockHertaBridge();
     const { getByLabelText, getByRole } = renderPane(mock);
-    const provider = getByLabelText("Provider");
+    const provider = getByLabelText("Coprocessor provider");
     await waitFor(() => expect(provider.textContent).toContain("DeepSeek"));
     fireEvent.click(provider);
     const claude = getByRole("option", { name: /Claude/ }) as HTMLButtonElement;
@@ -70,7 +70,7 @@ describe("ModelSettings — Settings → 模型 (ADR 0088 §21)", () => {
       providerKeyStatus: { anthropic: CONNECTED },
     });
     const { getByLabelText, getByRole, queryByRole } = renderPane(mock);
-    const provider = getByLabelText("Provider");
+    const provider = getByLabelText("Coprocessor provider");
     await waitFor(() => expect(provider.textContent).toContain("DeepSeek"));
     fireEvent.click(provider);
     fireEvent.click(getByRole("option", { name: "Claude" }));
@@ -89,18 +89,26 @@ describe("ModelSettings — Settings → 模型 (ADR 0088 §21)", () => {
     });
   });
 
-  it("Herta's row offers DeepSeek's two models only (until the ADR's step 3)", async () => {
+  it("Herta picks a provider and a model of it, Sonnet not among them (ADR 0088 §12)", async () => {
     const mock = createMockHertaBridge({
-      providerKeyStatus: { anthropic: CONNECTED, openai: CONNECTED },
+      providerKeyStatus: { anthropic: CONNECTED },
     });
-    const { getByLabelText, getAllByRole } = renderPane(mock);
-    const actor = getByLabelText("Conversation model");
-    await waitFor(() => expect(actor.textContent).toContain("Pro"));
-    fireEvent.click(actor);
-    expect(getAllByRole("option").map((o) => o.textContent)).toEqual([
-      "DeepSeek Pro",
-      "DeepSeek Flash",
+    const { getByLabelText, getByRole } = renderPane(mock);
+    const provider = getByLabelText("Conversation provider");
+    await waitFor(() => expect(provider.textContent).toContain("DeepSeek"));
+    fireEvent.click(provider);
+    fireEvent.click(getByRole("option", { name: "Claude" }));
+    expect(mock.calls.setModelConfig).toEqual([
+      { actor: "claude-opus-5-5", backend: "deepseek-flash" },
     ]);
+    const actor = getByLabelText("Conversation model");
+    fireEvent.click(actor);
+    const menu = getByRole("listbox", { name: "Conversation model" });
+    expect(
+      within(menu)
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual(["Claude Fable 5.2", "Claude Opus 5.5"]);
   });
 
   it("a refused write snaps back and shows the error note", async () => {

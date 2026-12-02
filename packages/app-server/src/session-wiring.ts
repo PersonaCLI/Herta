@@ -52,13 +52,19 @@ import {
   wireTaskScopedApprovalCache,
 } from "@herta/core";
 import {
+  type ActorChat,
   type ActorHints,
   buildRecapRuntime,
   buildStaticHertaPrefix,
+  type ChatHints,
+  chatCompletion,
   type DriverSessionScope,
+  flowChatFrame,
   flowWordJudge,
   hertaWordOn,
   loadActorHints,
+  loadChatHints,
+  loadChatMetaThinkCorpus,
   loadMetaThinkCorpus,
   type MetaThinkCorpus,
   materializeSeedFeian,
@@ -95,6 +101,7 @@ import {
   openaiProvider,
 } from "@herta/providers";
 import {
+  actorFormOf,
   type BackendEffort,
   claudeEffort as catalogClaudeEffort,
   geminiThinkingLevel as catalogGeminiThinkingLevel,
@@ -439,6 +446,9 @@ export function flowWordFrom(opts: {
   readonly apiKey: ApiKey;
   readonly baseUrl?: string;
   readonly model: () => string;
+  /** The other providers' keys, read per word (ADR 0088 §16). Absent: a
+   *  word on a chat model has no key, and comes back null. */
+  readonly providerKeys?: () => OtherProviderKeys;
 }): FlowWord {
   const baseUrl = opts.baseUrl !== undefined ? { baseUrl: opts.baseUrl } : {};
   const provider = deepseekCompletionProvider({
@@ -447,17 +457,113 @@ export function flowWordFrom(opts: {
     ...baseUrl,
   });
   const judgeProvider = flowJudgeProvider(opts.apiKey, baseUrl);
-  return (post, signal, lang) =>
-    hertaWordOn(
+  // Her word follows her model (owner 2026-11-30): on a chat model it is
+  // her speech alone, Claude included — Flow's prompt never asks for a
+  // thought — with Flow's document as the one message. The judge stays on
+  // DeepSeek.
+  const chatFor = liveActorChat({
+    site: "flow-word",
+    providerKeys: opts.providerKeys ?? (() => ({})),
+  });
+  return (post, signal, lang) => {
+    const model = opts.model();
+    const chat = chatFor(model);
+    const frame = flowChatFrame(lang);
+    return hertaWordOn(
       post,
       {
-        provider,
-        model: opts.model(),
+        provider:
+          chat !== undefined
+            ? chatCompletion({
+                provider: chat.provider,
+                form: "speech-only",
+                frames: { thought: frame, speech: frame },
+                prefix: "",
+              })
+            : provider,
+        model,
         lang,
         judge: flowWordJudge({ provider: judgeProvider, lang }),
       },
       signal,
     );
+  };
+}
+
+/**
+ * Herta's chat provider for a model (ADR 0088 §11), or undefined on
+ * DeepSeek, whose completion mode stays her default. Each runs at its
+ * model's lowest thinking setting, as the bake-off measured them: the
+ * thought she writes is the prompt's, not the model's. Unlike 板砖's, it
+ * retries a failure before the reply starts (a 429, a 5xx, a dropped
+ * connection), as DeepSeek's transport does for her: her turn has no loop
+ * above it to retry. A reply cut midway still ends the turn.
+ */
+const ACTOR_CHAT_RETRIES = 2;
+
+export function createActorChatProvider(opts: {
+  readonly model: string;
+  readonly site: string;
+  readonly keys: OtherProviderKeys;
+}): ProviderAdapter | undefined {
+  switch (backendProviderOf(opts.model)) {
+    case "anthropic":
+      return anthropicProvider({
+        site: opts.site,
+        apiKey: opts.keys.anthropic ?? "",
+        model: opts.model,
+        effort: "low",
+        maxRetries: ACTOR_CHAT_RETRIES,
+      });
+    case "openai":
+      return openaiProvider({
+        site: opts.site,
+        apiKey: opts.keys.openai ?? "",
+        model: opts.model,
+        effort: "low",
+        maxRetries: ACTOR_CHAT_RETRIES,
+      });
+    case "gemini":
+      return geminiProvider({
+        site: opts.site,
+        apiKey: opts.keys.gemini ?? "",
+        model: opts.model,
+        thinkingLevel: "low",
+        maxRetries: ACTOR_CHAT_RETRIES,
+      });
+    case "deepseek":
+      return undefined;
+  }
+}
+
+/**
+ * The chat model a turn on `model` runs on (`V2ActorDriverDeps.chat`):
+ * one provider per model and key, built when a turn first asks and again
+ * when the key changes, so a key set in Settings reaches her next turn.
+ */
+export function liveActorChat(opts: {
+  readonly site: string;
+  readonly providerKeys: () => OtherProviderKeys;
+  /** Test seam: what builds the provider. */
+  readonly build?: typeof createActorChatProvider;
+}): (model: string) => ActorChat | undefined {
+  const build = opts.build ?? createActorChatProvider;
+  let builtFor = "";
+  let built: ActorChat | undefined;
+  return (model) => {
+    const form = actorFormOf(model);
+    if (form === "completion") return undefined;
+    const keys = opts.providerKeys();
+    const provider = backendProviderOf(model);
+    const key = provider === "deepseek" ? "" : (keys[provider] ?? "");
+    const want = `${model}|${key}`;
+    if (built === undefined || want !== builtFor) {
+      const adapter = build({ model, site: opts.site, keys });
+      built = adapter !== undefined ? { provider: adapter, form } : undefined;
+      builtFor = want;
+    }
+    return built;
+  };
 }
 
 export interface BackendStackOpts {
@@ -926,6 +1032,10 @@ export interface ActorStack {
    *  the driver immediately (CLI) or stream it in (host). */
   readonly seedBlock: TerminalRecordBlock | null;
   readonly metaThinkCorpus: MetaThinkCorpus;
+  /** Herta on a chat model (ADR 0088 §13, §14): the forms' frames and
+   *  format notes, and the mood notes written for them. */
+  readonly chatHints: ChatHints;
+  readonly chatMetaThinkCorpus: MetaThinkCorpus;
   /** Resolved `supervisorRevision` (ADR 0065) for `V2ActorDriverDeps`. */
   readonly supervisorRevision: boolean;
   /** Whether the driver starts the first thought while the router is still
@@ -1154,6 +1264,8 @@ export async function createActorStack(
     opening,
     seedBlock,
     metaThinkCorpus,
+    chatHints: loadChatHints(lang),
+    chatMetaThinkCorpus: loadChatMetaThinkCorpus(lang),
     supervisorRevision,
     // On by default; `0` is the operator's escape hatch and the lab's A/B
     // lever, the same shape as HERTA_SUPERVISOR_REVISION.

@@ -9,6 +9,7 @@ import {
   defaultReviewModel,
   defaultWebClient,
   installUsageLog,
+  liveActorChat,
   liveBackendProvider,
   prepareBackendStack,
 } from "@herta/app-server/wiring";
@@ -455,6 +456,10 @@ export async function main(
     provider: actor.actorProvider,
     // Read at each turn's start (ADR 0081): `/model actor …` lands next turn.
     model: () => cliModels.actorModel,
+    // Herta on a chat model (ADR 0088 §11), with its key from the env.
+    chat: liveActorChat({ site: "actor", providerKeys: () => presentKeys }),
+    chatHints: actor.chatHints,
+    chatMetaThinkCorpus: actor.chatMetaThinkCorpus,
     staticPrefix: actor.staticPrefix,
     bus,
     runtimeFactory: backend.runtimeFactory,

@@ -68,6 +68,23 @@ const PROVIDER_NAME: Record<ProviderId, MessageKey> = {
   gemini: "keys.provider.gemini",
 };
 
+const ROLE_KEYS = {
+  herta: {
+    label: "models.herta",
+    provider: "models.actorProvider",
+    providerDesc: "models.actorProviderDesc",
+    model: "models.actor",
+    modelDesc: "models.actorDesc",
+  },
+  banzhuan: {
+    label: "models.banzhuan",
+    provider: "models.provider",
+    providerDesc: "models.providerDesc",
+    model: "models.backend",
+    modelDesc: "models.backendDesc",
+  },
+} as const satisfies Record<string, Record<string, MessageKey>>;
+
 function providerOfModel(
   options: readonly ModelOption[],
   id: string,
@@ -77,8 +94,8 @@ function providerOfModel(
 
 /**
  * Settings → 模型 (ADR 0081, ADR 0088 §21): one group of rows per role.
- * 大黑塔 picks her model — DeepSeek's two until the ADR's step 3; 板砖
- * picks a provider, then one of its models. A provider without a key is
+ * 大黑塔 and 板砖 each pick a provider, then one of its models (Herta's
+ * list has no Sonnet, item 12). A provider without a key is
  * listed and not pickable, with a word saying it needs one (Settings → API
  * 密钥). The effort stays on the 差分协处理器 pane. Live: main hands a pick
  * to the running host — Herta's next turn, 板砖's next delegation — and
@@ -136,15 +153,64 @@ export function ModelSettings(): JSX.Element {
       });
   };
 
-  const backendProvider = providerOfModel(catalog.banzhuan, models.backend);
-  const providers = PROVIDER_ORDER.filter((p) =>
-    catalog.banzhuan.some((m) => m.provider === p),
-  );
-  const onProvider = (p: ProviderId): void => {
-    const ofIt = catalog.banzhuan.filter((m) => m.provider === p);
-    const pick = ofIt.find((m) => m.preferred) ?? ofIt[0];
-    if (pick === undefined) return;
-    write({ actor: models.actor, backend: pick.id });
+  /** A role's two rows: its provider, then a model of that provider. A
+   *  provider pick takes the provider's preferred model for the role. */
+  const roleRows = (role: "herta" | "banzhuan"): JSX.Element => {
+    const options = role === "herta" ? catalog.herta : catalog.banzhuan;
+    const current = role === "herta" ? models.actor : models.backend;
+    const provider = providerOfModel(options, current);
+    const providers = PROVIDER_ORDER.filter((p) =>
+      options.some((m) => m.provider === p),
+    );
+    const set = (id: string): void =>
+      write(
+        role === "herta"
+          ? { actor: id, backend: models.backend }
+          : { actor: models.actor, backend: id },
+      );
+    const onProvider = (p: ProviderId): void => {
+      const ofIt = options.filter((m) => m.provider === p);
+      const pick = ofIt.find((m) => m.preferred) ?? ofIt[0];
+      if (pick !== undefined) set(pick.id);
+    };
+    const k = ROLE_KEYS[role];
+    return (
+      <>
+        <p className="settings-rows-label">{t(k.label)}</p>
+        <SettingRow
+          title={t(k.provider)}
+          description={t(k.providerDesc)}
+          control={
+            <Select<ProviderId>
+              value={provider}
+              ariaLabel={t(k.provider)}
+              options={providers.map((p) => ({
+                value: p,
+                label: t(PROVIDER_NAME[p]),
+                ...(keyed.has(p)
+                  ? {}
+                  : { disabled: true, hint: t("models.needsKey") }),
+              }))}
+              onChange={onProvider}
+            />
+          }
+        />
+        <SettingRow
+          title={t(k.model)}
+          description={t(k.modelDesc)}
+          control={
+            <Select<string>
+              value={current}
+              ariaLabel={t(k.model)}
+              options={options
+                .filter((m) => m.provider === provider)
+                .map((m) => ({ value: m.id, label: m.label }))}
+              onChange={set}
+            />
+          }
+        />
+      </>
+    );
   };
 
   return (
@@ -152,58 +218,11 @@ export function ModelSettings(): JSX.Element {
       <p className="settings-intro">{t("models.intro")}</p>
       {/* In the pane itself, not a scrolling `.settings-rows` list: the
           list's box cut the provider menu off under its last row (checked
-          in the app, 2026-12-02), and three rows fit without one. */}
+          in the app, 2026-12-02). */}
       {supported && (
         <>
-          <p className="settings-rows-label">{t("models.herta")}</p>
-          <SettingRow
-            title={t("models.actor")}
-            description={t("models.actorDesc")}
-            control={
-              <Select<string>
-                value={models.actor}
-                ariaLabel={t("models.actor")}
-                options={catalog.herta.map((m) => ({
-                  value: m.id,
-                  label: m.label,
-                }))}
-                onChange={(v) => write({ actor: v, backend: models.backend })}
-              />
-            }
-          />
-          <p className="settings-rows-label">{t("models.banzhuan")}</p>
-          <SettingRow
-            title={t("models.provider")}
-            description={t("models.providerDesc")}
-            control={
-              <Select<ProviderId>
-                value={backendProvider}
-                ariaLabel={t("models.provider")}
-                options={providers.map((p) => ({
-                  value: p,
-                  label: t(PROVIDER_NAME[p]),
-                  ...(keyed.has(p)
-                    ? {}
-                    : { disabled: true, hint: t("models.needsKey") }),
-                }))}
-                onChange={onProvider}
-              />
-            }
-          />
-          <SettingRow
-            title={t("models.backend")}
-            description={t("models.backendDesc")}
-            control={
-              <Select<string>
-                value={models.backend}
-                ariaLabel={t("models.backend")}
-                options={catalog.banzhuan
-                  .filter((m) => m.provider === backendProvider)
-                  .map((m) => ({ value: m.id, label: m.label }))}
-                onChange={(v) => write({ actor: models.actor, backend: v })}
-              />
-            }
-          />
+          {roleRows("herta")}
+          {roleRows("banzhuan")}
         </>
       )}
       {failed && <p className="settings-note">{t("common.couldntSave")}</p>}

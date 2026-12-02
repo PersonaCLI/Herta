@@ -22,6 +22,7 @@ import {
   gptEffort,
   hostNoteFor,
   isVisionModel,
+  liveActorChat,
   liveBackendProvider,
 } from "./session-wiring.js";
 
@@ -322,6 +323,48 @@ describe("liveBackendProvider — a key set in Settings reaches the next dispatc
       ["gemini-4-hydrogen", "high"],
       ["gemini-4-hydrogen", "max"],
     ]);
+  });
+});
+
+describe("liveActorChat — Herta's chat model, per model and key (ADR 0088 §11)", () => {
+  it("DeepSeek is no chat model; GPT and Gemini are one reply, Claude her speech alone", () => {
+    const keys = { openai: "k-o", gemini: "k-g", anthropic: "k-a" };
+    const built: string[] = [];
+    const chat = liveActorChat({
+      site: "actor",
+      providerKeys: () => keys,
+      build: (o) => {
+        built.push(`${o.model}@${o.site}`);
+        return new FakeProvider({ turns: [] });
+      },
+    });
+    expect(chat("deepseek-v4-pro")).toBeUndefined();
+    expect(chat("gpt-6.2-sol")?.form).toBe("one-reply");
+    expect(chat("gemini-4-neon")?.form).toBe("one-reply");
+    expect(chat("claude-opus-5-5")?.form).toBe("speech-only");
+    expect(built).toEqual([
+      "gpt-6.2-sol@actor",
+      "gemini-4-neon@actor",
+      "claude-opus-5-5@actor",
+    ]);
+  });
+
+  it("keeps the provider while nothing changes, and builds again for a new key", () => {
+    const keys: { openai?: string } = { openai: "k-1" };
+    let n = 0;
+    const chat = liveActorChat({
+      site: "actor",
+      providerKeys: () => keys,
+      build: () => {
+        n += 1;
+        return new FakeProvider({ turns: [] });
+      },
+    });
+    const a = chat("gpt-6.2-sol");
+    expect(chat("gpt-6.2-sol")).toBe(a);
+    keys.openai = "k-2";
+    expect(chat("gpt-6.2-sol")).not.toBe(a);
+    expect(n).toBe(2);
   });
 });
 

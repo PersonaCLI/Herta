@@ -4,6 +4,7 @@ import react from "@vitejs/plugin-react";
 import { defineConfig } from "electron-vite";
 import type { Plugin } from "vite";
 import { isDeadTranscoderAsset } from "./src/shared/dead-transcoder.js";
+import { misplacedEsmShim, placeEsmShim } from "./src/shared/esm-shim.js";
 
 /**
  * Where the bundle manifest lands. Under out/ (gitignored, and what
@@ -118,6 +119,30 @@ function ttsWorker(): Plugin {
   };
 }
 
+/**
+ * The main bundle's CommonJS shim after the chunk's own imports
+ * (`src/shared/esm-shim.ts` says why), and a build that fails when a copy of
+ * it sits anywhere else: the misplaced one of 2026-12-01 built clean and
+ * failed only at the app's start.
+ */
+function esmShimAtTop(): Plugin {
+  return {
+    name: "herta-esm-shim-at-top",
+    renderChunk(code, _chunk, { format }) {
+      if (format !== "es") return null;
+      const placed = placeEsmShim(code);
+      return placed === null ? null : { code: placed, map: null };
+    },
+    generateBundle(_options, bundle) {
+      for (const output of Object.values(bundle)) {
+        if (output.type !== "chunk") continue;
+        const wrong = misplacedEsmShim(output.code);
+        if (wrong !== null) this.error(`${output.fileName}: ${wrong}`);
+      }
+    },
+  };
+}
+
 export default defineConfig({
   // Main + preload BUNDLE their entire dependency graph (packaging strategy,
   // 2026-07-06): the former externalizeDepsPlugin left @herta/* as runtime
@@ -129,7 +154,7 @@ export default defineConfig({
   // app ships NO node_modules and NO native modules. electron + node
   // builtins stay external automatically.
   main: {
-    plugins: [bundleManifest("main"), ttsWorker()],
+    plugins: [bundleManifest("main"), ttsWorker(), esmShimAtTop()],
     build: { outDir: "out/main" },
   },
   preload: {

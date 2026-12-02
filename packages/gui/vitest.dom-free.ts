@@ -60,6 +60,7 @@ export const DOM_FREE_TESTS = [
   "src/shared/agent-event-wire.test.ts",
   "src/shared/browser-page.test.ts",
   "src/shared/dead-transcoder.test.ts",
+  "src/shared/esm-shim.test.ts",
   "src/shared/links.test.ts",
   // The live views' fold and the partial-JSON scanner under it (ADR 0073).
   "src/shared/live-tool-feed.test.ts",

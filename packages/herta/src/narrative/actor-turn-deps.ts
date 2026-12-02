@@ -16,6 +16,7 @@ import type {
   SystemBlock,
   TerminalRecord,
 } from "@herta/core";
+import type { ActorChatTurn } from "./actor-chat.js";
 import type { ActorHints } from "./actor-hints.js";
 import type { StaticHertaPrefix } from "./actor-prompt.js";
 import type { AttachedMetaThink, MoodState } from "./meta-think.js";
@@ -53,6 +54,13 @@ export interface ThoughtSpeculation {
 export interface ActorTurnDeps {
   readonly provider: CompletionProviderAdapter;
   readonly model: string;
+  /**
+   * Herta on a chat model (ADR 0088 §11–§16): the provider, the form (one
+   * reply, or her speech alone) and their hints. The turn sends its
+   * completion prompts through `chatCompletion` over it. Absent: DeepSeek's
+   * completion mode through `provider`, as always.
+   */
+  readonly chat?: ActorChatTurn;
   /** Static Herta prefix, structured form. See `StaticHertaPrefix` in
    *  `actor-prompt.ts`. Built once at startup via
    *  `buildStaticHertaPrefix`; passed through the driver to the actor

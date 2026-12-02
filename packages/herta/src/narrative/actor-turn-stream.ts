@@ -343,6 +343,27 @@ export async function recoverEmptySpeech(opts: {
   cause?: RetryCause;
 }): Promise<{ surface: Surface; text: string }> {
   let cause: RetryCause = opts.cause ?? "empty";
+  // On a chat model (ADR 0088 §15): asked once more with the retry hint,
+  // then the `……` seed — no temperature to climb, and a chat model is not
+  // continued from a seed.
+  if (opts.deps.chat !== undefined) {
+    const once = await runPhaseTwo({
+      deps: opts.deps,
+      record: opts.record,
+      priorTurnLength: opts.priorTurnLength,
+      surface: "speech",
+      signal: opts.signal,
+      isSpeechRetry: true,
+      ...(opts.recap !== undefined ? { recap: opts.recap } : {}),
+      recapBoundaryIndex: opts.recapBoundaryIndex ?? 0,
+      retryAttemptIndex: 0,
+      retryCause: cause,
+      deferStreaming: true,
+    });
+    return retryCause(once.text) === undefined
+      ? once
+      : { surface: "speech", text: FINAL_RETRY_BODY_SEED };
+  }
   let result: { surface: Surface; text: string } = {
     surface: "speech",
     text: "",
@@ -418,6 +439,9 @@ export async function recoverEmptyThought(opts: {
   cause?: RetryCause;
 }): Promise<{ surface: Surface; text: string }> {
   let cause: RetryCause = opts.cause ?? "empty";
+  // On a chat model an empty thought is not asked for again (ADR 0088 §15):
+  // the reply's speech, if it had one, is still waiting for the speech call.
+  if (opts.deps.chat !== undefined) return { surface: "thought", text: "" };
   let result: { surface: Surface; text: string } = {
     surface: "thought",
     text: "",

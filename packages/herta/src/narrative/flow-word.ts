@@ -79,6 +79,12 @@ function framed(post: FlowWordPost): FlowWordPost {
 }
 
 /** The whole prompt: Flow's frame with its examples, then this post. */
+/** The frame her word is asked for in on a chat model (ADR 0088 §16):
+ *  Flow's document goes as the one message, her word is the reply. */
+export function flowChatFrame(lang: PromptLang): string {
+  return (promptAssetsFor(lang).flow.chat_frame ?? "").trimEnd();
+}
+
 export function flowWordPrompt(post: FlowWordPost, lang: PromptLang): string {
   const frame = (promptAssetsFor(lang).flow.word ?? "").trimEnd();
   const p = framed(post);

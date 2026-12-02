@@ -8,6 +8,12 @@ import {
   estimatePromptTokens,
   reportUsageNote,
 } from "@herta/core";
+import {
+  type ChatCompletion,
+  chatAttachment,
+  chatCompletion,
+} from "./actor-chat.js";
+import { joinStaticPrefix } from "./actor-prompt.js";
 import { makeFireAnswer, makeFireBeat } from "./actor-turn-beat.js";
 import {
   ActorTurnAbortedError,
@@ -22,7 +28,7 @@ import {
   startFirstPassJudge,
   wouldDispatch,
 } from "./actor-turn-judges.js";
-import { thoughtBeforeSpeechTag } from "./actor-turn-prompts.js";
+import { resolveHints, thoughtBeforeSpeechTag } from "./actor-turn-prompts.js";
 import {
   abandonController,
   armAbortFlush,
@@ -234,7 +240,10 @@ async function recoverFromVeto(ctx: {
     // reason-bearing respeak below, so the veto path never gets
     // WORSE than the pre-rethink behavior.
     let rethinkCommitted = false;
-    if (supervisorVerdict.reason !== undefined) {
+    // On a chat model the veto is answered by one more reply carrying the
+    // veto note (ADR 0088 §15): a rethink is a thought, which Claude is
+    // never asked for, and on one reply it would be a whole reply more.
+    if (supervisorVerdict.reason !== undefined && deps.chat === undefined) {
       try {
         const rethinkResult = await runPhaseTwo({
           deps,
@@ -562,9 +571,10 @@ export async function runActorCompletionTurn(
   const sizes: number[] = [];
   const ownHook = deps.onCompletionPrompt;
   const window = deps.promptWindowTokens ?? ACTOR_WINDOW_TOKENS;
+  const chat = deps.chat !== undefined ? onChat(deps) : undefined;
   try {
     return await runTurn(state, userText, {
-      ...deps,
+      ...(chat?.deps ?? deps),
       onCompletionPrompt: (prompt) => {
         const size = estimatePromptTokens(prompt);
         sizes.push(size);
@@ -575,6 +585,7 @@ export async function runActorCompletionTurn(
       },
     });
   } finally {
+    chat?.adapter.dispose();
     if (sizes.length > 0) {
       const cfg = deps.recap?.config;
       reportUsageNote({
@@ -586,6 +597,45 @@ export async function runActorCompletionTurn(
       });
     }
   }
+}
+
+/**
+ * The turn's deps on a chat model (ADR 0088 §11–§15): her completion calls
+ * go through `chatCompletion` over the chat provider; the plain thought and
+ * speech take the chat forms' format notes; the mood notes move to where a
+ * chat model reads them (`chatAttachment`). Nothing is speculated: a guess
+ * the router overrules would be a whole reply thrown away.
+ */
+function onChat(deps: ActorTurnDeps): {
+  readonly deps: ActorTurnDeps;
+  readonly adapter: ChatCompletion;
+} {
+  const chat = deps.chat as NonNullable<ActorTurnDeps["chat"]>;
+  const adapter = chatCompletion({
+    provider: chat.provider,
+    form: chat.form,
+    frames: {
+      thought: chat.hints.oneReplyFrame,
+      speech: chat.hints.speechFrame,
+    },
+    prefix: joinStaticPrefix(deps.staticPrefix),
+  });
+  const { thoughtSpeculation, attachedMetaThink, ...rest } = deps;
+  thoughtSpeculation?.discard();
+  const attached = chatAttachment(attachedMetaThink, chat.form);
+  return {
+    adapter,
+    deps: {
+      ...rest,
+      provider: adapter,
+      hints: {
+        ...resolveHints(deps),
+        phase2Thought: chat.hints.oneReplyFormat,
+        phase2Speech: chat.hints.speechFormat,
+      },
+      ...(attached !== undefined ? { attachedMetaThink: attached } : {}),
+    },
+  };
 }
 
 async function runTurn(
@@ -739,8 +789,13 @@ async function runTurn(
     // back empty, give up on thinking for this turn and produce a
     // speech directly. Prevents an infinite spin on the same thought
     // prompt when the model keeps emitting `（/我 想）` at position 0.
+    //
+    // Her speech alone on a chat model that is never asked for a thought
+    // (Claude, ADR 0088 §12): every iteration is speech.
     const forceSpeech =
-      consecutiveThoughts >= 1 || consecutiveEmptyThoughtIters >= 1;
+      deps.chat?.form === "speech-only" ||
+      consecutiveThoughts >= 1 ||
+      consecutiveEmptyThoughtIters >= 1;
 
     // Slice 13.3: Herta ALWAYS thinks before speaking. There's no RNG and no
     // model-decide branch — the soft guard alternates: iteration 1 = thought,

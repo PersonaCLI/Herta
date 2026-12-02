@@ -21,7 +21,7 @@
 // The live 废案 corpus stays file-based in <workspace>/.herta/narrative/
 // (Tier 2 — mutable memory the Dream system owns); the seeds compiled here
 // are the canonical copies materialized into fresh workspaces.
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -88,6 +88,18 @@ function compileTree(dirName) {
       preThink: dirRecord(join("meta_think", "pre_think"), stem),
       preSpeak: dirRecord(join("meta_think", "pre_speak"), stem),
     },
+    // The mood notes for a chat model (ADR 0088 §14): a tree of its own,
+    // present only where a set has been written. The zh set is the owner's
+    // notes rewritten so they hold no line a model can lift; no en set is
+    // drafted yet, and an en session on a chat model runs without notes.
+    ...(existsSync(join(promptsDir, "meta_think_chat"))
+      ? {
+          metaThinkChat: {
+            preThink: dirRecord(join("meta_think_chat", "pre_think"), stem),
+            preSpeak: dirRecord(join("meta_think_chat", "pre_speak"), stem),
+          },
+        }
+      : {}),
     // Keyed by FULL filename: the picker's time-band extraction and the
     // opening→voice-clip pairing both key on the filename.
     openings: dirRecord("openings"),
@@ -157,6 +169,39 @@ checkKeyParity(
   assets.metaThink.preSpeak,
   assetsEn.metaThink.preSpeak,
 );
+// The chat notes are the one group a language may lack (see compileTree):
+// where both have them, they must match.
+if (
+  assets.metaThinkChat !== undefined &&
+  assetsEn.metaThinkChat !== undefined
+) {
+  checkKeyParity(
+    "metaThinkChat.preThink",
+    assets.metaThinkChat.preThink,
+    assetsEn.metaThinkChat.preThink,
+  );
+  checkKeyParity(
+    "metaThinkChat.preSpeak",
+    assets.metaThinkChat.preSpeak,
+    assetsEn.metaThinkChat.preSpeak,
+  );
+}
+for (const [label, a] of [
+  ["zh", assets],
+  ["en", assetsEn],
+]) {
+  if (a.metaThinkChat === undefined) continue;
+  checkKeyParity(
+    `metaThinkChat (${label}) against metaThink`,
+    a.metaThink.preThink,
+    a.metaThinkChat.preThink,
+  );
+  checkKeyParity(
+    `metaThinkChat (${label}) against metaThink`,
+    a.metaThink.preSpeak,
+    a.metaThinkChat.preSpeak,
+  );
+}
 checkKeyParity("openings", assets.openings, assetsEn.openings);
 checkKeyParity("feianSeeds", assets.feianSeeds, assetsEn.feianSeeds);
 checkKeyParity("flow", assets.flow, assetsEn.flow);
@@ -183,6 +228,12 @@ export interface PromptAssets {
     /** Mood-state pre-think preambles, keyed by state name. */
     readonly preThink: Readonly<Record<string, string>>;
     /** Mood-state pre-speak preambles, keyed by state name. */
+    readonly preSpeak: Readonly<Record<string, string>>;
+  };
+  /** The mood notes for a chat model (ADR 0088 §14), keyed like
+   *  \`metaThink\`; absent where no set is written (en, for now). */
+  readonly metaThinkChat?: {
+    readonly preThink: Readonly<Record<string, string>>;
     readonly preSpeak: Readonly<Record<string, string>>;
   };
   /** Opening scenes, keyed by full filename (band + voice-clip pairing). */

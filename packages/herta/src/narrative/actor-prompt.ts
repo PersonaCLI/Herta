@@ -317,7 +317,7 @@ function serializeRecordWithAttachment(opts: {
  * (e.g.) test fixtures pass empty env/fewShots — byte-identical to
  * the pre-refactor flat string for equivalent non-empty inputs.
  */
-function joinStaticPrefix(prefix: StaticHertaPrefix): string {
+export function joinStaticPrefix(prefix: StaticHertaPrefix): string {
   const parts: string[] = [];
   if (prefix.bio.length > 0) parts.push(prefix.bio);
   for (const fs of prefix.fewShots) {

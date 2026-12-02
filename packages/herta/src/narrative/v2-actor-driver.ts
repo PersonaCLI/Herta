@@ -11,6 +11,7 @@ import type {
   TerminalRecordBlock,
   V2RecordPersister,
 } from "@herta/core";
+import { type ActorChat, type ChatHints, NO_META_THINK } from "./actor-chat.js";
 import type { ActorHints } from "./actor-hints.js";
 import type { StaticHertaPrefix } from "./actor-prompt.js";
 import {
@@ -122,6 +123,22 @@ export interface V2ActorDriverDeps {
    *  once at a turn's start, so every call of the turn — thought, speech,
    *  beats, retries — uses the model the turn began with. */
   readonly model: string | (() => string);
+  /**
+   * The chat model a turn on `model` runs on, or undefined for DeepSeek's
+   * completion mode (ADR 0088 §11). Asked once per turn, with the turn's
+   * model. Absent: every turn is a completion turn.
+   */
+  readonly chat?: (model: string) => ActorChat | undefined;
+  /** The chat forms' frames and format notes (`loadChatHints`). Required
+   *  for a chat turn: without them `chat` is not consulted. */
+  readonly chatHints?: ChatHints;
+  /** The mood notes for a chat model (`loadChatMetaThinkCorpus`). Absent or
+   *  empty: a chat turn runs without notes. */
+  readonly chatMetaThinkCorpus?: MetaThinkCorpus;
+  /** The model the composer's prediction runs on, or a getter for it. It is
+   *  a completion call, so it stays on DeepSeek while Herta runs on a chat
+   *  model (ADR 0088 §17, step 4). Absent: Herta's own model. */
+  readonly predictionModel?: string | (() => string);
   /** Structured static Herta prefix. See `StaticHertaPrefix` in
    *  `@herta/herta`'s narrative/actor-prompt. */
   readonly staticPrefix: StaticHertaPrefix;
@@ -313,6 +330,8 @@ export class V2ActorDriver {
    * turns. See `AttachedMetaThink` JSDoc for the full contract.
    */
   private attachedMetaThink: AttachedMetaThink | null = null;
+  /** The corpus `attachedMetaThink` was resolved from (ADR 0088 §14). */
+  private attachedCorpus: MetaThinkCorpus | null = null;
   /**
    * A submitted turn completed and nothing has replaced the record since —
    * the one state a composer prediction is made in. The opening never sets
@@ -500,6 +519,18 @@ export class V2ActorDriver {
     // One model for the whole turn (ADR 0081): a Settings change lands at
     // the next turn, never between this turn's calls.
     const model = this.modelNow();
+    // And one way of asking it (ADR 0088 §11): completion, or a chat model
+    // with its own mood notes.
+    const chatBase =
+      this.deps.chatHints !== undefined ? this.deps.chat?.(model) : undefined;
+    const chat =
+      chatBase !== undefined && this.deps.chatHints !== undefined
+        ? { ...chatBase, hints: this.deps.chatHints }
+        : undefined;
+    const corpus =
+      chat !== undefined
+        ? (this.deps.chatMetaThinkCorpus ?? NO_META_THINK)
+        : this.deps.metaThinkCorpus;
 
     // Slice 13: classify intent before the actor runs. Router failure
     // is non-fatal — we keep the prior state and proceed.
@@ -582,8 +613,9 @@ export class V2ActorDriver {
     // compaction turn's summarizer outlasts it), the message pre-empts a
     // dispatch (the record will have moved on before Herta thinks), or the
     // turn is already cancelled.
-    const corpusActive = corpusHasContent(this.deps.metaThinkCorpus);
+    const corpusActive = corpusHasContent(corpus);
     const speculation =
+      chat === undefined &&
       this.deps.speculativeThought === true &&
       !preempts &&
       !routerSettled &&
@@ -594,7 +626,7 @@ export class V2ActorDriver {
               model,
               staticPrefix: this.staticPrefix,
               attachedMetaThink: corpusActive
-                ? this.planMetaThink(this.currentIntentState).attachment
+                ? this.planMetaThink(this.currentIntentState, corpus).attachment
                 : undefined,
               lang: this.deps.lang ?? "zh",
               ...(this.deps.hints !== undefined
@@ -684,9 +716,10 @@ export class V2ActorDriver {
     // same value), saving a redundant resolve. `loadRecord` resets
     // the attachment to null so the next turn rebuilds from scratch.
     if (corpusActive) {
-      const planned = this.planMetaThink(this.currentIntentState);
+      const planned = this.planMetaThink(this.currentIntentState, corpus);
       this.attachedMetaThink = planned.attachment;
       this.turnsSinceSpeakAnchor = planned.turnsSinceSpeakAnchor;
+      this.attachedCorpus = corpus;
     }
 
     let result: { record: TerminalRecord };
@@ -694,6 +727,7 @@ export class V2ActorDriver {
       result = await runActorCompletionTurn({ record: this.record }, text, {
         provider: this.deps.provider,
         model,
+        ...(chat !== undefined ? { chat } : {}),
         staticPrefix: this.staticPrefix,
         bus: this.deps.bus,
         runtimeFactory: this.deps.runtimeFactory,
@@ -788,26 +822,23 @@ export class V2ActorDriver {
    * returned. The three branches are the ones `runTurn` used to run inline
    * (asymmetric anchoring — see the comment at the call site).
    */
-  private planMetaThink(state: MoodState): {
+  private planMetaThink(
+    state: MoodState,
+    corpus: MetaThinkCorpus,
+  ): {
     readonly attachment: AttachedMetaThink;
     readonly turnsSinceSpeakAnchor: number;
   } {
-    const prev = this.attachedMetaThink;
+    // Notes from another corpus (the model moved between DeepSeek and a chat
+    // model, ADR 0088 §14) are not kept: the turn starts a fresh attachment.
+    const prev = this.attachedCorpus === corpus ? this.attachedMetaThink : null;
     const at = this.record.length;
     const fresh = (): AttachedMetaThink => ({
       state,
       beforeThinkIndex: at,
       beforeSpeakIndex: at + 2,
-      preThinkText: resolveMetaThink(
-        this.deps.metaThinkCorpus,
-        "thought",
-        state,
-      ),
-      preSpeakText: resolveMetaThink(
-        this.deps.metaThinkCorpus,
-        "speech",
-        state,
-      ),
+      preThinkText: resolveMetaThink(corpus, "thought", state),
+      preSpeakText: resolveMetaThink(corpus, "speech", state),
     });
     // State change (or first turn): fresh anchors at current record
     // positions, fresh corpus lookups, counter reset.
@@ -1001,10 +1032,16 @@ export class V2ActorDriver {
     // Her page on the Trailblazer from the prefix she reads — refreshed
     // with it after a dream pass (ADR 0076).
     const notes = trailblazerNotesOf(this.staticPrefix.fewShots, lang);
+    const pm = this.deps.predictionModel;
     return predictNextUserMessage(
       {
         provider: this.deps.provider,
-        model: this.modelNow(),
+        model:
+          pm === undefined
+            ? this.modelNow()
+            : typeof pm === "function"
+              ? pm()
+              : pm,
         record: this.record,
         lang,
         ...(notes !== undefined ? { notes } : {}),

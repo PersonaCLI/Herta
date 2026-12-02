@@ -1,4 +1,17 @@
 export {
+  type ActorChat,
+  type ActorChatTurn,
+  type ChatCompletion,
+  type ChatForm,
+  type ChatHints,
+  chatAttachment,
+  chatCompletion,
+  chatRequestOf,
+  loadChatHints,
+  loadChatMetaThinkCorpus,
+  NO_META_THINK,
+} from "./narrative/actor-chat.js";
+export {
   type ActorHints,
   DEFAULT_ACTOR_HINTS,
   defaultActorHintsFor,
@@ -58,6 +71,7 @@ export {
   type FlowWordDeps,
   type FlowWordJudge,
   type FlowWordPost,
+  flowChatFrame,
   flowJudgeVerdict,
   flowWordJudge,
   flowWordPrompt,

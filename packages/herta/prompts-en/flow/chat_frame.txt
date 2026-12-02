@@ -1,0 +1,1 @@
+What follows is a record. You do one thing: continue it by writing her remark on the last broadcast, between （我 说） and （/我 说）. Output only that one block, （我 说）……（/我 说）, in the format the record already uses; no explanation, nothing else.

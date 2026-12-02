@@ -1,11 +1,9 @@
-import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
+import { type CSSProperties, useEffect, useState } from "react";
 import { useHertaBridge } from "../../context/HertaBridgeContext.js";
 import { useT } from "../../i18n/LocaleProvider.js";
 import type {
-  DeepSeekKeyStatus,
   MiniMaxRefusalState,
   MiniMaxVoiceError,
-  SetKeyResult,
   VoiceEngine,
   VoiceModelFailure,
 } from "../../ipc/bridge-types.js";
@@ -13,6 +11,7 @@ import { applyVoiceVolume, stopAllVoice } from "../../voice/play-voice.js";
 import { useVoiceMuted } from "../../voice/useVoiceMuted.js";
 import { useVoiceVolume } from "../../voice/useVoiceVolume.js";
 import { setVoiceMuted, setVoiceVolume } from "../../voice/voice-prefs.js";
+import { KeyRow } from "./KeyRow.js";
 import { Select } from "./Select.js";
 import { SettingRow } from "./SettingRow.js";
 import { useRememberedSetting } from "./settings-snapshot.js";
@@ -123,178 +122,6 @@ function HelpTip(p: {
         {p.text}
       </span>
     </span>
-  );
-}
-
-interface KeyRowProps {
-  readonly title: string;
-  /** Rendered after the title — the help "?" for the row that needs it. */
-  readonly help?: ReactNode;
-  readonly description: ReactNode;
-  readonly placeholder: string;
-  readonly ariaLabel: string;
-  /** Masked status, null until the first read lands. */
-  readonly status: DeepSeekKeyStatus | null;
-  /** The clone's last failure blamed this key: it reads 密钥无效. */
-  readonly refused: boolean;
-  /** The account behind this key is out of balance (ADR 0062 §5). */
-  readonly outOfBalance?: boolean;
-  /** Saved while the platform could not check it, and nothing has proven
-   *  it since: it reads 未核对. */
-  readonly unchecked: boolean;
-  readonly save: ((key: string) => Promise<SetKeyResult>) | undefined;
-  readonly clear:
-    | (() => Promise<{ readonly status: DeepSeekKeyStatus }>)
-    | undefined;
-  readonly onStatus: (status: DeepSeekKeyStatus) => void;
-  readonly onUnverified: (unverified: boolean) => void;
-}
-
-/** One MiniMax key: the row with its masked status, the form under it, the
- *  delete link, and the notes a save can leave. The pay-as-you-go key and
- *  the token-plan key (ADR 0062 §1.8) are two of these. */
-function KeyRow(p: KeyRowProps): JSX.Element {
-  const t = useT();
-  const [draft, setDraft] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const [rejected, setRejected] = useState(false);
-  const busy = saving || deleting;
-  const status = p.status;
-  const refusedLabel = p.outOfBalance
-    ? t("voice.minimaxKeyQuota")
-    : t("voice.minimaxKeyRejected");
-
-  const onSave = (): void => {
-    const key = draft.trim();
-    if (p.save === undefined || key.length === 0 || saving) return;
-    setSaving(true);
-    setFailed(false);
-    setRejected(false);
-    p.onUnverified(false);
-    void p
-      .save(key)
-      .then((r) => {
-        if (!r.ok) {
-          setRejected(true);
-          return;
-        }
-        p.onStatus(r.status);
-        setDraft("");
-        p.onUnverified(r.unverified);
-      })
-      .catch(() => setFailed(true))
-      .finally(() => setSaving(false));
-  };
-
-  const onDelete = (): void => {
-    if (p.clear === undefined || deleting) return;
-    setDeleting(true);
-    setFailed(false);
-    void p
-      .clear()
-      .then((r) => {
-        p.onStatus(r.status);
-        p.onUnverified(false);
-      })
-      .catch(() => setFailed(true))
-      .finally(() => setDeleting(false));
-  };
-
-  // One card row like every other setting (owner 2026-09-08: a card with a
-  // form hanging under it read as two things). The field lives INSIDE the
-  // row, under the description; the masked status and the delete link sit
-  // in the control column; a note a save leaves stays inside the row too,
-  // so the card group never breaks. The row is a `.settings-row` itself so
-  // it fuses with its neighbours.
-  const state =
-    status === null ? (
-      <span className="settings-key-state is-muted">
-        {t("deepseek.checking")}
-      </span>
-    ) : status.set && (p.refused || p.outOfBalance) ? (
-      <span className="settings-key-state is-rejected">
-        {refusedLabel} · …{status.hint}
-      </span>
-    ) : status.set && p.unchecked ? (
-      <span className="settings-key-state is-muted">
-        {t("voice.minimaxKeyUnchecked")} · …{status.hint}
-      </span>
-    ) : status.set ? (
-      <span className="settings-key-state is-connected">
-        <span className="settings-key-dot" aria-hidden="true" />
-        {t("deepseek.connected")} · …{status.hint}
-      </span>
-    ) : (
-      <span className="settings-key-state is-muted">{t("deepseek.noKey")}</span>
-    );
-
-  return (
-    <div className="settings-row settings-row--key">
-      <div className="settings-row-text">
-        <p className="settings-row-title">
-          {p.title}
-          {p.help}
-        </p>
-        <p className="settings-row-desc">{p.description}</p>
-        <div className="settings-key-inline">
-          <input
-            type="password"
-            className="settings-key-input is-compact"
-            placeholder={status?.set ? t("deepseek.replaceKey") : p.placeholder}
-            aria-label={p.ariaLabel}
-            autoComplete="off"
-            spellCheck={false}
-            value={draft}
-            disabled={busy}
-            onChange={(e) => {
-              setDraft(e.target.value);
-              setRejected(false);
-            }}
-            onKeyDown={(e) => {
-              if (e.nativeEvent.isComposing) return;
-              if (e.key === "Enter") {
-                e.preventDefault();
-                onSave();
-              }
-            }}
-          />
-          <button
-            type="button"
-            className="settings-key-save is-compact"
-            disabled={draft.trim().length === 0 || busy}
-            onClick={onSave}
-          >
-            {saving ? t("deepseek.verifying") : t("deepseek.save")}
-          </button>
-        </div>
-        {rejected && (
-          <p className="settings-note is-error is-inline">
-            {t("voice.minimaxRejected")}
-          </p>
-        )}
-        {failed && (
-          <p className="settings-note is-inline">{t("common.couldntSave")}</p>
-        )}
-        {status?.set && !status.encrypted && (
-          <p className="settings-note is-inline">{t("deepseek.unencrypted")}</p>
-        )}
-      </div>
-      <div className="settings-row-control settings-key-control">
-        {state}
-        {status?.set && (
-          <button
-            type="button"
-            className="settings-key-delete is-inline"
-            disabled={busy}
-            onClick={onDelete}
-          >
-            {deleting ? t("deepseek.deleting") : t("voice.keyDelete")}
-          </button>
-        )}
-      </div>
-    </div>
   );
 }
 
@@ -564,6 +391,14 @@ export function VoiceSettings(): JSX.Element {
   const quotaBlamed: "api" | "plan" | null =
     refusal !== null && refusal.reason === "quota" ? refusal.key : null;
   const blamed = speechBlamed ?? cloneBlamed;
+  // What a key's status reads when the platform turned it down: out of
+  // balance (the key is fine), else 密钥无效.
+  const refusalOf = (key: "api" | "plan"): { refusal?: string } =>
+    quotaBlamed === key
+      ? { refusal: t("voice.minimaxKeyQuota") }
+      : blamed === key
+        ? { refusal: t("voice.minimaxKeyRejected") }
+        : {};
   // A key stored while the platform could not be reached is not 已连接 —
   // nobody has checked it. The clone made right after either proves it
   // (ready → connected) or says what went wrong on its own line.
@@ -670,9 +505,9 @@ export function VoiceSettings(): JSX.Element {
                 placeholder="sk-api-…"
                 ariaLabel={t("voice.minimaxKeyAria")}
                 status={mmKey}
-                refused={blamed === "api"}
-                outOfBalance={quotaBlamed === "api"}
+                {...refusalOf("api")}
                 unchecked={keyUnchecked}
+                rejectedNote={t("voice.minimaxRejected")}
                 save={bridge.setMiniMaxKey}
                 clear={bridge.clearMiniMaxKey}
                 onStatus={setMmKey}
@@ -685,9 +520,9 @@ export function VoiceSettings(): JSX.Element {
                   placeholder="sk-cp-…"
                   ariaLabel={t("voice.minimaxPlanKeyAria")}
                   status={mmPlanKey}
-                  refused={blamed === "plan"}
-                  outOfBalance={quotaBlamed === "plan"}
+                  {...refusalOf("plan")}
                   unchecked={planUnverified}
+                  rejectedNote={t("voice.minimaxRejected")}
                   save={bridge.setMiniMaxPlanKey}
                   clear={bridge.clearMiniMaxPlanKey}
                   onStatus={setMmPlanKey}

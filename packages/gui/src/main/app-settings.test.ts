@@ -3,14 +3,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  chosenModel,
   dreamEnabled,
   effectiveModels,
   isBackendThinking,
-  isModelChoice,
-  normalizeModelChoice,
+  type KeyedProviders,
   readAppSettings,
   writeAppSettings,
 } from "./app-settings.js";
+
+const onlyDeepSeek: KeyedProviders = (p) => p === "deepseek";
+const everyone: KeyedProviders = () => true;
 
 describe("app-settings", () => {
   let dir = "";
@@ -107,13 +110,13 @@ describe("app-settings", () => {
     expect(isBackendThinking(5)).toBe(false);
   });
 
-  it("models round-trips, a malformed models section falls back to {}, and isModelChoice accepts exactly the two names (2026-08-17; renamed 2026-09-10)", async () => {
+  it("models round-trips, and a malformed models section falls back to {} (2026-08-17)", async () => {
     const ws = mk();
     await writeAppSettings(ws, {
-      models: { actor: "deepseek-flash", backend: "deepseek-v4-pro" },
+      models: { actor: "deepseek-flash", backend: "claude-opus-5-5" },
     });
     expect(await readAppSettings(ws)).toEqual({
-      models: { actor: "deepseek-flash", backend: "deepseek-v4-pro" },
+      models: { actor: "deepseek-flash", backend: "claude-opus-5-5" },
     });
     writeFileSync(
       join(ws, ".herta", "settings.json"),
@@ -121,38 +124,59 @@ describe("app-settings", () => {
       "utf-8",
     );
     expect(await readAppSettings(ws)).toEqual({});
-    expect(isModelChoice("deepseek-v4-pro")).toBe(true);
-    expect(isModelChoice("deepseek-flash")).toBe(true);
-    // The completion endpoint 400s on anything else (deepseek-v4-base did).
-    expect(isModelChoice("deepseek-v4-base")).toBe(false);
-    expect(isModelChoice("flash")).toBe(false);
-    expect(isModelChoice(undefined)).toBe(false);
-    // The 2026-08 names are not CURRENT names — this guard is for what the
-    // pane may write; readers fold them through normalizeModelChoice.
-    expect(isModelChoice("deepseek-v4-flash")).toBe(false);
-    expect(isModelChoice("deepseek-v4-flash-vision-exp")).toBe(false);
   });
 
-  it("a settings.json from before the 2026-09 rename reads as the flash — never as the Pro default (normalizeModelChoice)", async () => {
-    // DeepSeek retired `deepseek-v4-flash` and `deepseek-v4-flash-vision-exp`
-    // (both served by V4.1 Flash now). A file the 2026-08 pane wrote keeps
-    // meaning "flash", and the old 板砖-only vision row folds into the same
-    // name, since the flash itself reads images (ADR 0048 §5b).
-    expect(normalizeModelChoice("deepseek-v4-flash")).toBe("deepseek-flash");
-    expect(normalizeModelChoice("deepseek-v4-flash-vision-exp")).toBe(
+  it("a role reads a current catalog name it takes, and a retired one as its successor (ADR 0088 §3)", () => {
+    expect(chosenModel("deepseek-v4-pro", "herta", everyone)).toBe(
+      "deepseek-v4-pro",
+    );
+    // A settings.json from before the 2026-09 rename reads as the flash —
+    // never as the Pro default, at Pro prices.
+    expect(chosenModel("deepseek-v4-flash", "herta", everyone)).toBe(
       "deepseek-flash",
     );
-    expect(normalizeModelChoice("deepseek-flash")).toBe("deepseek-flash");
-    expect(normalizeModelChoice("deepseek-v4-pro")).toBe("deepseek-v4-pro");
-    expect(normalizeModelChoice("deepseek-v4-base")).toBeUndefined();
-    expect(normalizeModelChoice(undefined)).toBeUndefined();
-    expect(normalizeModelChoice(5)).toBeUndefined();
+    expect(
+      chosenModel("deepseek-v4-flash-vision-exp", "banzhuan", everyone),
+    ).toBe("deepseek-flash");
+    expect(chosenModel("claude-opus-5", "banzhuan", everyone)).toBe(
+      "claude-opus-5-5",
+    );
+    // Not a name the app knows, or not one the role takes (Herta stays on
+    // DeepSeek until ADR 0088's step 3).
+    expect(chosenModel("deepseek-v4-base", "herta", everyone)).toBeUndefined();
+    expect(chosenModel("claude-opus-5-5", "herta", everyone)).toBeUndefined();
+    expect(chosenModel(undefined, "banzhuan", everyone)).toBeUndefined();
+    expect(chosenModel(5, "banzhuan", everyone)).toBeUndefined();
+  });
 
-    const ws = mk();
-    await writeAppSettings(ws, {
-      models: { actor: "deepseek-v4-pro", backend: "deepseek-flash" },
+  it("a model whose provider has no key reads as the default, and the file keeps the choice", () => {
+    const settings = {
+      models: { actor: "deepseek-flash", backend: "gpt-6.2-sol" },
+    };
+    const env = {};
+    expect(effectiveModels(settings, env, onlyDeepSeek)).toMatchObject({
+      actorModel: "deepseek-flash",
+      backendModel: "deepseek-flash",
     });
-    expect((await readAppSettings(ws)).models?.backend).toBe("deepseek-flash");
+    expect(effectiveModels(settings, env, everyone).backendModel).toBe(
+      "gpt-6.2-sol",
+    );
+    // The env override is the dev knob, and wins either way.
+    expect(
+      effectiveModels(
+        settings,
+        { HERTA_BACKEND_MODEL: "gemini-4-neon" },
+        onlyDeepSeek,
+      ).backendModel,
+    ).toBe("gemini-4-neon");
+  });
+
+  it("nothing chosen runs Herta on Pro and 板砖 on the flash", () => {
+    expect(effectiveModels({}, {})).toEqual({
+      actorModel: "deepseek-v4-pro",
+      backendModel: "deepseek-flash",
+      thinking: "high",
+    });
   });
 
   it("read + merge + write preserves unrelated keys (the handler pattern)", async () => {

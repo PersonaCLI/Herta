@@ -1,20 +1,14 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useHertaBridge } from "../../context/HertaBridgeContext.js";
 import { useSessionSelector } from "../../hooks/useSessionSelector.js";
 import { useT } from "../../i18n/LocaleProvider.js";
-import type { ModelChoice, ModelConfig } from "../../ipc/bridge-types.js";
-import { Select } from "./Select.js";
-import { SettingRow } from "./SettingRow.js";
 import { useRememberedSetting } from "./settings-snapshot.js";
 
-const DEFAULT_MODELS: ModelConfig = {
-  actor: "deepseek-v4-pro",
-  backend: "deepseek-flash",
-};
-
 /**
- * The DeepSeek API-key section. Reads the masked status on mount (the raw key
- * never leaves the main process); lets the user set/replace and delete the key.
+ * The DeepSeek API-key section, at the head of Settings → API 密钥 (ADR 0088
+ * §20: its key is the one the app requires; the models moved to Settings →
+ * 模型). Reads the masked status on mount (the raw key never leaves the main
+ * process); lets the user set/replace and delete the key.
  * Live-apply — a change takes effect on the NEXT turn with no restart, so there
  * is no restart note. Save and Delete are disabled while a turn is in flight
  * (changing the key mid-turn would 401 a running request). See the
@@ -48,62 +42,6 @@ export function DeepSeekSettings(): JSX.Element {
   const [unverified, setUnverified] = useState(false);
   // Any in-flight key op (or a running turn) locks both controls.
   const locked = busy || saving || deleting;
-
-  // Per-stage model rows (2026-08-17). An optional setting, same
-  // contract and same optimistic / latest-wins / snap-back shape as the
-  // Coprocessor thinking row (BanzhuanSettings). Live (ADR 0081): main hands
-  // the saved choice to the running host — Herta's next turn, 板砖's next
-  // dispatch.
-  const modelsSupported = bridge.settingKeys.includes("model");
-  // Pre-load optimistic state = the real handler's defaults (actor Pro,
-  // owner 2026-08-17; backend the flash — the vision-capable one since the
-  // 2026-09 rename, ADR 0048 §5a/§5b), so the pills never flash a wrong
-  // selection while the read is in flight. Keep in lockstep with main's
-  // `settingRows().model` and buildConfig — three statements of
-  // one default. The last-known choice wins over it on the first frame
-  // (settings-snapshot.ts) — a user on Flash/Flash saw Pro for a beat.
-  const [models, setModels] = useRememberedSetting(
-    bridge,
-    "deepseek.models",
-    DEFAULT_MODELS,
-  );
-  const [modelsFailed, setModelsFailed] = useState(false);
-  const [modelsLoadFailed, setModelsLoadFailed] = useState(false);
-  const modelsTouchedRef = useRef(false);
-  const modelsWriteSeqRef = useRef(0);
-
-  useEffect(() => {
-    if (!bridge.settingKeys.includes("model")) return;
-    let alive = true;
-    bridge.getSetting("model").then(
-      (c) => {
-        if (alive && !modelsTouchedRef.current) setModels(c);
-      },
-      () => {
-        if (alive) setModelsLoadFailed(true);
-      },
-    );
-    return () => {
-      alive = false;
-    };
-  }, [bridge, setModels]);
-
-  // Both stages pick from the same two names (the flash reads images since
-  // the 2026-09 API), so one handler serves both rows.
-  const onModel = (stage: keyof ModelConfig, next: ModelChoice): void => {
-    const prev = models;
-    const nextCfg: ModelConfig = { ...models, [stage]: next };
-    modelsWriteSeqRef.current += 1;
-    const seq = modelsWriteSeqRef.current;
-    modelsTouchedRef.current = true;
-    setModels(nextCfg);
-    setModelsFailed(false);
-    void bridge.setSetting("model", nextCfg).catch(() => {
-      if (seq !== modelsWriteSeqRef.current) return;
-      setModels(prev);
-      setModelsFailed(true);
-    });
-  };
 
   useEffect(() => {
     let alive = true;
@@ -240,53 +178,6 @@ export function DeepSeekSettings(): JSX.Element {
       )}
       {status?.set && !status.encrypted && (
         <p className="settings-note">{t("deepseek.unencrypted")}</p>
-      )}
-
-      {modelsSupported && (
-        <>
-          <p className="settings-intro settings-models-intro">
-            {t("deepseek.models.intro")}
-          </p>
-          <SettingRow
-            title={t("deepseek.model.actor")}
-            description={t("deepseek.model.actorDesc")}
-            control={
-              <Select<ModelChoice>
-                value={models.actor}
-                ariaLabel={t("deepseek.model.actor")}
-                options={[
-                  { value: "deepseek-v4-pro", label: t("deepseek.model.pro") },
-                  { value: "deepseek-flash", label: t("deepseek.model.flash") },
-                ]}
-                onChange={(v) => onModel("actor", v)}
-              />
-            }
-          />
-          <SettingRow
-            title={t("deepseek.model.backend")}
-            description={t("deepseek.model.backendDesc")}
-            control={
-              // The same two names as the actor's row: since the 2026-09 API
-              // the flash itself reads images (ADR 0048 §5b), so the
-              // 板砖-only "Flash 视觉版" row of 2026-08 is gone.
-              <Select<ModelChoice>
-                value={models.backend}
-                ariaLabel={t("deepseek.model.backend")}
-                options={[
-                  { value: "deepseek-v4-pro", label: t("deepseek.model.pro") },
-                  { value: "deepseek-flash", label: t("deepseek.model.flash") },
-                ]}
-                onChange={(v) => onModel("backend", v)}
-              />
-            }
-          />
-          {modelsFailed && (
-            <p className="settings-note">{t("common.couldntSave")}</p>
-          )}
-          {!modelsFailed && modelsLoadFailed && (
-            <p className="settings-note">{t("settings.loadFailed")}</p>
-          )}
-        </>
       )}
     </>
   );

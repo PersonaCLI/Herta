@@ -63,6 +63,8 @@ import type {
   CreateSessionOpts,
   ListSessionsOpts,
   OpenSessionOpts,
+  OtherProvider,
+  OtherProviderKeys,
   RenameSessionResult,
   Session,
   SessionExportSource,
@@ -95,6 +97,8 @@ class SessionHostImpl implements SessionHost {
    *  (no-key onboarding / Settings). Each session reads it through a getter, so
    *  a change takes effect on the NEXT turn with no restart. */
   private readonly keyHolder: { current: string };
+  /** The other providers' live keys (ADR 0088), read by 板砖's dispatch. */
+  private readonly providerKeysHolder: { current: OtherProviderKeys };
   /** The user's PDF-picture transcription switch (2026-10-01), live the same
    *  way as the key: each session reads it at every attach. On until a host
    *  says otherwise — the CLI never does. */
@@ -125,6 +129,19 @@ class SessionHostImpl implements SessionHost {
 
   constructor(private readonly config: AppServerConfig) {
     this.keyHolder = { current: config.providers.deepseekApiKey };
+    this.providerKeysHolder = {
+      current: {
+        ...(config.providers.anthropicApiKey !== undefined
+          ? { anthropic: config.providers.anthropicApiKey }
+          : {}),
+        ...(config.providers.openaiApiKey !== undefined
+          ? { openai: config.providers.openaiApiKey }
+          : {}),
+        ...(config.providers.geminiApiKey !== undefined
+          ? { gemini: config.providers.geminiApiKey }
+          : {}),
+      },
+    };
     this.modelsHolder = {
       current: {
         actorModel: config.providers.actorModel,
@@ -409,6 +426,15 @@ class SessionHostImpl implements SessionHost {
     this.keyHolder.current = key;
   }
 
+  /** Update another provider's live key (ADR 0088). Every session reads the
+   *  holder at 板砖's next dispatch; a changed key builds a new adapter. */
+  setProviderKey(provider: OtherProvider, key: string): void {
+    this.providerKeysHolder.current = {
+      ...this.providerKeysHolder.current,
+      [provider]: key,
+    };
+  }
+
   /** Update the PDF-picture transcription switch (Settings, 2026-10-01). The
    *  next attach — in this session or any later one — reads the new value.
    *  Persistence is the caller's job. */
@@ -562,6 +588,7 @@ class SessionHostImpl implements SessionHost {
       isDefaultWorkspace: opts.backendWorkspace === undefined,
       config: this.config,
       deepSeekKey: () => this.keyHolder.current,
+      providerKeys: () => this.providerKeysHolder.current,
       transcribePdfPictures: () => this.pdfTranscriptsHolder.current,
       composerPredictions: () => this.predictionsHolder.current,
       models: () => this.modelsHolder.current,
@@ -640,6 +667,7 @@ class SessionHostImpl implements SessionHost {
       isDefaultWorkspace,
       config: this.config,
       deepSeekKey: () => this.keyHolder.current,
+      providerKeys: () => this.providerKeysHolder.current,
       transcribePdfPictures: () => this.pdfTranscriptsHolder.current,
       composerPredictions: () => this.predictionsHolder.current,
       models: () => this.modelsHolder.current,

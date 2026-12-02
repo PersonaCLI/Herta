@@ -19,7 +19,7 @@
  * The keys, the voice engine and the model download keep their channels.
  */
 import type { SessionHost } from "@herta/app-server";
-import { validateDeepSeekKey } from "@herta/providers";
+import { validateDeepSeekKey, validateProviderKey } from "@herta/providers";
 import { findBash } from "@herta/tools";
 import { app, type ipcMain } from "electron";
 import { CMD } from "../preload/channels.js";
@@ -46,26 +46,40 @@ import {
 } from "./app-global-settings.js";
 import {
   type AppSettings,
+  chosenModel,
+  DEFAULT_ACTOR_MODEL,
+  DEFAULT_BACKEND_MODEL,
   dreamEnabled,
   effectiveModels,
   isBackendThinking,
-  isModelChoice,
-  normalizeModelChoice,
+  type KeyedProviders,
   readAppSettings,
   updateAppSettings,
 } from "./app-settings.js";
+import { installMode } from "./install-mode.js";
 import {
   clearDeepSeekKey,
   clearMiniMaxKey,
   clearMiniMaxPlanKey,
+  clearSecret,
   getDeepSeekKeyStatus,
   getMiniMaxKeyStatus,
   getMiniMaxPlanKeyStatus,
+  getSecretStatus,
   readMiniMaxKeyPlain,
   setDeepSeekKey,
   setMiniMaxKey,
   setMiniMaxPlanKey,
+  setSecret,
 } from "./key-store.js";
+import {
+  isOtherProvider,
+  keyedBy,
+  liveProviderKeys,
+  modelCatalogFor,
+  type OtherProvider,
+  type ProviderKeys,
+} from "./provider-keys.js";
 import {
   MINIMAX_CONTROL_TIMEOUT_MS,
   MiniMaxError,
@@ -144,6 +158,13 @@ export interface SettingsIpcDeps {
   /** The Dream flag the RUNNING host was built with; undefined before
    *  bootstrap. Optional for tests. */
   readonly dreamRunning?: () => boolean | undefined;
+  /** The other providers' keys the app runs with (ADR 0088): the store's,
+   *  and the env's over them in an unpackaged run. Test seam; absent =
+   *  `liveProviderKeys`. */
+  readonly providerKeys?: () => ProviderKeys;
+  /** How a provider's key is checked before it is stored. Test seam; absent
+   *  = `validateProviderKey`, a free model-list call. */
+  readonly validateKey?: typeof validateProviderKey;
 }
 
 /** The attention settings as they stand: absent = on (ADR 0072 §1). */
@@ -152,6 +173,14 @@ export function attentionSettingsOf(s: GlobalSettings): AttentionSettings {
     notifications: s.notifications ?? true,
     keepAwake: s.keepAwake ?? true,
   };
+}
+
+/** The other providers' keys the running app has (ADR 0088). */
+function providerKeysOf(deps: SettingsIpcDeps): ProviderKeys {
+  return (
+    deps.providerKeys?.() ??
+    liveProviderKeys(installMode().installed, process.env)
+  );
 }
 
 /** One Settings row in main: how its value is read, and how a value the
@@ -170,6 +199,7 @@ type SettingRows = { readonly [K in SettingKey]: SettingRow<K> };
 export function settingRows(deps: SettingsIpcDeps): SettingRows {
   const { hooks, voice, workspaceRoot } = deps;
   const userData = (): string => app.getPath("userData");
+  const liveKeyed = (): KeyedProviders => keyedBy(providerKeysOf(deps));
   return {
     // Settings → Dream. Restart-to-apply: read/write the persisted flag; the
     // running app-server is untouched (it reads config.dream at next
@@ -230,20 +260,22 @@ export function settingRows(deps: SettingsIpcDeps): SettingRows {
         deps.host()?.setModels({ thinking: effectiveModels(next).thinking });
       },
     },
-    // Settings → DeepSeek → 模型: per-stage model (2026-08-17). An env
-    // override, if set, still wins at the next bootstrap — it is the dev/lab
-    // knob.
+    // Settings → 模型: per-stage model (2026-08-17; the catalog's since ADR
+    // 0088). An env override, if set, still wins at the next bootstrap — it
+    // is the dev/lab knob. A model whose provider has no key reads as the
+    // default here as at the bootstrap (`chosenModel`), so the pane shows
+    // what runs; the file keeps the choice.
     model: {
       get: async () => {
         const s = await readAppSettings(workspaceRoot());
+        const keyed = liveKeyed();
         return {
-          actor: normalizeModelChoice(s.models?.actor) ?? "deepseek-v4-pro",
-          // Default `deepseek-flash` (the vision-capable flash, ADR 0048
-          // §5a/§5b) — must match buildConfig's, or the pane shows a model
-          // the next boot will not use. A legacy name in the file reads as
-          // its successor here too, so the pane shows what the boot will
-          // run.
-          backend: normalizeModelChoice(s.models?.backend) ?? "deepseek-flash",
+          actor:
+            chosenModel(s.models?.actor, "herta", keyed) ?? DEFAULT_ACTOR_MODEL,
+          backend:
+            chosenModel(s.models?.backend, "banzhuan", keyed) ??
+            DEFAULT_BACKEND_MODEL,
+          catalog: modelCatalogFor(keyed),
         };
       },
       set: async (value) => {
@@ -251,8 +283,19 @@ export function settingRows(deps: SettingsIpcDeps): SettingRows {
           | { actor?: unknown; backend?: unknown }
           | null
           | undefined;
-        if (!isModelChoice(cfg?.actor) || !isModelChoice(cfg?.backend)) return;
-        const { actor, backend } = cfg;
+        const keyed = liveKeyed();
+        // A current catalog name the role takes, on a provider with a key —
+        // anything else is refused, and the pane snaps back.
+        const actor = chosenModel(cfg?.actor, "herta", keyed);
+        const backend = chosenModel(cfg?.backend, "banzhuan", keyed);
+        if (
+          actor === undefined ||
+          backend === undefined ||
+          actor !== cfg?.actor ||
+          backend !== cfg?.backend
+        ) {
+          throw new Error("not a model this app can run here");
+        }
         const next = await updateAppSettings(
           workspaceRoot(),
           (s): AppSettings => ({
@@ -262,7 +305,7 @@ export function settingRows(deps: SettingsIpcDeps): SettingRows {
         );
         // Live (ADR 0081): Herta's next turn and 板砖's next dispatch use
         // them. An env override still wins, as at a fresh start.
-        const live = effectiveModels(next);
+        const live = effectiveModels(next, process.env, keyed);
         deps.host()?.setModels({
           actorModel: live.actorModel,
           backendModel: live.backendModel,
@@ -445,8 +488,8 @@ export function settingRows(deps: SettingsIpcDeps): SettingRows {
           },
           engine: voice.engine,
           minimax: {
-            key: getMiniMaxKeyStatus(),
-            planKey: getMiniMaxPlanKeyStatus(),
+            key: await getMiniMaxKeyStatus(),
+            planKey: await getMiniMaxPlanKeyStatus(),
             voice: voice.minimaxVoice?.state() ?? { phase: "absent" },
             refusal: voice.minimaxRefusal(),
           },
@@ -469,7 +512,7 @@ export function settingRows(deps: SettingsIpcDeps): SettingRows {
 }
 
 export function registerSettingsHandlers(deps: SettingsIpcDeps): void {
-  const { handle, voice } = deps;
+  const { handle, voice, workspaceRoot } = deps;
   const rows = settingRows(deps);
   // Every Settings row's value through one keyed pair (owner 2026-11-23).
   // A key that is not a setting is refused, as a channel nobody registered
@@ -533,7 +576,7 @@ export function registerSettingsHandlers(deps: SettingsIpcDeps): void {
     // account — forget the clone the old one owned, and make or adopt one
     // now if the cloud engine is chosen.
     const unchanged = readMiniMaxKeyPlain() === checked.trimmed;
-    const { encrypted } = setMiniMaxKey(checked.trimmed);
+    const { encrypted } = await setMiniMaxKey(checked.trimmed);
     const svc = voice.minimaxVoice;
     if (svc !== null) {
       if (unchanged) {
@@ -551,12 +594,12 @@ export function registerSettingsHandlers(deps: SettingsIpcDeps): void {
       ok: true as const,
       encrypted,
       unverified: checked.unverified,
-      status: getMiniMaxKeyStatus(),
+      status: await getMiniMaxKeyStatus(),
     };
   });
   handle(CMD.clearMiniMaxKey, async () => {
-    clearMiniMaxKey();
-    return { ok: true as const, status: getMiniMaxKeyStatus() };
+    await clearMiniMaxKey();
+    return { ok: true as const, status: await getMiniMaxKeyStatus() };
   });
   // The token-plan key (ADR 0062 §1.8): speaks under the plan, cannot
   // clone. Saving it does not touch the clone; with the cloud chosen and
@@ -568,7 +611,7 @@ export function registerSettingsHandlers(deps: SettingsIpcDeps): void {
     if (checked === null) {
       return { ok: false as const, reason: "rejected" as const };
     }
-    const { encrypted } = setMiniMaxPlanKey(checked.trimmed);
+    const { encrypted } = await setMiniMaxPlanKey(checked.trimmed);
     const svc = voice.minimaxVoice;
     if (svc !== null && voice.engine === "minimax" && svc.voice() === null) {
       void svc.prepare();
@@ -577,12 +620,12 @@ export function registerSettingsHandlers(deps: SettingsIpcDeps): void {
       ok: true as const,
       encrypted,
       unverified: checked.unverified,
-      status: getMiniMaxPlanKeyStatus(),
+      status: await getMiniMaxPlanKeyStatus(),
     };
   });
   handle(CMD.clearMiniMaxPlanKey, async () => {
-    clearMiniMaxPlanKey();
-    return { ok: true as const, status: getMiniMaxPlanKeyStatus() };
+    await clearMiniMaxPlanKey();
+    return { ok: true as const, status: await getMiniMaxPlanKeyStatus() };
   });
   handle(CMD.prepareMiniMaxVoice, async () => {
     if (voice.minimaxVoice === null) throw new Error("cloud voice not up");
@@ -618,18 +661,70 @@ export function registerSettingsHandlers(deps: SettingsIpcDeps): void {
     if (verdict === "rejected") {
       return { ok: false as const, reason: "rejected" as const };
     }
-    const { encrypted } = setDeepSeekKey(trimmed);
+    const { encrypted } = await setDeepSeekKey(trimmed);
     deps.host()?.setDeepSeekKey(trimmed);
     return {
       ok: true as const,
       encrypted,
-      status: getDeepSeekKeyStatus(),
+      status: await getDeepSeekKeyStatus(),
       unverified: verdict === "unreachable",
     };
   });
-  handle(CMD.clearDeepSeekKey, () => {
-    clearDeepSeekKey();
+  handle(CMD.clearDeepSeekKey, async () => {
+    await clearDeepSeekKey();
     deps.host()?.setDeepSeekKey("");
-    return { ok: true as const, status: getDeepSeekKeyStatus() };
+    return { ok: true as const, status: await getDeepSeekKeyStatus() };
+  });
+  // Settings → API 密钥: Claude's, GPT's and Gemini's keys (ADR 0088 §20),
+  // the same contract as DeepSeek's above — checked before it is stored, the
+  // raw key never crossing back. A change reaches the running app at once:
+  // the host's live key for 板砖's next delegation, and the models again,
+  // since a role on a provider whose key went away falls back to its
+  // default (and comes back with the key).
+  const applyProviderKey = async (provider: OtherProvider): Promise<void> => {
+    const keys = providerKeysOf(deps);
+    const host = deps.host();
+    if (host === null) return;
+    host.setProviderKey(provider, keys[provider] ?? "");
+    const live = effectiveModels(
+      await readAppSettings(workspaceRoot()),
+      process.env,
+      keyedBy(keys),
+    );
+    host.setModels({
+      actorModel: live.actorModel,
+      backendModel: live.backendModel,
+    });
+  };
+  const providerArg = (provider: unknown): OtherProvider => {
+    if (!isOtherProvider(provider)) {
+      throw new Error(`not a provider: ${String(provider)}`);
+    }
+    return provider;
+  };
+  handle(CMD.getProviderKeyStatus, async (_e, provider: unknown) =>
+    getSecretStatus(providerArg(provider)),
+  );
+  handle(CMD.setProviderKey, async (_e, provider: unknown, key: unknown) => {
+    const p = providerArg(provider);
+    const trimmed = typeof key === "string" ? key.trim() : "";
+    const verdict = await (deps.validateKey ?? validateProviderKey)(p, trimmed);
+    if (verdict === "rejected") {
+      return { ok: false as const, reason: "rejected" as const };
+    }
+    const { encrypted } = await setSecret(p, trimmed);
+    await applyProviderKey(p);
+    return {
+      ok: true as const,
+      encrypted,
+      status: await getSecretStatus(p),
+      unverified: verdict === "unreachable",
+    };
+  });
+  handle(CMD.clearProviderKey, async (_e, provider: unknown) => {
+    const p = providerArg(provider);
+    await clearSecret(p);
+    await applyProviderKey(p);
+    return { ok: true as const, status: await getSecretStatus(p) };
   });
 }

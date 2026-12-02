@@ -101,6 +101,13 @@ describe("createSessionHost — skeleton", () => {
     expect(() => host.setDeepSeekKey("sk-live")).not.toThrow();
     host.dispose();
   });
+
+  it("setProviderKey updates another provider's live key with no throw (ADR 0088)", () => {
+    const host = createSessionHost(mkConfig());
+    expect(() => host.setProviderKey("anthropic", "sk-ant")).not.toThrow();
+    expect(() => host.setProviderKey("gemini", "")).not.toThrow();
+    host.dispose();
+  });
 });
 
 // ── openSession happy-path ────────────────────────────────────────────────

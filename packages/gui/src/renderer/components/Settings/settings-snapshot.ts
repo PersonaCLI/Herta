@@ -61,7 +61,13 @@ export interface SettingsSnapshot {
   "voice.minimaxPlanKeyUnverified": boolean;
   "dream.enabled": boolean;
   "deepseek.keyStatus": DeepSeekKeyStatus | null;
-  "deepseek.models": ModelConfig;
+  /** Settings → API 密钥: Claude's, GPT's and Gemini's masked statuses
+   *  (ADR 0088 §20). */
+  "keys.anthropic": DeepSeekKeyStatus | null;
+  "keys.openai": DeepSeekKeyStatus | null;
+  "keys.gemini": DeepSeekKeyStatus | null;
+  /** Settings → 模型, with main's catalog. */
+  "models.config": ModelConfig;
   "banzhuan.thinking": BackendThinking;
   "banzhuan.bashFound": boolean | undefined;
   "banzhuan.pdfPictureTranscripts": boolean;
@@ -184,7 +190,12 @@ export function primeSettings(bridge: HertaBridge): void {
   void bridge
     .getDeepSeekKeyStatus?.()
     .then((v) => keep("deepseek.keyStatus", v), quiet);
-  read("model", (v) => keep("deepseek.models", v));
+  for (const provider of ["anthropic", "openai", "gemini"] as const) {
+    void bridge
+      .getProviderKeyStatus?.(provider)
+      .then((v) => keep(`keys.${provider}`, v), quiet);
+  }
+  read("model", (v) => keep("models.config", v));
   read("backend", (c) => {
     keep("banzhuan.thinking", c.thinking);
     keep("banzhuan.bashFound", c.bashFound);

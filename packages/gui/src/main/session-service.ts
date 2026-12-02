@@ -62,8 +62,13 @@ import { createElectronAttentionHost } from "./attention-electron.js";
 import { bootstrapOnce } from "./bootstrap-once.js";
 import { createFlowHost, flowDirFor } from "./flow-host.js";
 import { installMode } from "./install-mode.js";
-import { readDeepSeekKeyPlain } from "./key-store.js";
+import { loadSecrets, readDeepSeekKeyPlain } from "./key-store.js";
 import { shrinkPictureWithNativeImage } from "./picture-shrink.js";
+import {
+  keyedBy,
+  liveProviderKeys,
+  type ProviderKeys,
+} from "./provider-keys.js";
 import { createSessionActivation } from "./session-activation.js";
 import {
   isSafeSessionId,
@@ -196,29 +201,6 @@ export function appWorkspaceRoot(): string {
   );
 }
 
-/** The keys for the other providers' backend models (ADR 0088 step 1). */
-export interface ProviderKeys {
-  readonly anthropic?: string;
-  readonly openai?: string;
-  readonly gemini?: string;
-}
-
-/** The step-1 env names for those keys. Read by the caller only in an
- *  unpackaged run. */
-export function providerKeysFromEnv(env: NodeJS.ProcessEnv): ProviderKeys {
-  return {
-    ...(env.HERTA_ANTHROPIC_API_KEY !== undefined
-      ? { anthropic: env.HERTA_ANTHROPIC_API_KEY }
-      : {}),
-    ...(env.HERTA_OPENAI_API_KEY !== undefined
-      ? { openai: env.HERTA_OPENAI_API_KEY }
-      : {}),
-    ...(env.HERTA_GEMINI_API_KEY !== undefined
-      ? { gemini: env.HERTA_GEMINI_API_KEY }
-      : {}),
-  };
-}
-
 /** A key as a config field: trimmed, and absent when blank. */
 function keyField<K extends string>(
   name: K,
@@ -250,9 +232,9 @@ export async function buildConfig(
   // utilityProcess. Absent → sessions run the paced text reveal, exactly as
   // before.
   speechSynthesizer?: SpeechSynthesizer,
-  // The keys for a Claude, GPT or Gemini backend model (ADR 0088 step 1).
-  // The CALLER passes them only in an unpackaged run, from the env
-  // (`providerKeysFromEnv`).
+  // The keys for Claude, GPT and Gemini (ADR 0088 §20): the CALLER reads
+  // them, from the secure store and, in an unpackaged run only, the env
+  // over it (`liveProviderKeys`), for the same purity reason as the key.
   providerKeys: ProviderKeys = {},
 ): Promise<AppServerConfig> {
   // The GUI reads the DeepSeek key from the encrypted secure store ONLY — no
@@ -268,7 +250,8 @@ export async function buildConfig(
   const settings = await readAppSettings(cwd);
   // The models and 板砖's effort, resolved the one way the live apply
   // resolves them too (ADR 0081; `effectiveModels`).
-  const live = effectiveModels(settings);
+  // A model whose provider has no key reads as the default (ADR 0088).
+  const live = effectiveModels(settings, process.env, keyedBy(providerKeys));
   return {
     workspaceRoot: cwd,
     ...dirs,
@@ -303,8 +286,7 @@ export async function buildConfig(
       actorModel: live.actorModel,
       backendModel: live.backendModel,
       routerModel: "deepseek-flash",
-      // The other providers' keys (ADR 0088 step 1), with
-      // HERTA_BACKEND_MODEL; the keys panel comes with step 2.
+      // The other providers' keys (ADR 0088 §20): Settings → API 密钥.
       ...keyField("anthropicApiKey", providerKeys.anthropic),
       ...keyField("openaiApiKey", providerKeys.openai),
       ...keyField("geminiApiKey", providerKeys.gemini),
@@ -956,6 +938,9 @@ export function createSessionService(
       // exists before this bootstrap. So it waits here for main's PATH
       // recovery, which the window no longer waits for (review 2026-11-10).
       await hooks.pathReady;
+      // Every stored key, decrypted once (key-store.ts): the voice stack,
+      // the config and the sessions' key getters read the cache it fills.
+      await loadSecrets();
       const workspaceRoot = appWorkspaceRoot();
       // Herta's synthesized voice (voice-stack.ts). Started here — before the
       // host, so every session it creates carries it. The enable flag is
@@ -997,10 +982,9 @@ export function createSessionService(
           ? undefined
           : process.env.HERTA_DEEPSEEK_BASE_URL,
         speech,
-        // The other providers' keys (ADR 0088 step 1), for a dev or lab run
-        // only: an installed app reads keys from its secure store, and the
-        // store's panel for them is step 2.
-        installMode().installed ? {} : providerKeysFromEnv(process.env),
+        // The other providers' keys (ADR 0088 §20): the store's, and the
+        // env's over them in a dev or lab run only.
+        liveProviderKeys(installMode().installed, process.env),
       );
       dreamRunning = config.dream?.enabled === true;
       host = createSessionHost({

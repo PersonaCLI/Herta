@@ -1,6 +1,12 @@
 import { mkdir, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { writeFileAtomic } from "@herta/core";
+import {
+  type ModelRole,
+  normalizeModel,
+  type ProviderId,
+  providerOf,
+} from "@herta/providers/catalog";
 
 /**
  * User app settings, persisted to `<workspaceRoot>/.herta/settings.json`
@@ -21,50 +27,6 @@ export function isBackendThinking(v: unknown): v is BackendThinking {
   return typeof v === "string" && BACKEND_THINKING_VALUES.includes(v);
 }
 
-/** The DeepSeek models the app can drive each stage with (2026-08-17, owner:
- *  API prices rose; the actor is the biggest per-turn lever). Exactly the two
- *  names the completion endpoint accepts (DeepSeek doc, 2026-09-10):
- *  `deepseek-flash` (V4.1 Flash — reads images, 1M context, the three
- *  thinking tiers) and `deepseek-v4-pro`. NOTE: DeepSeek retires V4 Pro on
- *  2026-09-14 — from then a `deepseek-v4-pro` request is served by V4.1
- *  Flash at the Flash price; the name stays accepted.
- *
- *  The 2026-08 names are off the API's own list: `deepseek-v4-flash` and
- *  `deepseek-v4-flash-vision-exp` are still ACCEPTED but served by V4.1
- *  Flash. `normalizeModelChoice` folds a persisted legacy name into
- *  `deepseek-flash`, so a settings.json written before the rename keeps
- *  meaning "flash" (guarding it off-enum would have switched such a user to
- *  the Pro default, at Pro prices, without a word). Since the flash reads
- *  images, the separate vision model — and with it the difference between
- *  what the actor and 板砖 may run — is gone (ADR 0048 §5b). */
-export type ModelChoice = "deepseek-v4-pro" | "deepseek-flash";
-
-const MODEL_CHOICE_VALUES: readonly string[] = [
-  "deepseek-v4-pro",
-  "deepseek-flash",
-];
-
-export function isModelChoice(v: unknown): v is ModelChoice {
-  return typeof v === "string" && MODEL_CHOICE_VALUES.includes(v);
-}
-
-/** The pre-2026-09 names a settings.json may still carry, and what each
- *  means today (both are served by V4.1 Flash). */
-const LEGACY_MODEL_NAMES: Readonly<Record<string, ModelChoice>> = {
-  "deepseek-v4-flash": "deepseek-flash",
-  "deepseek-v4-flash-vision-exp": "deepseek-flash",
-};
-
-/** A persisted model name as the app should read it: a current name as-is,
- *  a legacy name folded into its successor, anything else `undefined` (the
- *  caller falls back to its default). Read-side only — the file is rewritten
- *  with current names the next time the user picks a model. */
-export function normalizeModelChoice(v: unknown): ModelChoice | undefined {
-  if (isModelChoice(v)) return v;
-  if (typeof v === "string") return LEGACY_MODEL_NAMES[v];
-  return undefined;
-}
-
 export interface AppSettings {
   readonly dream?: { readonly enabled?: boolean };
   readonly backend?: {
@@ -72,17 +34,42 @@ export interface AppSettings {
     // A file written before ADR 0086 may still carry `contract` here (the
     // retired tool-set choice). Nothing reads it.
   };
-  /** Per-stage model choice (Settings → DeepSeek → 模型). `actor` drives the
-   *  narrative actor (speech / thought / beats, completion mode); `backend`
-   *  drives 板砖 (chat + tools). Absent = the built-in default (Pro for
-   *  both). Read at bootstrap; restart-to-apply like the rows above. */
+  /** Per-stage model choice (Settings → 模型). `actor` drives the narrative
+   *  actor (speech / thought / beats, completion mode); `backend` drives 板砖
+   *  (chat + tools). Absent = the built-in default. Live since ADR 0081.
+   *  Readers go through the catalog's `normalizeModel` (ADR 0088 §3): the
+   *  file may carry a retired name (`deepseek-v4-flash-vision-exp`, a
+   *  `claude-opus-5`), which reads as its successor, or anything a hand put
+   *  there, which reads as the default. */
   readonly models?: {
-    readonly actor?: ModelChoice;
-    /** Same two names as the actor since 2026-09 (the flash reads images;
-     *  ADR 0048 §5b). Readers go through `normalizeModelChoice` — the file
-     *  may still say `deepseek-v4-flash-vision-exp`. */
-    readonly backend?: ModelChoice;
+    readonly actor?: string;
+    readonly backend?: string;
   };
+}
+
+/** The built-in models (2026-08-17): Herta on Pro (the V4 flash was
+ *  voice-flat and fabricated on first pass, per the actor lab), 板砖 on the
+ *  flash, which reads images (ADR 0048 §5a/§5b). */
+export const DEFAULT_ACTOR_MODEL = "deepseek-v4-pro";
+export const DEFAULT_BACKEND_MODEL = "deepseek-flash";
+
+/** Which providers the app holds a key for. DeepSeek counts as keyed always:
+ *  its key is required, and the app asks for it before anything runs. */
+export type KeyedProviders = (provider: ProviderId) => boolean;
+
+const ONLY_DEEPSEEK: KeyedProviders = (p) => p === "deepseek";
+
+/** A persisted model as a role reads it (ADR 0088): the catalog's name for
+ *  it, and only while its provider has a key — a key cleared in Settings
+ *  sends the role back to its default until the key is there again, and the
+ *  file keeps the choice. */
+export function chosenModel(
+  value: unknown,
+  role: ModelRole,
+  keyed: KeyedProviders,
+): string | undefined {
+  const model = normalizeModel(value, role);
+  return model !== undefined && keyed(providerOf(model)) ? model : undefined;
 }
 
 /**
@@ -94,6 +81,7 @@ export interface AppSettings {
 export function effectiveModels(
   settings: AppSettings,
   env: NodeJS.ProcessEnv = process.env,
+  keyed: KeyedProviders = ONLY_DEEPSEEK,
 ): {
   readonly actorModel: string;
   readonly backendModel: string;
@@ -103,12 +91,12 @@ export function effectiveModels(
   return {
     actorModel:
       env.HERTA_ACTOR_MODEL ??
-      normalizeModelChoice(settings.models?.actor) ??
-      "deepseek-v4-pro",
+      chosenModel(settings.models?.actor, "herta", keyed) ??
+      DEFAULT_ACTOR_MODEL,
     backendModel:
       env.HERTA_BACKEND_MODEL ??
-      normalizeModelChoice(settings.models?.backend) ??
-      "deepseek-flash",
+      chosenModel(settings.models?.backend, "banzhuan", keyed) ??
+      DEFAULT_BACKEND_MODEL,
     thinking: isBackendThinking(thinking) ? thinking : "high",
   };
 }

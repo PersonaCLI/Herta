@@ -95,6 +95,15 @@ import {
   openaiProvider,
 } from "@herta/providers";
 import {
+  type BackendEffort,
+  claudeEffort as catalogClaudeEffort,
+  geminiThinkingLevel as catalogGeminiThinkingLevel,
+  gptEffort as catalogGptEffort,
+  type ProviderId,
+  providerOf,
+  readsImages,
+} from "@herta/providers/catalog";
+import {
   browserActTool,
   browserNavigateTool,
   browserReadTool,
@@ -118,7 +127,7 @@ import {
   viewImageToolFor,
 } from "@herta/tools";
 import type { FlowWord } from "./flow/flow-pipeline.js";
-import type { AppServerConfig } from "./types.js";
+import type { AppServerConfig, OtherProviderKeys } from "./types.js";
 
 // The usage log (token counts per model call) — a host that builds its
 // stacks by hand, as the CLI does, installs it from the same entry point.
@@ -153,25 +162,18 @@ export { installUsageLog } from "./usage-log.js";
 export const BACKEND_PROVIDER_MAX_RETRIES = 0;
 
 /**
- * Whose API serves a backend model (ADR 0088). Until the catalog (step 2) it
- * is read from the name alone: `claude-` is Anthropic's, `gpt-` OpenAI's,
- * `gemini-` Google's, anything else DeepSeek's.
+ * Whose API serves a backend model (ADR 0088): the catalog's word, else the
+ * name's prefix — `claude-` is Anthropic's, `gpt-` OpenAI's, `gemini-`
+ * Google's, anything else DeepSeek's.
  */
-export function backendProviderOf(
-  model: string,
-): "deepseek" | "anthropic" | "openai" | "gemini" {
-  if (model.startsWith("claude-")) return "anthropic";
-  if (model.startsWith("gpt-")) return "openai";
-  if (model.startsWith("gemini-")) return "gemini";
-  return "deepseek";
+export function backendProviderOf(model: string): ProviderId {
+  return providerOf(model);
 }
 
 /** ADR 0081's effort for a GPT model: as for Claude, "off" is the lowest
  *  effort every one of them takes ("none" is refused on Astra and Sol). */
-export function gptEffort(
-  thinking: "low" | "high" | "max" | "off" | false | undefined,
-): OpenAIEffort {
-  return claudeEffort(thinking);
+export function gptEffort(thinking: BackendEffort): OpenAIEffort {
+  return catalogGptEffort(thinking);
 }
 
 /** ADR 0081's effort for a Gemini model as its thinking level. Thinking
@@ -179,26 +181,15 @@ export function gptEffort(
  *  "high", Neon and Hydrogen go to "xhigh"). */
 export function geminiThinkingLevel(
   model: string,
-  thinking: "low" | "high" | "max" | "off" | false | undefined,
+  thinking: BackendEffort,
 ): GeminiThinkingLevel {
-  if (thinking === "off" || thinking === false || thinking === "low") {
-    return "low";
-  }
-  if (thinking === "max") {
-    return model.startsWith("gemini-4-carbon") ? "high" : "xhigh";
-  }
-  return "high";
+  return catalogGeminiThinkingLevel(model, thinking);
 }
 
 /** ADR 0081's effort for a Claude model. These models cannot turn their
  *  thinking off, so "off" is the lowest effort; nothing chosen is "high". */
-export function claudeEffort(
-  thinking: "low" | "high" | "max" | "off" | false | undefined,
-): AnthropicEffort {
-  if (thinking === "off" || thinking === false || thinking === "low") {
-    return "low";
-  }
-  return thinking ?? "high";
+export function claudeEffort(thinking: BackendEffort): AnthropicEffort {
+  return catalogClaudeEffort(thinking);
 }
 
 /**
@@ -275,6 +266,52 @@ export function createBackendProvider(opts: {
 }
 
 /**
+ * 板砖's adapter for the live choice (ADR 0081, ADR 0088): built when a
+ * dispatch first asks, and again when the model, the effort or the selected
+ * provider's key has changed since — a key set in Settings lands at the next
+ * dispatch, never inside a run (a run in flight keeps the adapter it started
+ * with). DeepSeek's key is read live through `apiKey`, so it is not part of
+ * what is compared.
+ */
+export function liveBackendProvider(opts: {
+  readonly models: () => {
+    readonly backendModel: string;
+    readonly thinking?: "low" | "high" | "max" | "off" | false;
+  };
+  readonly providerKeys: () => OtherProviderKeys;
+  readonly apiKey: ApiKey;
+  readonly baseUrl?: string;
+  /** Test seam: what builds the adapter. */
+  readonly build?: typeof createBackendProvider;
+}): () => ProviderAdapter {
+  const build = opts.build ?? createBackendProvider;
+  let builtFor = "";
+  let built: ProviderAdapter | null = null;
+  return () => {
+    const m = opts.models();
+    const keys = opts.providerKeys();
+    const provider = backendProviderOf(m.backendModel);
+    const providerKey = provider === "deepseek" ? "" : (keys[provider] ?? "");
+    const want = `${m.backendModel}|${String(m.thinking ?? "")}|${providerKey}`;
+    if (built === null || want !== builtFor) {
+      built = build({
+        apiKey: opts.apiKey,
+        model: m.backendModel,
+        ...(m.thinking !== undefined ? { thinking: m.thinking } : {}),
+        ...(opts.baseUrl !== undefined ? { baseUrl: opts.baseUrl } : {}),
+        ...(keys.anthropic !== undefined
+          ? { anthropicApiKey: keys.anthropic }
+          : {}),
+        ...(keys.openai !== undefined ? { openaiApiKey: keys.openai } : {}),
+        ...(keys.gemini !== undefined ? { geminiApiKey: keys.gemini } : {}),
+      });
+      builtFor = want;
+    }
+    return built;
+  };
+}
+
+/**
  * Whether the backend MODEL can read a picture (ADR 0048 §5). Derived from
  * the model name rather than a separate setting — the capability IS the
  * model, and two switches that could disagree would eventually disagree.
@@ -288,9 +325,9 @@ export function createBackendProvider(opts: {
  * itself from the model name it is handed.
  */
 export function isVisionModel(model: string): boolean {
-  // Claude's, GPT's and Gemini's models all read pictures (ADR 0088).
-  if (backendProviderOf(model) !== "deepseek") return true;
-  return model === "deepseek-flash" || model.includes("vision");
+  // The catalog's word (ADR 0088 §3); a name it does not list keeps the rule
+  // above.
+  return readsImages(model);
 }
 
 /** The digest tool's side model as both hosts mount it (ADR 0043): the

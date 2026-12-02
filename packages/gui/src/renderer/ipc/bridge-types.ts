@@ -172,19 +172,42 @@ export interface BackendConfig {
   readonly bashFound?: boolean;
 }
 
-/** The two DeepSeek models a stage can run on (2026-08-17; names per the
- *  2026-09 API: `deepseek-flash` is V4.1 Flash, which reads images, and
- *  `deepseek-v4-pro` retires on 2026-09-14). Exactly the names the
- *  completion endpoint accepts. */
-export type ModelChoice = "deepseek-v4-pro" | "deepseek-flash";
+/** Whose API serves a model (ADR 0088). DeepSeek's key is required; the
+ *  others are optional, each in Settings → API 密钥. */
+export type ProviderId = "deepseek" | "anthropic" | "openai" | "gemini";
 
-/** Settings → DeepSeek → 模型: which model drives the actor (Herta's speech /
- *  thought / beats) and which drives 板砖. Both stages pick from the same two
- *  names since the flash reads images (ADR 0048 §5b) — the separate vision
- *  model is gone. Restart-to-apply. */
+/** The providers whose keys sit beside DeepSeek's. */
+export type OtherProvider = Exclude<ProviderId, "deepseek">;
+
+/** One model a role may pick: a row of main's catalog (ADR 0088 §3). */
+export interface ModelOption {
+  readonly id: string;
+  readonly provider: ProviderId;
+  /** The name a picker shows. */
+  readonly label: string;
+  /** The model the role takes when its provider is picked and none of that
+   *  provider's was chosen before. */
+  readonly preferred: boolean;
+}
+
+/** What each role may pick, and which providers have a key: main sends the
+ *  catalog with the setting, so the renderer carries no model table. */
+export interface ModelCatalog {
+  readonly herta: readonly ModelOption[];
+  readonly banzhuan: readonly ModelOption[];
+  /** DeepSeek always; another provider once its key is stored. */
+  readonly keyed: readonly ProviderId[];
+}
+
+/** Settings → 模型: which model drives the actor (Herta's speech / thought /
+ *  beats) and which drives 板砖 (ADR 0081, ADR 0088). Live: Herta's from her
+ *  next turn, 板砖's from the next delegation. `catalog` is main's, on a
+ *  read; a write sends the two names. Absent on a bridge from before ADR
+ *  0088: the two DeepSeek models, for both. */
 export interface ModelConfig {
-  readonly actor: ModelChoice;
-  readonly backend: ModelChoice;
+  readonly actor: string;
+  readonly backend: string;
+  readonly catalog?: ModelCatalog;
 }
 
 /**
@@ -528,7 +551,8 @@ export interface SettingReads {
   /** Settings → Coprocessor: the backend's reasoning effort, and whether a
    *  bash was found. The effort applies from 板砖's next dispatch. */
   backend: BackendConfig;
-  /** Settings → DeepSeek → 模型: the per-stage model. Live (ADR 0081). */
+  /** Settings → 模型: the per-stage model, with main's catalog. Live
+   *  (ADR 0081). */
   model: ModelConfig;
   /** The resolved UI language (stored choice, else OS-derived). The
    *  renderer re-renders at once; the write is for the next launch. */
@@ -934,6 +958,32 @@ export interface HertaBridge {
   >;
   /** Delete the stored DeepSeek key (live — the next send re-prompts). */
   clearDeepSeekKey(): Promise<{
+    readonly ok: true;
+    readonly status: DeepSeekKeyStatus;
+  }>;
+  /** Settings → API 密钥: the masked status of Claude's, GPT's or Gemini's
+   *  key (ADR 0088 §20). Optional: a host without the panel (the website
+   *  demo, older fakes) leaves the three out. */
+  getProviderKeyStatus?(provider: OtherProvider): Promise<DeepSeekKeyStatus>;
+  /** Check the key against its provider (a free model-list call), and on
+   *  success store it and hand it to the running app: 板砖's next delegation
+   *  on that provider uses it. A rejected key is NOT stored; `unverified`
+   *  means the check could not reach the provider and it was stored anyway. */
+  setProviderKey?(
+    provider: OtherProvider,
+    key: string,
+  ): Promise<
+    | {
+        readonly ok: true;
+        readonly encrypted: boolean;
+        readonly status: DeepSeekKeyStatus;
+        readonly unverified: boolean;
+      }
+    | { readonly ok: false; readonly reason: "rejected" }
+  >;
+  /** Delete the stored key. A role on that provider goes back to its
+   *  default until a key is there again. */
+  clearProviderKey?(provider: OtherProvider): Promise<{
     readonly ok: true;
     readonly status: DeepSeekKeyStatus;
   }>;

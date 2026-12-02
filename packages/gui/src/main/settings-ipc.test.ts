@@ -1,4 +1,11 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -6,12 +13,18 @@ import type { VoiceSettingsState } from "./settings-ipc.js";
 
 /**
  * The Settings rows' IPC door, driven with a fake registrar (ADR 0042 §7c:
- * the 实时语音 toggle). `electron` is mocked to the one call the handlers
- * make at this depth — `app.getPath("userData")` — into a temp dir.
+ * the 实时语音 toggle). `electron` is mocked to what the handlers reach at
+ * this depth — `app.getPath("userData")`, into a temp dir, and a
+ * `safeStorage` with no encryption, so a stored key lands in its plaintext
+ * file there.
  */
 const userData = vi.hoisted(() => ({ dir: "" }));
 vi.mock("electron", () => ({
   app: { getPath: () => userData.dir, isPackaged: false },
+  safeStorage: {
+    isAsyncEncryptionAvailable: async () => false,
+    getSelectedStorageBackend: () => "basic_text",
+  },
 }));
 
 const { CMD } = await import("../preload/channels.js");
@@ -19,6 +32,8 @@ const { registerSettingsHandlers, settingRows } = await import(
   "./settings-ipc.js"
 );
 const { SETTING_KEYS } = await import("../shared/setting-keys.js");
+const { storedProviderKeys } = await import("./provider-keys.js");
+const { resetSecretsForTest } = await import("./key-store.js");
 
 type Handler = (event: unknown, ...args: unknown[]) => Promise<unknown>;
 
@@ -199,7 +214,10 @@ describe("settings IPC — attention (ADR 0072 §1)", () => {
 });
 
 describe("settings IPC — models and effort apply live (ADR 0081)", () => {
-  function setup(hooks: { pathReady?: Promise<unknown> } = {}): {
+  function setup(
+    hooks: { pathReady?: Promise<unknown> } = {},
+    keys: { anthropic?: string; openai?: string; gemini?: string } = {},
+  ): {
     handlers: Map<string, Handler>;
     applied: unknown[];
   } {
@@ -213,6 +231,7 @@ describe("settings IPC — models and effort apply live (ADR 0081)", () => {
       hooks,
       host: () => ({ setModels: (m: unknown) => applied.push(m) }) as never,
       workspaceRoot: () => userData.dir,
+      providerKeys: () => keys,
       voice: {
         synthesizer: null,
         voiceModel: null,
@@ -234,13 +253,64 @@ describe("settings IPC — models and effort apply live (ADR 0081)", () => {
       actor: "deepseek-flash",
       backend: "deepseek-v4-pro",
     });
-    expect(await settingOf(handlers, "model").get()).toEqual({
+    expect(await settingOf(handlers, "model").get()).toMatchObject({
       actor: "deepseek-flash",
       backend: "deepseek-v4-pro",
     });
     expect(applied).toEqual([
       { actorModel: "deepseek-flash", backendModel: "deepseek-v4-pro" },
     ]);
+  });
+
+  it("板砖 runs on another provider once its key is there (ADR 0088)", async () => {
+    const { handlers, applied } = setup({}, { anthropic: "sk-ant" });
+    await settingOf(handlers, "model").set({
+      actor: "deepseek-v4-pro",
+      backend: "claude-opus-5-5",
+    });
+    expect(applied).toEqual([
+      { actorModel: "deepseek-v4-pro", backendModel: "claude-opus-5-5" },
+    ]);
+    const read = (await settingOf(handlers, "model").get()) as {
+      backend: string;
+      catalog: {
+        keyed: string[];
+        herta: Array<{ id: string }>;
+        banzhuan: Array<{ id: string; provider: string; preferred: boolean }>;
+      };
+    };
+    expect(read.backend).toBe("claude-opus-5-5");
+    expect(read.catalog.keyed).toEqual(["deepseek", "anthropic"]);
+    // Herta stays on DeepSeek until the ADR's step 3.
+    expect(read.catalog.herta.map((m) => m.id)).toEqual([
+      "deepseek-v4-pro",
+      "deepseek-flash",
+    ]);
+    expect(
+      read.catalog.banzhuan.filter((m) => m.preferred).map((m) => m.id),
+    ).toEqual([
+      "deepseek-flash",
+      "claude-opus-5-5",
+      "gpt-6.2-sol",
+      "gemini-4-hydrogen",
+    ]);
+  });
+
+  it("a provider without a key is refused, and a retired name is not written", async () => {
+    const { handlers, applied } = setup();
+    await expect(
+      settingOf(handlers, "model").set({
+        actor: "deepseek-v4-pro",
+        backend: "gpt-6.2-sol",
+      }),
+    ).rejects.toThrow();
+    await expect(
+      settingOf(handlers, "model").set({
+        actor: "deepseek-v4-pro",
+        backend: "deepseek-v4-flash",
+      }),
+    ).rejects.toThrow();
+    expect(applied).toEqual([]);
   });
 
   it("an effort pick reaches the host; a pick of the retired tool set is ignored (ADR 0086)", async () => {
@@ -312,7 +382,7 @@ describe("settings IPC — models and effort apply live (ADR 0081)", () => {
       settingOf(handlers, "backend").set({ thinking: "max" }),
       settingOf(handlers, "dream").set({ enabled: false }),
     ]);
-    expect(await settingOf(handlers, "model").get()).toEqual({
+    expect(await settingOf(handlers, "model").get()).toMatchObject({
       actor: "deepseek-flash",
       backend: "deepseek-v4-pro",
     });
@@ -326,11 +396,137 @@ describe("settings IPC — models and effort apply live (ADR 0081)", () => {
 
   it("an off-list model is refused and nothing reaches the host", async () => {
     const { handlers, applied } = setup();
-    await settingOf(handlers, "model").set({
-      actor: "gpt-9",
-      backend: "deepseek-flash",
-    });
+    await expect(
+      settingOf(handlers, "model").set({
+        actor: "gpt-9",
+        backend: "deepseek-flash",
+      }),
+    ).rejects.toThrow();
     expect(applied).toEqual([]);
+  });
+});
+
+describe("settings IPC — the other providers' keys (ADR 0088 §20)", () => {
+  function setup(verdict: "valid" | "rejected" | "unreachable") {
+    userData.dir = mkdtempSync(join(tmpdir(), "herta-settings-"));
+    const handlers = new Map<string, Handler>();
+    const keys: Array<[string, string]> = [];
+    const models: unknown[] = [];
+    const checked: Array<[string, string]> = [];
+    registerSettingsHandlers({
+      handle: ((channel: string, fn: Handler) => {
+        handlers.set(channel, fn);
+      }) as never,
+      hooks: {},
+      host: () =>
+        ({
+          setProviderKey: (p: string, k: string) => keys.push([p, k]),
+          setModels: (m: unknown) => models.push(m),
+        }) as never,
+      workspaceRoot: () => userData.dir,
+      // The store's keys only: whatever the test run's env holds must not
+      // reach the handlers.
+      providerKeys: () => storedProviderKeys(),
+      validateKey: async (p, k) => {
+        checked.push([p, k]);
+        return verdict;
+      },
+      voice: {
+        synthesizer: null,
+        voiceModel: null,
+        minimaxVoice: null,
+        engine: "local",
+        realtimeEnabled: false,
+        minimaxFetch: (async () => new Response("")) as never,
+        anyMiniMaxKey: () => false,
+        minimaxRefusal: () => null,
+        stopSpeech: () => {},
+      },
+    });
+    const call = (channel: string, ...args: unknown[]): Promise<unknown> => {
+      const fn = handlers.get(channel);
+      if (fn === undefined) throw new Error(`no handler for ${channel}`);
+      return fn(null, ...args);
+    };
+    return { call, keys, models, checked };
+  }
+
+  afterEach(() => resetSecretsForTest());
+
+  it("a checked key is stored, masked on the way back, and handed to the running app", async () => {
+    const { call, keys, models, checked } = setup("valid");
+    const r = (await call(
+      CMD.setProviderKey,
+      "anthropic",
+      "  sk-ant-abcd ",
+    )) as {
+      ok: boolean;
+      status: { set: boolean; hint: string };
+      unverified: boolean;
+    };
+    expect(checked).toEqual([["anthropic", "sk-ant-abcd"]]);
+    expect(r).toMatchObject({
+      ok: true,
+      unverified: false,
+      status: { set: true, hint: "abcd" },
+    });
+    expect(JSON.stringify(r)).not.toContain("sk-ant");
+    expect(keys).toEqual([["anthropic", "sk-ant-abcd"]]);
+    expect(models).toHaveLength(1);
+    expect(await call(CMD.getProviderKeyStatus, "anthropic")).toMatchObject({
+      set: true,
+      hint: "abcd",
+    });
+  });
+
+  it("a rejected key is not stored and nothing reaches the app", async () => {
+    const { call, keys } = setup("rejected");
+    expect(await call(CMD.setProviderKey, "openai", "sk-wrong")).toEqual({
+      ok: false,
+      reason: "rejected",
+    });
+    expect(keys).toEqual([]);
+    expect(await call(CMD.getProviderKeyStatus, "openai")).toMatchObject({
+      set: false,
+    });
+  });
+
+  it("an unreachable check stores the key, flagged", async () => {
+    const { call } = setup("unreachable");
+    expect(
+      await call(CMD.setProviderKey, "gemini", "g-key-9999"),
+    ).toMatchObject({ ok: true, unverified: true });
+  });
+
+  it("clearing a key takes 板砖 off that provider at once", async () => {
+    const { call, keys, models } = setup("valid");
+    await call(CMD.setProviderKey, "anthropic", "sk-ant-abcd");
+    const settings = join(userData.dir, ".herta", "settings.json");
+    mkdirSync(join(userData.dir, ".herta"), { recursive: true });
+    writeFileSync(
+      settings,
+      JSON.stringify({
+        models: { actor: "deepseek-v4-pro", backend: "claude-opus-5-5" },
+      }),
+    );
+    await call(CMD.clearProviderKey, "anthropic");
+    expect(keys.at(-1)).toEqual(["anthropic", ""]);
+    expect(models.at(-1)).toEqual({
+      actorModel: "deepseek-v4-pro",
+      backendModel: "deepseek-flash",
+    });
+    // The choice stays in the file for when the key comes back.
+    expect(readFileSync(settings, "utf-8")).toContain("claude-opus-5-5");
+  });
+
+  it("DeepSeek's key, or a name that is no provider, is refused on these channels", async () => {
+    const { call } = setup("valid");
+    await expect(call(CMD.setProviderKey, "deepseek", "sk-1")).rejects.toThrow(
+      /not a provider/,
+    );
+    await expect(call(CMD.getProviderKeyStatus, "minimax")).rejects.toThrow(
+      /not a provider/,
+    );
   });
 });
 

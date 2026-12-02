@@ -96,11 +96,11 @@ import {
   type BackendStack,
   backendUnavailableMessage,
   createActorStack,
-  createBackendProvider,
   createBackendStack,
   defaultDigestModel,
   defaultWebClient,
   digestModelFrom,
+  liveBackendProvider,
   prepareBackendStack,
 } from "./session-wiring.js";
 import type { StagedImage } from "./staged-images.js";
@@ -112,6 +112,7 @@ import type {
   AttachResult,
   AutoReviewState,
   ContinueInterruptedResult,
+  OtherProviderKeys,
   OverlayEvent,
   RecordEvent,
   RemoveAttachmentResult,
@@ -1981,6 +1982,10 @@ export class SessionImpl implements Session {
      *  in Settings / onboarding takes effect on the next turn. Falls back to the
      *  static config key when omitted (tests). */
     deepSeekKey?: () => string;
+    /** Live getter for the other providers' keys (ADR 0088), from the host's
+     *  holder, so a key set in Settings reaches 板砖's next dispatch. Falls
+     *  back to the config's keys when omitted (tests, the CLI). */
+    providerKeys?: () => OtherProviderKeys;
     /** Live getter for the user's PDF-picture transcription switch (from the
      *  host's holder, 2026-10-01). Absent = on (tests, the CLI). */
     transcribePdfPictures?: () => boolean;
@@ -2020,6 +2025,19 @@ export class SessionImpl implements Session {
     const deepSeekKey: () => string =
       opts.deepSeekKey ?? (() => config.providers.deepseekApiKey);
     const apiKey: ApiKey = deepSeekKey;
+    const providerKeys: () => OtherProviderKeys =
+      opts.providerKeys ??
+      (() => ({
+        ...(config.providers.anthropicApiKey !== undefined
+          ? { anthropic: config.providers.anthropicApiKey }
+          : {}),
+        ...(config.providers.openaiApiKey !== undefined
+          ? { openai: config.providers.openaiApiKey }
+          : {}),
+        ...(config.providers.geminiApiKey !== undefined
+          ? { gemini: config.providers.geminiApiKey }
+          : {}),
+      }));
     // Dev-only chaos/staging lever (see types.ts providers.baseUrl) — spread
     // into every turn-path provider construction so a chaos proxy sees the
     // actor, backend, and router/supervisor/title traffic alike.
@@ -2056,37 +2074,22 @@ export class SessionImpl implements Session {
         backendModel: config.providers.backendModel,
         ...(config.thinking !== undefined ? { thinking: config.thinking } : {}),
       }));
-    // One provider per model and effort, built when a dispatch first needs
-    // it; a run in flight keeps the one it started with.
-    let backendProviderKey = "";
-    let backendProviderBuilt: ProviderAdapter | null = null;
+    // One provider per model, effort and key, built when a dispatch first
+    // needs it; a run in flight keeps the one it started with.
+    const liveBackend = liveBackendProvider({
+      models,
+      providerKeys,
+      apiKey,
+      ...baseUrl,
+    });
+    let offlineBackend: ProviderAdapter | null = null;
     const backendProvider = (): ProviderAdapter => {
       if (stubs?.backend !== undefined) return stubs.backend;
       if (stubs !== undefined) {
-        backendProviderBuilt ??= offlineChatProvider("backend");
-        return backendProviderBuilt;
+        offlineBackend ??= offlineChatProvider("backend");
+        return offlineBackend;
       }
-      const m = models();
-      const key = `${m.backendModel}|${m.thinking ?? ""}`;
-      if (backendProviderBuilt === null || key !== backendProviderKey) {
-        backendProviderBuilt = createBackendProvider({
-          apiKey,
-          model: m.backendModel,
-          ...(m.thinking !== undefined ? { thinking: m.thinking } : {}),
-          ...baseUrl,
-          ...(config.providers.anthropicApiKey !== undefined
-            ? { anthropicApiKey: config.providers.anthropicApiKey }
-            : {}),
-          ...(config.providers.openaiApiKey !== undefined
-            ? { openaiApiKey: config.providers.openaiApiKey }
-            : {}),
-          ...(config.providers.geminiApiKey !== undefined
-            ? { geminiApiKey: config.providers.geminiApiKey }
-            : {}),
-        });
-        backendProviderKey = key;
-      }
-      return backendProviderBuilt;
+      return liveBackend();
     };
 
     // 1. Backend stack (shared wiring — see session-wiring.ts). The

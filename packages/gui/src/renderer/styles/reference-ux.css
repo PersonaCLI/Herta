@@ -8054,6 +8054,15 @@ button.commit-view__path:hover {
   padding-top: 14px;
   border-top: 1px solid var(--hairline, rgba(148, 163, 184, 0.22));
 }
+/* Settings → 模型 (ADR 0088 §21): a small label over each role's group of
+   rows — 大黑塔, 板砖. */
+.settings-rows-label {
+  margin: 16px 2px 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.settings-intro + .settings-rows-label { margin-top: 0; }
 /* ── 差分协处理器 (板砖) lifecycle section ─────────────────────────── */
 .settings-intro code {
   font-family: var(--mono, ui-monospace, "SF Mono", Menlo, monospace);
@@ -8683,6 +8692,19 @@ button.commit-view__path:hover {
 }
 .settings-select__option.is-selected {
   font-weight: 600;
+}
+/* A choice shown but not pickable — a provider with no key (ADR 0088 §21):
+   the hint after its name says why. */
+.settings-select__option:disabled {
+  cursor: not-allowed;
+  color: var(--muted);
+}
+.settings-select__option:disabled:hover { background: transparent; }
+.settings-select__option-hint {
+  margin-left: auto;
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--muted);
 }
 .settings-select__check {
   flex: none;

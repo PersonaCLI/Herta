@@ -22,6 +22,12 @@ import type {
 } from "@herta/tools";
 import type { SessionSearchHit } from "./session-search.js";
 
+/** The providers whose keys sit beside DeepSeek's (ADR 0088). */
+export type OtherProvider = "anthropic" | "openai" | "gemini";
+
+/** Their live keys, as the host holds them; absent or "" = none. */
+export type OtherProviderKeys = Partial<Record<OtherProvider, string>>;
+
 // ───── Configuration ─────
 
 /**
@@ -646,6 +652,10 @@ export interface SessionHost {
    *  session reads it through a getter, so the NEXT turn uses the new value with
    *  no restart. Pass "" to clear. Persistence is the caller's job (key-store). */
   setDeepSeekKey(key: string): void;
+  /** Update the live key of another provider (ADR 0088: Settings → API 密钥).
+   *  板砖's next dispatch on that provider reads it. Pass "" to clear.
+   *  Persistence is the caller's job (key-store). */
+  setProviderKey(provider: OtherProvider, key: string): void;
   /** Update the PDF-picture transcription switch (Settings, 2026-10-01): the
    *  NEXT attach, in any session, reads it — no restart. On until set.
    *  Persistence is the caller's job. */

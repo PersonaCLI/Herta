@@ -22,6 +22,7 @@ import {
   gptEffort,
   hostNoteFor,
   isVisionModel,
+  liveBackendProvider,
 } from "./session-wiring.js";
 
 describe("BACKEND_PROVIDER_MAX_RETRIES", () => {
@@ -266,6 +267,63 @@ function mkWorkspace(): string {
 const noAsk: AskResolver = {
   present: async () => "deny",
 };
+
+describe("liveBackendProvider — a key set in Settings reaches the next dispatch (ADR 0088)", () => {
+  function setup(model: string) {
+    const choice = { backendModel: model, thinking: "high" as const };
+    const keys: { anthropic?: string; openai?: string; gemini?: string } = {};
+    const builds: Array<Parameters<typeof createBackendProvider>[0]> = [];
+    const get = liveBackendProvider({
+      models: () => choice,
+      providerKeys: () => keys,
+      apiKey: () => "sk-deepseek",
+      build: (o) => {
+        builds.push(o);
+        return new FakeProvider({ turns: [] });
+      },
+    });
+    return { choice, keys, builds, get };
+  }
+
+  it("builds once and keeps the adapter while nothing changes", () => {
+    const { get, builds } = setup("claude-opus-5-5");
+    const first = get();
+    expect(get()).toBe(first);
+    expect(builds).toHaveLength(1);
+  });
+
+  it("rebuilds when the selected provider's key changes, with the new key", () => {
+    const { get, keys, builds } = setup("claude-opus-5-5");
+    get();
+    keys.anthropic = "sk-ant-new";
+    get();
+    expect(builds).toHaveLength(2);
+    expect(builds[1]?.anthropicApiKey).toBe("sk-ant-new");
+  });
+
+  it("does not rebuild for another provider's key", () => {
+    const { get, keys, builds } = setup("gpt-6.2-sol");
+    keys.openai = "sk-openai";
+    get();
+    keys.gemini = "g-key";
+    get();
+    expect(builds).toHaveLength(1);
+  });
+
+  it("rebuilds when the model or the effort changes", () => {
+    const { get, choice, builds } = setup("deepseek-flash");
+    get();
+    choice.backendModel = "gemini-4-hydrogen";
+    get();
+    (choice as { thinking: string }).thinking = "max";
+    get();
+    expect(builds.map((b) => [b.model, b.thinking])).toEqual([
+      ["deepseek-flash", "high"],
+      ["gemini-4-hydrogen", "high"],
+      ["gemini-4-hydrogen", "max"],
+    ]);
+  });
+});
 
 describe("createBackendStack", () => {
   // A bash that "exists": any existing path satisfies findBash's override

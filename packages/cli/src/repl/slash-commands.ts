@@ -14,6 +14,12 @@ import {
   type V2RecordPersister as V2RecordPersisterType,
 } from "@herta/core";
 import type { PromptLang, V2ActorDriver } from "@herta/herta";
+import {
+  modelsFor,
+  normalizeModel,
+  type ProviderId,
+  providerOf,
+} from "@herta/providers/catalog";
 import { validateWorkspaceRoot } from "@herta/tools";
 import { aliasBanzhuanPlain } from "../render/banzhuan-alias.js";
 import type { Style } from "../render/style.js";
@@ -84,14 +90,23 @@ export interface CliModels {
   backendModel: string;
   /** Absent = the provider's default ("high"); false = thinking off. */
   thinking?: false | "low" | "high" | "max";
+  /** The providers with a key in the env (ADR 0088 §22); DeepSeek always.
+   *  Absent = DeepSeek only. */
+  keyed?: readonly ProviderId[];
 }
 
-/** The names `/model` accepts, short or full (the two the API takes). */
-const MODEL_NAMES: Readonly<Record<string, string>> = {
+/** DeepSeek's two by their short names, as `/model` took them first. */
+const SHORT_NAMES: Readonly<Record<string, string>> = {
   pro: "deepseek-v4-pro",
   flash: "deepseek-flash",
-  "deepseek-v4-pro": "deepseek-v4-pro",
-  "deepseek-flash": "deepseek-flash",
+};
+
+/** The env name each provider's key is read from. */
+const KEY_ENV: Readonly<Record<ProviderId, string>> = {
+  deepseek: "DEEPSEEK_API_KEY",
+  anthropic: "HERTA_ANTHROPIC_API_KEY",
+  openai: "HERTA_OPENAI_API_KEY",
+  gemini: "HERTA_GEMINI_API_KEY",
 };
 
 export interface SlashResult {
@@ -103,7 +118,7 @@ const HELP_LINES: readonly [string, string][] = [
   ["/compact", "force older history into the recap"],
   ["/tools", "list registered tools"],
   ["/permissions", "list session approvals (subs: clear, auto-review on|off)"],
-  ["/model", "show or switch a model (subs: actor|backend pro|flash)"],
+  ["/model", "show or switch a model (subs: actor|backend <model>)"],
   ["/effort", "show or switch 板砖's thinking effort (subs: low|high|max|off)"],
   ["/workspace", "show/set/reset the backend workspace (subs: set/reset)"],
   ["/resume", "list & resume prior sessions (subs: latest/all/<prefix>)"],
@@ -157,8 +172,11 @@ function effortText(thinking: CliModels["thinking"]): string {
 }
 
 /**
- * `/model` (ADR 0081): show both models, or switch one for this run —
- * Herta's from the next turn, 板砖's from the next dispatch.
+ * `/model` (ADR 0081, ADR 0088 §22): show both models and what each role
+ * may run, or switch one for this run — Herta's from the next turn, 板砖's
+ * from the next dispatch. Any of the catalog's names for the role, or
+ * DeepSeek's two by `pro` / `flash`; a model whose provider has no key in
+ * the env is refused, naming the variable.
  */
 function handleModel(ctx: SlashContext, args: readonly string[]): void {
   const m = ctx.models;
@@ -166,17 +184,47 @@ function handleModel(ctx: SlashContext, args: readonly string[]): void {
     ctx.out.write(`${ctx.style.dim("/model: not available in this build")}\n`);
     return;
   }
+  const keyed = m.keyed ?? ["deepseek"];
   const [stage, raw] = args;
   if (stage === undefined) {
     ctx.out.write(
       `actor ${ctx.style.cyan(m.actorModel)} · backend ${ctx.style.cyan(m.backendModel)}\n`,
     );
+    for (const [label, role] of [
+      ["actor", "herta"],
+      ["backend", "banzhuan"],
+    ] as const) {
+      const names = modelsFor(role)
+        .filter((c) => keyed.includes(c.provider))
+        .map((c) => c.id);
+      ctx.out.write(`${ctx.style.dim(`  ${label}: ${names.join(", ")}`)}\n`);
+    }
     return;
   }
-  const name = raw !== undefined ? MODEL_NAMES[raw.toLowerCase()] : undefined;
-  if ((stage !== "actor" && stage !== "backend") || name === undefined) {
+  if (stage !== "actor" && stage !== "backend") {
+    ctx.out.write(`${ctx.style.dim("usage: /model actor|backend <model>")}\n`);
+    return;
+  }
+  const role = stage === "actor" ? "herta" : "banzhuan";
+  const typed = raw?.toLowerCase();
+  const name =
+    typed === undefined
+      ? undefined
+      : normalizeModel(SHORT_NAMES[typed] ?? typed, role);
+  if (name === undefined) {
     ctx.out.write(
-      `${ctx.style.dim("usage: /model actor|backend pro|flash")}\n`,
+      `${ctx.style.dim(
+        `usage: /model ${stage} <${modelsFor(role)
+          .map((c) => c.id)
+          .join("|")}>`,
+      )}\n`,
+    );
+    return;
+  }
+  const provider = providerOf(name);
+  if (!keyed.includes(provider)) {
+    ctx.out.write(
+      `${ctx.style.dim(`/model: ${name} needs ${KEY_ENV[provider]} in the environment`)}\n`,
     );
     return;
   }

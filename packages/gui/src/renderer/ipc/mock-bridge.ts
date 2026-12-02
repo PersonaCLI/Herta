@@ -40,8 +40,11 @@ import type {
   LiveToolSnapshot,
   MiniMaxRefusalState,
   MiniMaxVoiceState,
+  ModelCatalog,
   ModelConfig,
   NavBlockedEvent,
+  OtherProvider,
+  ProviderId,
   RealtimeVoiceState,
   RecordWindowRequest,
   SessionError,
@@ -58,6 +61,93 @@ import type {
   VoiceEngine,
   VoiceModelState,
 } from "./bridge-types.js";
+
+/** A stand-in for main's catalog (ADR 0088 §3), for the model pane's
+ *  tests: the renderer carries no model table of its own. */
+export const MOCK_CATALOG: Omit<ModelCatalog, "keyed"> = {
+  herta: [
+    {
+      id: "deepseek-v4-pro",
+      provider: "deepseek",
+      label: "DeepSeek Pro",
+      preferred: true,
+    },
+    {
+      id: "deepseek-flash",
+      provider: "deepseek",
+      label: "DeepSeek Flash",
+      preferred: false,
+    },
+  ],
+  banzhuan: [
+    {
+      id: "deepseek-v4-pro",
+      provider: "deepseek",
+      label: "DeepSeek Pro",
+      preferred: false,
+    },
+    {
+      id: "deepseek-flash",
+      provider: "deepseek",
+      label: "DeepSeek Flash",
+      preferred: true,
+    },
+    {
+      id: "claude-fable-5-2",
+      provider: "anthropic",
+      label: "Claude Fable 5.2",
+      preferred: false,
+    },
+    {
+      id: "claude-opus-5-5",
+      provider: "anthropic",
+      label: "Claude Opus 5.5",
+      preferred: true,
+    },
+    {
+      id: "claude-sonnet-5-5",
+      provider: "anthropic",
+      label: "Claude Sonnet 5.5",
+      preferred: false,
+    },
+    {
+      id: "gpt-6.2-astra",
+      provider: "openai",
+      label: "GPT-6.2 Astra",
+      preferred: false,
+    },
+    {
+      id: "gpt-6.2-sol",
+      provider: "openai",
+      label: "GPT-6.2 Sol",
+      preferred: true,
+    },
+    {
+      id: "gpt-6.1-terra",
+      provider: "openai",
+      label: "GPT-6.1 Terra",
+      preferred: false,
+    },
+    {
+      id: "gemini-4-carbon",
+      provider: "gemini",
+      label: "Gemini 4 Carbon",
+      preferred: false,
+    },
+    {
+      id: "gemini-4-neon",
+      provider: "gemini",
+      label: "Gemini 4 Neon",
+      preferred: false,
+    },
+    {
+      id: "gemini-4-hydrogen",
+      provider: "gemini",
+      label: "Gemini 4 Hydrogen",
+      preferred: true,
+    },
+  ],
+};
 
 export interface MockHertaBridgeOpts {
   readonly submitTextResult?: SubmitTextResult;
@@ -114,9 +204,21 @@ export interface MockHertaBridgeOpts {
    *  write) — mirrors failSetInteractionLanguage, so the snap-back +
    *  error-note paths are testable. */
   readonly failSetBackendConfig?: boolean;
-  /** Seed for getModelConfig (Settings → DeepSeek → 模型). Default
-   *  actor Pro / backend the VISION flash (the real handler's defaults). */
+  /** Seed for getModelConfig (Settings → 模型). Default actor Pro /
+   *  backend the flash (the real handler's defaults), with `MOCK_CATALOG`
+   *  keyed by the provider statuses below. */
   readonly getModelConfigResult?: ModelConfig;
+  /** Seed Claude's, GPT's and Gemini's masked statuses (ADR 0088 §20).
+   *  Mutated by setProviderKey / clearProviderKey. */
+  readonly providerKeyStatus?: Partial<
+    Record<OtherProvider, DeepSeekKeyStatus>
+  >;
+  /** When true, setProviderKey rejects every key, as a key the provider
+   *  refuses. */
+  readonly rejectProviderKey?: boolean;
+  /** When true, the bridge has no provider-key methods (an older host, the
+   *  website demo). */
+  readonly omitProviderKeys?: boolean;
   /** When true, setModelConfig rejects — same seam as failSetBackendConfig. */
   readonly failSetModelConfig?: boolean;
   /** Seed the masked DeepSeek key status. Mutated by setDeepSeekKey /
@@ -278,6 +380,8 @@ export interface MockHertaBridge {
     getDeepSeekKeyStatus: number;
     setDeepSeekKey: string[];
     clearDeepSeekKey: number;
+    setProviderKey: Array<[OtherProvider, string]>;
+    clearProviderKey: OtherProvider[];
     getCloseToTray: number;
     setCloseToTray: boolean[];
     setAttention: Partial<AttentionSettings>[];
@@ -414,6 +518,8 @@ export function createMockHertaBridge(
     getDeepSeekKeyStatus: 0,
     setDeepSeekKey: [],
     clearDeepSeekKey: 0,
+    setProviderKey: [],
+    clearProviderKey: [],
     getCloseToTray: 0,
     setCloseToTray: [],
     setAttention: [],
@@ -458,6 +564,18 @@ export function createMockHertaBridge(
     hint: null,
     encrypted: false,
   };
+  const noKey: DeepSeekKeyStatus = { set: false, hint: null, encrypted: false };
+  const providerKeys: Record<OtherProvider, DeepSeekKeyStatus> = {
+    anthropic: opts.providerKeyStatus?.anthropic ?? noKey,
+    openai: opts.providerKeyStatus?.openai ?? noKey,
+    gemini: opts.providerKeyStatus?.gemini ?? noKey,
+  };
+  const keyedNow = (): readonly ProviderId[] => [
+    "deepseek",
+    ...(["anthropic", "openai", "gemini"] as const).filter(
+      (p) => providerKeys[p].set,
+    ),
+  ];
 
   // Live interaction-language choice, seeded then mutated by
   // setInteractionLanguage so tests observe the round-trip ("follow" =
@@ -626,6 +744,7 @@ export function createMockHertaBridge(
             // Mirrors the real handler's default: the flash, which reads
             // images since the 2026-09 rename (ADR 0048 §5a/§5b).
             backend: "deepseek-flash",
+            catalog: { ...MOCK_CATALOG, keyed: keyedNow() },
           }
         );
       },
@@ -966,6 +1085,35 @@ export function createMockHertaBridge(
       keyStatus = { set: false, hint: null, encrypted: false };
       return { ok: true, status: keyStatus };
     },
+    ...(opts.omitProviderKeys === true
+      ? {}
+      : {
+          getProviderKeyStatus: async (provider: OtherProvider) =>
+            providerKeys[provider],
+          setProviderKey: async (provider: OtherProvider, key: string) => {
+            calls.setProviderKey.push([provider, key]);
+            if (opts.rejectProviderKey) {
+              return { ok: false as const, reason: "rejected" as const };
+            }
+            const trimmed = key.trim();
+            providerKeys[provider] = {
+              set: true,
+              hint: trimmed.length >= 4 ? trimmed.slice(-4) : null,
+              encrypted: true,
+            };
+            return {
+              ok: true as const,
+              encrypted: true,
+              status: providerKeys[provider],
+              unverified: false,
+            };
+          },
+          clearProviderKey: async (provider: OtherProvider) => {
+            calls.clearProviderKey.push(provider);
+            providerKeys[provider] = noKey;
+            return { ok: true as const, status: noKey };
+          },
+        }),
     ...(opts.workspaceFiles !== undefined
       ? {
           listWorkspaceFiles: async () => {

@@ -772,7 +772,31 @@ describe("/model and /effort (ADR 0081)", () => {
       actorModel: "deepseek-v4-pro",
       backendModel: "deepseek-flash",
     });
-    expect(out.full()).toContain("usage: /model actor|backend pro|flash");
+    expect(out.full()).toContain("usage: /model actor|backend <model>");
+    expect(out.full()).toContain(
+      "usage: /model actor <deepseek-v4-pro|deepseek-flash>",
+    );
+  });
+
+  it("/model takes the catalog's names, and a provider only with its key in the env (ADR 0088 §22)", async () => {
+    const { out, models, ctx } = mk();
+    await handleSlashCommand("/model backend claude-opus-5-5", ctx);
+    expect(models.backendModel).toBe("deepseek-flash");
+    expect(out.full()).toContain(
+      "/model: claude-opus-5-5 needs HERTA_ANTHROPIC_API_KEY in the environment",
+    );
+    (models as { keyed?: string[] }).keyed = ["deepseek", "anthropic"];
+    // A retired name reads as its successor.
+    await handleSlashCommand("/model backend claude-opus-5", ctx);
+    expect(models.backendModel).toBe("claude-opus-5-5");
+    // Herta stays on DeepSeek until the ADR's step 3.
+    await handleSlashCommand("/model actor claude-opus-5-5", ctx);
+    expect(models.actorModel).toBe("deepseek-v4-pro");
+    await handleSlashCommand("/model", ctx);
+    expect(out.full()).toContain(
+      "backend: deepseek-v4-pro, deepseek-flash, claude-fable-5-2",
+    );
+    expect(out.full()).not.toContain("gpt-6.2-sol");
   });
 
   it("/effort shows the default, and switches it for the next dispatch", async () => {

@@ -62,6 +62,10 @@ export const CMD = {
   getDeepSeekKeyStatus: "settings:getDeepSeekKeyStatus",
   setDeepSeekKey: "settings:setDeepSeekKey",
   clearDeepSeekKey: "settings:clearDeepSeekKey",
+  // Claude, GPT and Gemini (ADR 0088 §20): one channel each for all three.
+  getProviderKeyStatus: "settings:getProviderKeyStatus",
+  setProviderKey: "settings:setProviderKey",
+  clearProviderKey: "settings:clearProviderKey",
   windowMinimize: "window:minimize",
   windowToggleMaximize: "window:toggleMaximize",
   windowClose: "window:close",

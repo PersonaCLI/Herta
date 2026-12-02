@@ -10,6 +10,7 @@ import { join, parse } from "node:path";
 import type { Session, SessionMetadata } from "@herta/app-server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CMD } from "../preload/channels.js";
+import { providerKeysFromEnv } from "./provider-keys.js";
 import {
   buildConfig,
   countsAsUserActivity,
@@ -19,7 +20,6 @@ import {
   isSafeSessionId,
   mainNavigationBlock,
   pickLatest,
-  providerKeysFromEnv,
   recordPage,
   recordWindowFor,
   resolveWorkspaceRoot,
@@ -280,7 +280,7 @@ describe("buildConfig", () => {
     expect(none.providers).not.toHaveProperty("anthropicApiKey");
   });
 
-  it("reads the other providers' keys from their step-1 env names, and nothing else", () => {
+  it("reads the other providers' keys from their env names, and nothing else; a blank one is none", () => {
     expect(
       providerKeysFromEnv({
         HERTA_ANTHROPIC_API_KEY: "a",
@@ -291,6 +291,7 @@ describe("buildConfig", () => {
       }),
     ).toEqual({ anthropic: "a", openai: "o", gemini: "g" });
     expect(providerKeysFromEnv({})).toEqual({});
+    expect(providerKeysFromEnv({ HERTA_OPENAI_API_KEY: " " })).toEqual({});
   });
 
   it("returns a config with the secure-store key, dirs, models, and thinking", async () => {

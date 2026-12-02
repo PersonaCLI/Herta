@@ -1,7 +1,8 @@
 export const zh = {
   "nav.voice": "语音",
   "nav.dream": "入梦",
-  "nav.deepseek": "DeepSeek",
+  "nav.keys": "API 密钥",
+  "nav.models": "模型",
   "nav.coprocessor": "差分协处理器",
   "nav.language": "语言",
   "nav.window": "窗口",
@@ -198,18 +199,33 @@ export const zh = {
   "deepseek.unverified":
     "已保存，但无法连接 DeepSeek 验证——若黑塔没有回应，请检查网络。",
   "deepseek.unencrypted": "已明文存储——此设备没有可用的安全密钥链。",
-  // Per-stage model choice (2026-08-17, owner: API prices rose). Live since
-  // ADR 0081: Herta's next turn, 板砖's next dispatch. Since the 2026-09 API (`deepseek-flash` = V4.1 Flash, which reads
-  // images; V4 Pro retires 2026-09-14) both rows offer the same two names —
-  // the 板砖-only "Flash 视觉版" row is gone (ADR 0048 §5b).
-  "deepseek.models.intro":
-    "模型选择：Flash 更快、更省，能直接看图片；Pro 成本较高。改动从下一条消息起生效。",
-  "deepseek.model.actor": "对话模型",
-  "deepseek.model.actorDesc": "与黑塔交流时使用的模型。",
-  "deepseek.model.backend": "协处理器模型",
-  "deepseek.model.backendDesc": "板砖执行任务时使用的模型。",
-  "deepseek.model.pro": "Pro",
-  "deepseek.model.flash": "Flash",
+  // Settings → API 密钥 (ADR 0088 §20): Claude's, GPT's and Gemini's keys
+  // under DeepSeek's. Optional; each opens its provider's models to 板砖.
+  "keys.others":
+    "以下服务商可选：保存密钥后，可在「模型」中让板砖使用它们的模型。密钥同样只存放在本机。",
+  "keys.provider.deepseek": "DeepSeek",
+  "keys.provider.anthropic": "Claude",
+  "keys.provider.openai": "GPT",
+  "keys.provider.gemini": "Gemini",
+  "keys.desc.anthropic": "在 console.anthropic.com 获取。",
+  "keys.desc.openai": "在 platform.openai.com 获取。",
+  "keys.desc.gemini": "在 aistudio.google.com 获取。",
+  "keys.aria": "{provider} API 密钥",
+  "keys.rejected": "{provider} 拒绝了该密钥——请检查后重试。",
+  // Settings → 模型 (ADR 0081, ADR 0088 §21): Herta's model from the next
+  // message, 板砖's from the next delegation. Herta stays on DeepSeek until
+  // the ADR's step 3; a provider without a key is shown and not pickable.
+  "models.intro":
+    "黑塔的模型从下一条消息起生效，板砖的从下一次委托起生效。DeepSeek Flash 更快、更省，能直接看图片；Pro 成本较高。",
+  "models.herta": "大黑塔",
+  "models.banzhuan": "板砖",
+  "models.actor": "对话模型",
+  "models.actorDesc": "与黑塔交流时使用的模型。",
+  "models.provider": "服务商",
+  "models.providerDesc": "板砖执行任务时调用谁的模型。",
+  "models.backend": "协处理器模型",
+  "models.backendDesc": "板砖执行任务时使用的模型。",
+  "models.needsKey": "需要密钥",
   "keyprompt.title": "将黑塔接入 DeepSeek",
   "keyprompt.body":
     "黑塔需要一个 DeepSeek API 密钥才能思考。它存放在本机（系统密钥链可用时存入密钥链），除了调用 DeepSeek 绝不外传。",

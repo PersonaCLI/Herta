@@ -3,7 +3,8 @@ import type { MessageKey } from "../keys.js";
 export const en = {
   "nav.voice": "Voice",
   "nav.dream": "Dream",
-  "nav.deepseek": "DeepSeek",
+  "nav.keys": "API keys",
+  "nav.models": "Models",
   "nav.coprocessor": "Coprocessor",
   "nav.language": "Language",
   "nav.window": "Window",
@@ -220,14 +221,30 @@ export const en = {
     "Saved, but could not reach DeepSeek to verify it — check your connection if Herta does not respond.",
   "deepseek.unencrypted":
     "Stored unencrypted — this device has no secure keychain available.",
-  "deepseek.models.intro":
-    "Model choice: Flash is faster and cheaper and can read images; Pro costs more. Changes apply from your next message.",
-  "deepseek.model.actor": "Conversation model",
-  "deepseek.model.actorDesc": "The model used when talking with Herta.",
-  "deepseek.model.backend": "Coprocessor model",
-  "deepseek.model.backendDesc": "The model Brick runs tasks with.",
-  "deepseek.model.pro": "Pro",
-  "deepseek.model.flash": "Flash",
+  // Settings → API keys (ADR 0088 §20).
+  "keys.others":
+    "Optional providers: once a key is saved, Brick can run on their models (Settings → Models). These keys stay on this device too.",
+  "keys.provider.deepseek": "DeepSeek",
+  "keys.provider.anthropic": "Claude",
+  "keys.provider.openai": "GPT",
+  "keys.provider.gemini": "Gemini",
+  "keys.desc.anthropic": "Get one at console.anthropic.com.",
+  "keys.desc.openai": "Get one at platform.openai.com.",
+  "keys.desc.gemini": "Get one at aistudio.google.com.",
+  "keys.aria": "{provider} API key",
+  "keys.rejected": "{provider} rejected that key — check it and try again.",
+  // Settings → Models (ADR 0081, ADR 0088 §21).
+  "models.intro":
+    "Herta's model applies from your next message, Brick's from the next delegation. DeepSeek Flash is faster and cheaper and can read images; Pro costs more.",
+  "models.herta": "Herta",
+  "models.banzhuan": "Brick",
+  "models.actor": "Conversation model",
+  "models.actorDesc": "The model used when talking with Herta.",
+  "models.provider": "Provider",
+  "models.providerDesc": "Whose models Brick runs tasks on.",
+  "models.backend": "Coprocessor model",
+  "models.backendDesc": "The model Brick runs tasks with.",
+  "models.needsKey": "Needs a key",
   "keyprompt.title": "Connect Herta to DeepSeek",
   // "stored in your OS keychain", not "stored encrypted" (audit BL18):
   // key-store falls back to plaintext when safeStorage reports no encryption

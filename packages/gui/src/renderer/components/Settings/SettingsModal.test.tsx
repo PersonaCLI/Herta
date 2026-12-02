@@ -43,7 +43,7 @@ describe("SettingsModal", () => {
       if (hasList) seen.push(item.textContent ?? "");
     }
     // Not vacuous: the panes with scrolling rows are among them.
-    expect(seen).toEqual(["Voice", "Flow", "Coprocessor"]);
+    expect(seen).toEqual(["Voice", "Flow", "API keys", "Coprocessor"]);
   });
 
   it("renders nothing when closed", () => {
@@ -118,9 +118,9 @@ describe("SettingsModal", () => {
       </HertaBridgeProvider>,
     );
     // Switch to a non-default section.
-    fireEvent.click(getByRole("button", { name: "DeepSeek" }));
-    expect(getByRole("heading", { name: "DeepSeek" })).toBeTruthy();
-    // Close, then reopen — it should be back on Language, not DeepSeek.
+    fireEvent.click(getByRole("button", { name: "API keys" }));
+    expect(getByRole("heading", { name: "API keys" })).toBeTruthy();
+    // Close, then reopen — it should be back on Language, not API keys.
     // Note: rerender replaces the whole tree, so wrap in the full provider stack.
     rerender(ui(false));
     rerender(ui(true));

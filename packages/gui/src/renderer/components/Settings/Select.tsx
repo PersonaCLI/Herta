@@ -5,6 +5,10 @@ import { OVERLAY_Z, useModalOverlay } from "../../lib/overlay-stack.js";
 export interface SelectOption<V extends string> {
   readonly value: V;
   readonly label: string;
+  /** Shown but not pickable (a provider with no key, ADR 0088 §21). */
+  readonly disabled?: boolean;
+  /** A word after the label saying why it is disabled. */
+  readonly hint?: string;
 }
 
 export interface SelectProps<V extends string> {
@@ -99,7 +103,7 @@ export function Select<V extends string>(props: SelectProps<V>): JSX.Element {
   const moveFocus = (delta: number): void => {
     const buttons = Array.from(
       listRef.current?.querySelectorAll<HTMLButtonElement>(
-        ".settings-select__option",
+        ".settings-select__option:not(:disabled)",
       ) ?? [],
     );
     if (buttons.length === 0) return;
@@ -155,15 +159,21 @@ export function Select<V extends string>(props: SelectProps<V>): JSX.Element {
               type="button"
               role="option"
               aria-selected={o.value === props.value}
+              aria-disabled={o.disabled === true ? true : undefined}
+              disabled={o.disabled === true}
               className={`settings-select__option${
                 o.value === props.value ? " is-selected" : ""
               }`}
               onClick={() => {
+                if (o.disabled === true) return;
                 setOpen(false);
                 if (o.value !== props.value) props.onChange(o.value);
               }}
             >
               <span className="settings-select__option-label">{o.label}</span>
+              {o.hint !== undefined && (
+                <span className="settings-select__option-hint">{o.hint}</span>
+              )}
               {o.value === props.value && <CheckIcon />}
             </button>
           ))}

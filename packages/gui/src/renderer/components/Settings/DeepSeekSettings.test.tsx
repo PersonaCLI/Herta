@@ -2,10 +2,7 @@ import { fireEvent, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { HertaBridgeProvider } from "../../context/HertaBridgeContext.js";
 import { renderWithLocale } from "../../i18n/test-util.js";
-import {
-  createMockHertaBridge,
-  withoutSettings,
-} from "../../ipc/mock-bridge.js";
+import { createMockHertaBridge } from "../../ipc/mock-bridge.js";
 import { DeepSeekSettings } from "./DeepSeekSettings.js";
 
 function renderPane(mock: ReturnType<typeof createMockHertaBridge>) {
@@ -59,63 +56,6 @@ describe("DeepSeekSettings", () => {
     // Still not connected — the wrong key was never stored.
     expect(queryByText("No key set")).toBeTruthy();
     expect(queryByText(/Connected/)).toBeNull();
-  });
-
-  describe("model rows (2026-08-17)", () => {
-    it("loads the persisted choice into both Selects", async () => {
-      const mock = createMockHertaBridge({
-        getModelConfigResult: {
-          actor: "deepseek-flash",
-          backend: "deepseek-v4-pro",
-        },
-      });
-      const { getByLabelText } = renderPane(mock);
-      const actor = getByLabelText("Conversation model");
-      const backend = getByLabelText("Coprocessor model");
-      await waitFor(() => expect(actor.textContent).toContain("Flash"));
-      expect(backend.textContent).toContain("Pro");
-      expect(mock.calls.getModelConfig).toBe(1);
-    });
-
-    it("a pick persists the FULL config (both stages) and shows no dynamic restart note", async () => {
-      const mock = createMockHertaBridge();
-      const { getByLabelText, getByRole, queryByText } = renderPane(mock);
-      const actor = getByLabelText("Conversation model");
-      await waitFor(() => expect(actor.textContent).toContain("Pro"));
-      fireEvent.click(actor);
-      fireEvent.click(getByRole("option", { name: "Flash" }));
-      // Backend rides along at its default (the flash — the vision-capable
-      // one since the 2026-09 rename, ADR 0048 §5a/§5b).
-      expect(mock.calls.setModelConfig).toEqual([
-        { actor: "deepseek-flash", backend: "deepseek-flash" },
-      ]);
-      // The restart fact lives in the intro (static), like the thinking row.
-      expect(queryByText("Restart to apply")).toBeNull();
-      expect(queryByText(/apply from your next message/)).toBeTruthy();
-    });
-
-    it("a failed write snaps back and shows the error note", async () => {
-      const mock = createMockHertaBridge({ failSetModelConfig: true });
-      const { getByLabelText, getByRole, queryByText } = renderPane(mock);
-      const backend = getByLabelText("Coprocessor model");
-      // Default flash (2026-08-17); the failed pick of Pro snaps back to it.
-      await waitFor(() => expect(backend.textContent).toContain("Flash"));
-      fireEvent.click(backend);
-      fireEvent.click(getByRole("option", { name: "Pro" }));
-      await waitFor(() => expect(queryByText(/Could not save/)).toBeTruthy());
-      expect(backend.textContent).toContain("Flash");
-    });
-
-    it("hides the rows when the host has no model setting", async () => {
-      const mock = createMockHertaBridge();
-      const { queryByLabelText, queryByText } = renderWithLocale(
-        <HertaBridgeProvider bridge={withoutSettings(mock.bridge, "model")}>
-          <DeepSeekSettings />
-        </HertaBridgeProvider>,
-      );
-      await waitFor(() => expect(queryByText("No key set")).toBeTruthy());
-      expect(queryByLabelText("Conversation model")).toBeNull();
-    });
   });
 
   it("Delete clears the key and returns to 'No key set'", async () => {

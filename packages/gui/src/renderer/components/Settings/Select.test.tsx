@@ -87,4 +87,36 @@ describe("Select", () => {
       popOverlay("settings-below");
     }
   });
+
+  it("a disabled option shows its hint, is skipped by the arrows, and does not pick (ADR 0088 §21)", () => {
+    const onChange = vi.fn();
+    renderWithLocale(
+      <Select
+        value="deepseek"
+        options={[
+          { value: "deepseek", label: "DeepSeek" },
+          {
+            value: "anthropic",
+            label: "Claude",
+            disabled: true,
+            hint: "Needs a key",
+          },
+          { value: "openai", label: "GPT" },
+        ]}
+        onChange={onChange}
+        ariaLabel="Provider"
+      />,
+    );
+    fireEvent.click(screen.getByLabelText("Provider"));
+    const claude = screen.getByRole("option", { name: /Claude/ });
+    expect(claude.getAttribute("aria-disabled")).toBe("true");
+    expect(claude.textContent).toContain("Needs a key");
+    fireEvent.click(claude);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.queryByRole("listbox")).not.toBeNull();
+    // The arrows walk past it: DeepSeek, then GPT.
+    fireEvent.keyDown(screen.getByRole("listbox"), { key: "ArrowDown" });
+    fireEvent.keyDown(screen.getByRole("listbox"), { key: "ArrowDown" });
+    expect(document.activeElement?.textContent).toBe("GPT");
+  });
 });

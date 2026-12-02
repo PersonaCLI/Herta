@@ -7,6 +7,7 @@ export {
   AnthropicProvider,
   anthropicProvider,
 } from "./anthropic/provider.js";
+export * from "./catalog.js";
 export type { ResolveOpts } from "./config/resolve-deepseek-key.js";
 export {
   resolveDeepSeekKey,
@@ -17,6 +18,10 @@ export type {
   ValidateKeyOpts,
 } from "./config/validate-deepseek-key.js";
 export { validateDeepSeekKey } from "./config/validate-deepseek-key.js";
+export {
+  type KeyedProvider,
+  validateProviderKey,
+} from "./config/validate-provider-key.js";
 export type { DeepseekCompletionProviderOpts } from "./deepseek/completion-factory.js";
 export { deepseekCompletionProvider } from "./deepseek/completion-factory.js";
 export type { DeepseekProviderOpts } from "./deepseek/factory.js";

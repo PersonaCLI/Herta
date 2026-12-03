@@ -31,12 +31,21 @@ describe("KeysSettings — Settings → API keys (ADR 0088 §20)", () => {
     await waitFor(() => expect(getAllByText("No key set")).toHaveLength(4));
   });
 
-  it("each provider's key wears its avatar: DeepSeek's by its status, the others' before their name (ADR 0088 item 21, amended 2026-12-03)", () => {
+  it("each provider's key has a title row with its avatar before its name — DeepSeek's too, its status at the trailing edge (ADR 0088 item 21, amended 2026-12-03)", async () => {
     const mock = createMockHertaBridge();
     const { getByLabelText, container } = renderPane(mock);
-    const status = container.querySelector(".settings-key-status");
-    expect(status?.querySelector("img")?.getAttribute("src")).toContain(
+    const deepseek = container.querySelector(
+      ".settings-key-status .settings-row-title",
+    );
+    expect(deepseek?.textContent).toBe("DeepSeek");
+    expect(deepseek?.querySelector("img")?.getAttribute("src")).toContain(
       "llm-avatar-deepseek",
+    );
+    await waitFor(() =>
+      expect(
+        container.querySelector(".settings-key-status .settings-key-state")
+          ?.textContent,
+      ).toBe("No key set"),
     );
     for (const [name, id] of [
       ["Claude", "anthropic"],

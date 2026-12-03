@@ -8251,12 +8251,15 @@ button.commit-view__path:hover {
 .settings-key-host { color: var(--ink); }
 .settings-key-status {
   margin: 0 0 12px;
-  /* DeepSeek's avatar before its status (ADR 0088 item 21, amended
-     2026-12-03). */
+  /* DeepSeek's title row (ADR 0088 item 21, amended 2026-12-03): its
+     avatar and name, the status at the trailing edge as on the other
+     providers' rows. */
   display: flex;
   align-items: center;
   gap: 8px;
 }
+.settings-key-status .settings-key-title { margin: 0; }
+.settings-key-status .settings-key-state { margin-left: auto; }
 .settings-key-state {
   display: inline-flex;
   align-items: center;

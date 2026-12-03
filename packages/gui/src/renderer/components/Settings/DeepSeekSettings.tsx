@@ -106,15 +106,19 @@ export function DeepSeekSettings(): JSX.Element {
         {introParts[1] ?? ""}
       </p>
 
+      {/* DeepSeek's title row, as each provider's row below has one: its
+          avatar and name, the key's status at the trailing edge (ADR 0088
+          item 21, amended 2026-12-03). */}
       <div className="settings-key-status">
-        {/* DeepSeek's avatar, as each provider's row below has its own
-            (ADR 0088 item 21, amended 2026-12-03). */}
-        <img
-          className="settings-row-avatar"
-          src={PROVIDER_AVATARS.deepseek}
-          alt=""
-          draggable={false}
-        />
+        <p className="settings-row-title has-avatar settings-key-title">
+          <img
+            className="settings-row-avatar"
+            src={PROVIDER_AVATARS.deepseek}
+            alt=""
+            draggable={false}
+          />
+          {t("keys.provider.deepseek")}
+        </p>
         {status === null ? (
           <span className="settings-key-state is-muted">
             {statusFailed ? t("deepseek.statusFailed") : t("deepseek.checking")}

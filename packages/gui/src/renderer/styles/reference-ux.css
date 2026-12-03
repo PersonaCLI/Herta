@@ -11,8 +11,6 @@
   /* Who steered 板砖 (ADR 0085 amendment 2026-11-04): the Trailblazer gold,
      Herta violet — the ring of their avatar on a steer row. Kept by ADR
      0089 as the one non-palette pair: two small rings, never an area. */
-  --speaker-trailblazer:#ef9f27;
-  --speaker-herta:#7f77dd;
   --muted: var(--text-4);
   --hairline: color-mix(in srgb, var(--tint) 9%, transparent);
   --hairline-strong: color-mix(in srgb, var(--tint) 15%, transparent);
@@ -143,8 +141,6 @@
    the speakers' rings, and the tide's palette. The status palettes (LED,
    success and error glows, badge tints) are not overridden. */
 :root[data-theme="dark"]{
-  --speaker-trailblazer:#f2b04d;
-  --speaker-herta:#9d97ea;
   --shell: color-mix(in srgb, var(--surface-shell) 78%, transparent);
   --speech-shadow: color-mix(in srgb, var(--shade) 40%, transparent);
   --shadow-pop: color-mix(in srgb, var(--shade) 50%, transparent);
@@ -201,60 +197,6 @@
 }
 :root[data-theme="dark"] .agent-device-img--night {
   display: block;
-}
-:root[data-theme="dark"] .aura-fallback {
-  background: radial-gradient(
-    ellipse 55% 14% at 50% 92%,
-    rgba(159, 196, 206, 0.5) 0%,
-    rgba(159, 196, 206, 0.18) 48%,
-    transparent 74%
-  );
-}
-/* Status badges (user bug 2026-07-13): the alpha-tint badge family keeps
-   deliberately theme-invariant HUES, but its light-tuned values die on the
-   dark card — the 确认删除 pill's 14% red capsule was INVISIBLE there, so
-   its exit (label fades first by design, the shrinking capsule carries the
-   motion) read as an instant vanish. Dark flips each pair to bright ink +
-   a stronger tint. Modifier rules follow the base badge rule so they win
-   at equal specificity. */
-:root[data-theme="dark"] .session-item__confirm-del {
-  color: #ff9d92;
-  background: rgba(214, 90, 80, 0.26);
-}
-:root[data-theme="dark"] .session-item__confirm-del:hover {
-  background: rgba(214, 90, 80, 0.36);
-}
-:root[data-theme="dark"] .session-item__trash:hover .session-item__trash-svg {
-  color: #ff9d92;
-}
-:root[data-theme="dark"] .session-item__badge {
-  color: #93b8ff;
-  background: rgba(77, 134, 255, 0.2);
-}
-:root[data-theme="dark"] .session-item__badge--warn {
-  color: #ffc46b;
-  background: rgba(217, 119, 6, 0.22);
-}
-:root[data-theme="dark"] button.session-item__badge--dismiss,
-:root[data-theme="dark"] .session-item__badge--notice.is-error {
-  color: #ff9d92;
-  background: rgba(214, 90, 80, 0.2);
-}
-:root[data-theme="dark"] .sidebar-header-icon.is-armed {
-  color: #ffc46b;
-  background: rgba(217, 119, 6, 0.18);
-}
-:root[data-theme="dark"] .card-menu-error,
-:root[data-theme="dark"] .settings-note.is-error,
-:root[data-theme="dark"] .settings-btn--danger {
-  color: #ff9d92;
-  border-color: rgba(255, 157, 146, 0.4);
-}
-:root[data-theme="dark"] .settings-key-delete {
-  color: #ff9d92;
-}
-:root[data-theme="dark"] .settings-key-state.is-connected {
-  color: #63d68e;
 }
 *{box-sizing:border-box}
 /* The house scrollbar is the default for EVERY scroller (owner 2026-10-08:
@@ -415,7 +357,7 @@ button,
   background:var(--sidebar-bg);
   border:1px solid var(--ink-a06);
   border-radius:16px;
-  box-shadow:0 8px 24px rgba(34,45,57,.08);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--shade) 8%, transparent);
   min-width: 0;
   /* Flex column: a fixed search header, the scrolling session list
      (.sidebar-list, which owns the scroll), and a pinned Settings footer.
@@ -554,8 +496,8 @@ button,
 .side-tools{display:flex;gap:20px}
 .icon{width:22px;height:22px;color:var(--ink-2);opacity:.78}
 .side-brand{gap:12px;margin-bottom:24px;font-size:15px}
-.spark{width:19px;height:19px;border:1px solid rgba(0,0,0,.16);border-radius:999px;display:grid;place-items:center;font-size:11px;color:#323b44;background:rgba(255,255,255,.45)}
-.section{margin:24px 0 0}.section-title{margin:0 0 10px;font-size:12px;color:var(--muted-2)}.chat-item{height:34px;display:flex;align-items:center;padding:0 12px;border-radius:8px;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.chat-item.active{background:rgba(35,44,55,.065)}
+.spark{width:19px;height:19px;border:1px solid var(--ink-a15);border-radius:999px;display:grid;place-items:center;font-size:11px;color:var(--text-2);background:var(--glass-a44)}
+.section{margin:24px 0 0}.section-title{margin:0 0 10px;font-size:12px;color:var(--muted-2)}.chat-item{height:34px;display:flex;align-items:center;padding:0 12px;border-radius:8px;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.chat-item.active{background:var(--ink-a06)}
 .workspace{
   /* Positioning context for the morph overlay. Seamless: no card chrome —
      the shell is the canvas (2026-06-12 seamless-workbench). */
@@ -789,8 +731,8 @@ button,
   font: inherit;
   font-size: 12px;
   cursor: pointer;
-  box-shadow: 0 6px 18px var(--shadow-pop);
-  backdrop-filter: blur(10px) saturate(130%);
+  box-shadow: var(--shadow-3);
+  backdrop-filter: var(--blur-thin);
   z-index: 3;
   opacity: 0;
   transform: translate(-50%, 8px);
@@ -985,7 +927,7 @@ button,
   border: 1px solid var(--ink-a14);
   border-radius: 9px;
   background: var(--surface-pop);
-  box-shadow: 0 8px 22px var(--shadow-pop);
+  box-shadow: var(--shadow-3);
   pointer-events: none;
   opacity: 0;
   transform: translateX(-6px);
@@ -1041,18 +983,18 @@ button,
     transition: none;
   }
 }
-.avatar-glow{width:45px;height:45px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.58);border:1px solid rgba(17,20,23,.07);box-shadow:0 5px 18px rgba(32,45,58,.06);color:var(--ink);font-size:18px}.avatar-glow::before{content:"♡";transform:translateY(-1px)}
-.user-turn{display:flex;justify-content:flex-end;gap:14px;margin:0 0 26px}.user-bubble{max-width:430px;padding:15px 18px 13px;border-radius:18px;background:var(--bubble-user);box-shadow:inset 0 1px 0 var(--glass-a62);font-size:15px;line-height:1.42}.time{display:block;margin-top:7px;font-size:12px;color:var(--muted-3);text-align:right}.user-avatar{width:42px;height:42px;border-radius:999px;display:grid;place-items:center;background:rgba(255,255,255,.52);border:1px solid var(--ink-a06);color:var(--ink);align-self:center}.assistant-turn{display:grid;grid-template-columns:50px minmax(280px,440px);gap:18px;margin:22px 0 34px 34px}.assistant-card{padding:20px 24px 16px;border-radius:18px;border:1px solid rgba(17,20,23,.105);background:rgba(255,255,255,.64);box-shadow:0 12px 32px rgba(32,45,58,.045),inset 0 1px 0 var(--glass-a72);font-size:16px;line-height:1.62}.assistant-card p{margin:0 0 6px}.assistant-card .time{text-align:left;margin-top:10px}.second-user{margin-top:8px;margin-right:0}.second-assistant{margin-top:14px;margin-left:34px}
+.avatar-glow{width:45px;height:45px;border-radius:50%;display:grid;place-items:center;background:var(--glass-a55);border:1px solid var(--ink-a07);box-shadow:var(--shadow-2);color:var(--ink);font-size:18px}.avatar-glow::before{content:"♡";transform:translateY(-1px)}
+.user-turn{display:flex;justify-content:flex-end;gap:14px;margin:0 0 26px}.user-bubble{max-width:430px;padding:15px 18px 13px;border-radius:18px;background:var(--bubble-user);box-shadow:inset 0 1px 0 var(--glass-a62);font-size:15px;line-height:1.42}.time{display:block;margin-top:7px;font-size:12px;color:var(--muted-3);text-align:right}.user-avatar{width:42px;height:42px;border-radius:999px;display:grid;place-items:center;background:var(--glass-a50);border:1px solid var(--ink-a06);color:var(--ink);align-self:center}.assistant-turn{display:grid;grid-template-columns:50px minmax(280px,440px);gap:18px;margin:22px 0 34px 34px}.assistant-card{padding:20px 24px 16px;border-radius:18px;border:1px solid var(--ink-a10);background:var(--glass-a62);box-shadow:var(--shadow-2),inset 0 1px 0 var(--glass-a72);font-size:16px;line-height:1.62}.assistant-card p{margin:0 0 6px}.assistant-card .time{text-align:left;margin-top:10px}.second-user{margin-top:8px;margin-right:0}.second-assistant{margin-top:14px;margin-left:34px}
 .status-row{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:14px;width:78%;margin:6px auto 26px;color:var(--muted-2);font-size:15px;letter-spacing:.16em}.status-row:before,.status-row:after{content:"";height:1px;background:var(--ink-a11)}.status-core{display:flex;gap:12px;align-items:center;white-space:nowrap}.transfer-icon{width:24px;height:24px;object-fit:contain;opacity:.68;filter:grayscale(1) brightness(.82);letter-spacing:0}.transfer-text{letter-spacing:.16em}
-.composer{height:calc(78px + var(--composer-grow,0px));margin-bottom:0;border-radius:18px;border:1px solid var(--hairline);background:var(--composer-bg);box-shadow:0 2px 8px rgba(32,45,58,.10),inset 0 1px 0 var(--glass-a78);padding:0 18px 0 22px;display:flex;align-items:center;justify-content:space-between}.placeholder{font-size:16px;color:var(--muted-4)}.send{width:42px;height:42px;border:0;border-radius:50%;display:grid;place-items:center;background:rgba(154,160,181,.55);color:white;font-size:22px;line-height:1;cursor:default}
+.composer{height:calc(78px + var(--composer-grow,0px));margin-bottom:0;border-radius:18px;border:1px solid var(--hairline);background:var(--composer-bg);box-shadow:0 2px 8px color-mix(in srgb,var(--shade) 10%,transparent),inset 0 1px 0 var(--glass-a78);padding:0 18px 0 22px;display:flex;align-items:center;justify-content:space-between}.placeholder{font-size:16px;color:var(--muted-4)}.send{width:42px;height:42px;border:0;border-radius:50%;display:grid;place-items:center;background:var(--control-off);color:white;font-size:22px;line-height:1;cursor:default}
 /* The rail's box is PINNED at the resting track width (--rail-w on
    .workspace-body): its track animates to 0 for the disconnect and
    viewer-open slides, and an unpinned rail shrank with it — the device
    card re-centred its 216px PNG inside a 90px card (2026-09-02). Fixed
    tracks ignore item size, so the pin never widens the track; while the
    rail overflows its collapsed track it is translated off + faded. */
-.utility-rail{grid-column:2;display:flex;flex-direction:column;gap:20px;min-width:0;width:var(--rail-w)}.device-card{position:relative;border-radius:18px;background:var(--speech-card-bg);border:1px solid var(--speech-border);box-shadow:0 18px 48px var(--speech-shadow),inset 0 1px 0 rgba(255,255,255,.82);backdrop-filter:blur(18px) saturate(140%);overflow:hidden;height:330px;display:grid;place-items:center}.device-card:before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,var(--glass-a72),var(--glass-a44));pointer-events:none}
-.agent-preview{position:relative;width:216px;height:270px;z-index:2}.agent-layer{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;user-select:none;pointer-events:none}.agent-shadow{z-index:1;opacity:.85}.agent-device-img{z-index:2}.agent-spill{position:absolute;z-index:3;left:44.56%;top:33.17%;width:41.9%;height:37.1%;transform:translate(-50%,-45%);opacity:.68;pointer-events:none;mix-blend-mode:screen;filter:blur(5px);background:radial-gradient(ellipse 20% 20% at 50% 38%,rgba(230,255,255,.64) 0%,rgba(126,236,255,.48) 42%,rgba(85,156,255,.20) 70%,rgba(85,156,255,0) 100%),radial-gradient(ellipse 42% 42% at 50% 38%,rgba(98,156,255,.54) 0%,rgba(72,133,255,.38) 38%,rgba(80,140,255,.18) 66%,rgba(80,140,255,0) 86%),radial-gradient(ellipse 54% 62% at 50% 44%,rgba(125,190,255,.34) 0%,rgba(95,150,255,.22) 46%,rgba(95,150,255,.08) 72%,rgba(95,150,255,0) 90%);animation:spillBreathe var(--agent-breathe-duration) ease-in-out infinite}.agent-ring{position:absolute;z-index:4;left:44.56%;top:33.17%;width:8.91%;height:7.49%;transform:translate(-50%,-50%);opacity:var(--agent-ring-opacity);animation:ringBreathe var(--agent-breathe-duration) ease-in-out infinite}.agent-ring svg{width:100%;height:100%;display:block;overflow:visible}@keyframes ringBreathe{0%,100%{opacity:.93;transform:translate(-50%,-50%) scale(.997);filter:brightness(.98) saturate(1.03)}50%{opacity:1;transform:translate(-50%,-50%) scale(1.012);filter:brightness(1.10) saturate(1.12)}}@keyframes spillBreathe{0%,100%{opacity:.50;transform:translate(-50%,-45%) scale(.992)}50%{opacity:.66;transform:translate(-50%,-45%) scale(1.012)}}.disclaimer{height:34px;display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--muted-2);border-top:1px solid rgba(17,20,23,.045);background:var(--strip-bg)}
+.utility-rail{grid-column:2;display:flex;flex-direction:column;gap:20px;min-width:0;width:var(--rail-w)}.device-card{position:relative;border-radius:18px;background:var(--speech-card-bg);border:1px solid var(--speech-border);box-shadow:0 18px 48px var(--speech-shadow),inset 0 1px 0 var(--glass-a82);backdrop-filter:var(--blur-regular);overflow:hidden;height:330px;display:grid;place-items:center}.device-card:before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,var(--glass-a72),var(--glass-a44));pointer-events:none}
+.agent-preview{position:relative;width:216px;height:270px;z-index:2}.agent-layer{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;user-select:none;pointer-events:none}.agent-shadow{z-index:1;opacity:.85}.agent-device-img{z-index:2}.agent-spill{position:absolute;z-index:3;left:44.56%;top:33.17%;width:41.9%;height:37.1%;transform:translate(-50%,-45%);opacity:.68;pointer-events:none;mix-blend-mode:screen;filter:blur(5px);background:radial-gradient(ellipse 20% 20% at 50% 38%,rgba(230,255,255,.64) 0%,rgba(126,236,255,.48) 42%,rgba(85,156,255,.20) 70%,rgba(85,156,255,0) 100%),radial-gradient(ellipse 42% 42% at 50% 38%,rgba(98,156,255,.54) 0%,rgba(72,133,255,.38) 38%,rgba(80,140,255,.18) 66%,rgba(80,140,255,0) 86%),radial-gradient(ellipse 54% 62% at 50% 44%,rgba(125,190,255,.34) 0%,rgba(95,150,255,.22) 46%,rgba(95,150,255,.08) 72%,rgba(95,150,255,0) 90%);animation:spillBreathe var(--agent-breathe-duration) ease-in-out infinite}.agent-ring{position:absolute;z-index:4;left:44.56%;top:33.17%;width:8.91%;height:7.49%;transform:translate(-50%,-50%);opacity:var(--agent-ring-opacity);animation:ringBreathe var(--agent-breathe-duration) ease-in-out infinite}.agent-ring svg{width:100%;height:100%;display:block;overflow:visible}@keyframes ringBreathe{0%,100%{opacity:.93;transform:translate(-50%,-50%) scale(.997);filter:brightness(.98) saturate(1.03)}50%{opacity:1;transform:translate(-50%,-50%) scale(1.012);filter:brightness(1.10) saturate(1.12)}}@keyframes spillBreathe{0%,100%{opacity:.50;transform:translate(-50%,-45%) scale(.992)}50%{opacity:.66;transform:translate(-50%,-45%) scale(1.012)}}.disclaimer{height:34px;display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--muted-2);border-top:1px solid var(--ink-a04);background:var(--strip-bg)}
 /* Morph-flight frost suspension (perf 2026-07-13): the device card's
    backdrop-filter re-samples its backdrop EVERY FRAME while the card is
    MOVING — and the rail slides exactly during the connect/reconnect
@@ -1144,7 +1086,7 @@ button,
   border-radius: 18px;
   border: 1px solid var(--bubble-border);
   background: var(--bubble-herta);
-  box-shadow: 0 12px 32px rgba(32, 45, 58, 0.045), inset 0 1px 0 var(--glass-a72);
+  box-shadow: var(--shadow-2), inset 0 1px 0 var(--glass-a72);
   font-size: 16px;
   line-height: 1.62;
 }
@@ -1170,7 +1112,7 @@ button,
   border: 1px solid var(--ink-a09);
   background: var(--glass-a55);
   box-shadow:
-    0 10px 28px rgba(32, 45, 58, 0.05),
+    var(--shadow-2),
     inset 0 1px 0 var(--glass-a72);
   overflow: hidden; /* clip the scrolling body to the card radius */
 }
@@ -1179,7 +1121,7 @@ button,
   align-items: center;
   gap: 8px;
   padding: 7px 14px;
-  border-bottom: 1px solid rgba(17, 20, 23, 0.055);
+  border-bottom: 1px solid var(--ink-a05);
   background: var(--strip-bg);
 }
 /* Every monospace stack in this file reads the same way (platform review
@@ -1190,7 +1132,7 @@ button,
 .code-card__lang {
   padding: 1px 8px;
   border-radius: 999px;
-  background: rgba(148, 163, 184, 0.16);
+  background: var(--wash-2);
   color: var(--muted-slate);
   font-family: ui-monospace, "SF Mono", Menlo, "Cascadia Mono", Consolas, monospace;
   font-size: 11px;
@@ -1546,7 +1488,7 @@ button,
    textarea selection so the selected text stays legible. (Bubbles keep the
    browser default — their dark text IS the selected element.) */
 .composer-input::selection {
-  background: rgba(77, 134, 255, 0.3);
+  background: color-mix(in srgb, var(--mark-2) 26%, transparent);
   color: var(--ink);
 }
 .composer-highlight {
@@ -1567,13 +1509,13 @@ button,
   padding-right: 10px;
 }
 .composer-mention {
-  background: rgba(77, 134, 255, 0.12);
+  background: var(--wash-2);
   color: var(--mention-ink);
   border-radius: 6px;
   /* no padding; weight inherited (400) — metric-safe so the caret aligns */
 }
 .composer-ghost {
-  color: rgba(77, 134, 255, 0.55);
+  color: var(--text-5);
 }
 /* A file chip (ADR 0072 amendment 2026-10-20): the token `@<name>` drawn as
    a chip WITHOUT changing a glyph's width — the textarea above holds the
@@ -1581,10 +1523,10 @@ button,
    The tint's spread shadow is the chip's visible padding; the `@` goes
    transparent and the type icon sits centred over it. */
 .composer-chip {
-  background: rgba(77, 134, 255, 0.13);
+  background: var(--wash-2);
   color: var(--mention-ink);
   border-radius: 5px;
-  box-shadow: 0 0 0 2px rgba(77, 134, 255, 0.13);
+  box-shadow: 0 0 0 2px var(--wash-2);
 }
 .composer-chip__at {
   position: relative;
@@ -1607,7 +1549,7 @@ button,
   border: 1px solid var(--ink-a10);
   border-radius: 10px;
   background: var(--card-solid);
-  box-shadow: 0 10px 28px var(--shadow-pop);
+  box-shadow: var(--shadow-3);
   animation: mentions-in 140ms var(--ease-pop) both;
 }
 .composer-chip-menu--sub {
@@ -1646,7 +1588,7 @@ button,
   outline: none;
 }
 .composer-chip-menu__item.is-danger {
-  color: var(--danger, #d9534f);
+  color: var(--danger);
 }
 .composer-chip-menu__chevron {
   margin-left: auto;
@@ -1678,7 +1620,7 @@ button.message-chip {
   cursor: pointer;
 }
 button.message-chip:hover {
-  background: rgba(77, 134, 255, 0.2);
+  background: var(--wash-3);
 }
 .message-chip__icon {
   width: 14px;
@@ -1688,28 +1630,17 @@ button.message-chip:hover {
 /* File-type glyph colours (the @ list, the chips). A badge's letters are
    drawing, not text: they never ride a selection. */
 .file-icon { color: var(--muted-slate); user-select: none; }
-.file-icon--folder { color: #6f7f92; }
-.file-icon--ts { color: #2f74c0; }
-.file-icon--js { color: #b7860f; }
-.file-icon--md { color: #3b8a46; }
-.file-icon--json { color: #b06a14; }
-.file-icon--config { color: #7a5fc0; }
-.file-icon--git { color: #d2582c; }
-.file-icon--image { color: #158f7b; }
-.file-icon--pdf { color: #c9342f; }
-.file-icon--web { color: #d2582c; }
-.file-icon--py { color: #3572a5; }
-:root[data-theme="dark"] .file-icon--folder { color: #9aa8b8; }
-:root[data-theme="dark"] .file-icon--ts { color: #6ea8f0; }
-:root[data-theme="dark"] .file-icon--js { color: #e2c057; }
-:root[data-theme="dark"] .file-icon--md { color: #7cc486; }
-:root[data-theme="dark"] .file-icon--json { color: #e3a960; }
-:root[data-theme="dark"] .file-icon--config { color: #ab96ea; }
-:root[data-theme="dark"] .file-icon--git { color: #f08a62; }
-:root[data-theme="dark"] .file-icon--image { color: #4cc7b0; }
-:root[data-theme="dark"] .file-icon--pdf { color: #f07a76; }
-:root[data-theme="dark"] .file-icon--web { color: #f08a62; }
-:root[data-theme="dark"] .file-icon--py { color: #79a8d8; }
+.file-icon--folder { color: var(--file-folder); }
+.file-icon--ts { color: var(--file-ts); }
+.file-icon--js { color: var(--file-js); }
+.file-icon--md { color: var(--file-md); }
+.file-icon--json { color: var(--file-json); }
+.file-icon--config { color: var(--file-config); }
+.file-icon--git { color: var(--file-git); }
+.file-icon--image { color: var(--file-image); }
+.file-icon--pdf { color: var(--file-pdf); }
+.file-icon--web { color: var(--file-web); }
+.file-icon--py { color: var(--file-py); }
 /* In a chip the glyph takes the chip's ink, as the name does — named, not
    inherited, in the composer: the `@` it sits over is transparent. */
 .composer-chip .composer-chip__icon,
@@ -1774,8 +1705,8 @@ button.message-chip:hover {
   opacity: 1;
 }
 .activity-step__remove:hover {
-  color: var(--danger, #d9534f);
-  background: var(--ink-a08, rgba(0, 0, 0, 0.06));
+  color: var(--danger);
+  background: var(--ink-a06);
 }
 /* The ✕ shares a row with the BODY, not with the whole text column (owner
    2026-08-10). The first cut shrank `.activity-step__text` instead, which
@@ -1894,7 +1825,7 @@ button.message-chip:hover {
 }
 .composer-attach:hover:not(:disabled) {
   color: var(--ink);
-  background: var(--ink-a08, rgba(0, 0, 0, 0.06));
+  background: var(--ink-a06);
 }
 .composer-attach:disabled {
   opacity: 0.4;
@@ -1904,8 +1835,8 @@ button.message-chip:hover {
    text field first, and a full-surface overlay during a drag would hide the
    draft the user is about to attach a file to. */
 .composer.is-dragover {
-  border-color: var(--mention-ink, #4d86ff);
-  box-shadow: 0 0 0 1px var(--mention-ink, #4d86ff) inset;
+  border-color: var(--focus);
+  box-shadow: 0 0 0 1px var(--focus) inset;
 }
 .composer-send {
   /* Positioned so it paints above the .composer-wave layer (a positioned
@@ -1955,7 +1886,7 @@ button.message-chip:hover {
   height: 18px;
 }
 .composer-send:disabled {
-  background: rgba(154, 160, 181, 0.55);
+  background: var(--control-off);
   cursor: default;
 }
 /* SEND ↔ STOP morph: one persistent button; the ↑ arrow and the stop square
@@ -2248,7 +2179,7 @@ button.agent-preview {
 .card-menu-button {
   background: transparent;
   border: 0;
-  color: var(--speech-menu, rgba(17, 20, 23, 0.45));
+  color: var(--speech-menu);
   cursor: pointer;
   font-size: 18px;
   line-height: 1;
@@ -2268,7 +2199,7 @@ button.agent-preview {
   background: var(--card-solid);
   border: 1px solid var(--ink-a07);
   border-radius: 10px;
-  box-shadow: 0 8px 24px rgba(32, 45, 58, 0.12);
+  box-shadow: var(--shadow-3);
   font-size: 12px;
   line-height: 1.5;
   color: var(--ink-3);
@@ -2448,7 +2379,7 @@ button.agent-preview {
   padding: 6px 12px 8px;
   font-size: 11px;
   line-height: 1.4;
-  color: #c0392b;
+  color: var(--danger);
 }
 /* Automatic review row (ADR 0075, which replaced workspace trust): the
    label, the one-line state, and the toggle. */
@@ -2533,11 +2464,11 @@ button.agent-preview {
   background: var(--ink-a11);
 }
 .window-controls__btn.is-close:hover {
-  background: #e81123;
+  background: var(--window-close);
   color: var(--ink-inverse);
 }
 .window-controls__btn.is-close:active {
-  background: #f1707a;
+  background: var(--window-close-press);
   color: var(--ink-inverse);
 }
 .window-controls__btn:focus-visible {
@@ -2748,9 +2679,9 @@ button.agent-preview {
   padding: 1.5rem 1.75rem;
   border-radius: 9px;
   background: var(--panel);
-  border: 1px solid rgba(17, 20, 23, 0.075);
-  box-shadow: 0 20px 60px rgba(32, 45, 58, 0.08), inset 0 1px 0 var(--glass-a82);
-  backdrop-filter: blur(18px) saturate(140%);
+  border: 1px solid var(--ink-a07);
+  box-shadow: 0 20px 60px color-mix(in srgb, var(--shade) 8%, transparent), inset 0 1px 0 var(--glass-a82);
+  backdrop-filter: var(--blur-regular);
   text-align: center;
 }
 .app-error-panel h2 { margin: 0 0 0.5rem; }
@@ -2765,7 +2696,7 @@ button.agent-preview {
 .app-error-reload {
   margin-top: 0.75rem;
   padding: 0.45rem 1.4rem;
-  border: 1px solid rgba(17, 20, 23, 0.14);
+  border: 1px solid var(--ink-a14);
   border-radius: 999px;
   background: var(--panel);
   font: inherit;
@@ -2948,7 +2879,7 @@ button.agent-preview {
    geometry shadow, because `none` does not interpolate. The herta clone
    keeps its rest shadow: the real herta bubble wears one just like it. */
 .morph-clone.user-bubble.is-settled {
-  box-shadow: 0 8px 22px rgba(32, 45, 58, 0);
+  box-shadow: 0 8px 22px transparent;
 }
 
 /* ── Disconnect morph: the composer rises + morphs into the connect button.
@@ -2978,7 +2909,7 @@ button.agent-preview {
   border: 1px solid var(--hairline);
   background: var(--composer-bg);
   color: transparent;
-  box-shadow: 0 2px 8px rgba(32, 45, 58, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.78);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--shade) 10%, transparent), inset 0 1px 0 var(--glass-a78);
   transition:
     width var(--dur-morph) var(--ease-signature),
     height var(--dur-morph) var(--ease-signature),
@@ -2997,7 +2928,7 @@ button.agent-preview {
   border-radius: 28px;
   border-color: transparent;
   background: var(--action);
-  box-shadow: 0 10px 30px var(--shadow-pop);
+  box-shadow: var(--shadow-3);
 }
 /* Composer content the clone carries at the start (placeholder left, send
    right) — mirrors .composer's `display:flex; justify-content:space-between`
@@ -3109,7 +3040,7 @@ button.agent-preview {
   place-items: center;
   overflow: hidden;
   background: var(--action);
-  box-shadow: 0 10px 30px var(--shadow-pop);
+  box-shadow: var(--shadow-3);
 }
 .reconnect-morph-clone-label,
 .reconnect-morph-clone-arrow {
@@ -3203,8 +3134,8 @@ button.agent-preview {
      strong blur + saturate keeping the short text legible. */
   background: var(--glass-a34);
   border: 1px solid var(--glass-a50);
-  box-shadow: 0 10px 26px rgba(32, 45, 58, 0.09);
-  backdrop-filter: blur(22px) saturate(165%);
+  box-shadow: var(--shadow-3);
+  backdrop-filter: var(--blur-thick);
   font-size: 13px;
   line-height: 1.45;
   color: var(--muted-slate);
@@ -3260,8 +3191,8 @@ button.agent-preview {
   border: 1px solid var(--ink-a10);
   border-radius: 12px;
   background: var(--card-solid);
-  box-shadow: 0 10px 28px var(--shadow-pop);
-  backdrop-filter: blur(12px) saturate(130%);
+  box-shadow: var(--shadow-3);
+  backdrop-filter: var(--blur-thin);
   z-index: 7;
   animation: mentions-in 160ms var(--ease-pop) both;
 }
@@ -3440,7 +3371,7 @@ button.agent-preview {
 .composer.is-glass {
   opacity: 0.42;
   border-color: var(--ink-a06);
-  box-shadow: 0 12px 34px rgba(32, 45, 58, 0.035), inset 0 1px 0 rgba(255, 255, 255, 0.58);
+  box-shadow: var(--shadow-2), inset 0 1px 0 var(--glass-a55);
 }
 .composer.is-glass .composer-input {
   opacity: 0;
@@ -3568,7 +3499,7 @@ button.agent-preview {
      stamped BEFORE React by the index.html localStorage hint — so var(--shell)
      is safe to flip here again. */
   background: var(--shell);
-  backdrop-filter: blur(22px) saturate(140%);
+  backdrop-filter: var(--blur-thick);
 }
 .opening-ascii.is-out {
   opacity: 0;
@@ -3601,8 +3532,8 @@ button.agent-preview {
   padding: 16px 18px;
   border-radius: 14px;
   background: var(--card-solid);
-  box-shadow: 0 12px 40px rgba(15, 23, 42, 0.22);
-  border: 1px solid rgba(148, 163, 184, 0.35);
+  box-shadow: var(--shadow-4);
+  border: 1px solid var(--hairline-strong);
   animation: approval-rise 220ms var(--ease-pop);
 }
 /* A fresh gate focuses the dialog itself, not a button (UX review
@@ -3631,12 +3562,12 @@ button.agent-preview {
   font-size: 12px;
   padding: 2px 8px;
   border-radius: 999px;
-  background: rgba(148, 163, 184, 0.18);
+  background: var(--wash-3);
   color: var(--muted-slate);
 }
 .approval-panel__risk.is-danger {
-  background: rgba(154, 91, 91, 0.12);
-  color: #9a5b5b;
+  background: var(--danger-soft);
+  color: var(--danger);
 }
 /* The aria-describedby target (audit S13). It exists only to group the
    summary, command and file list into one description a screen reader reads
@@ -3654,8 +3585,7 @@ button.agent-preview {
 /* Consequence note (ADR 0049 §5): what this command does to work that cannot
    be recovered. One quiet warning line — informational, the tier enforces.
    Same amber register as the armed-switch warning badge. */
-.approval-panel__consequence { margin: 0; font-size: 12px; color: #b45309; }
-:root[data-theme="dark"] .approval-panel__consequence { color: #ffc46b; }
+.approval-panel__consequence { margin: 0; font-size: 12px; color: var(--warning); }
 .approval-panel__command {
   margin: 0;
   padding: 8px 10px;
@@ -3666,9 +3596,9 @@ button.agent-preview {
      the hardcoded light text below became light-on-light. A command/write
      preview is a terminal well — it stays dark, like the light theme always
      rendered it. Hairline keeps it defined against the dark glass card. */
-  background: #0f172a;
+  background: var(--terminal);
   border: 1px solid var(--ink-a09);
-  color: #e2e8f0;
+  color: var(--terminal-ink);
   font-size: 12px;
   white-space: pre-wrap;
   word-break: break-all;
@@ -3691,7 +3621,7 @@ button.agent-preview {
 .approval-panel__diff {
   margin: 0;
   padding: 6px 0;
-  color: #e2e8f0;
+  color: var(--terminal-ink);
   max-height: 240px;
   overflow-y: auto;
 }
@@ -3758,7 +3688,7 @@ button.agent-preview {
   box-sizing: border-box;
   overflow: hidden;
   border-radius: 8px;
-  background: #0f172a;
+  background: var(--terminal);
   border: 1px solid var(--ink-a09);
   visibility: hidden;
   opacity: 0;
@@ -3793,14 +3723,14 @@ button.agent-preview {
 .approval-panel__diff::-webkit-scrollbar-thumb {
   /* On the dark preview well the ink pill vanishes — use the preview's own
      light text color at low alpha instead. */
-  background: rgba(226, 232, 240, 0.28);
+  background: color-mix(in srgb, var(--terminal-ink) 28%, transparent);
   border-radius: 999px;
   border: 3px solid transparent;
   background-clip: padding-box;
 }
 .approval-panel__command::-webkit-scrollbar-thumb:hover,
 .approval-panel__diff::-webkit-scrollbar-thumb:hover {
-  background: rgba(226, 232, 240, 0.45);
+  background: color-mix(in srgb, var(--terminal-ink) 45%, transparent);
   background-clip: padding-box;
 }
 .approval-panel__files {
@@ -3898,7 +3828,7 @@ button.agent-preview {
   background: var(--card-solid);
   color: var(--ink);
   border: 1px solid var(--hairline-strong);
-  box-shadow: 0 10px 28px var(--shadow-pop);
+  box-shadow: var(--shadow-3);
   font-size: 12.5px;
   font-weight: 600;
   line-height: 1.5;
@@ -3924,8 +3854,8 @@ button.agent-preview {
   padding: 1px 7px;
   border-radius: 999px;
   font-size: 11px;
-  background: rgba(37, 99, 235, 0.14);
-  color: #1d4ed8;
+  background: var(--wash-2);
+  color: var(--mark);
   /* Entrance settle for the plain badge (待批准) — it used to pop in with
      no motion (user 2026-07-11). Enter-only: its exit coincides with the
      approval panel's own dismissal, where attention already is. The
@@ -3947,8 +3877,8 @@ button.agent-preview {
    and disarming drops is-open so it melts away while still mounted —
    the exit fade rides the back half, mirroring the pill's timing. */
 .session-item__badge--warn {
-  background: rgba(217, 119, 6, 0.14);
-  color: #b45309;
+  background: var(--warning-soft);
+  color: var(--warning);
   animation: none;
   max-width: 0;
   padding-inline: 0;
@@ -3964,8 +3894,8 @@ button.agent-preview {
    amber while the tooltip carries the warning — same palette as the
    sidebar's armed switch badge. */
 .sidebar-header-icon.is-armed {
-  color: #b45309;
-  background: rgba(217, 119, 6, 0.12);
+  color: var(--warning);
+  background: var(--warning-soft);
 }
 .session-item__badge--warn.is-open {
   /* Comfortably wider than the rendered badge (the zh/en warning text +
@@ -4088,8 +4018,8 @@ button.agent-preview {
   transition: opacity 150ms ease;
 }
 .session-item__badge--notice.is-error {
-  background: rgba(190, 60, 60, 0.13);
-  color: #b03a3a;
+  background: var(--danger-soft);
+  color: var(--danger);
 }
 .session-item__badge--notice.is-leaving {
   opacity: 0;
@@ -4099,8 +4029,8 @@ button.session-item__badge--dismiss {
   font: inherit;
   font-size: 11px;
   cursor: pointer;
-  background: rgba(190, 60, 60, 0.13);
-  color: #b03a3a;
+  background: var(--danger-soft);
+  color: var(--danger);
   opacity: 0;
   transition: opacity 120ms ease;
 }
@@ -4164,7 +4094,7 @@ button.session-item__badge--dismiss {
     stroke-width 120ms ease;
 }
 .session-item__trash:hover .session-item__trash-svg {
-  color: #b4453a; /* reddish — telegraph the destructive action */
+  color: var(--danger); /* reddish — telegraph the destructive action */
   stroke-width: 2;
 }
 .session-item__confirm-del {
@@ -4174,8 +4104,8 @@ button.session-item__badge--dismiss {
   padding: 2px 0;
   font-size: 12px;
   font-weight: 600;
-  color: #b4453a;
-  background: rgba(214, 90, 80, 0.14);
+  color: var(--danger);
+  background: var(--danger-soft);
   cursor: pointer;
   white-space: nowrap;
   /* Width-animated pill (user 2026-07-10): the pill GROWS out of the trash
@@ -4220,7 +4150,7 @@ button.session-item__badge--dismiss {
     opacity 140ms ease;
 }
 .session-item__confirm-del:hover {
-  background: rgba(214, 90, 80, 0.22);
+  background: color-mix(in srgb, var(--danger) 24%, transparent);
 }
 /* The LABEL fades on its own clock (user 2026-07-10): on EXIT it dissolves
    over the FIRST 90ms of the shrink (base rule, no delay) — text sliding
@@ -4322,12 +4252,12 @@ button.session-item__badge--dismiss {
   padding: 2px 8px;
   border: none;
   border-radius: 6px;
-  background: rgba(148, 163, 184, 0.16);
+  background: var(--wash-2);
   color: var(--muted-slate);
   font-size: 12px;
   cursor: pointer;
 }
-.diff-disclosure:hover { background: rgba(148, 163, 184, 0.28); }
+.diff-disclosure:hover { background: var(--wash-3); }
 
 /* ── Navigation guard while an approval gate is pending ───────────── */
 /* The session card is a <div role="button"> (a <button> can't nest the
@@ -4365,7 +4295,7 @@ button.session-item__badge--dismiss {
   padding: 5px 9px;
   border-radius: 8px;
   border: 1px solid var(--hairline);
-  box-shadow: 0 6px 18px var(--shadow-pop);
+  box-shadow: var(--shadow-3);
   white-space: nowrap;
   pointer-events: none;
   z-index: 50;
@@ -4507,7 +4437,7 @@ button.session-item__badge--dismiss {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #c2c8d0;
+  background: var(--led-off);
 }
 .activity-line-group.is-active .activity-line__led {
   background: var(--banzhuan-led);
@@ -4737,7 +4667,7 @@ button.session-item__badge--dismiss {
 
    Every colour is a token with a [data-theme="dark"] override, so dark mode
    is automatic. The one thing NOT copied from .device-card is its
-   `inset 0 1px 0 rgba(255,255,255,.82)` top highlight: that literal is a
+   `inset 0 1px 0 var(--glass-a82)` top highlight: that literal is a
    bright white hairline in dark mode. --glass-a72 flips with the theme. */
 .plan-card {
   position: relative;
@@ -4753,7 +4683,7 @@ button.session-item__badge--dismiss {
   box-shadow:
     0 18px 48px var(--speech-shadow),
     inset 0 1px 0 var(--glass-a72);
-  backdrop-filter: blur(18px) saturate(140%);
+  backdrop-filter: var(--blur-regular);
   /* Slide-out from the rail's own edge, on the house easing
      (--ease-signature) so it belongs to the connect/disconnect family. 640ms,
      not the 800ms signature move: this card comes and goes several times a
@@ -4996,7 +4926,7 @@ button.session-item__badge--dismiss {
     border-width 260ms ease;
 }
 .trace-node.is-fail .trace-node__dot {
-  background: #b98080;
+  background: var(--danger);
 }
 /* Written, not run yet: it waits its turn behind the node in flight — a
    faint ring, its line in the quietest ink. */
@@ -5191,16 +5121,10 @@ button.session-item__badge--dismiss {
 }
 /* An edit's lines carry the diff stat's own greens and reds. */
 .trace-ticker__line.is-add {
-  color: #3f7d50;
+  color: var(--success);
 }
 .trace-ticker__line.is-del {
-  color: #a4544c;
-}
-:root[data-theme="dark"] .trace-ticker__line.is-add {
-  color: #6fa86f;
-}
-:root[data-theme="dark"] .trace-ticker__line.is-del {
-  color: #c4736b;
+  color: var(--danger);
 }
 .trace-ticker__empty {
   color: var(--muted-faint);
@@ -5302,7 +5226,7 @@ button.session-item__badge--dismiss {
   color: var(--muted-faint);
 }
 .repo-card__row.is-conflict .plan-card__mark {
-  color: #9a5b5b;
+  color: var(--danger);
 }
 /* One line per path, ellipsized — a path is an address, not the content
    (the hover title carries it whole). A button where the viewer can open
@@ -5525,7 +5449,7 @@ button.repo-card__path,
   .repo-card__all svg { transition: none; }
 }
 .trace-card__note.is-fail {
-  color: #9a5b5b;
+  color: var(--danger);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -5571,11 +5495,7 @@ button.repo-card__path,
    crash reads as a warning at a glance instead of a dim success twin. */
 .activity-step.is-failure .activity-step__body,
 .activity-step.is-failure .activity-step__icon {
-  color: #b45309;
-}
-:root[data-theme="dark"] .activity-step.is-failure .activity-step__body,
-:root[data-theme="dark"] .activity-step.is-failure .activity-step__icon {
-  color: #d99a4e;
+  color: var(--warning);
 }
 /* Diff magnitude (2026-08-25) — the `↳ +96 −5` a write finally answers with.
    Desaturated on purpose: this sits in a column of muted monospace, and a
@@ -5598,22 +5518,16 @@ button.repo-card__path,
   font-variant-numeric: tabular-nums;
 }
 .diff-stat__n--add {
-  color: #3f7d50;
+  color: var(--success);
 }
 .diff-stat__n--del {
-  color: #a4544c;
+  color: var(--danger);
 }
 /* The roll-up on the done marker: the same shape as the rows it sums, one
    step stronger so it reads as their total rather than another row. */
 .diff-stat--rollup {
   font-weight: 500;
   animation-delay: 90ms;
-}
-:root[data-theme="dark"] .diff-stat__n--add {
-  color: #6fa86f;
-}
-:root[data-theme="dark"] .diff-stat__n--del {
-  color: #c4736b;
 }
 @keyframes diffStatIn {
   from {
@@ -5741,21 +5655,21 @@ button.repo-card__path,
   word-break: break-word;
 }
 .diff-body__line.is-add {
-  background: rgba(63, 125, 80, 0.1);
+  background: var(--diff-add);
 }
 .diff-body__line.is-add .diff-body__gutter {
-  color: #3f7d50;
-  background: rgba(63, 125, 80, 0.16);
+  color: var(--success);
+  background: var(--diff-add-gutter);
 }
 .diff-body__line.is-add .diff-body__text {
   color: var(--muted-strong);
 }
 .diff-body__line.is-del {
-  background: rgba(164, 84, 76, 0.1);
+  background: var(--diff-del);
 }
 .diff-body__line.is-del .diff-body__gutter {
-  color: #a4544c;
-  background: rgba(164, 84, 76, 0.16);
+  color: var(--danger);
+  background: var(--diff-del-gutter);
 }
 .diff-body__line.is-del .diff-body__text {
   color: var(--muted-strong);
@@ -5773,22 +5687,8 @@ button.repo-card__path,
   color: var(--muted-4);
   font-style: italic;
 }
-:root[data-theme="dark"] .diff-body__line.is-add {
-  background: rgba(111, 168, 111, 0.13);
-}
-:root[data-theme="dark"] .diff-body__line.is-add .diff-body__gutter {
-  color: #6fa86f;
-  background: rgba(111, 168, 111, 0.2);
-}
-:root[data-theme="dark"] .diff-body__line.is-del {
-  background: rgba(196, 115, 107, 0.13);
-}
-:root[data-theme="dark"] .diff-body__line.is-del .diff-body__gutter {
-  color: #c4736b;
-  background: rgba(196, 115, 107, 0.2);
-}
 /* Inside the approval card's dark preview well: the well supplies the box, so
-   this drops its own chrome, and its colours are FIXED — that well is #0f172a
+   this drops its own chrome, and its colours are FIXED — that well is var(--terminal)
    in both themes, so theme-token tints would wash out in light mode. Written
    after the dark overrides above so it wins in either theme. */
 .diff-body--on-dark {
@@ -5799,40 +5699,40 @@ button.repo-card__path,
   font-size: 12px;
 }
 .diff-body--on-dark .diff-body__text {
-  color: #94a3b8;
+  color: var(--terminal-ink-2);
   /* A path or a minified line has no spaces to break at; the well is narrow
      and must never scroll sideways. */
   word-break: break-all;
 }
 .diff-body--on-dark .diff-body__gutter {
-  color: #64748b;
-  background: rgba(226, 232, 240, 0.05);
+  color: var(--terminal-ink-3);
+  background: color-mix(in srgb, var(--terminal-ink) 5%, transparent);
 }
 .diff-body--on-dark .diff-body__line.is-add {
-  background: rgba(74, 222, 128, 0.11);
+  background: color-mix(in srgb, var(--terminal-add) 11%, transparent);
 }
 .diff-body--on-dark .diff-body__line.is-add .diff-body__gutter {
-  color: #4ade80;
-  background: rgba(74, 222, 128, 0.18);
+  color: var(--terminal-add);
+  background: color-mix(in srgb, var(--terminal-add) 18%, transparent);
 }
 .diff-body--on-dark .diff-body__line.is-del {
-  background: rgba(248, 113, 113, 0.11);
+  background: color-mix(in srgb, var(--terminal-del) 11%, transparent);
 }
 .diff-body--on-dark .diff-body__line.is-del .diff-body__gutter {
-  color: #f87171;
-  background: rgba(248, 113, 113, 0.18);
+  color: var(--terminal-del);
+  background: color-mix(in srgb, var(--terminal-del) 18%, transparent);
 }
 .diff-body--on-dark .diff-body__line.is-add .diff-body__text,
 .diff-body--on-dark .diff-body__line.is-del .diff-body__text {
-  color: #e2e8f0;
+  color: var(--terminal-ink);
 }
 .diff-body--on-dark .diff-body__line.is-hunk {
-  background: rgba(226, 232, 240, 0.07);
+  background: color-mix(in srgb, var(--terminal-ink) 7%, transparent);
 }
 .diff-body--on-dark .diff-body__line.is-hunk .diff-body__text,
 .diff-body--on-dark .diff-body__line.is-file .diff-body__text,
 .diff-body--on-dark .diff-body__line.is-meta .diff-body__text {
-  color: #64748b;
+  color: var(--terminal-ink-3);
 }
 @media (prefers-reduced-motion: reduce) {
   .activity-step__fold,
@@ -5941,7 +5841,7 @@ button.repo-card__path,
   animation: text-shimmer 2.8s linear infinite;
 }
 .transfer-text.is-shimmer {
-  background: linear-gradient(90deg, var(--muted-2) 0%, #949ba6 35%, #c8cdd5 50%, #949ba6 65%, var(--muted-2) 100%);
+  background: linear-gradient(90deg, var(--muted-2) 0%, var(--shimmer-1) 35%, var(--shimmer-2) 50%, var(--shimmer-1) 65%, var(--muted-2) 100%);
   background-size: 250% 100%;
   background-position: 150% 0;
   -webkit-background-clip: text;
@@ -6088,8 +5988,8 @@ button.repo-card__path,
      bottom edge. */
   background: radial-gradient(
     ellipse 55% 14% at 50% 92%,
-    rgba(60, 90, 98, 0.45) 0%,
-    rgba(60, 90, 98, 0.16) 48%,
+    color-mix(in srgb, var(--aura-color) 45%, transparent) 0%,
+    color-mix(in srgb, var(--aura-color) 16%, transparent) 48%,
     transparent 74%
   );
 }
@@ -6106,7 +6006,7 @@ button.repo-card__path,
    the adjacent whitespace/punctuation on each side, which is the intended
    look. */
 .banzhuan-mention {
-  background: rgba(77, 134, 255, 0.12);
+  background: var(--wash-2);
   color: var(--mention-ink);
   border-radius: 6px;
   padding: 1px 6px;
@@ -6261,7 +6161,7 @@ button.repo-card__path,
   background: var(--glass-a72);
   border-radius: 18px;
   box-shadow:
-    0 12px 32px rgba(32, 45, 58, 0.045),
+    var(--shadow-2),
     inset 0 1px 0 var(--glass-a72);
   opacity: 0;
   transition: opacity 360ms ease;
@@ -6323,7 +6223,7 @@ button.repo-card__path,
   width: min(var(--viewer-w, 420px), calc(100% - 160px));
   z-index: 40;
   opacity: 1;
-  box-shadow: 0 18px 48px rgba(15, 23, 42, 0.22);
+  box-shadow: var(--shadow-4);
   animation: fileViewerSheetIn 280ms var(--ease-signature) both;
 }
 @keyframes fileViewerSheetIn {
@@ -6502,7 +6402,7 @@ button.repo-card__path,
   position: absolute;
   left: 0;
   right: 0;
-  background: rgba(37, 99, 235, 0.10);
+  background: color-mix(in srgb, var(--mark) 10%, transparent);
   border-left: 2px solid var(--accent-blue);
   pointer-events: none;
 }
@@ -6589,7 +6489,7 @@ button.repo-card__path,
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #c2c8d0;
+  background: var(--led-off);
 }
 .run-record__led.is-live {
   background: var(--banzhuan-led);
@@ -6734,9 +6634,9 @@ button.repo-card__path,
   font-weight: 600;
   color: var(--muted-4);
 }
-.commit-view__file.is-added .commit-view__mark { color: #3f7d50; }
-.commit-view__file.is-deleted .commit-view__mark { color: #a4544c; }
-.commit-view__file.is-unmerged .commit-view__mark { color: #9a5b5b; }
+.commit-view__file.is-added .commit-view__mark { color: var(--success); }
+.commit-view__file.is-deleted .commit-view__mark { color: var(--danger); }
+.commit-view__file.is-unmerged .commit-view__mark { color: var(--danger); }
 .commit-view__path {
   min-width: 0;
   flex: 1;
@@ -6822,7 +6722,7 @@ button.commit-view__path:hover {
 }
 .log-view__search:focus {
   outline: none;
-  border-color: var(--accent, #2f7d92);
+  border-color: var(--accent);
   background: var(--glass-a82);
 }
 .log-view__search::-webkit-search-cancel-button {
@@ -6932,7 +6832,7 @@ button.commit-view__path:hover {
 /* The picker while it is on (ADR 0083 §4, the owner's pick B): the accent. */
 .file-viewer__action.is-picking,
 .file-viewer__action.is-picking:hover {
-  background: rgba(77, 134, 255, 0.13);
+  background: var(--wash-2);
   color: var(--accent-blue);
 }
 /* A picked element's crosshair takes the chip's ink, not a file's colour. */
@@ -6948,59 +6848,32 @@ button.commit-view__path:hover {
 .file-viewer .hljs-keyword,
 .file-viewer .hljs-selector-tag,
 .file-viewer .hljs-doctag,
-.file-viewer .hljs-meta { color: #7c3aed; }
+.file-viewer .hljs-meta { color: var(--code-keyword); }
 .file-viewer .hljs-string,
 .file-viewer .hljs-regexp,
 .file-viewer .hljs-addition,
-.file-viewer .hljs-template-tag { color: #0f766e; }
+.file-viewer .hljs-template-tag { color: var(--code-string); }
 .file-viewer .hljs-number,
 .file-viewer .hljs-literal,
 .file-viewer .hljs-symbol,
-.file-viewer .hljs-bullet { color: #b45309; }
+.file-viewer .hljs-bullet { color: var(--code-number); }
 .file-viewer .hljs-title,
 .file-viewer .hljs-title.function_,
 .file-viewer .hljs-title.class_,
 .file-viewer .hljs-section,
-.file-viewer .hljs-name { color: #1d4ed8; }
+.file-viewer .hljs-name { color: var(--code-title); }
 .file-viewer .hljs-attr,
 .file-viewer .hljs-attribute,
 .file-viewer .hljs-variable,
 .file-viewer .hljs-template-variable,
-.file-viewer .hljs-property { color: #0e7490; }
+.file-viewer .hljs-property { color: var(--code-attr); }
 .file-viewer .hljs-built_in,
 .file-viewer .hljs-type,
 .file-viewer .hljs-selector-class,
-.file-viewer .hljs-selector-id { color: #9d174d; }
-.file-viewer .hljs-deletion { color: #b91c1c; }
+.file-viewer .hljs-selector-id { color: var(--code-type); }
+.file-viewer .hljs-deletion { color: var(--code-deletion); }
 .file-viewer .hljs-emphasis { font-style: italic; }
 .file-viewer .hljs-strong { font-weight: 700; }
-:root[data-theme="dark"] .file-viewer .hljs-keyword,
-:root[data-theme="dark"] .file-viewer .hljs-selector-tag,
-:root[data-theme="dark"] .file-viewer .hljs-doctag,
-:root[data-theme="dark"] .file-viewer .hljs-meta { color: #c4b5fd; }
-:root[data-theme="dark"] .file-viewer .hljs-string,
-:root[data-theme="dark"] .file-viewer .hljs-regexp,
-:root[data-theme="dark"] .file-viewer .hljs-addition,
-:root[data-theme="dark"] .file-viewer .hljs-template-tag { color: #5eead4; }
-:root[data-theme="dark"] .file-viewer .hljs-number,
-:root[data-theme="dark"] .file-viewer .hljs-literal,
-:root[data-theme="dark"] .file-viewer .hljs-symbol,
-:root[data-theme="dark"] .file-viewer .hljs-bullet { color: #fcd34d; }
-:root[data-theme="dark"] .file-viewer .hljs-title,
-:root[data-theme="dark"] .file-viewer .hljs-title.function_,
-:root[data-theme="dark"] .file-viewer .hljs-title.class_,
-:root[data-theme="dark"] .file-viewer .hljs-section,
-:root[data-theme="dark"] .file-viewer .hljs-name { color: #93c5fd; }
-:root[data-theme="dark"] .file-viewer .hljs-attr,
-:root[data-theme="dark"] .file-viewer .hljs-attribute,
-:root[data-theme="dark"] .file-viewer .hljs-variable,
-:root[data-theme="dark"] .file-viewer .hljs-template-variable,
-:root[data-theme="dark"] .file-viewer .hljs-property { color: #67e8f9; }
-:root[data-theme="dark"] .file-viewer .hljs-built_in,
-:root[data-theme="dark"] .file-viewer .hljs-type,
-:root[data-theme="dark"] .file-viewer .hljs-selector-class,
-:root[data-theme="dark"] .file-viewer .hljs-selector-id { color: #f9a8d4; }
-:root[data-theme="dark"] .file-viewer .hljs-deletion { color: #fca5a5; }
 
 /* Markdown as the page: the record's reading measure, house type. */
 .file-viewer__doc {
@@ -7105,7 +6978,7 @@ button.commit-view__path:hover {
   max-width: 100%;
   height: auto;
   border-radius: 8px;
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--shade) 12%, transparent);
   background:
     linear-gradient(45deg, var(--ink-a05) 25%, transparent 25%, transparent 75%, var(--ink-a05) 75%),
     linear-gradient(45deg, var(--ink-a05) 25%, transparent 25%, transparent 75%, var(--ink-a05) 75%);
@@ -7132,9 +7005,9 @@ button.commit-view__path:hover {
      and overflow:hidden lets it shrink to nothing: a 52-page PDF rendered
      as 52 hairlines (owner 2026-09-03). Pages keep their size. */
   flex: none;
-  background: #fff;
+  background: var(--paper);
   border-radius: 4px;
-  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.14), 0 0 0 1px rgba(15, 23, 42, 0.06);
+  box-shadow: 0 6px 20px color-mix(in srgb, var(--shade) 14%, transparent), 0 0 0 1px color-mix(in srgb, var(--shade) 6%, transparent);
   overflow: hidden;
 }
 .file-viewer__pdf-page canvas { display: block; }
@@ -7148,10 +7021,10 @@ button.commit-view__path:hover {
   min-height: 0 !important;
   margin: 0 0 14px;
   padding: 28px 30px !important;
-  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.12), 0 0 0 1px rgba(15, 23, 42, 0.06);
+  box-shadow: 0 6px 20px color-mix(in srgb, var(--shade) 12%, transparent), 0 0 0 1px color-mix(in srgb, var(--shade) 6%, transparent);
   border-radius: 4px;
-  background: #fff;
-  color: #111417;
+  background: var(--paper);
+  color: var(--paper-ink);
   box-sizing: border-box;
   overflow-wrap: anywhere;
 }
@@ -7232,7 +7105,7 @@ button.commit-view__path:hover {
 .file-viewer__cell.is-n,
 .file-viewer__cell.is-d { text-align: right; }
 .file-viewer__cell.is-b { text-align: center; color: var(--muted-slate); }
-.file-viewer__cell.is-e { color: #b91c1c; }
+.file-viewer__cell.is-e { color: var(--danger); }
 .file-viewer__sheet-tabs {
   flex: none;
   display: flex;
@@ -7302,7 +7175,7 @@ button.commit-view__path:hover {
   display: block;
   border-radius: 4px;
   overflow: hidden;
-  background: #fff;
+  background: var(--paper);
   box-shadow: 0 0 0 1px var(--hairline-strong);
   transition: box-shadow 140ms ease;
 }
@@ -7318,8 +7191,8 @@ button.commit-view__path:hover {
   position: relative;
   overflow: hidden;
   border-radius: 4px;
-  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.14), 0 0 0 1px rgba(15, 23, 42, 0.06);
-  background: #fff;
+  box-shadow: 0 6px 20px color-mix(in srgb, var(--shade) 14%, transparent), 0 0 0 1px color-mix(in srgb, var(--shade) 6%, transparent);
+  background: var(--paper);
   flex: none;
 }
 .file-viewer__slide-inner {
@@ -7328,7 +7201,7 @@ button.commit-view__path:hover {
   top: 0;
   transform-origin: 0 0;
   font-family: Calibri, "Segoe UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", Inter, sans-serif;
-  color: #111417;
+  color: var(--paper-ink);
 }
 .file-viewer__shape {
   position: absolute;
@@ -7340,9 +7213,9 @@ button.commit-view__path:hover {
 .file-viewer__shape.is-placeholder {
   display: grid;
   place-items: center;
-  border: 1.5px dashed rgba(17, 20, 23, 0.25);
+  border: 1.5px dashed color-mix(in srgb, var(--paper-ink) 25%, transparent);
   border-radius: 6px;
-  color: rgba(17, 20, 23, 0.45);
+  color: color-mix(in srgb, var(--paper-ink) 45%, transparent);
   font-size: 18px;
 }
 .file-viewer__textbody {
@@ -7366,7 +7239,7 @@ button.commit-view__path:hover {
   font-size: 18px;
 }
 .file-viewer__slide-table td {
-  border: 1px solid rgba(17, 20, 23, 0.25);
+  border: 1px solid color-mix(in srgb, var(--paper-ink) 25%, transparent);
   padding: 4px 8px;
   vertical-align: top;
   overflow: hidden;
@@ -7475,20 +7348,20 @@ button.commit-view__path:hover {
   font-family: inherit;
   font-size: 15px;
   cursor: pointer;
-  box-shadow: 0 10px 30px var(--shadow-pop);
+  box-shadow: var(--shadow-3);
   transition:
     transform 150ms ease,
     box-shadow 150ms ease;
 }
 .connect-station:hover {
   transform: translateY(-2px);
-  box-shadow: 0 16px 40px rgba(32, 45, 58, 0.22);
+  box-shadow: 0 16px 40px color-mix(in srgb, var(--shade) 22%, transparent);
 }
 /* Press-down (post-test 2026-06-17): a quick downward push on click. After
    `:hover` in source order so it overrides the lift while held. */
 .connect-station:active {
   transform: translateY(1px);
-  box-shadow: 0 4px 14px rgba(32, 45, 58, 0.18);
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--shade) 18%, transparent);
   transition:
     transform 80ms ease,
     box-shadow 80ms ease;
@@ -7511,7 +7384,7 @@ button.commit-view__path:hover {
     100deg,
     var(--glass-a55) 0%,
     var(--glass-a55) 42%,
-    #ffffff 50%,
+    var(--highlight) 50%,
     var(--glass-a55) 58%,
     var(--glass-a55) 100%
   );
@@ -7529,7 +7402,7 @@ button.commit-view__path:hover {
   margin: 14px 0 0;
   text-align: center;
   font-size: 12.5px;
-  color: var(--danger, #b23b3b);
+  color: var(--danger);
 }
 @keyframes connectShimmer {
   /* 100% → bright off the LEFT (text uniformly dim; matches the rising clone);
@@ -7560,8 +7433,8 @@ button.commit-view__path:hover {
   align-items: center;
   justify-content: center;
   background: var(--backdrop);
-  backdrop-filter: blur(15px) saturate(140%);
-  -webkit-backdrop-filter: blur(15px) saturate(140%);
+  backdrop-filter: var(--blur-regular);
+  -webkit-backdrop-filter: var(--blur-regular);
   animation: settings-backdrop-in 160ms ease both;
 }
 .settings-backdrop.is-out {
@@ -7581,7 +7454,7 @@ button.commit-view__path:hover {
   background: var(--panel-solid);
   border: 1px solid var(--hairline);
   border-radius: 18px;
-  box-shadow: 0 18px 50px rgba(18, 28, 42, .30);
+  box-shadow: var(--shadow-4);
   animation: settings-card-in 200ms var(--ease-signature) both;
 }
 .settings-backdrop.is-out .settings-card {
@@ -7634,7 +7507,7 @@ button.commit-view__path:hover {
   cursor: pointer;
 }
 .settings-nav-item:hover { background: var(--ink-a05); }
-.settings-nav-item.is-active { background: rgba(77, 134, 255, .12); color: var(--accent-deep); }
+.settings-nav-item.is-active { background: var(--wash-2); color: var(--accent-deep); }
 /* The nav is a column so the shortcuts row rests at its foot; the list
    inside keeps block layout, so its margins collapse as they always did
    (ADR 0082 amendment 2026-10-21, the owner's option A). */
@@ -7896,7 +7769,7 @@ button.commit-view__path:hover {
   border-radius: 50%;
   border: none;
   background: var(--surface-pop);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  box-shadow: var(--shadow-1);
 }
 .settings-slider:focus-visible {
   outline: 2px solid var(--banzhuan-led);
@@ -7917,14 +7790,14 @@ button.commit-view__path:hover {
   font-size: 12.5px;
   color: var(--muted);
 }
-.settings-note.is-error { color: #b23b3b; }
+.settings-note.is-error { color: var(--danger); }
 /* Attribution (audit S12). Set off from the update status above it by a rule
    and a wider gap — it is a standing statement about what this project is,
    not another line of transient update chatter. */
 .settings-fan-notice {
   margin-top: 24px;
   padding-top: 14px;
-  border-top: 1px solid var(--hairline, rgba(148, 163, 184, 0.22));
+  border-top: 1px solid var(--hairline);
   line-height: 1.55;
 }
 /* Model-choice sub-section on the DeepSeek panel (2026-08-17): a second
@@ -7933,7 +7806,7 @@ button.commit-view__path:hover {
 .settings-models-intro {
   margin-top: 22px;
   padding-top: 14px;
-  border-top: 1px solid var(--hairline, rgba(148, 163, 184, 0.22));
+  border-top: 1px solid var(--hairline);
 }
 /* Settings → 模型 (ADR 0088 §21, owner 2026-12-03): one row a role, one
    menu of its models. The triggers share one width so the four menus line
@@ -7973,7 +7846,7 @@ button.commit-view__path:hover {
   font-size: 12px;
   padding: 1px 5px;
   border-radius: 6px;
-  background: rgba(77, 134, 255, 0.1);
+  background: var(--wash-2);
   color: var(--accent-deep);
 }
 .settings-bz-demo {
@@ -8043,7 +7916,7 @@ button.commit-view__path:hover {
 }
 /* A lighter arc that runs round the ring while it works. */
 .bz-art-spin {
-  stroke: color-mix(in srgb, var(--bz-led) 30%, #fff);
+  stroke: color-mix(in srgb, var(--bz-led) 30%, var(--highlight));
   stroke-width: 2.6;
   stroke-linecap: round;
   stroke-dasharray: 16 84;
@@ -8148,13 +8021,13 @@ button.commit-view__path:hover {
   font-size: 13px;
 }
 .settings-key-state.is-muted { color: var(--muted); }
-.settings-key-state.is-connected { color: #1f7a3d; }
-.settings-key-state.is-rejected { color: #b23b3b; }
+.settings-key-state.is-connected { color: var(--success); }
+.settings-key-state.is-rejected { color: var(--danger); }
 .settings-key-dot {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #1f9d4d;
+  background: var(--success);
 }
 .settings-key-form {
   display: flex;
@@ -8230,7 +8103,7 @@ button.commit-view__path:hover {
 .settings-help-btn:focus-visible,
 .settings-help.is-open .settings-help-btn {
   color: var(--ink);
-  border-color: var(--ink-a40);
+  border-color: var(--ink-a35);
 }
 .settings-help-btn:focus-visible {
   outline: 2px solid var(--banzhuan-led);
@@ -8250,7 +8123,7 @@ button.commit-view__path:hover {
   background: var(--surface-pop);
   border: 1px solid var(--ink-a14);
   border-radius: 10px;
-  box-shadow: 0 10px 30px rgba(17, 20, 23, 0.18);
+  box-shadow: var(--shadow-3);
   z-index: 5;
   white-space: normal;
 }
@@ -8278,7 +8151,7 @@ button.commit-view__path:hover {
   background: var(--surface-pop);
   border: 1px solid var(--ink-a14);
   border-radius: 9px;
-  box-shadow: 0 10px 30px rgba(17, 20, 23, 0.16);
+  box-shadow: var(--shadow-3);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   pointer-events: none;
@@ -8364,7 +8237,7 @@ button.commit-view__path:hover {
 .settings-btn--primary:hover:not(:disabled) { filter: brightness(1.05); }
 /* An armed destructive press (Clear browser data, ADR 0083 §8): the second
    press does it. The key-delete link's red, in both themes. */
-.settings-btn--danger { color: #b23b3b; border-color: rgba(178, 59, 59, 0.4); }
+.settings-btn--danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 40%, transparent); }
 /* A button whose label changes in place keeps one width: every label sits
    in the same cell, the others hidden (owner 2026-10-24). */
 .settings-btn__stack { display: inline-grid; }
@@ -8375,7 +8248,7 @@ button.commit-view__path:hover {
   padding: 0;
   font-size: 12.5px;
   font-family: inherit;
-  color: #b23b3b;
+  color: var(--danger);
   background: none;
   border: none;
   cursor: pointer;
@@ -8387,9 +8260,9 @@ button.commit-view__path:hover {
   width: 380px;
   max-width: calc(100vw - 48px);
   padding: 24px 24px 20px;
-  background: var(--panel, #fff);
+  background: var(--panel);
   border-radius: 18px;
-  box-shadow: 0 24px 60px rgba(17, 20, 23, .28);
+  box-shadow: var(--shadow-4);
   animation: settings-card-in 200ms var(--ease-signature) both;
 }
 .keyprompt-title {
@@ -8461,7 +8334,7 @@ button.commit-view__path:hover {
   height: 3px;
   margin: -6px 0 10px;
   border-radius: 2px;
-  background: var(--panel-line);
+  background: var(--track);
   overflow: hidden;
 }
 .settings-progress__fill {
@@ -8498,7 +8371,7 @@ button.commit-view__path:hover {
   height: 18px;
   border-radius: 50%;
   background: var(--surface-pop);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, .25);
+  box-shadow: var(--shadow-1);
   /* transform, not `left` (2026-07-11): same 18px travel (21px − 3px base),
      but compositor-only — animating `left` relayouts per frame. */
   transition: transform .18s;
@@ -8531,7 +8404,7 @@ button.commit-view__path:hover {
   font-size: 13px;
   line-height: 1.4;
   border-radius: 8px;
-  border: 1px solid var(--hairline, rgba(0, 0, 0, 0.12));
+  border: 1px solid var(--hairline);
   background: var(--glass-a55);
   color: inherit;
   cursor: pointer;
@@ -8541,13 +8414,13 @@ button.commit-view__path:hover {
 }
 .settings-select-trigger:hover,
 .settings-select-trigger.is-open {
-  border-color: var(--accent, #2f7d92);
+  border-color: var(--accent);
   background: var(--glass-a82);
 }
 .settings-select-trigger:focus-visible {
   outline: none;
-  border-color: var(--accent, #2f7d92);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent, #2f7d92) 18%, transparent);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
 }
 .settings-select__chevron {
   width: 11px;
@@ -8567,8 +8440,8 @@ button.commit-view__path:hover {
   border: 1px solid var(--ink-a10);
   border-radius: 10px;
   background: var(--card-solid);
-  box-shadow: 0 10px 28px var(--shadow-pop);
-  backdrop-filter: blur(12px) saturate(130%);
+  box-shadow: var(--shadow-3);
+  backdrop-filter: var(--blur-thin);
   z-index: 30;
   opacity: 0;
   transform: translateY(-4px) scale(0.98);
@@ -8654,7 +8527,7 @@ button.commit-view__path:hover {
   flex: none;
   width: 13px;
   height: 13px;
-  color: var(--accent, #2f7d92);
+  color: var(--accent);
 }
 @media (prefers-reduced-motion: reduce) {
   .settings-backdrop,
@@ -8780,7 +8653,7 @@ button.commit-view__path:hover {
   /* Less lift than the composer's own shadow, which falls onto this card
      and does the depth. */
   box-shadow:
-    0 1px 4px rgba(32, 45, 58, 0.06),
+    0 1px 4px color-mix(in srgb, var(--shade) 6%, transparent),
     inset 0 1px 0 var(--glass-a55);
   /* Its OWN entrance: the notice pill's `notice-in` ends on a
      translate(-50%, 0) for a centered absolute pill, and borrowed here it
@@ -8964,7 +8837,7 @@ button.commit-view__path:hover {
   cursor: zoom-in;
 }
 .composer-staged__open:focus-visible {
-  outline: 2px solid var(--accent, #4d86ff);
+  outline: 2px solid var(--focus);
   outline-offset: -2px;
 }
 .composer-staged__thumb {
@@ -8990,8 +8863,8 @@ button.commit-view__path:hover {
   border-radius: 50%;
   display: grid;
   place-items: center;
-  background: var(--scrim-strong, rgba(20, 26, 34, 0.62));
-  color: #fff;
+  background: color-mix(in srgb, var(--media-shade) 62%, transparent);
+  color: var(--on-media);
   cursor: pointer;
   opacity: 0.86;
   transition:
@@ -9000,7 +8873,7 @@ button.commit-view__path:hover {
 }
 .composer-staged__remove:hover {
   opacity: 1;
-  background: rgba(20, 26, 34, 0.82);
+  background: color-mix(in srgb, var(--media-shade) 82%, transparent);
 }
 .composer-staged__remove svg {
   width: 10px;
@@ -9075,7 +8948,7 @@ button.commit-view__path:hover {
   cursor: zoom-in;
 }
 .message-images__open:focus-visible {
-  outline: 2px solid var(--accent, #4d86ff);
+  outline: 2px solid var(--focus);
   outline-offset: 1px;
 }
 
@@ -9089,7 +8962,7 @@ button.commit-view__path:hover {
   position: fixed;
   inset: 0;
   z-index: 64;
-  background: rgba(10, 14, 20, 0.82);
+  background: color-mix(in srgb, var(--media-shade) 82%, transparent);
   animation: lightbox-in 0.18s ease both;
 }
 @keyframes lightbox-in {
@@ -9129,13 +9002,13 @@ button.commit-view__path:hover {
   background: transparent;
 }
 .lightbox-viewport::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.22);
+  background: color-mix(in srgb, var(--on-media) 22%, transparent);
   border-radius: 999px;
   border: 3px solid transparent;
   background-clip: padding-box;
 }
 .lightbox-viewport::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.36);
+  background: color-mix(in srgb, var(--on-media) 36%, transparent);
   background-clip: padding-box;
 }
 /* Both bars up (zoomed past the pane on BOTH axes) meet in a corner square
@@ -9158,7 +9031,7 @@ button.commit-view__path:hover {
   flex: none;
   display: block;
   border-radius: 6px;
-  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 24px 80px color-mix(in srgb, var(--media-shade) 50%, transparent);
   user-select: none;
 }
 .lightbox-close {
@@ -9174,8 +9047,8 @@ button.commit-view__path:hover {
   border-radius: 50%;
   display: grid;
   place-items: center;
-  background: rgba(255, 255, 255, 0.12);
-  color: #fff;
+  background: color-mix(in srgb, var(--on-media) 12%, transparent);
+  color: var(--on-media);
   cursor: pointer;
   transition: background 0.15s ease;
   /* The mount focuses this button (keyboard users land in the dialog); the
@@ -9184,11 +9057,11 @@ button.commit-view__path:hover {
   outline: none;
 }
 .lightbox-close:focus-visible {
-  outline: 2px solid rgba(255, 255, 255, 0.55);
+  outline: 2px solid color-mix(in srgb, var(--on-media) 55%, transparent);
   outline-offset: 2px;
 }
 .lightbox-close:hover {
-  background: rgba(255, 255, 255, 0.22);
+  background: color-mix(in srgb, var(--on-media) 22%, transparent);
 }
 .lightbox-close svg {
   width: 12px;
@@ -9204,8 +9077,8 @@ button.commit-view__path:hover {
   gap: 2px;
   padding: 4px 6px;
   border-radius: 999px;
-  background: rgba(20, 26, 34, 0.72);
-  backdrop-filter: blur(14px);
+  background: color-mix(in srgb, var(--media-shade) 72%, transparent);
+  backdrop-filter: var(--blur-thin);
 }
 .lightbox-zoom__btn {
   width: 26px;
@@ -9214,20 +9087,20 @@ button.commit-view__path:hover {
   border: 0;
   border-radius: 50%;
   background: none;
-  color: #fff;
+  color: var(--on-media);
   font-size: 16px;
   line-height: 1;
   cursor: pointer;
   transition: background 0.15s ease;
 }
 .lightbox-zoom__btn:hover {
-  background: rgba(255, 255, 255, 0.14);
+  background: color-mix(in srgb, var(--on-media) 14%, transparent);
 }
 .lightbox-zoom__label {
   min-width: 46px;
   text-align: center;
   font-size: 12px;
-  color: rgba(255, 255, 255, 0.85);
+  color: color-mix(in srgb, var(--on-media) 85%, transparent);
   font-variant-numeric: tabular-nums;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -9281,7 +9154,7 @@ button.commit-view__path:hover {
   border-radius: 999px;
   background: var(--surface-pop);
   border: 1px solid var(--hairline);
-  box-shadow: 0 6px 18px var(--shadow-pop);
+  box-shadow: var(--shadow-3);
   font-size: 12px;
   color: var(--ink-3);
   white-space: nowrap;
@@ -9504,7 +9377,7 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
 }
 .approval-btn--allow .keycap {
   background: transparent;
-  border: 1px solid rgba(127, 127, 127, 0.55);
+  border: 1px solid color-mix(in srgb, var(--on-action) 40%, transparent);
   color: var(--ink-inverse);
   opacity: 0.8;
 }
@@ -9517,8 +9390,8 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   align-items: center;
   justify-content: center;
   background: var(--backdrop);
-  backdrop-filter: blur(15px) saturate(140%);
-  -webkit-backdrop-filter: blur(15px) saturate(140%);
+  backdrop-filter: var(--blur-regular);
+  -webkit-backdrop-filter: var(--blur-regular);
   animation: settings-backdrop-in 160ms ease both;
 }
 .shortcuts-card {
@@ -9531,7 +9404,7 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   background: var(--panel-solid);
   border: 1px solid var(--hairline);
   border-radius: 16px;
-  box-shadow: 0 18px 50px rgba(18, 28, 42, 0.3);
+  box-shadow: var(--shadow-4);
   animation: settings-card-in 200ms var(--ease-signature) both;
 }
 .shortcuts-card:focus {
@@ -9713,12 +9586,12 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   border-radius: 50%;
   background: var(--ink-a22);
 }
-.page-server__dot.is-ready { background: #4fbf8b; }
+.page-server__dot.is-ready { background: var(--success); }
 .page-server__dot.is-starting {
   background: var(--accent);
   animation: page-server-pulse 1.2s ease-in-out infinite;
 }
-.page-server__dot.is-exited { background: #d9704f; }
+.page-server__dot.is-exited { background: var(--danger); }
 @keyframes page-server-pulse { 50% { opacity: 0.35; } }
 @media (prefers-reduced-motion: reduce) {
   .page-server__dot.is-starting { animation: none; }
@@ -9779,7 +9652,7 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
 .page-server__failure {
   margin: 6px 0 0;
   font-size: 12px;
-  color: #d9704f;
+  color: var(--danger);
   overflow-wrap: anywhere;
 }
 
@@ -9798,7 +9671,7 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   outline: none;
 }
 .flow-panel {
-  --flow-herta: #6a4bd8;
+  --flow-herta: var(--speaker-herta);
   --flow-spring: cubic-bezier(0.16, 1, 0.3, 1);
   position: absolute;
   /* A card like the sidebar: inset from the window by the sidebar's own
@@ -9808,12 +9681,12 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   inset: 0 18px 18px 14px;
   z-index: 30;
   background: var(--shell);
-  backdrop-filter: blur(22px) saturate(1.2);
+  backdrop-filter: var(--blur-thick);
   border: 1px solid var(--ink-a06);
   border-radius: 16px;
   overflow: hidden;
   box-shadow:
-    0 8px 24px rgba(34, 45, 57, 0.08),
+    0 8px 24px color-mix(in srgb, var(--shade) 8%, transparent),
     -8px 0 32px var(--shadow-pop);
   transform: translateX(104%);
   opacity: 0;
@@ -9833,9 +9706,6 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
     transform 520ms var(--ease-signature),
     opacity 380ms ease,
     visibility 0s;
-}
-:root[data-theme="dark"] .flow-panel {
-  --flow-herta: #a48bff;
 }
 .flow-scroll {
   position: absolute;
@@ -10014,7 +9884,7 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   place-items: center;
   border-radius: 6px;
   background: hsl(var(--hue, 200) 55% 42%);
-  color: #fff;
+  color: var(--on-media);
   font-size: 8.5px;
   font-weight: 700;
   letter-spacing: -0.02em;
@@ -10145,20 +10015,20 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   padding: 44px 16px 14px;
   background: linear-gradient(
     to top,
-    rgb(14 10 28 / 0.82),
-    rgb(14 10 28 / 0.4) 62%,
+    color-mix(in srgb, var(--media-shade) 82%, transparent),
+    color-mix(in srgb, var(--media-shade) 40%, transparent) 62%,
     transparent
   );
 }
 .flow-lead-over .flow-post-meta,
 .flow-lead-over .flow-post-site {
-  color: rgb(255 255 255 / 0.86);
+  color: color-mix(in srgb, var(--on-media) 86%, transparent);
 }
 .flow-lead .flow-post-title {
   font-size: 19px;
   line-height: 1.35;
-  color: #fff;
-  text-shadow: 0 1px 14px rgb(0 0 0 / 0.35);
+  color: var(--on-media);
+  text-shadow: 0 1px 14px color-mix(in srgb, var(--media-shade) 35%, transparent);
 }
 .flow-lead > .flow-post-body {
   padding: 12px 16px 2px;
@@ -10395,7 +10265,7 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   background: linear-gradient(
     90deg,
     transparent,
-    rgb(255 255 255 / 0.55),
+    color-mix(in srgb, var(--highlight) 55%, transparent),
     transparent
   );
   transform: translateX(-100%);
@@ -10564,7 +10434,7 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   display: flex;
   padding: 10px 16px;
   background: var(--shell);
-  backdrop-filter: blur(12px);
+  backdrop-filter: var(--blur-thin);
 }
 .flow-open-bar button {
   display: inline-flex;

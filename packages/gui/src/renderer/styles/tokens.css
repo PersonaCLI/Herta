@@ -60,6 +60,17 @@
   --royal-900: #172473;
   --royal-950: #0c1443;
 
+  /* Status. The picture has no green, amber or red; these are quiet ones
+     made to sit with the blue-greys (the owner's pick, 2026-12-03). The 600
+     steps carry text on light grounds (5.2–5.8:1 on white), the 300 steps on
+     dark ones (7.6–9.7:1 on night 3). */
+  --sage-300: #89d0aa;
+  --sage-600: #307252;
+  --ochre-300: #e6bd7c;
+  --ochre-600: #956225;
+  --brick-300: #ea9794;
+  --brick-600: #a54747;
+
   /* ── Roles, day ───────────────────────────────────────────────────── */
   /* Text, strongest to faintest. 1 is 18.6:1 on white; 4 (5.2:1) is the
      lightest that may carry text; 5 and 6 are for hints and outlines. */
@@ -101,6 +112,81 @@
   --mark-2: var(--royal-600);
   --live: var(--royal-600);
   --focus: var(--royal-500);
+
+  /* Status: a word's colour, and the soft ground of its chip or row. */
+  --success: var(--sage-600);
+  --warning: var(--ochre-600);
+  --danger: var(--brick-600);
+  --success-soft: color-mix(in srgb, var(--success) 12%, transparent);
+  --warning-soft: color-mix(in srgb, var(--warning) 12%, transparent);
+  --danger-soft: color-mix(in srgb, var(--danger) 12%, transparent);
+  /* A diff's added and removed lines, and their gutters. */
+  --diff-add: color-mix(in srgb, var(--success) 10%, transparent);
+  --diff-add-gutter: color-mix(in srgb, var(--success) 16%, transparent);
+  --diff-del: color-mix(in srgb, var(--danger) 10%, transparent);
+  --diff-del-gutter: color-mix(in srgb, var(--danger) 16%, transparent);
+
+  /* Grounds that keep their own colour in both themes. Paper: a document
+     shown as a page (PDF, Word, slides). Terminal: a command or diff shown
+     as a terminal (the approval card's well). Media: the lightbox and
+     scrims over a picture, with white on them. */
+  --paper: #fff;
+  --paper-ink: var(--slate-950);
+  --terminal: var(--night-2);
+  --terminal-ink: var(--slate-200);
+  --terminal-ink-2: var(--slate-400);
+  --terminal-ink-3: var(--slate-600);
+  --terminal-add: var(--sage-300);
+  --terminal-del: var(--brick-300);
+  --media-shade: var(--night-1);
+  --on-media: #fff;
+  /* The light a shimmer carries across a label or a bar; the two steps a
+     working label's shimmer passes through (lighter than its text by day,
+     brighter at night: the same two greys). An LED that is off. */
+  --highlight: #fff;
+  --shimmer-1: var(--slate-500);
+  --shimmer-2: var(--slate-300);
+  --led-off: var(--slate-300);
+  /* Windows' own close-button red, kept as the system draws it. */
+  --window-close: #e81123;
+  --window-close-press: #f1707a;
+
+  /* Elevation, four levels, mixed from the shade role: 1 a knob or a thumb,
+     2 a card at rest, 3 what floats (menus, tips, popovers), 4 a dialog. */
+  --shadow-1: 0 1px 2px color-mix(in srgb, var(--shade) 25%, transparent);
+  --shadow-2: 0 12px 32px color-mix(in srgb, var(--shade) 4.5%, transparent);
+  --shadow-3: 0 10px 28px color-mix(in srgb, var(--shade) 18%, transparent);
+  --shadow-4: 0 18px 50px color-mix(in srgb, var(--shade) 30%, transparent);
+  /* Materials: how much a glass surface blurs what lies behind it. */
+  --blur-thin: blur(12px) saturate(130%);
+  --blur-regular: blur(18px) saturate(140%);
+  --blur-thick: blur(22px) saturate(160%);
+
+  /* The speakers' rings (ADR 0085 amendment 2026-11-04): two small rings,
+     never an area. Herta's is also her colour in Flow. */
+  --speaker-trailblazer: #ef9f27;
+  --speaker-herta: #7f77dd;
+
+  /* Content colours, not the interface's: the file-type glyphs (the owner
+     kept them by type, 2026-12-03) and code highlighting in the viewer. */
+  --file-folder: #6f7f92;
+  --file-ts: #2f74c0;
+  --file-js: #b7860f;
+  --file-md: #3b8a46;
+  --file-json: #b06a14;
+  --file-config: #7a5fc0;
+  --file-git: #d2582c;
+  --file-image: #158f7b;
+  --file-pdf: #c9342f;
+  --file-web: #d2582c;
+  --file-py: #3572a5;
+  --code-keyword: #7c3aed;
+  --code-string: #0f766e;
+  --code-number: #b45309;
+  --code-title: #1d4ed8;
+  --code-attr: #0e7490;
+  --code-type: #9d174d;
+  --code-deletion: #b91c1c;
 
   /* The backdrop: light from the upper left, falling to a blue-grey shadow
      at the lower right, as the reference's whites fall into theirs. */
@@ -164,6 +250,47 @@
   --mark-2: var(--royal-400);
   --live: var(--royal-400);
   --focus: var(--royal-400);
+
+  /* Status lifts to the 300 steps; soft grounds are stronger, or a 12%
+     tint vanishes on a dark card (the 确认删除 pill, 2026-07-13). */
+  --success: var(--sage-300);
+  --warning: var(--ochre-300);
+  --danger: var(--brick-300);
+  --success-soft: color-mix(in srgb, var(--success) 20%, transparent);
+  --warning-soft: color-mix(in srgb, var(--warning) 20%, transparent);
+  --danger-soft: color-mix(in srgb, var(--danger) 20%, transparent);
+  --diff-add: color-mix(in srgb, var(--success) 13%, transparent);
+  --diff-add-gutter: color-mix(in srgb, var(--success) 20%, transparent);
+  --diff-del: color-mix(in srgb, var(--danger) 13%, transparent);
+  --diff-del-gutter: color-mix(in srgb, var(--danger) 20%, transparent);
+
+  /* An off LED stays a visible dim dot, not a bright one. */
+  --led-off: var(--slate-600);
+
+  /* What floats needs a darker shadow on a dark ground. */
+  --shadow-3: 0 10px 28px color-mix(in srgb, var(--shade) 50%, transparent);
+
+  --speaker-trailblazer: #f2b04d;
+  --speaker-herta: #9d97ea;
+
+  --file-folder: #9aa8b8;
+  --file-ts: #6ea8f0;
+  --file-js: #e2c057;
+  --file-md: #7cc486;
+  --file-json: #e3a960;
+  --file-config: #ab96ea;
+  --file-git: #f08a62;
+  --file-image: #4cc7b0;
+  --file-pdf: #f07a76;
+  --file-web: #f08a62;
+  --file-py: #79a8d8;
+  --code-keyword: #c4b5fd;
+  --code-string: #5eead4;
+  --code-number: #fcd34d;
+  --code-title: #93c5fd;
+  --code-attr: #67e8f9;
+  --code-type: #f9a8d4;
+  --code-deletion: #fca5a5;
 
   --canvas-fill:
     radial-gradient(

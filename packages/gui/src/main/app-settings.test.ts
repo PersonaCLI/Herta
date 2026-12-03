@@ -183,7 +183,7 @@ describe("app-settings", () => {
     });
   });
 
-  it("the prediction has its own choice: GPT or Gemini once keyed, never Claude, never Herta's model by default (ADR 0088 §17)", () => {
+  it("the prediction has its own choice: any provider's model once keyed, Sonnet included, never Herta's model by default (ADR 0088 §17)", () => {
     const env = {};
     // It no longer follows Herta's DeepSeek model.
     expect(
@@ -197,13 +197,13 @@ describe("app-settings", () => {
     expect(effectiveModels(gpt, env, onlyDeepSeek).predictionModel).toBe(
       "deepseek-v4-pro",
     );
-    expect(
-      effectiveModels(
-        { models: { prediction: "claude-opus-5-5" } },
-        env,
-        everyone,
-      ).predictionModel,
-    ).toBe("deepseek-v4-pro");
+    const sonnet = { models: { prediction: "claude-sonnet-5-5" } };
+    expect(effectiveModels(sonnet, env, everyone).predictionModel).toBe(
+      "claude-sonnet-5-5",
+    );
+    expect(effectiveModels(sonnet, env, onlyDeepSeek).predictionModel).toBe(
+      "deepseek-v4-pro",
+    );
     // No env knob: Herta's override does not move it.
     expect(
       effectiveModels(gpt, { HERTA_ACTOR_MODEL: "deepseek-flash" }, everyone)

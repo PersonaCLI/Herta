@@ -58,8 +58,7 @@ export const DEFAULT_BACKEND_MODEL = "deepseek-flash";
 /** The composer's prediction (ADR 0088 §17): DeepSeek Pro, the model it was
  *  built and checked on (ADR 0076). Before its own choice it ran on Herta's
  *  model while she was on DeepSeek; it no longer follows her. */
-export const DEFAULT_PREDICTION_MODEL =
-  CATALOG_PREDICTION_MODEL.deepseek ?? DEFAULT_ACTOR_MODEL;
+export const DEFAULT_PREDICTION_MODEL = CATALOG_PREDICTION_MODEL.deepseek;
 
 /** Which providers the app holds a key for. DeepSeek counts as keyed always:
  *  its key is required, and the app asks for it before anything runs. */
@@ -107,7 +106,7 @@ export function effectiveModels(
       chosenModel(settings.models?.backend, "banzhuan", keyed) ??
       DEFAULT_BACKEND_MODEL,
     // No env override: the prediction has no lab knob, and an override
-    // would pass by the catalog's rule that Claude waits for its own test.
+    // would pass by the catalog's word on which models may run it.
     predictionModel:
       chosenModel(settings.models?.prediction, "prediction", keyed) ??
       DEFAULT_PREDICTION_MODEL,

@@ -406,7 +406,7 @@ describe("settings IPC — models and effort apply live (ADR 0081)", () => {
     });
   });
 
-  it("the prediction's pick is saved and reaches the host; Claude is refused for it, and a write without it keeps it (ADR 0088 §17)", async () => {
+  it("the prediction's pick is saved and reaches the host; Sonnet is one, a model off the list is not, and a write without it keeps it (ADR 0088 §17)", async () => {
     const { handlers, applied } = setup(
       {},
       { anthropic: "sk-ant", openai: "sk-oa" },
@@ -428,20 +428,35 @@ describe("settings IPC — models and effort apply live (ADR 0081)", () => {
       };
     };
     expect(read.prediction).toBe("gpt-6.1-terra");
-    expect(read.catalog.prediction.map((m) => m.provider)).not.toContain(
-      "anthropic",
-    );
     expect(
       read.catalog.prediction.filter((m) => m.preferred).map((m) => m.id),
-    ).toEqual(["deepseek-v4-pro", "gpt-6.2-sol", "gemini-4-hydrogen"]);
+    ).toEqual([
+      "deepseek-v4-pro",
+      "claude-sonnet-5-5",
+      "gpt-6.2-sol",
+      "gemini-4-hydrogen",
+    ]);
     await expect(
       settingOf(handlers, "model").set({
         actor: "deepseek-v4-pro",
-        prediction: "claude-opus-5-5",
+        prediction: "gpt-9",
         backend: "deepseek-flash",
       }),
     ).rejects.toThrow();
     expect(applied).toHaveLength(1);
+    await settingOf(handlers, "model").set({
+      actor: "deepseek-v4-pro",
+      prediction: "claude-sonnet-5-5",
+      backend: "deepseek-flash",
+    });
+    expect(applied.at(-1)).toMatchObject({
+      predictionModel: "claude-sonnet-5-5",
+    });
+    await settingOf(handlers, "model").set({
+      actor: "deepseek-v4-pro",
+      prediction: "gpt-6.1-terra",
+      backend: "deepseek-flash",
+    });
     // An older pane sends no prediction: the choice stays.
     await settingOf(handlers, "model").set({
       actor: "deepseek-flash",

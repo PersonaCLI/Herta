@@ -90,10 +90,7 @@ export function keyedBy(keys: ProviderKeys): KeyedProviders {
 
 /** The model a role takes when its provider is picked and none of that
  *  provider's was chosen before. */
-function preferredFor(
-  role: ModelRole,
-  provider: ProviderId,
-): string | undefined {
+function preferredFor(role: ModelRole, provider: ProviderId): string {
   switch (role) {
     case "herta":
       return DEFAULT_HERTA_MODEL[provider];

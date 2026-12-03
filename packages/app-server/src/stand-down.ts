@@ -163,9 +163,7 @@ export class ProviderStandDown {
       case "herta":
         return DEFAULT_HERTA_MODEL.deepseek;
       case "prediction":
-        return (
-          DEFAULT_PREDICTION_MODEL.deepseek ?? DEFAULT_HERTA_MODEL.deepseek
-        );
+        return DEFAULT_PREDICTION_MODEL.deepseek;
       case "banzhuan":
         return DEFAULT_BANZHUAN_MODEL.deepseek;
     }

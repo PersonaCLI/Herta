@@ -194,8 +194,8 @@ export interface ModelOption {
  *  catalog with the setting, so the renderer carries no model table. */
 export interface ModelCatalog {
   readonly herta: readonly ModelOption[];
-  /** The composer's prediction (ADR 0088 §17): no Claude until its own
-   *  test. Absent on a bridge from before it had a choice. */
+  /** The composer's prediction (ADR 0088 §17): every provider's models,
+   *  Sonnet included. Absent on a bridge from before it had a choice. */
   readonly prediction?: readonly ModelOption[];
   readonly banzhuan: readonly ModelOption[];
   /** DeepSeek always; another provider once its key is stored. */

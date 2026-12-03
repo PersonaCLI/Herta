@@ -2183,7 +2183,7 @@ export class SessionImpl implements Session {
         backendModel: standDown.modelFor("banzhuan", m.backendModel),
         predictionModel: standDown.modelFor(
           "prediction",
-          m.predictionModel ?? DEFAULT_PREDICTION_MODEL.deepseek ?? "",
+          m.predictionModel ?? DEFAULT_PREDICTION_MODEL.deepseek,
         ),
       };
     };

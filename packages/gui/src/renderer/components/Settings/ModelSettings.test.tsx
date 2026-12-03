@@ -124,7 +124,7 @@ describe("ModelSettings — Settings → 模型 (ADR 0088 §21)", () => {
     ).toEqual(["Claude Fable 5.2", "Claude Opus 5.5"]);
   });
 
-  it("the prediction picks its own provider and model: no Claude in its list (ADR 0088 §17)", async () => {
+  it("the prediction picks its own provider and model; Claude starts it on Sonnet (ADR 0088 §17, step 5)", async () => {
     const mock = createMockHertaBridge({
       providerKeyStatus: { anthropic: CONNECTED, openai: CONNECTED },
     });
@@ -138,16 +138,22 @@ describe("ModelSettings — Settings → 模型 (ADR 0088 §21)", () => {
       within(menu)
         .getAllByRole("option")
         .map((o) => o.textContent),
-    ).toEqual(["DeepSeek", "GPT", expect.stringContaining("Gemini")]);
-    fireEvent.click(within(menu).getByRole("option", { name: "GPT" }));
+    ).toEqual(["DeepSeek", "Claude", "GPT", expect.stringContaining("Gemini")]);
+    fireEvent.click(within(menu).getByRole("option", { name: "Claude" }));
     expect(mock.calls.setModelConfig).toEqual([
       {
         actor: "deepseek-v4-pro",
-        prediction: "gpt-6.2-sol",
+        prediction: "claude-sonnet-5-5",
         backend: "deepseek-flash",
       },
     ]);
-    expect(model.textContent).toContain("GPT-6.2 Sol");
+    expect(model.textContent).toContain("Claude Sonnet 5.5");
+    fireEvent.click(model);
+    expect(
+      within(getByRole("listbox", { name: "Prediction model" }))
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual(["Claude Fable 5.2", "Claude Opus 5.5", "Claude Sonnet 5.5"]);
   });
 
   it("the groups read 大黑塔, 输入预测, 板砖; a bridge with no prediction rows shows no prediction group", async () => {

@@ -55,12 +55,13 @@ import { serializeBlock } from "./serialize.js";
  * her session holds (`trailblazerNotesOf`) — the same text she reads,
  * refreshed when hers is, with no file read and no model call of its own.
  *
- * ON A CHAT MODEL (ADR 0088 §17): GPT and Gemini have no completion mode,
- * so the same window and guidance go as the one user message, less the open
- * `（开拓者 说）`, under one instruction to write the Trailblazer's next
- * message and nothing else (`PREDICTION_CHAT_ASK`). The reply passes the
- * same filter. No Claude: the prediction waits for its own guarded test
- * there (step 5).
+ * ON A CHAT MODEL (ADR 0088 §17): Claude, GPT and Gemini have no
+ * completion mode, so the same window and guidance go as the one user
+ * message, less the open `（开拓者 说）`, under one instruction to write the
+ * Trailblazer's next message and nothing else (`PREDICTION_CHAT_ASK`). The
+ * reply passes the same filter. Nothing here asks for a thought, which is
+ * what Anthropic's classifier refused; Claude's three models answered the
+ * prediction's own guarded test with no refusal (step 5).
  *
  * WHAT IT NEVER DOES. The prediction is user-side composer chrome (D7): it
  * never enters the record, and Herta never sees it unless the user sends it,

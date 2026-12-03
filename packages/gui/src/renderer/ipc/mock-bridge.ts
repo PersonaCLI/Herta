@@ -129,10 +129,25 @@ const MOCK_HERTA: readonly ModelOption[] = [
 
 /** A stand-in for main's catalog (ADR 0088 §3), for the model pane's
  *  tests: the renderer carries no model table of its own. The prediction
- *  takes Herta's rows less Claude's (§17), with the same preferred ones. */
+ *  takes Herta's rows and Sonnet 5.5, Claude's model for it (§17, step 5). */
 export const MOCK_CATALOG: Omit<ModelCatalog, "keyed"> = {
   herta: MOCK_HERTA,
-  prediction: MOCK_HERTA.filter((m) => m.provider !== "anthropic"),
+  prediction: [
+    ...MOCK_HERTA.filter((m) => m.provider === "deepseek"),
+    ...MOCK_HERTA.filter((m) => m.provider === "anthropic").map((m) => ({
+      ...m,
+      preferred: false,
+    })),
+    {
+      id: "claude-sonnet-5-5",
+      provider: "anthropic",
+      label: "Claude Sonnet 5.5",
+      preferred: true,
+    },
+    ...MOCK_HERTA.filter(
+      (m) => m.provider === "openai" || m.provider === "gemini",
+    ),
+  ],
   banzhuan: [
     {
       id: "deepseek-v4-pro",

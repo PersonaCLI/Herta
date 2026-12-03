@@ -118,10 +118,9 @@ function providerOfModel(
 /**
  * Settings → 模型 (ADR 0081, ADR 0088 §21): one group of rows per role.
  * 大黑塔, 输入预测 and 板砖 each pick a provider, then one of its models
- * (Herta's list has no Sonnet, item 12; the prediction's no Claude until
- * its own test, item 17, so Claude is not in its provider list). A
- * provider without a key is listed and not pickable, with a word saying it
- * needs one (Settings → API 密钥). The effort stays on the 差分协处理器
+ * (Herta's list has no Sonnet, item 12; the prediction's has it, step 5).
+ * A provider without a key is listed and not pickable, with a word saying
+ * it needs one (Settings → API 密钥). The effort stays on the 差分协处理器
  * pane. Live: main hands a pick to the running host — Herta's next turn,
  * the next prediction, 板砖's next delegation — and refuses one it cannot
  * run; the row then snaps back. A bridge whose catalog has no prediction

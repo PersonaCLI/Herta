@@ -7,6 +7,9 @@ import type {
 
 export interface KeyRowProps {
   readonly title: string;
+  /** A round picture before the title: the provider's avatar on the keys
+   *  pane (ADR 0088 item 21, amended 2026-12-03). Decorative. */
+  readonly avatar?: string;
   /** Rendered after the title — the help "?" for the row that needs it. */
   readonly help?: ReactNode;
   readonly description: ReactNode;
@@ -114,7 +117,19 @@ export function KeyRow(p: KeyRowProps): JSX.Element {
   return (
     <div className="settings-row settings-row--key">
       <div className="settings-row-text">
-        <p className="settings-row-title">
+        <p
+          className={`settings-row-title${
+            p.avatar !== undefined ? " has-avatar" : ""
+          }`}
+        >
+          {p.avatar !== undefined && (
+            <img
+              className="settings-row-avatar"
+              src={p.avatar}
+              alt=""
+              draggable={false}
+            />
+          )}
           {p.title}
           {p.help}
         </p>

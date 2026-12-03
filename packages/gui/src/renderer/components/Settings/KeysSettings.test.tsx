@@ -31,6 +31,28 @@ describe("KeysSettings — Settings → API keys (ADR 0088 §20)", () => {
     await waitFor(() => expect(getAllByText("No key set")).toHaveLength(4));
   });
 
+  it("each provider's key wears its avatar: DeepSeek's by its status, the others' before their name (ADR 0088 item 21, amended 2026-12-03)", () => {
+    const mock = createMockHertaBridge();
+    const { getByLabelText, container } = renderPane(mock);
+    const status = container.querySelector(".settings-key-status");
+    expect(status?.querySelector("img")?.getAttribute("src")).toContain(
+      "llm-avatar-deepseek",
+    );
+    for (const [name, id] of [
+      ["Claude", "anthropic"],
+      ["GPT", "openai"],
+      ["Gemini", "gemini"],
+    ] as const) {
+      const title = rowOf(getByLabelText(`${name} API key`)).querySelector(
+        ".settings-row-title",
+      );
+      expect(title?.textContent).toBe(name);
+      expect(title?.querySelector("img")?.getAttribute("src")).toContain(
+        `llm-avatar-${id}`,
+      );
+    }
+  });
+
   it("a saved key is sent with its provider and reads Connected, masked", async () => {
     const mock = createMockHertaBridge();
     const { getByLabelText } = renderPane(mock);

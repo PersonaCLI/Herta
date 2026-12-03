@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useHertaBridge } from "../../context/HertaBridgeContext.js";
 import { useSessionSelector } from "../../hooks/useSessionSelector.js";
 import { useT } from "../../i18n/LocaleProvider.js";
+import { PROVIDER_AVATARS } from "../../lib/provider-avatar.js";
 import { useRememberedSetting } from "./settings-snapshot.js";
 
 /**
@@ -106,6 +107,14 @@ export function DeepSeekSettings(): JSX.Element {
       </p>
 
       <div className="settings-key-status">
+        {/* DeepSeek's avatar, as each provider's row below has its own
+            (ADR 0088 item 21, amended 2026-12-03). */}
+        <img
+          className="settings-row-avatar"
+          src={PROVIDER_AVATARS.deepseek}
+          alt=""
+          draggable={false}
+        />
         {status === null ? (
           <span className="settings-key-state is-muted">
             {statusFailed ? t("deepseek.statusFailed") : t("deepseek.checking")}

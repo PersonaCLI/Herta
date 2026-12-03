@@ -21,6 +21,21 @@ export interface SelectOption<V extends string> {
   /** A hairline above this option: the first model of the next provider
    *  in Settings → 模型's one menu per role. */
   readonly startsGroup?: boolean;
+  /** A small round picture before the label, here and on the trigger
+   *  when it is the pick: a model's provider avatar in Settings → 模型. */
+  readonly icon?: string;
+}
+
+/** An option's picture: decorative, its label beside it says the same. */
+function OptionIcon(props: { readonly src: string }): JSX.Element {
+  return (
+    <img
+      className="settings-select__icon"
+      src={props.src}
+      alt=""
+      draggable={false}
+    />
+  );
 }
 
 export interface SelectProps<V extends string> {
@@ -215,7 +230,14 @@ export function Select<V extends string>(props: SelectProps<V>): JSX.Element {
           }
         }}
       >
-        <span className="settings-select__value">{selected?.label}</span>
+        <span
+          className={`settings-select__value${
+            selected?.icon !== undefined ? " has-icon" : ""
+          }`}
+        >
+          {selected?.icon !== undefined && <OptionIcon src={selected.icon} />}
+          {selected?.label}
+        </span>
         <ChevronIcon />
       </button>
       {menu.mounted &&
@@ -266,7 +288,12 @@ export function Select<V extends string>(props: SelectProps<V>): JSX.Element {
                     if (o.value !== props.value) props.onChange(o.value);
                   }}
                 >
-                  <span className="settings-select__option-label">
+                  <span
+                    className={`settings-select__option-label${
+                      o.icon !== undefined ? " has-icon" : ""
+                    }`}
+                  >
+                    {o.icon !== undefined && <OptionIcon src={o.icon} />}
                     {o.label}
                   </span>
                   {o.hint !== undefined && (

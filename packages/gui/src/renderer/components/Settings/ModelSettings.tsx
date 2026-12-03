@@ -8,6 +8,7 @@ import type {
   ModelOption,
   ProviderId,
 } from "../../ipc/bridge-types.js";
+import { PROVIDER_AVATARS } from "../../lib/provider-avatar.js";
 import { Select } from "./Select.js";
 import { SettingRow } from "./SettingRow.js";
 import { useRememberedSetting } from "./settings-snapshot.js";
@@ -97,7 +98,8 @@ const ROLE_KEYS = {
  * Settings → 模型 (ADR 0081, ADR 0088 §21): one row per role — 大黑塔,
  * 输入预测, 板砖, 入梦 — and one menu of the role's models, provider by
  * provider with a hairline between them (each label names its provider:
- * "Claude Opus 5.5"). A model whose provider has no key is listed and not
+ * "Claude Opus 5.5"), each with its provider's avatar, the pick's on the
+ * trigger (amended 2026-12-03). A model whose provider has no key is listed and not
  * pickable, with a word saying it needs one (Settings → API 密钥). Herta's
  * list has no Sonnet (item 12), the prediction's has it (step 5), 入梦's has
  * no Claude (amendment item 23). The effort stays on the 差分协处理器 pane.
@@ -220,6 +222,7 @@ export function ModelSettings(): JSX.Element {
             options={ordered.map((m, i) => ({
               value: m.id,
               label: m.label,
+              icon: PROVIDER_AVATARS[m.provider],
               ...(i > 0 && ordered[i - 1]?.provider !== m.provider
                 ? { startsGroup: true }
                 : {}),

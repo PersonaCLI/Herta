@@ -120,6 +120,29 @@ describe("Select", () => {
     expect(document.activeElement?.textContent).toBe("GPT");
   });
 
+  it("an option's icon sits before its label, and the pick's on the trigger; options without one have none", () => {
+    renderWithLocale(
+      <Select
+        value="a"
+        options={[
+          { value: "a", label: "DeepSeek Pro", icon: "deepseek.png" },
+          { value: "b", label: "Plain" },
+        ]}
+        onChange={vi.fn()}
+        ariaLabel="Model"
+      />,
+    );
+    const trigger = screen.getByLabelText("Model");
+    expect(trigger.querySelector("img")?.getAttribute("src")).toBe(
+      "deepseek.png",
+    );
+    expect(trigger.textContent).toBe("DeepSeek Pro");
+    fireEvent.click(trigger);
+    const [withIcon, plain] = screen.getAllByRole("option");
+    expect(withIcon?.querySelector("img")?.getAttribute("alt")).toBe("");
+    expect(plain?.querySelector("img")).toBeNull();
+  });
+
   it("a floating menu sits at the body, outside the box that holds its trigger; a press in it is not outside, Tab and a scroll close it (owner 2026-12-03)", () => {
     const onChange = vi.fn();
     const { container } = renderWithLocale(

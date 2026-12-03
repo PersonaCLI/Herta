@@ -8057,11 +8057,35 @@ button.commit-view__path:hover {
 /* Settings → 模型 (ADR 0088 §21, owner 2026-12-03): one row a role, one
    menu of its models. The triggers share one width so the four menus line
    up and a pick never shifts its row; the widest label, "Gemini 4
-   Hydrogen", fits inside it. */
+   Hydrogen", fits inside it beside its provider's avatar. */
 .settings-models .settings-select-trigger {
-  min-width: 172px;
+  min-width: 198px;
   justify-content: space-between;
 }
+/* A provider's avatar (ADR 0088 item 21, amended 2026-12-03): round, with
+   a hairline ring so the white-haired one holds its edge on a light card. */
+.settings-select__icon,
+.settings-row-avatar {
+  flex: none;
+  display: block;
+  border-radius: 50%;
+  object-fit: cover;
+  box-shadow: 0 0 0 1px var(--ink-a13);
+}
+.settings-select__icon { width: 18px; height: 18px; }
+.settings-select__value.has-icon,
+.settings-select__option-label.has-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.settings-select__option:disabled .settings-select__icon { opacity: 0.55; }
+.settings-row-title.has-avatar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.settings-row-avatar { width: 20px; height: 20px; }
 /* ── 差分协处理器 (板砖) lifecycle section ─────────────────────────── */
 .settings-intro code {
   font-family: var(--mono, ui-monospace, "SF Mono", Menlo, monospace);
@@ -8225,7 +8249,14 @@ button.commit-view__path:hover {
 }
 /* ── DeepSeek key section ───────────────────────────────────────────── */
 .settings-key-host { color: var(--ink); }
-.settings-key-status { margin: 0 0 12px; }
+.settings-key-status {
+  margin: 0 0 12px;
+  /* DeepSeek's avatar before its status (ADR 0088 item 21, amended
+     2026-12-03). */
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
 .settings-key-state {
   display: inline-flex;
   align-items: center;

@@ -3,6 +3,7 @@ import { useHertaBridge } from "../../context/HertaBridgeContext.js";
 import type { MessageKey } from "../../i18n/keys.js";
 import { useT } from "../../i18n/LocaleProvider.js";
 import type { HertaBridge, OtherProvider } from "../../ipc/bridge-types.js";
+import { PROVIDER_AVATARS } from "../../lib/provider-avatar.js";
 import { DeepSeekSettings } from "./DeepSeekSettings.js";
 import { KeyRow } from "./KeyRow.js";
 import { useRememberedSetting } from "./settings-snapshot.js";
@@ -67,6 +68,7 @@ function ProviderKey(props: {
   return (
     <KeyRow
       title={name}
+      avatar={PROVIDER_AVATARS[provider]}
       description={
         <>
           {descParts[0]}

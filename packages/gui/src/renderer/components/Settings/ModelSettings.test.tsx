@@ -133,6 +133,19 @@ describe("ModelSettings — Settings → 模型 (ADR 0088 §21): one row a role,
       "Claude Sonnet 5.5",
     ]);
     expect(menu.querySelectorAll(".settings-select__sep")).toHaveLength(3);
+    // Every model wears its provider's avatar (amended 2026-12-03).
+    const avatarOf = (name: RegExp): string =>
+      within(menu)
+        .getByRole("option", { name })
+        .querySelector("img")
+        ?.getAttribute("src") ?? "";
+    expect(avatarOf(/DeepSeek Flash/)).toContain("llm-avatar-deepseek");
+    expect(avatarOf(/Claude Opus/)).toContain("llm-avatar-anthropic");
+    expect(avatarOf(/GPT-6.2 Sol/)).toContain("llm-avatar-openai");
+    expect(avatarOf(/Gemini 4 Neon/)).toContain("llm-avatar-gemini");
+    expect(brick.querySelector("img")?.getAttribute("src")).toContain(
+      "llm-avatar-deepseek",
+    );
     fireEvent.click(within(menu).getByRole("option", { name: /Sonnet/ }));
     expect(mock.calls.setModelConfig).toEqual([
       {

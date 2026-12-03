@@ -66,6 +66,12 @@ export {
   selectClaimCandidates,
 } from "./ingest/select-claim-candidates.js";
 export {
+  AdapterJsonClient,
+  type AdapterJsonClientOptions,
+  type DreamProviderStop,
+  unwrapJsonReply,
+} from "./llm/adapter-json-client.js";
+export {
   type BuildClaimExtractionRequestOptions,
   buildClaimExtractionRequest,
   CLAIM_EXTRACTION_SYSTEM_PROMPT,

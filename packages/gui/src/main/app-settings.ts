@@ -2,6 +2,7 @@ import { mkdir, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { writeFileAtomic } from "@herta/core";
 import {
+  DEFAULT_DREAM_MODEL as CATALOG_DREAM_MODEL,
   DEFAULT_PREDICTION_MODEL as CATALOG_PREDICTION_MODEL,
   type ModelRole,
   normalizeModel,
@@ -28,8 +29,20 @@ export function isBackendThinking(v: unknown): v is BackendThinking {
   return typeof v === "string" && BACKEND_THINKING_VALUES.includes(v);
 }
 
+/** The dream pass stood down from a provider (ADR 0088 amendment item 28):
+ *  it runs on DeepSeek Pro until the owner picks a dream model again. */
+export interface DreamStoodDown {
+  readonly model: string;
+  readonly provider: string;
+  readonly failure: "refusal" | "suspended";
+  readonly at: string;
+}
+
 export interface AppSettings {
-  readonly dream?: { readonly enabled?: boolean };
+  readonly dream?: {
+    readonly enabled?: boolean;
+    readonly stoodDown?: DreamStoodDown;
+  };
   readonly backend?: {
     readonly thinking?: BackendThinking;
     // A file written before ADR 0086 may still carry `contract` here (the
@@ -47,6 +60,8 @@ export interface AppSettings {
     readonly actor?: string;
     readonly prediction?: string;
     readonly backend?: string;
+    /** The dream pass (ADR 0088 amendment item 23). */
+    readonly dream?: string;
   };
 }
 
@@ -59,6 +74,10 @@ export const DEFAULT_BACKEND_MODEL = "deepseek-flash";
  *  built and checked on (ADR 0076). Before its own choice it ran on Herta's
  *  model while she was on DeepSeek; it no longer follows her. */
 export const DEFAULT_PREDICTION_MODEL = CATALOG_PREDICTION_MODEL.deepseek;
+/** The dream pass (ADR 0088 amendment item 23): DeepSeek Pro, as it always
+ *  ran. */
+export const DEFAULT_DREAM_MODEL =
+  CATALOG_DREAM_MODEL.deepseek ?? DEFAULT_ACTOR_MODEL;
 
 /** Which providers the app holds a key for. DeepSeek counts as keyed always:
  *  its key is required, and the app asks for it before anything runs. */
@@ -80,6 +99,36 @@ export function chosenModel(
 }
 
 /**
+ * The dream pass's model as the app runs it: the choice while its provider
+ * has a key, DeepSeek Pro otherwise — and Pro while the pass stands down
+ * from that very model after a refusal (item 28), until the owner picks
+ * again. No env override: the pass runs while the owner is away, on their
+ * key, and the lab drives it directly.
+ */
+export function chosenDreamModel(
+  settings: AppSettings,
+  keyed: KeyedProviders = ONLY_DEEPSEEK,
+): string {
+  const chosen =
+    chosenModel(settings.models?.dream, "dream", keyed) ?? DEFAULT_DREAM_MODEL;
+  return settings.dream?.stoodDown?.model === chosen
+    ? DEFAULT_DREAM_MODEL
+    : chosen;
+}
+
+/** The stand-down still in force, if any: one recorded for the model the
+ *  owner still has chosen. */
+export function dreamStoodDown(
+  settings: AppSettings,
+  keyed: KeyedProviders = ONLY_DEEPSEEK,
+): DreamStoodDown | undefined {
+  const stood = settings.dream?.stoodDown;
+  if (stood === undefined) return undefined;
+  const chosen = chosenModel(settings.models?.dream, "dream", keyed);
+  return chosen === stood.model ? stood : undefined;
+}
+
+/**
  * The models and 板砖's effort the app runs with (ADR 0081): an env override
  * (the dev/lab knob) over Settings over the built-in default. One resolver
  * for the bootstrap and the live apply, so a change in Settings and a fresh
@@ -93,6 +142,7 @@ export function effectiveModels(
   readonly actorModel: string;
   readonly backendModel: string;
   readonly predictionModel: string;
+  readonly dreamModel: string;
   readonly thinking: BackendThinking;
 } {
   const thinking = settings.backend?.thinking;
@@ -110,6 +160,7 @@ export function effectiveModels(
     predictionModel:
       chosenModel(settings.models?.prediction, "prediction", keyed) ??
       DEFAULT_PREDICTION_MODEL,
+    dreamModel: chosenDreamModel(settings, keyed),
     thinking: isBackendThinking(thinking) ? thinking : "high",
   };
 }

@@ -27,6 +27,8 @@ import {
   writeSessionTitle,
 } from "@herta/core";
 import {
+  AdapterJsonClient,
+  type DeepSeekClient,
   type DreamSessionInput,
   hasEnoughMaterial,
   isModifiedSince,
@@ -41,6 +43,7 @@ import {
   reportProviderFailure,
   reportProviderUsage,
 } from "@herta/providers";
+import { DEFAULT_DREAM_MODEL, providerOf } from "@herta/providers/catalog";
 import {
   reapOrphanedDispatches,
   sealOpenDispatch,
@@ -61,6 +64,7 @@ import { cachedRecapBoundary } from "./session-wiring.js";
 import type {
   AppServerConfig,
   CreateSessionOpts,
+  DreamStandDown,
   ListSessionsOpts,
   OpenSessionOpts,
   OtherProvider,
@@ -148,6 +152,9 @@ class SessionHostImpl implements SessionHost {
         backendModel: config.providers.backendModel,
         ...(config.providers.predictionModel !== undefined
           ? { predictionModel: config.providers.predictionModel }
+          : {}),
+        ...(config.providers.dreamModel !== undefined
+          ? { dreamModel: config.providers.dreamModel }
           : {}),
         ...(config.thinking !== undefined ? { thinking: config.thinking } : {}),
       },
@@ -302,26 +309,41 @@ class SessionHostImpl implements SessionHost {
         this.dreamAbort.signal.aborted ||
         this._active?.turnInFlight === true ||
         this.dreamTrigger.activityCount !== activityAtStart;
-      const client = new RealDeepSeekClient({
-        apiKey: key,
-        model: dreamCfg.model,
-        // Into usage.jsonl with every other call, marked as the dream's
-        // (dream review 2026-09-22, finding 4): the one consumer of the key
-        // that runs while the user is away was the one the log never saw.
-        onUsage: (u) =>
-          reportProviderUsage({ endpoint: "chat", source: "dream", ...u }),
-        // And the calls that ended with no answer, as every other provider's
-        // do since the review of 2026-11-10.
-        onFailure: (f) =>
-          reportProviderFailure({ endpoint: "chat", site: "dream", ...f }),
-        // The app's own transport (audit S3): the pass used the platform's
-        // fetch, which reads neither the OS proxy nor the OS trust store, so
-        // behind an intercepting proxy the chat worked and no dream ever ran.
-        fetch: providerFetch(),
-        // Cut when the host is disposed. The user coming back does not cut a
-        // call: the pass yields at its next episode, as before (ADR 0069).
-        signal: this.dreamAbort.signal,
-      });
+      // The dream pass's model (ADR 0088 amendment item 23), read once here:
+      // a change in Settings reaches the next pass, never this one. One
+      // model for the page and its gates (item 24). A GPT or Gemini model
+      // whose key is gone runs on Pro, as a role's choice does (item 29).
+      const dreamModel = this.dreamModelNow();
+      const adapterClient =
+        providerOf(dreamModel) === "deepseek"
+          ? null
+          : new AdapterJsonClient({
+              model: dreamModel,
+              keys: this.providerKeysHolder.current,
+              signal: this.dreamAbort.signal,
+            });
+      const client: DeepSeekClient =
+        adapterClient ??
+        new RealDeepSeekClient({
+          apiKey: key,
+          model: dreamModel,
+          // Into usage.jsonl with every other call, marked as the dream's
+          // (dream review 2026-09-22, finding 4): the one consumer of the key
+          // that runs while the user is away was the one the log never saw.
+          onUsage: (u) =>
+            reportProviderUsage({ endpoint: "chat", source: "dream", ...u }),
+          // And the calls that ended with no answer, as every other provider's
+          // do since the review of 2026-11-10.
+          onFailure: (f) =>
+            reportProviderFailure({ endpoint: "chat", site: "dream", ...f }),
+          // The app's own transport (audit S3): the pass used the platform's
+          // fetch, which reads neither the OS proxy nor the OS trust store, so
+          // behind an intercepting proxy the chat worked and no dream ever ran.
+          fetch: providerFetch(),
+          // Cut when the host is disposed. The user coming back does not cut a
+          // call: the pass yields at its next episode, as before (ADR 0069).
+          signal: this.dreamAbort.signal,
+        });
 
       // Enumerate sessions, GROUPED by the interaction language each was
       // created under (persisted in the header; absent → "zh", since every
@@ -386,7 +408,7 @@ class SessionHostImpl implements SessionHost {
           sessions,
           client,
           runId: randomUUID(),
-          config: this.config.dream,
+          config: { ...this.config.dream, model: dreamModel },
           now: () => new Date(),
           lang,
           // The automatic pass's spend ceiling (finding 3); the rest waits.
@@ -400,12 +422,48 @@ class SessionHostImpl implements SessionHost {
         // episodes): a rebuild that finds nothing new yields the same bytes,
         // so the prompt cache does not notice.
         if (result.lockBusy !== true) this._active?.markPrefixStale?.();
+        // A refusal or a suspension ended the pass (item 28): it runs
+        // unattended, so it does not wait for a second one. The dream role
+        // goes back to DeepSeek Pro — here at once, and on the desktop until
+        // the owner picks again — and the other language's pass is not sent.
+        const stop = adapterClient?.stopped ?? null;
+        if (stop !== null) {
+          this.standDownDream({ model: dreamModel, ...stop });
+          break;
+        }
         // The user is back: the other language's pass waits too.
         if (result.yielded === true) break;
       }
     } catch {
       // Swallow all errors — this is a background pass and must never
       // surface to the user or interrupt any turn. D4.
+    }
+  }
+
+  /** The model the next dream pass runs on: the live choice, on Pro when
+   *  it names a provider whose key is not held. */
+  private dreamModelNow(): string {
+    const pro = DEFAULT_DREAM_MODEL.deepseek ?? "deepseek-v4-pro";
+    const chosen = this.modelsHolder.current.dreamModel ?? pro;
+    const provider = providerOf(chosen);
+    if (provider === "deepseek") return chosen;
+    const key =
+      provider === "openai"
+        ? this.providerKeysHolder.current.openai
+        : provider === "gemini"
+          ? this.providerKeysHolder.current.gemini
+          : undefined;
+    return (key ?? "").trim() !== "" ? chosen : pro;
+  }
+
+  private standDownDream(stop: DreamStandDown): void {
+    this.setModels({
+      dreamModel: DEFAULT_DREAM_MODEL.deepseek ?? "deepseek-v4-pro",
+    });
+    try {
+      this.config.onDreamStandDown?.(stop);
+    } catch {
+      // The desktop's note is best-effort; the running host already fell back.
     }
   }
 

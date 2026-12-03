@@ -43,6 +43,14 @@ const DEEPSEEK_ONLY: ModelCatalog = {
       preferred: false,
     },
   ],
+  dream: [
+    {
+      id: "deepseek-v4-pro",
+      provider: "deepseek",
+      label: "DeepSeek Pro",
+      preferred: true,
+    },
+  ],
   banzhuan: [
     {
       id: "deepseek-v4-pro",
@@ -68,6 +76,7 @@ const DEFAULT_MODELS: ModelConfig = {
   actor: "deepseek-v4-pro",
   prediction: "deepseek-v4-pro",
   backend: "deepseek-flash",
+  dream: "deepseek-v4-pro",
 };
 
 const PROVIDER_ORDER: readonly ProviderId[] = [
@@ -106,6 +115,13 @@ const ROLE_KEYS = {
     model: "models.backend",
     modelDesc: "models.backendDesc",
   },
+  dream: {
+    label: "models.dream",
+    provider: "models.dreamProvider",
+    providerDesc: "models.dreamProviderDesc",
+    model: "models.dreamModel",
+    modelDesc: "models.dreamModelDesc",
+  },
 } as const satisfies Record<string, Record<string, MessageKey>>;
 
 function providerOfModel(
@@ -122,9 +138,10 @@ function providerOfModel(
  * A provider without a key is listed and not pickable, with a word saying
  * it needs one (Settings → API 密钥). The effort stays on the 差分协处理器
  * pane. Live: main hands a pick to the running host — Herta's next turn,
- * the next prediction, 板砖's next delegation — and refuses one it cannot
- * run; the row then snaps back. A bridge whose catalog has no prediction
- * rows shows no prediction group.
+ * the next prediction, 板砖's next delegation, the next dream pass — and
+ * refuses one it cannot run; the row then snaps back. 入梦's list is the
+ * dream role's (ADR 0088 amendment item 23: no Claude). A bridge whose
+ * catalog has no rows for a role shows no group for it.
  */
 export function ModelSettings(): JSX.Element {
   const t = useT();
@@ -161,7 +178,12 @@ export function ModelSettings(): JSX.Element {
   const catalog = models.catalog ?? DEEPSEEK_ONLY;
   const keyed = new Set(catalog.keyed);
 
-  type Picks = { actor: string; prediction?: string; backend: string };
+  type Picks = {
+    actor: string;
+    prediction?: string;
+    backend: string;
+    dream?: string;
+  };
   const write = (next: Picks): void => {
     const prev = models;
     writeSeqRef.current += 1;
@@ -176,6 +198,7 @@ export function ModelSettings(): JSX.Element {
           ? { prediction: next.prediction }
           : {}),
         backend: next.backend,
+        ...(next.dream !== undefined ? { dream: next.dream } : {}),
       })
       .catch(() => {
         if (seq !== writeSeqRef.current) return;
@@ -192,9 +215,10 @@ export function ModelSettings(): JSX.Element {
       ? { prediction: models.prediction }
       : {}),
     backend: models.backend,
+    ...(models.dream !== undefined ? { dream: models.dream } : {}),
   };
   const roleRows = (
-    role: "herta" | "prediction" | "banzhuan",
+    role: "herta" | "prediction" | "banzhuan" | "dream",
     options: readonly ModelOption[],
   ): JSX.Element => {
     const current =
@@ -202,7 +226,9 @@ export function ModelSettings(): JSX.Element {
         ? models.actor
         : role === "prediction"
           ? (models.prediction ?? DEFAULT_MODELS.prediction ?? "")
-          : models.backend;
+          : role === "dream"
+            ? (models.dream ?? DEFAULT_MODELS.dream ?? "")
+            : models.backend;
     const provider = providerOfModel(options, current);
     const providers = PROVIDER_ORDER.filter((p) =>
       options.some((m) => m.provider === p),
@@ -213,7 +239,9 @@ export function ModelSettings(): JSX.Element {
           ? { ...picks, actor: id }
           : role === "prediction"
             ? { ...picks, prediction: id }
-            : { ...picks, backend: id },
+            : role === "dream"
+              ? { ...picks, dream: id }
+              : { ...picks, backend: id },
       );
     const onProvider = (p: ProviderId): void => {
       const ofIt = options.filter((m) => m.provider === p);
@@ -272,6 +300,7 @@ export function ModelSettings(): JSX.Element {
           {catalog.prediction !== undefined &&
             roleRows("prediction", catalog.prediction)}
           {roleRows("banzhuan", catalog.banzhuan)}
+          {catalog.dream !== undefined && roleRows("dream", catalog.dream)}
         </>
       )}
       {failed && <p className="settings-note">{t("common.couldntSave")}</p>}

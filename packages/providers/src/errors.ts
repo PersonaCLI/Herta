@@ -45,3 +45,34 @@ export class ProviderError extends Error {
     if (init.status !== undefined) this.status = init.status;
   }
 }
+
+/** What a provider error means for a role's standing (ADR 0088 §18, §19):
+ *  the model declined, or the provider suspended the account's access. */
+export type ProviderFailure = "refusal" | "suspended";
+
+/** A refusal, a suspension, or nothing a stand-down counts. Reads the
+ *  error's shape (`ProviderError`'s code and status, through `.cause`), not
+ *  its class, so a wrapped error still counts. */
+export function providerFailureOf(err: unknown): ProviderFailure | null {
+  const seen = new Set<unknown>();
+  let e: unknown = err;
+  while (typeof e === "object" && e !== null && !seen.has(e)) {
+    seen.add(e);
+    const o = e as {
+      code?: unknown;
+      status?: unknown;
+      message?: unknown;
+      cause?: unknown;
+    };
+    if (o.code === "refusal") return "refusal";
+    if (
+      o.status === 403 &&
+      typeof o.message === "string" &&
+      /suspend/i.test(o.message)
+    ) {
+      return "suspended";
+    }
+    e = o.cause;
+  }
+  return null;
+}

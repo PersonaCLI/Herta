@@ -6,6 +6,7 @@ export {
   type ChatHints,
   chatAttachment,
   chatCompletion,
+  chatFrame,
   chatRequestOf,
   loadChatHints,
   loadChatMetaThinkCorpus,

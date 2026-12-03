@@ -191,7 +191,12 @@ export const en = {
   "voice.volume": "Volume",
   "voice.volumeDesc": "Adjust the loudness of Herta's voice.",
   "dream.enable": "Enable Dream",
-  "dream.enableDesc": "Dreaming uses your DeepSeek API quota.",
+  "dream.enableDesc": "Dreaming uses your {provider} API quota.",
+  // A refusal or a suspension ended a pass (ADR 0088 amendment item 28).
+  "dream.stoodDownRefusal":
+    "{provider} declined a dream request, so that pass stopped. Dreaming is back on DeepSeek Pro until you pick a model again in Models.",
+  "dream.stoodDownSuspended":
+    "{provider} suspended this account's access to the model, so that pass stopped. Dreaming is back on DeepSeek Pro until you pick a model again in Models.",
   "dream.intro":
     "Dream is Herta's downtime. While you are away, she looks back over your sessions and writes down the memorable moments — coming to know you a little better the longer you work together.",
   // Punctuation rule (owner 2026-08-27): a single-clause LABEL or status
@@ -235,7 +240,7 @@ export const en = {
   "keys.rejected": "{provider} rejected that key — check it and try again.",
   // Settings → Models (ADR 0081, ADR 0088 §21).
   "models.intro":
-    "Herta's model applies from your next message, the prediction's from its next guess, Brick's from the next delegation. DeepSeek Flash is faster and cheaper and can read images; Pro costs more.",
+    "Herta's model applies from your next message, the prediction's from its next guess, Brick's from the next delegation, Dream's from the next pass. DeepSeek Flash is faster and cheaper and can read images; Pro costs more.",
   "models.herta": "Herta",
   "models.banzhuan": "Brick",
   "models.actor": "Conversation model",
@@ -253,6 +258,12 @@ export const en = {
   "models.predictionModel": "Prediction model",
   "models.predictionModelDesc":
     "The model the message box guesses your next line with.",
+  "models.dream": "Dream",
+  "models.dreamProvider": "Dream provider",
+  "models.dreamProviderDesc": "Whose models she sorts her memories on.",
+  "models.dreamModel": "Dream model",
+  "models.dreamModelDesc":
+    "The model that writes her dream pages and judges them.",
   "models.needsKey": "Needs a key",
   "keyprompt.title": "Connect Herta to DeepSeek",
   // "stored in your OS keychain", not "stored encrypted" (audit BL18):

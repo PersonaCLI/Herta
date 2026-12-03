@@ -33,8 +33,12 @@ export {
   deepseekWebClient,
   unescapeFetchedMarkdown,
 } from "./deepseek/web-client.js";
-export type { ProviderErrorCode, ProviderErrorInit } from "./errors.js";
-export { ProviderError } from "./errors.js";
+export type {
+  ProviderErrorCode,
+  ProviderErrorInit,
+  ProviderFailure,
+} from "./errors.js";
+export { ProviderError, providerFailureOf } from "./errors.js";
 export type {
   GeminiProviderOpts,
   GeminiThinkingLevel,

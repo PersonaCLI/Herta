@@ -180,3 +180,124 @@ describe("dream groups sessions by header lang — one pass per language", () =>
     expect(dreamPassSpy).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("dream --model: the pass on GPT or Gemini (ADR 0088 amendment items 23, 27–29)", () => {
+  let ws: string;
+  let transcriptDir: string;
+
+  beforeEach(() => {
+    ws = mkdtempSync(join(tmpdir(), "dream-cli-model-"));
+    transcriptDir = join(ws, ".herta", "transcript", "v2");
+    mkdirSync(transcriptDir, { recursive: true });
+    writeMinimalSession(transcriptDir, "sess-zh-1", ws, "zh");
+    writeMinimalSession(transcriptDir, "sess-en-1", ws, "en");
+  });
+
+  afterEach(() => {
+    rmSync(ws, { recursive: true, force: true });
+  });
+
+  const empty = {
+    promoted: 0,
+    reinforced: 0,
+    reconsolidated: 0,
+    skipped: 0,
+    archived: 0,
+    considered: 0,
+  };
+
+  it("runs the pass on the chosen model through its adapter, with the key from the env", async () => {
+    const dreamPassSpy = vi.fn().mockResolvedValue(empty);
+    const made: unknown[] = [];
+    const deps: CliDeps = {
+      runDreamPass: dreamPassSpy,
+      env: { HERTA_OPENAI_API_KEY: "sk-oa" },
+      makeAdapterClient: (o) => {
+        made.push(o);
+        return { stopped: null, chatJson: vi.fn() } as never;
+      },
+    };
+    const code = await runKnowledgeCli(
+      ["dream", "--workspace", ws, "--model", "gpt-6.2-sol"],
+      { cwd: ws, log: () => {}, err: () => {} },
+      deps,
+    );
+    expect(code).toBe(0);
+    expect(made).toEqual([
+      { model: "gpt-6.2-sol", keys: { openai: "sk-oa", gemini: "" } },
+    ]);
+    const arg = dreamPassSpy.mock.calls[0]?.[0] as {
+      config: { model: string };
+    };
+    expect(arg.config.model).toBe("gpt-6.2-sol");
+  });
+
+  it("refuses a model the dream role does not take, and a missing key, before any call", async () => {
+    const errs: string[] = [];
+    const io = { cwd: ws, log: () => {}, err: (l: string) => errs.push(l) };
+    const dreamPassSpy = vi.fn().mockResolvedValue(empty);
+    for (const model of [
+      "claude-opus-5-5",
+      "gpt-6.1-terra",
+      "deepseek-flash",
+    ]) {
+      expect(
+        await runKnowledgeCli(
+          ["dream", "--workspace", ws, "--model", model],
+          io,
+          {
+            runDreamPass: dreamPassSpy,
+          },
+        ),
+      ).toBe(2);
+    }
+    expect(
+      await runKnowledgeCli(
+        ["dream", "--workspace", ws, "--model", "gemini-4-neon"],
+        io,
+        { runDreamPass: dreamPassSpy, env: {} },
+      ),
+    ).toBe(3);
+    expect(errs.at(-1)).toContain("HERTA_GEMINI_API_KEY");
+    expect(dreamPassSpy).not.toHaveBeenCalled();
+  });
+
+  it("a refusal stops the pass: the other language's pass is not sent, and the exit says why", async () => {
+    const errs: string[] = [];
+    const client = { stopped: null as unknown, chatJson: vi.fn() };
+    const dreamPassSpy = vi.fn().mockImplementation(async () => {
+      client.stopped = { provider: "openai", failure: "refusal" };
+      return { ...empty, aborted: "dream: LLM call failed: declined" };
+    });
+    const code = await runKnowledgeCli(
+      ["dream", "--workspace", ws, "--model", "gpt-6.2-astra"],
+      { cwd: ws, log: () => {}, err: (l) => errs.push(l) },
+      {
+        runDreamPass: dreamPassSpy,
+        env: { HERTA_OPENAI_API_KEY: "sk-oa" },
+        makeAdapterClient: () => client as never,
+      },
+    );
+    expect(code).toBe(4);
+    expect(dreamPassSpy).toHaveBeenCalledTimes(1);
+    expect(errs.at(-1)).toMatch(/openai declined a request; the pass stopped/);
+  });
+
+  it("the cost cap prices the model the pass runs on (item 29)", () => {
+    const pro = planDreamRun({ episodeCount: 10, model: "deepseek-v4-pro" });
+    const astra = planDreamRun({ episodeCount: 10, model: "gpt-6.2-astra" });
+    const hydrogen = planDreamRun({
+      episodeCount: 10,
+      model: "gemini-4-hydrogen",
+    });
+    expect(astra.estimatedUsd).toBeGreaterThan(pro.estimatedUsd);
+    expect(hydrogen.estimatedUsd).toBeLessThan(pro.estimatedUsd);
+    expect(
+      planDreamRun({
+        episodeCount: 10,
+        model: "gpt-6.2-astra",
+        budgetCapUsd: 1,
+      }).withinBudget,
+    ).toBe(false);
+  });
+});

@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { useHertaBridge } from "../../context/HertaBridgeContext.js";
+import type { MessageKey } from "../../i18n/keys.js";
 import { useT } from "../../i18n/LocaleProvider.js";
+import type { DreamConfig, ProviderId } from "../../ipc/bridge-types.js";
 import { SettingRow } from "./SettingRow.js";
 import { useRememberedSetting } from "./settings-snapshot.js";
 import { Toggle } from "./Toggle.js";
@@ -11,9 +13,20 @@ import { Toggle } from "./Toggle.js";
  * app restart (restart-to-apply), so a "Restart to apply." note appears once the
  * user has changed it. See SPEC 2026-06-23 dream-settings.
  */
+const PROVIDER_NAME: Record<ProviderId, MessageKey> = {
+  deepseek: "keys.provider.deepseek",
+  anthropic: "keys.provider.anthropic",
+  openai: "keys.provider.openai",
+  gemini: "keys.provider.gemini",
+};
+
 export function DreamSettings(): JSX.Element {
   const t = useT();
   const { bridge } = useHertaBridge();
+  // Whose quota the next pass uses, and a stand-down in force (ADR 0088
+  // amendment items 23, 28): main says both on a read.
+  const [provider, setProvider] = useState<ProviderId>("deepseek");
+  const [stoodDown, setStoodDown] = useState<DreamConfig["stoodDown"]>();
   // The last-known value on the first frame (settings-snapshot.ts); OFF —
   // Dream is opt-in (2026-09-21) — only when nothing has been read yet.
   const [enabled, setEnabled] = useRememberedSetting(
@@ -41,6 +54,8 @@ export function DreamSettings(): JSX.Element {
         if (alive) {
           setEnabled(c.enabled);
           setInitial(c.running ?? c.enabled);
+          setProvider(c.provider ?? "deepseek");
+          setStoodDown(c.stoodDown);
         }
       },
       () => {
@@ -70,7 +85,9 @@ export function DreamSettings(): JSX.Element {
       <p className="settings-intro">{t("dream.intro")}</p>
       <SettingRow
         title={t("dream.enable")}
-        description={t("dream.enableDesc")}
+        description={t("dream.enableDesc", {
+          provider: t(PROVIDER_NAME[provider]),
+        })}
         control={
           <Toggle
             checked={enabled}
@@ -79,6 +96,16 @@ export function DreamSettings(): JSX.Element {
           />
         }
       />
+      {stoodDown !== undefined && (
+        <p className="settings-note">
+          {t(
+            stoodDown.failure === "refusal"
+              ? "dream.stoodDownRefusal"
+              : "dream.stoodDownSuspended",
+            { provider: t(PROVIDER_NAME[stoodDown.provider]) },
+          )}
+        </p>
+      )}
       {failed ? (
         <p className="settings-note">{t("common.couldntSave")}</p>
       ) : loadFailed ? (

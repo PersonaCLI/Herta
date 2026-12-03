@@ -12,12 +12,14 @@
 export type ProviderId = "deepseek" | "anthropic" | "openai" | "gemini";
 
 /** What a model may be chosen for: Herta's own replies, the composer's
- *  prediction, or 板砖's runs. Sonnet 5.5 is not offered for Herta (ADR
+ *  prediction, 板砖's runs, or the dream pass (ADR 0088 amendment items
+ *  23–29: DeepSeek Pro, GPT-6.2 Astra and Sol, Gemini 4 Carbon, Neon and
+ *  Hydrogen; no Claude, item 25; not Flash or Terra). Sonnet 5.5 is not offered for Herta (ADR
  *  0088 §12: it refused a plain dispatch with nothing about her thought in
  *  its prompt); it is offered for the prediction, whose prompt carries none
  *  of her prefix, and which its guarded test answered with no refusal
  *  (step 5, owner 2026-12-03). */
-export type ModelRole = "herta" | "prediction" | "banzhuan";
+export type ModelRole = "herta" | "prediction" | "banzhuan" | "dream";
 
 export interface CatalogModel {
   readonly id: string;
@@ -31,13 +33,14 @@ export interface CatalogModel {
 
 const PREDICTION_BANZHUAN: readonly ModelRole[] = ["prediction", "banzhuan"];
 const ALL: readonly ModelRole[] = ["herta", "prediction", "banzhuan"];
+const ALL_AND_DREAM: readonly ModelRole[] = [...ALL, "dream"];
 
 export const MODEL_CATALOG: readonly CatalogModel[] = [
   {
     id: "deepseek-v4-pro",
     provider: "deepseek",
     label: "DeepSeek Pro",
-    roles: ALL,
+    roles: ALL_AND_DREAM,
     vision: false,
   },
   {
@@ -72,14 +75,14 @@ export const MODEL_CATALOG: readonly CatalogModel[] = [
     id: "gpt-6.2-astra",
     provider: "openai",
     label: "GPT-6.2 Astra",
-    roles: ALL,
+    roles: ALL_AND_DREAM,
     vision: true,
   },
   {
     id: "gpt-6.2-sol",
     provider: "openai",
     label: "GPT-6.2 Sol",
-    roles: ALL,
+    roles: ALL_AND_DREAM,
     vision: true,
   },
   {
@@ -93,21 +96,21 @@ export const MODEL_CATALOG: readonly CatalogModel[] = [
     id: "gemini-4-carbon",
     provider: "gemini",
     label: "Gemini 4 Carbon",
-    roles: ALL,
+    roles: ALL_AND_DREAM,
     vision: true,
   },
   {
     id: "gemini-4-neon",
     provider: "gemini",
     label: "Gemini 4 Neon",
-    roles: ALL,
+    roles: ALL_AND_DREAM,
     vision: true,
   },
   {
     id: "gemini-4-hydrogen",
     provider: "gemini",
     label: "Gemini 4 Hydrogen",
-    roles: ALL,
+    roles: ALL_AND_DREAM,
     vision: true,
   },
 ];
@@ -149,6 +152,19 @@ export const DEFAULT_HERTA_MODEL: Readonly<Record<ProviderId, string>> = {
 export const DEFAULT_PREDICTION_MODEL: Readonly<Record<ProviderId, string>> = {
   deepseek: "deepseek-v4-pro",
   anthropic: "claude-sonnet-5-5",
+  openai: "gpt-6.2-sol",
+  gemini: "gemini-4-hydrogen",
+};
+
+/** The model the dream pass takes when its provider is picked and no model
+ *  of it was chosen before (ADR 0088 amendment item 23): DeepSeek Pro, as
+ *  the pass always ran; on GPT and Gemini the two the dream lab measured
+ *  best (Sol kept all seven real occasions, Hydrogen six; "Step 6a as
+ *  measured"). No Claude (item 25). */
+export const DEFAULT_DREAM_MODEL: Readonly<
+  Partial<Record<ProviderId, string>>
+> = {
+  deepseek: "deepseek-v4-pro",
   openai: "gpt-6.2-sol",
   gemini: "gemini-4-hydrogen",
 };

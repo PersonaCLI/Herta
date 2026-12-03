@@ -20,6 +20,11 @@
  */
 import type { SessionHost } from "@herta/app-server";
 import { validateDeepSeekKey, validateProviderKey } from "@herta/providers";
+import {
+  PROVIDERS,
+  type ProviderId,
+  providerOf,
+} from "@herta/providers/catalog";
 import { findBash } from "@herta/tools";
 import { app, type ipcMain } from "electron";
 import { CMD } from "../preload/channels.js";
@@ -46,17 +51,23 @@ import {
 } from "./app-global-settings.js";
 import {
   type AppSettings,
+  chosenDreamModel,
   chosenModel,
   DEFAULT_ACTOR_MODEL,
   DEFAULT_BACKEND_MODEL,
   DEFAULT_PREDICTION_MODEL,
   dreamEnabled,
+  dreamStoodDown,
   effectiveModels,
   isBackendThinking,
   type KeyedProviders,
   readAppSettings,
   updateAppSettings,
 } from "./app-settings.js";
+
+const isProviderId = (v: string): v is ProviderId =>
+  (PROVIDERS as readonly string[]).includes(v);
+
 import { installMode } from "./install-mode.js";
 import {
   clearDeepSeekKey,
@@ -213,9 +224,19 @@ export function settingRows(deps: SettingsIpcDeps): SettingRows {
       get: async () => {
         const s = await readAppSettings(workspaceRoot());
         const running = deps.dreamRunning?.();
+        const keyed = liveKeyed();
+        // Whose quota the next pass uses (ADR 0088 amendment item 23), and a
+        // stand-down still in force (item 28).
+        const stood = dreamStoodDown(s, keyed);
         return {
           enabled: dreamEnabled(s),
           ...(running !== undefined ? { running } : {}),
+          provider: providerOf(chosenDreamModel(s, keyed)),
+          ...(stood !== undefined && isProviderId(stood.provider)
+            ? {
+                stoodDown: { provider: stood.provider, failure: stood.failure },
+              }
+            : {}),
         };
       },
       set: async (value) => {
@@ -279,12 +300,18 @@ export function settingRows(deps: SettingsIpcDeps): SettingRows {
           backend:
             chosenModel(s.models?.backend, "banzhuan", keyed) ??
             DEFAULT_BACKEND_MODEL,
+          dream: chosenDreamModel(s, keyed),
           catalog: modelCatalogFor(keyed),
         };
       },
       set: async (value) => {
         const cfg = value as
-          | { actor?: unknown; prediction?: unknown; backend?: unknown }
+          | {
+              actor?: unknown;
+              prediction?: unknown;
+              backend?: unknown;
+              dream?: unknown;
+            }
           | null
           | undefined;
         const keyed = liveKeyed();
@@ -297,12 +324,17 @@ export function settingRows(deps: SettingsIpcDeps): SettingRows {
           cfg?.prediction === undefined
             ? undefined
             : chosenModel(cfg.prediction, "prediction", keyed);
+        const dream =
+          cfg?.dream === undefined
+            ? undefined
+            : chosenModel(cfg.dream, "dream", keyed);
         if (
           actor === undefined ||
           backend === undefined ||
           actor !== cfg?.actor ||
           backend !== cfg?.backend ||
-          (cfg?.prediction !== undefined && prediction !== cfg.prediction)
+          (cfg?.prediction !== undefined && prediction !== cfg.prediction) ||
+          (cfg?.dream !== undefined && dream !== cfg.dream)
         ) {
           throw new Error("not a model this app can run here");
         }
@@ -315,7 +347,13 @@ export function settingRows(deps: SettingsIpcDeps): SettingRows {
               actor,
               backend,
               ...(prediction !== undefined ? { prediction } : {}),
+              ...(dream !== undefined ? { dream } : {}),
             },
+            // A dream pick is the owner picking again (item 28): a
+            // stand-down recorded before it is over.
+            ...(dream !== undefined && s.dream?.stoodDown !== undefined
+              ? { dream: { ...s.dream, stoodDown: undefined } }
+              : {}),
           }),
         );
         // Live (ADR 0081): Herta's next turn, the next prediction and
@@ -326,6 +364,7 @@ export function settingRows(deps: SettingsIpcDeps): SettingRows {
           actorModel: live.actorModel,
           backendModel: live.backendModel,
           predictionModel: live.predictionModel,
+          dreamModel: live.dreamModel,
         });
       },
     },
@@ -712,6 +751,7 @@ export function registerSettingsHandlers(deps: SettingsIpcDeps): void {
       actorModel: live.actorModel,
       backendModel: live.backendModel,
       predictionModel: live.predictionModel,
+      dreamModel: live.dreamModel,
     });
   };
   const providerArg = (provider: unknown): OtherProvider => {

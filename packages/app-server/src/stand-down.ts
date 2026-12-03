@@ -1,4 +1,5 @@
 import type { PromptLang } from "@herta/herta";
+import { type ProviderFailure, providerFailureOf } from "@herta/providers";
 import {
   DEFAULT_BANZHUAN_MODEL,
   DEFAULT_HERTA_MODEL,
@@ -38,34 +39,9 @@ export function notedRoles(
   return roles.filter((r): r is NotedRole => r !== "prediction");
 }
 
-export type ProviderFailure = "refusal" | "suspended";
-
-/** What a provider error means here, if anything: a refusal, a
- *  suspension, or nothing this tracker counts. Reads the error's shape
- *  (`@herta/providers`' ProviderError), not its class. */
-export function providerFailureOf(err: unknown): ProviderFailure | null {
-  const seen = new Set<unknown>();
-  let e: unknown = err;
-  while (typeof e === "object" && e !== null && !seen.has(e)) {
-    seen.add(e);
-    const o = e as {
-      code?: unknown;
-      status?: unknown;
-      message?: unknown;
-      cause?: unknown;
-    };
-    if (o.code === "refusal") return "refusal";
-    if (
-      o.status === 403 &&
-      typeof o.message === "string" &&
-      /suspend/i.test(o.message)
-    ) {
-      return "suspended";
-    }
-    e = o.cause;
-  }
-  return null;
-}
+// Where a provider error's meaning is read: `@herta/providers`, since the
+// dream pass's transport (knowledge) reads it too.
+export { type ProviderFailure, providerFailureOf };
 
 const NAMES: Record<Exclude<ProviderId, "deepseek">, string> = {
   anthropic: "Claude",

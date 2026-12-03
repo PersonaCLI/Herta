@@ -7,6 +7,7 @@ import {
   narrativeDirFor,
   readSessionFile,
 } from "@herta/core";
+import { normalizeModel, providerOf } from "@herta/providers/catalog";
 import {
   archiveLiveRecord,
   runDreamPass as defaultRunDreamPass,
@@ -34,6 +35,7 @@ import {
   PersonaStore,
 } from "../index.js";
 import { ingestCorpus } from "../ingest/ingest-corpus.js";
+import { AdapterJsonClient } from "../llm/adapter-json-client.js";
 import { estimateCostUsd, formatCostUsd } from "../llm/cost-estimator.js";
 import { RealDeepSeekClient } from "../llm/deepseek-client.js";
 import { resolveDeepSeekApiKey } from "../llm/key-resolver.js";
@@ -81,6 +83,15 @@ export interface CliDeps {
   runDreamPass?: (opts: RunDreamPassOptions) => Promise<RunDreamPassResult>;
   /** Build a DeepSeek client given a resolved API key. */
   makeDeepSeekClient?: (apiKey: string, model: string) => DeepSeekClient;
+  /** The environment the dream pass reads GPT's and Gemini's keys from
+   *  (default `process.env`). */
+  env?: NodeJS.ProcessEnv;
+  /** Build the dream pass's GPT or Gemini client (default
+   *  `AdapterJsonClient`). */
+  makeAdapterClient?: (opts: {
+    model: string;
+    keys: { openai?: string; gemini?: string };
+  }) => AdapterJsonClient;
 }
 
 const USAGE = `usage: herta knowledge <subcommand>
@@ -139,7 +150,8 @@ Options:
 const DREAM_USAGE = `usage: herta knowledge dream [options]
 
 Distill recent session episodes into live 废案 few-shot examples via
-DeepSeek V4-Pro (chat, reasoning_effort max). Sessions are grouped by the
+DeepSeek V4-Pro (chat, reasoning_effort max), or the model --model names.
+Sessions are grouped by the
 interaction language in their header (absent → zh) and one pass runs per
 language: zh survivors promote into .herta/narrative/, en into
 .herta/narrative-en/ (archives under the matching .herta/dream*/archive/).
@@ -151,6 +163,11 @@ Options:
   --reconsider                Re-evaluate previously-skipped episodes
   --budget-cap-usd <N>        Abort if estimated cost exceeds N USD
   --dry-run                   Print estimate only; make no API calls
+  --model <name>              The dream pass's model: deepseek-v4-pro (default),
+                              gpt-6.2-sol, gpt-6.2-astra, gemini-4-hydrogen,
+                              gemini-4-neon or gemini-4-carbon. GPT reads its key
+                              from HERTA_OPENAI_API_KEY, Gemini from
+                              HERTA_GEMINI_API_KEY. A refusal stops the pass.
   --deepseek-model <name>     Default: deepseek-v4-pro
   --deepseek-key-file <path>  Override key location
 
@@ -1258,6 +1275,7 @@ async function runDreamSubcommand(
   let dryRun = false;
   let deepseekModel = "deepseek-v4-pro";
   let deepseekKeyFile: string | undefined;
+  let model: string | undefined;
 
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
@@ -1305,6 +1323,20 @@ async function runDreamSubcommand(
     }
     if (a === "--deepseek-model" && next !== undefined) {
       deepseekModel = next;
+      i += 1;
+      continue;
+    }
+    if (a === "--model" && next !== undefined) {
+      // The dream role's models only (ADR 0088 amendment item 23): no
+      // Claude (item 25), and a retired name read as its successor.
+      const named = normalizeModel(next, "dream");
+      if (named === undefined) {
+        io.err(
+          `dream: --model takes deepseek-v4-pro, gpt-6.2-sol, gpt-6.2-astra, gemini-4-hydrogen, gemini-4-neon or gemini-4-carbon; got: ${next}`,
+        );
+        return 2;
+      }
+      model = named;
       i += 1;
       continue;
     }
@@ -1373,10 +1405,14 @@ async function runDreamSubcommand(
     candidateEpisodeCount += selectEpisodes(episodes, dreamCfg).length;
   }
 
+  // The model the pass runs on, priced as such (item 29): a cap priced at
+  // DeepSeek's rates would mean nothing for GPT or Gemini.
+  const dreamModel = model ?? deepseekModel;
+  const onAdapter = providerOf(dreamModel) !== "deepseek";
   const plan = planDreamRun({
     episodeCount: candidateEpisodeCount,
     budgetCapUsd,
-    model: deepseekModel,
+    model: dreamModel,
   });
 
   io.log(
@@ -1395,15 +1431,38 @@ async function runDreamSubcommand(
     return 0;
   }
 
-  // Resolve the DeepSeek client.
-  const client = await resolveDeepSeekClient({
-    io,
-    deepseek: "auto",
-    deepseekModel,
-    deepseekKeyFile,
-    contextLabel: "dream",
-    deps,
-  });
+  // Resolve the client: DeepSeek's own, or the provider's adapter (item 27).
+  let client: DeepSeekClient | undefined;
+  let adapterClient: AdapterJsonClient | undefined;
+  if (onAdapter) {
+    const env = deps.env ?? process.env;
+    const keys = {
+      openai: env.HERTA_OPENAI_API_KEY?.trim() ?? "",
+      gemini: env.HERTA_GEMINI_API_KEY?.trim() ?? "",
+    };
+    const keyName =
+      providerOf(dreamModel) === "openai"
+        ? "HERTA_OPENAI_API_KEY"
+        : "HERTA_GEMINI_API_KEY";
+    const key = providerOf(dreamModel) === "openai" ? keys.openai : keys.gemini;
+    if (key === "") {
+      io.err(`dream: ${dreamModel} needs its key in ${keyName}`);
+      return 3;
+    }
+    adapterClient = (
+      deps.makeAdapterClient ?? ((o) => new AdapterJsonClient(o))
+    )({ model: dreamModel, keys });
+    client = adapterClient;
+  } else {
+    client = await resolveDeepSeekClient({
+      io,
+      deepseek: "auto",
+      deepseekModel: dreamModel,
+      deepseekKeyFile,
+      contextLabel: "dream",
+      deps,
+    });
+  }
   if (client === undefined) return 3;
 
   const runId = `${Date.now()}`;
@@ -1428,6 +1487,7 @@ async function runDreamSubcommand(
         runId: `${runId}-${lang}`,
         reconsider,
         lang,
+        config: { model: dreamModel },
       });
     } catch (err) {
       io.err(`dream[${lang}]: pass failed: ${(err as Error).message}`);
@@ -1449,6 +1509,15 @@ async function runDreamSubcommand(
         `dream[${lang}]: pass aborted early (${result.aborted}); unconsumed episodes retry next pass`,
       );
       anyAborted = true;
+    }
+    // A refusal ends the pass at once (item 28): the other language's pass
+    // is not sent either.
+    const stop = adapterClient?.stopped ?? null;
+    if (stop !== null) {
+      io.err(
+        `dream: ${stop.provider} ${stop.failure === "refusal" ? "declined a request" : "suspended the account's access to the model"}; the pass stopped`,
+      );
+      return 4;
     }
   }
   return anyAborted ? 4 : 0;

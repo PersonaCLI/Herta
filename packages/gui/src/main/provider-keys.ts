@@ -1,5 +1,6 @@
 import {
   DEFAULT_BANZHUAN_MODEL,
+  DEFAULT_DREAM_MODEL,
   DEFAULT_HERTA_MODEL,
   DEFAULT_PREDICTION_MODEL,
   type ModelRole,
@@ -98,6 +99,8 @@ function preferredFor(role: ModelRole, provider: ProviderId): string {
       return DEFAULT_PREDICTION_MODEL[provider];
     case "banzhuan":
       return DEFAULT_BANZHUAN_MODEL[provider];
+    case "dream":
+      return DEFAULT_DREAM_MODEL[provider] ?? "";
   }
 }
 
@@ -117,6 +120,7 @@ export function modelCatalogFor(keyed: KeyedProviders): ModelCatalog {
     herta: optionsFor("herta"),
     prediction: optionsFor("prediction"),
     banzhuan: optionsFor("banzhuan"),
+    dream: optionsFor("dream"),
     keyed: PROVIDERS.filter((p) => keyed(p)),
   };
 }

@@ -157,6 +157,16 @@ export interface DreamConfig {
   /** On a read: what the RUNNING app was built with (the flag applies at the
    *  next start). Absent before bootstrap, from fakes, and on a write. */
   readonly running?: boolean;
+  /** On a read: whose API the next pass runs on (ADR 0088 amendment item
+   *  23), for the line that says whose quota dreaming uses. Absent: DeepSeek. */
+  readonly provider?: ProviderId;
+  /** On a read: the pass stood down from this provider after a refusal or a
+   *  suspension (item 28), and runs on DeepSeek Pro until the owner picks a
+   *  dream model again. */
+  readonly stoodDown?: {
+    readonly provider: ProviderId;
+    readonly failure: "refusal" | "suspended";
+  };
 }
 
 /** Backend (差分协处理器) reasoning-effort tiers. DeepSeek's 2026-07-31 update
@@ -198,6 +208,10 @@ export interface ModelCatalog {
    *  Sonnet included. Absent on a bridge from before it had a choice. */
   readonly prediction?: readonly ModelOption[];
   readonly banzhuan: readonly ModelOption[];
+  /** The dream pass (ADR 0088 amendment item 23): DeepSeek Pro, GPT-6.2
+   *  Astra and Sol, Gemini 4 Carbon, Neon and Hydrogen. Absent on a bridge
+   *  from before it had a choice. */
+  readonly dream?: readonly ModelOption[];
   /** DeepSeek always; another provider once its key is stored. */
   readonly keyed: readonly ProviderId[];
 }
@@ -214,6 +228,9 @@ export interface ModelConfig {
    *  from before it had a choice. */
   readonly prediction?: string;
   readonly backend: string;
+  /** The dream pass's model (ADR 0088 amendment item 23). Absent on a
+   *  bridge from before it had a choice. */
+  readonly dream?: string;
   readonly catalog?: ModelCatalog;
 }
 

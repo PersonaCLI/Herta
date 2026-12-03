@@ -4,6 +4,7 @@ import {
   catalogModel,
   claudeEffort,
   DEFAULT_BANZHUAN_MODEL,
+  DEFAULT_DREAM_MODEL,
   DEFAULT_HERTA_MODEL,
   DEFAULT_PREDICTION_MODEL,
   geminiThinkingLevel,
@@ -52,6 +53,24 @@ describe("the model catalog (ADR 0088 §3)", () => {
       "claude-opus-5-5",
       "claude-sonnet-5-5",
     ]);
+  });
+
+  it("the dream pass: DeepSeek Pro, GPT-6.2 Astra and Sol, Gemini's three; no Claude, Flash or Terra (ADR 0088 amendment)", () => {
+    expect(modelsFor("dream").map((m) => m.id)).toEqual([
+      "deepseek-v4-pro",
+      "gpt-6.2-astra",
+      "gpt-6.2-sol",
+      "gemini-4-carbon",
+      "gemini-4-neon",
+      "gemini-4-hydrogen",
+    ]);
+    expect(DEFAULT_DREAM_MODEL).toEqual({
+      deepseek: "deepseek-v4-pro",
+      openai: "gpt-6.2-sol",
+      gemini: "gemini-4-hydrogen",
+    });
+    expect(normalizeModel("claude-opus-5-5", "dream")).toBeUndefined();
+    expect(normalizeModel("gpt-6.1-terra", "dream")).toBeUndefined();
   });
 
   it("how her record is completed: DeepSeek by completion, Claude her speech alone, GPT and Gemini one reply", () => {

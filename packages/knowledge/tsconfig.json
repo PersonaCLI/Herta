@@ -6,5 +6,9 @@
     "rootDir": "./src"
   },
   "include": ["src"],
-  "references": [{ "path": "../core" }, { "path": "../herta" }]
+  "references": [
+    { "path": "../core" },
+    { "path": "../herta" },
+    { "path": "../providers" }
+  ]
 }

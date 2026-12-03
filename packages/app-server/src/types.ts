@@ -65,6 +65,12 @@ export interface AppServerConfig {
    *  `nativeImage`, ADR 0048 amendment 2026-11-20). Absent in the CLI:
    *  pictures go as they are. */
   readonly shrinkPicture?: PictureShrinker;
+  /** The dream pass stopped on a refusal, or on a 403 saying the model is
+   *  suspended (ADR 0088 amendment item 28): the host has put the dream role
+   *  back on DeepSeek Pro, and the desktop keeps it there until the owner
+   *  picks again, saying why in Settings → 入梦. Absent (the CLI, tests):
+   *  only the running host falls back. */
+  readonly onDreamStandDown?: (stop: DreamStandDown) => void;
   /** Absolute. 废案 narrative corpus root. Typically
    *  `<workspaceRoot>/.herta/narrative`. */
   readonly narrativeDir: string;
@@ -91,6 +97,8 @@ export interface AppServerConfig {
     readonly backendModel: string;
     /** The composer's prediction (ADR 0088 §17). Absent: DeepSeek Pro. */
     readonly predictionModel?: string;
+    /** The dream pass (ADR 0088 amendment item 23). Absent: DeepSeek Pro. */
+    readonly dreamModel?: string;
     /** DeepSeek chat model (with thinking) used by the mood router. */
     readonly routerModel: string;
     /** Optional API base override for the TURN-path providers (actor,
@@ -603,6 +611,14 @@ export type RenameSessionResult =
     }
   | { readonly ok: false };
 
+/** Why the dream pass stood down from a provider (ADR 0088 amendment item
+ *  28): the model it ran on, whose API that is, and what it said. */
+export interface DreamStandDown {
+  readonly model: string;
+  readonly provider: string;
+  readonly failure: "refusal" | "suspended";
+}
+
 // ───── SessionHost / Session interfaces ─────
 
 /** The live model choice (ADR 0081): seeded from `AppServerConfig`, changed
@@ -612,6 +628,10 @@ export interface SessionModels {
   readonly backendModel: string;
   /** The composer's prediction (ADR 0088 §17). Absent: DeepSeek Pro. */
   readonly predictionModel?: string;
+  /** The dream pass (ADR 0088 amendment item 23), read when a pass starts:
+   *  a change reaches the next pass, never one already running. Absent:
+   *  DeepSeek Pro. */
+  readonly dreamModel?: string;
   readonly thinking?: "low" | "high" | "max" | "off";
 }
 

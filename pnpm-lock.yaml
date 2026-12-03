@@ -218,6 +218,9 @@ importers:
       '@herta/herta':
         specifier: workspace:*
         version: link:../herta
+      '@herta/providers':
+        specifier: workspace:*
+        version: link:../providers
       better-sqlite3:
         specifier: ^11.5.0
         version: 11.10.0

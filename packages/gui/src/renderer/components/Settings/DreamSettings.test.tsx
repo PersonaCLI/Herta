@@ -25,6 +25,43 @@ describe("DreamSettings", () => {
     expect(getByText(/uses your DeepSeek API quota/)).toBeTruthy();
   });
 
+  it("names the provider the next pass runs on, and says why when a refusal put it back on Pro (ADR 0088 amendment items 23, 28)", async () => {
+    const gpt = createMockHertaBridge({
+      getDreamConfigResult: { enabled: true, provider: "openai" },
+    });
+    const first = renderWithLocale(
+      <HertaBridgeProvider bridge={gpt.bridge}>
+        <DreamSettings />
+      </HertaBridgeProvider>,
+    );
+    await waitFor(() =>
+      expect(first.getByText(/uses your GPT API quota/)).toBeTruthy(),
+    );
+    expect(first.queryByText(/declined a dream request/)).toBeNull();
+    first.unmount();
+
+    const stood = createMockHertaBridge({
+      getDreamConfigResult: {
+        enabled: true,
+        provider: "deepseek",
+        stoodDown: { provider: "gemini", failure: "refusal" },
+      },
+    });
+    const second = renderWithLocale(
+      <HertaBridgeProvider bridge={stood.bridge}>
+        <DreamSettings />
+      </HertaBridgeProvider>,
+    );
+    await waitFor(() =>
+      expect(
+        second.getByText(
+          /Gemini declined a dream request, so that pass stopped\. Dreaming is back on DeepSeek Pro/,
+        ),
+      ).toBeTruthy(),
+    );
+    expect(second.getByText(/uses your DeepSeek API quota/)).toBeTruthy();
+  });
+
   it("reflects the persisted value, writes on toggle, shows the restart note", async () => {
     const mock = createMockHertaBridge({
       getDreamConfigResult: { enabled: false },

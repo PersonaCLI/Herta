@@ -121,12 +121,17 @@ describe("settings IPC — Dream says what the running app has (dream review 202
         stopSpeech: () => {},
       },
       dreamRunning: () => running,
+      providerKeys: () => ({}),
     });
     const { get, set } = settingOf(handlers, "dream");
-    expect(await get()).toEqual({ enabled: false });
+    expect(await get()).toEqual({ enabled: false, provider: "deepseek" });
     running = false; // the host bootstrapped with Dream off
     await set({ enabled: true });
-    expect(await get()).toEqual({ enabled: true, running: false });
+    expect(await get()).toEqual({
+      enabled: true,
+      running: false,
+      provider: "deepseek",
+    });
   });
 });
 
@@ -262,6 +267,7 @@ describe("settings IPC — models and effort apply live (ADR 0081)", () => {
         actorModel: "deepseek-flash",
         backendModel: "deepseek-v4-pro",
         predictionModel: "deepseek-v4-pro",
+        dreamModel: "deepseek-v4-pro",
       },
     ]);
   });
@@ -277,6 +283,7 @@ describe("settings IPC — models and effort apply live (ADR 0081)", () => {
         actorModel: "deepseek-v4-pro",
         backendModel: "claude-opus-5-5",
         predictionModel: "deepseek-v4-pro",
+        dreamModel: "deepseek-v4-pro",
       },
     ]);
     const read = (await settingOf(handlers, "model").get()) as {
@@ -380,6 +387,7 @@ describe("settings IPC — models and effort apply live (ADR 0081)", () => {
         actorModel: "deepseek-v4-pro",
         backendModel: "deepseek-flash",
         predictionModel: "deepseek-v4-pro",
+        dreamModel: "deepseek-v4-pro",
       },
     ]);
   });
@@ -420,6 +428,7 @@ describe("settings IPC — models and effort apply live (ADR 0081)", () => {
       actorModel: "deepseek-v4-pro",
       backendModel: "deepseek-flash",
       predictionModel: "gpt-6.1-terra",
+      dreamModel: "deepseek-v4-pro",
     });
     const read = (await settingOf(handlers, "model").get()) as {
       prediction: string;
@@ -463,6 +472,74 @@ describe("settings IPC — models and effort apply live (ADR 0081)", () => {
       backend: "deepseek-flash",
     });
     expect(applied.at(-1)).toMatchObject({ predictionModel: "gpt-6.1-terra" });
+  });
+
+  it("the dream pass's pick: saved, live, a model off its list refused, and a pick ends a stand-down (ADR 0088 amendment items 23, 28)", async () => {
+    const { handlers, applied } = setup({}, { openai: "sk-oa" });
+    const settings = join(userData.dir, ".herta", "settings.json");
+    mkdirSync(join(userData.dir, ".herta"), { recursive: true });
+    writeFileSync(
+      settings,
+      JSON.stringify({
+        models: { dream: "gpt-6.2-sol" },
+        dream: {
+          enabled: true,
+          stoodDown: {
+            model: "gpt-6.2-sol",
+            provider: "openai",
+            failure: "refusal",
+            at: "2026-12-03T00:00:00.000Z",
+          },
+        },
+      }),
+    );
+    // Stood down: the pass runs on Pro, and the Dream pane says why.
+    const model = settingOf(handlers, "model");
+    expect(await model.get()).toMatchObject({ dream: "deepseek-v4-pro" });
+    expect(await settingOf(handlers, "dream").get()).toMatchObject({
+      enabled: true,
+      provider: "deepseek",
+      stoodDown: { provider: "openai", failure: "refusal" },
+    });
+    // Claude and Terra are not the dream role's.
+    for (const dream of [
+      "claude-opus-5-5",
+      "gpt-6.1-terra",
+      "deepseek-flash",
+    ]) {
+      await expect(
+        model.set({
+          actor: "deepseek-v4-pro",
+          backend: "deepseek-flash",
+          dream,
+        }),
+      ).rejects.toThrow();
+    }
+    expect(applied).toEqual([]);
+    // Picking again ends the stand-down.
+    await model.set({
+      actor: "deepseek-v4-pro",
+      backend: "deepseek-flash",
+      dream: "gpt-6.2-sol",
+    });
+    expect(applied.at(-1)).toMatchObject({ dreamModel: "gpt-6.2-sol" });
+    expect(await settingOf(handlers, "dream").get()).toEqual({
+      enabled: true,
+      provider: "openai",
+    });
+    const read = (await model.get()) as {
+      dream: string;
+      catalog: { dream: Array<{ id: string; preferred: boolean }> };
+    };
+    expect(read.dream).toBe("gpt-6.2-sol");
+    expect(read.catalog.dream.map((m) => m.id)).toEqual([
+      "deepseek-v4-pro",
+      "gpt-6.2-astra",
+      "gpt-6.2-sol",
+      "gemini-4-carbon",
+      "gemini-4-neon",
+      "gemini-4-hydrogen",
+    ]);
   });
 
   it("an off-list model is refused and nothing reaches the host", async () => {
@@ -586,6 +663,7 @@ describe("settings IPC — the other providers' keys (ADR 0088 §20)", () => {
       actorModel: "deepseek-v4-pro",
       backendModel: "deepseek-flash",
       predictionModel: "deepseek-v4-pro",
+      dreamModel: "deepseek-v4-pro",
     });
     // The choice stays in the file for when the key comes back.
     expect(readFileSync(settings, "utf-8")).toContain("claude-opus-5-5");

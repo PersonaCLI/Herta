@@ -148,6 +148,15 @@ export const MOCK_CATALOG: Omit<ModelCatalog, "keyed"> = {
       (m) => m.provider === "openai" || m.provider === "gemini",
     ),
   ],
+  // The dream role (ADR 0088 amendment item 23): no Claude, no Flash, no
+  // Terra.
+  dream: MOCK_HERTA.filter(
+    (m) =>
+      m.id === "deepseek-v4-pro" ||
+      m.id === "gpt-6.2-astra" ||
+      m.id === "gpt-6.2-sol" ||
+      m.provider === "gemini",
+  ),
   banzhuan: [
     {
       id: "deepseek-v4-pro",
@@ -811,6 +820,7 @@ export function createMockHertaBridge(
           opts.getModelConfigResult ?? {
             actor: "deepseek-v4-pro",
             prediction: "deepseek-v4-pro",
+            dream: "deepseek-v4-pro",
             // Mirrors the real handler's default: the flash, which reads
             // images since the 2026-09 rename (ADR 0048 §5a/§5b).
             backend: "deepseek-flash",

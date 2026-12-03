@@ -51,6 +51,7 @@ import {
   dreamEnabled,
   effectiveModels,
   readAppSettings,
+  updateAppSettings,
 } from "./app-settings.js";
 import { registerAttachmentHandlers } from "./attachment-ipc.js";
 import {
@@ -287,6 +288,8 @@ export async function buildConfig(
       backendModel: live.backendModel,
       // The composer's prediction (ADR 0088 §17), its own choice.
       predictionModel: live.predictionModel,
+      // And the dream pass's (ADR 0088 amendment item 23).
+      dreamModel: live.dreamModel,
       routerModel: "deepseek-flash",
       // The other providers' keys (ADR 0088 §20): Settings → API 密钥.
       ...keyField("anthropicApiKey", providerKeys.anthropic),
@@ -999,6 +1002,18 @@ export function createSessionService(
         // A large view_image picture goes smaller (ADR 0048 amendment
         // 2026-11-20): Electron decodes it, so it is set here too.
         shrinkPicture: shrinkPictureWithNativeImage,
+        // A refusal ended a dream pass (ADR 0088 amendment item 28): it runs
+        // on DeepSeek Pro until the owner picks again, and Settings → 入梦
+        // says why. Kept in the workspace's settings, beside the choice.
+        onDreamStandDown: (stop) => {
+          void updateAppSettings(config.workspaceRoot, (s) => ({
+            ...s,
+            dream: {
+              ...s.dream,
+              stoodDown: { ...stop, at: new Date().toISOString() },
+            },
+          })).catch(() => undefined);
+        },
       });
       // The PDF-picture switch (2026-10-01) before any session can attach;
       // Settings mirrors later changes to the host live.

@@ -173,7 +173,12 @@ export const zh = {
   "dream.enable": "开启入梦",
   // Opt-in since 2026-09-21: the pass runs while the user is away, on their
   // key — the row says so, since that is the whole reason it is a choice.
-  "dream.enableDesc": "入梦会消耗 DeepSeek API 额度。",
+  "dream.enableDesc": "入梦会消耗 {provider} API 额度。",
+  // A refusal or a suspension ended a pass (ADR 0088 amendment item 28).
+  "dream.stoodDownRefusal":
+    "{provider} 拒绝了一次入梦请求，这一轮已停下。入梦改回 DeepSeek Pro，直到你在「模型」里重新选择。",
+  "dream.stoodDownSuspended":
+    "{provider} 暂停了这个账号的模型访问，这一轮已停下。入梦改回 DeepSeek Pro，直到你在「模型」里重新选择。",
   "dream.intro":
     "入梦是黑塔的休息时间。你离开时，她会回顾过往的会话，把那些值得记住的片刻写下来——相处越久，就越了解你。",
   // Punctuation rule (owner 2026-08-27): a single-clause LABEL or status
@@ -216,7 +221,7 @@ export const zh = {
   // message, the prediction's from the next one it makes, 板砖's from the
   // next delegation; a provider without a key is shown and not pickable.
   "models.intro":
-    "黑塔的模型从下一条消息起生效，输入预测的从下一次预测起生效，板砖的从下一次委托起生效。DeepSeek Flash 更快、更省，能直接看图片；Pro 成本较高。",
+    "黑塔的模型从下一条消息起生效，输入预测的从下一次预测起生效，板砖的从下一次委托起生效，入梦的从下一轮入梦起生效。DeepSeek Flash 更快、更省，能直接看图片；Pro 成本较高。",
   "models.herta": "大黑塔",
   "models.banzhuan": "板砖",
   "models.actor": "对话模型",
@@ -232,6 +237,11 @@ export const zh = {
   "models.predictionProviderDesc": "输入框猜你下一句时用谁的模型。",
   "models.predictionModel": "预测模型",
   "models.predictionModelDesc": "输入框猜你下一句时使用的模型。",
+  "models.dream": "入梦",
+  "models.dreamProvider": "入梦服务商",
+  "models.dreamProviderDesc": "她整理记忆时用谁的模型。",
+  "models.dreamModel": "入梦模型",
+  "models.dreamModelDesc": "入梦时写下记忆、再审定它的模型。",
   "models.needsKey": "需要密钥",
   "keyprompt.title": "将黑塔接入 DeepSeek",
   "keyprompt.body":

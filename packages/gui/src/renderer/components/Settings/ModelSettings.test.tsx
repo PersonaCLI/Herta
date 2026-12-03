@@ -50,6 +50,7 @@ describe("ModelSettings — Settings → 模型 (ADR 0088 §21)", () => {
         actor: "deepseek-flash",
         prediction: "deepseek-v4-pro",
         backend: "deepseek-flash",
+        dream: "deepseek-v4-pro",
       },
     ]);
     expect(queryByText("Restart to apply")).toBeNull();
@@ -83,6 +84,7 @@ describe("ModelSettings — Settings → 模型 (ADR 0088 §21)", () => {
         actor: "deepseek-v4-pro",
         prediction: "deepseek-v4-pro",
         backend: "claude-opus-5-5",
+        dream: "deepseek-v4-pro",
       },
     ]);
     const backend = getByLabelText("Coprocessor model");
@@ -95,6 +97,7 @@ describe("ModelSettings — Settings → 模型 (ADR 0088 §21)", () => {
       actor: "deepseek-v4-pro",
       prediction: "deepseek-v4-pro",
       backend: "claude-sonnet-5-5",
+      dream: "deepseek-v4-pro",
     });
   });
 
@@ -112,6 +115,7 @@ describe("ModelSettings — Settings → 模型 (ADR 0088 §21)", () => {
         actor: "claude-opus-5-5",
         prediction: "deepseek-v4-pro",
         backend: "deepseek-flash",
+        dream: "deepseek-v4-pro",
       },
     ]);
     const actor = getByLabelText("Conversation model");
@@ -145,6 +149,7 @@ describe("ModelSettings — Settings → 模型 (ADR 0088 §21)", () => {
         actor: "deepseek-v4-pro",
         prediction: "claude-sonnet-5-5",
         backend: "deepseek-flash",
+        dream: "deepseek-v4-pro",
       },
     ]);
     expect(model.textContent).toContain("Claude Sonnet 5.5");
@@ -166,7 +171,7 @@ describe("ModelSettings — Settings → 模型 (ADR 0088 §21)", () => {
       [...container.querySelectorAll(".settings-rows-label")].map(
         (n) => n.textContent,
       ),
-    ).toEqual(["Herta", "Composer prediction", "Brick"]);
+    ).toEqual(["Herta", "Composer prediction", "Brick", "Dream"]);
     const old = createMockHertaBridge({
       getModelConfigResult: {
         actor: "deepseek-v4-pro",
@@ -188,6 +193,36 @@ describe("ModelSettings — Settings → 模型 (ADR 0088 §21)", () => {
     expect(
       within(second.container).queryByLabelText("Prediction model"),
     ).toBeNull();
+  });
+
+  it("Dream picks its own provider and model: no Claude, Sol first on GPT, no Terra (ADR 0088 amendment item 23)", async () => {
+    const mock = createMockHertaBridge({
+      providerKeyStatus: { anthropic: CONNECTED, openai: CONNECTED },
+    });
+    const { getByLabelText, getByRole } = renderPane(mock);
+    const provider = getByLabelText("Dream provider");
+    const model = getByLabelText("Dream model");
+    await waitFor(() => expect(model.textContent).toContain("DeepSeek Pro"));
+    fireEvent.click(provider);
+    const menu = getByRole("listbox", { name: "Dream provider" });
+    expect(
+      within(menu)
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual(["DeepSeek", "GPT", expect.stringContaining("Gemini")]);
+    fireEvent.click(within(menu).getByRole("option", { name: "GPT" }));
+    expect(mock.calls.setModelConfig.at(-1)).toEqual({
+      actor: "deepseek-v4-pro",
+      prediction: "deepseek-v4-pro",
+      backend: "deepseek-flash",
+      dream: "gpt-6.2-sol",
+    });
+    fireEvent.click(model);
+    expect(
+      within(getByRole("listbox", { name: "Dream model" }))
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual(["GPT-6.2 Astra", "GPT-6.2 Sol"]);
   });
 
   it("a refused write snaps back and shows the error note", async () => {

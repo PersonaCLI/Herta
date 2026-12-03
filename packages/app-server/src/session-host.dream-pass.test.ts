@@ -8,12 +8,21 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TerminalRecordBlock, V2RecordPersister } from "@herta/core";
 import { writeRecapCache } from "@herta/herta";
-import type { DreamSessionInput, RunDreamPassResult } from "@herta/knowledge";
+import {
+  AdapterJsonClient,
+  type DreamSessionInput,
+  RealDeepSeekClient,
+  type RunDreamPassResult,
+} from "@herta/knowledge";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SessionImpl } from "./session.js";
 import { createSessionHost } from "./session-host.js";
 import { removeTmpDir } from "./testing/tmp-workspace.js";
-import type { AppServerConfig } from "./types.js";
+import type {
+  AppServerConfig,
+  DreamStandDown,
+  SessionModels,
+} from "./types.js";
 
 const pass = vi.hoisted(() => ({
   inputs: [] as DreamSessionInput[],
@@ -24,6 +33,11 @@ const pass = vi.hoisted(() => ({
   yieldAtStart: [] as boolean[],
   /** Stands in for the user coming back while the pass runs. */
   duringPass: undefined as (() => void) | undefined,
+  /** The client and the model each pass was handed. */
+  clients: [] as unknown[],
+  models: [] as (string | undefined)[],
+  /** Stands in for the provider refusing a call of the pass. */
+  refuse: false,
 }));
 
 vi.mock("@herta/knowledge", async (importOriginal) => {
@@ -35,7 +49,19 @@ vi.mock("@herta/knowledge", async (importOriginal) => {
         sessions: readonly DreamSessionInput[];
         lang?: string;
         shouldYield?: () => boolean;
+        client: unknown;
+        config?: { model?: string };
       }): Promise<RunDreamPassResult> => {
+        pass.clients.push(opts.client);
+        pass.models.push(opts.config?.model);
+        if (pass.refuse) {
+          // What the client records when a call is refused (it then throws,
+          // and the pass aborts on it).
+          (opts.client as { stopped: unknown }).stopped = {
+            provider: "gemini",
+            failure: "refusal",
+          };
+        }
         pass.inputs.push(...opts.sessions);
         pass.langs.push(opts.lang ?? "zh");
         pass.yieldAtStart.push(opts.shouldYield?.() ?? false);
@@ -66,6 +92,9 @@ afterEach(async () => {
   pass.langs = [];
   pass.yieldAtStart = [];
   pass.duringPass = undefined;
+  pass.clients = [];
+  pass.models = [];
+  pass.refuse = false;
   for (const d of tmpDirs.splice(0)) await removeTmpDir(d);
 });
 
@@ -189,6 +218,67 @@ describe("the host's dream pass and the open session (ADR 0069)", () => {
     await runPass(host);
     expect(stale).toHaveBeenCalledTimes(1);
     await host.closeActiveSession();
+    host.dispose();
+  });
+});
+
+describe("the dream pass's model (ADR 0088 amendment items 23, 28, 29)", () => {
+  const withDream = (
+    extra: Partial<AppServerConfig["providers"]>,
+    onDreamStandDown?: (stop: DreamStandDown) => void,
+  ): AppServerConfig => {
+    const cfg = mkConfig();
+    return {
+      ...cfg,
+      providers: { ...cfg.providers, ...extra },
+      ...(onDreamStandDown !== undefined ? { onDreamStandDown } : {}),
+    };
+  };
+  const modelsOf = (host: unknown): SessionModels =>
+    (host as { models(): SessionModels }).models();
+
+  it("runs on DeepSeek Pro by default, on the chosen GPT model through its adapter, and on Pro once that key is gone", async () => {
+    const plain = withDream({});
+    writeSession(plain, "s-1");
+    const first = createSessionHost(plain);
+    await runPass(first);
+    expect(pass.models).toEqual(["deepseek-v4-pro"]);
+    expect(pass.clients[0]).toBeInstanceOf(RealDeepSeekClient);
+    first.dispose();
+
+    const cfg = withDream({ dreamModel: "gpt-6.2-sol", openaiApiKey: "sk-oa" });
+    writeSession(cfg, "s-1");
+    const host = createSessionHost(cfg);
+    await runPass(host);
+    expect(pass.models.at(-1)).toBe("gpt-6.2-sol");
+    expect(pass.clients.at(-1)).toBeInstanceOf(AdapterJsonClient);
+    host.setProviderKey("openai", "");
+    await runPass(host);
+    expect(pass.models.at(-1)).toBe("deepseek-v4-pro");
+    expect(pass.clients.at(-1)).toBeInstanceOf(RealDeepSeekClient);
+    host.dispose();
+  });
+
+  it("a refusal ends the pass at once: no second language, the role back on Pro, and the desktop told why", async () => {
+    const stops: DreamStandDown[] = [];
+    const cfg = withDream(
+      { dreamModel: "gemini-4-neon", geminiApiKey: "sk-gm" },
+      (stop) => stops.push(stop),
+    );
+    writeSession(cfg, "zh-1", "zh");
+    writeSession(cfg, "en-1", "en");
+    const host = createSessionHost(cfg);
+    pass.refuse = true;
+    await runPass(host);
+    expect(pass.langs).toHaveLength(1);
+    expect(stops).toEqual([
+      { model: "gemini-4-neon", provider: "gemini", failure: "refusal" },
+    ]);
+    expect(modelsOf(host).dreamModel).toBe("deepseek-v4-pro");
+    // The next pass runs on Pro.
+    pass.refuse = false;
+    await runPass(host);
+    expect(pass.models.at(-1)).toBe("deepseek-v4-pro");
     host.dispose();
   });
 });

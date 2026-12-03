@@ -3,8 +3,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  chosenDreamModel,
   chosenModel,
   dreamEnabled,
+  dreamStoodDown,
   effectiveModels,
   isBackendThinking,
   type KeyedProviders,
@@ -179,8 +181,48 @@ describe("app-settings", () => {
       actorModel: "deepseek-v4-pro",
       backendModel: "deepseek-flash",
       predictionModel: "deepseek-v4-pro",
+      dreamModel: "deepseek-v4-pro",
       thinking: "high",
     });
+  });
+
+  it("the dream pass runs on its choice while the key is there, on Pro without it, and on Pro while it stands down from that model (ADR 0088 amendment items 28, 29)", () => {
+    const gpt = { models: { dream: "gpt-6.2-sol" } };
+    expect(effectiveModels(gpt, {}, everyone).dreamModel).toBe("gpt-6.2-sol");
+    expect(effectiveModels(gpt, {}, onlyDeepSeek).dreamModel).toBe(
+      "deepseek-v4-pro",
+    );
+    const stood = {
+      ...gpt,
+      dream: {
+        stoodDown: {
+          model: "gpt-6.2-sol",
+          provider: "openai",
+          failure: "refusal" as const,
+          at: "2026-12-03T00:00:00.000Z",
+        },
+      },
+    };
+    expect(effectiveModels(stood, {}, everyone).dreamModel).toBe(
+      "deepseek-v4-pro",
+    );
+    expect(dreamStoodDown(stood, everyone)?.provider).toBe("openai");
+    // Another model chosen since: the stand-down no longer applies.
+    const moved = { ...stood, models: { dream: "gemini-4-neon" } };
+    expect(effectiveModels(moved, {}, everyone).dreamModel).toBe(
+      "gemini-4-neon",
+    );
+    expect(dreamStoodDown(moved, everyone)).toBeUndefined();
+    // Not the dream role's: Claude, Terra, Flash.
+    for (const dream of [
+      "claude-fable-5-2",
+      "gpt-6.1-terra",
+      "deepseek-flash",
+    ]) {
+      expect(chosenDreamModel({ models: { dream } }, everyone)).toBe(
+        "deepseek-v4-pro",
+      );
+    }
   });
 
   it("the prediction has its own choice: any provider's model once keyed, Sonnet included, never Herta's model by default (ADR 0088 §17)", () => {

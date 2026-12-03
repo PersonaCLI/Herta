@@ -22,6 +22,7 @@
   "dependencies": {
     "@herta/core": "workspace:*",
     "@herta/herta": "workspace:*",
+    "@herta/providers": "workspace:*",
     "better-sqlite3": "^11.5.0",
     "linkedom": "^0.18.0",
     "zod": "^4.6.7"

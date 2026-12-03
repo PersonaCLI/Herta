@@ -123,3 +123,102 @@ describe("unwrapJsonReply", () => {
     expect(unwrapJsonReply("")).toBe("");
   });
 });
+
+describe("dream for less (ADR 0088 amendment item 30)", () => {
+  /** A fake network that records each request body and answers a finished
+   *  reply in the shape each provider sends. */
+  function net() {
+    const bodies: Record<string, unknown>[] = [];
+    const fetchImpl = (async (url: unknown, init?: RequestInit) => {
+      const u = String(url);
+      if (init?.body !== undefined) {
+        bodies.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+      }
+      if (u.includes("generativelanguage")) {
+        const sse = [
+          {
+            event_type: "step.delta",
+            index: 0,
+            delta: { type: "text", text: "{}" },
+          },
+          {
+            event_type: "interaction.completed",
+            interaction: { status: "completed" },
+          },
+        ]
+          .map((e) => `event: ${e.event_type}\ndata: ${JSON.stringify(e)}\n\n`)
+          .join("");
+        return new Response(sse, {
+          headers: { "content-type": "text/event-stream" },
+        });
+      }
+      if (
+        init?.method === "POST" &&
+        (init.body as string).includes('"background"')
+      ) {
+        return Response.json({ id: "r1", status: "queued" });
+      }
+      if (init?.method !== "POST") {
+        return Response.json({
+          id: "r1",
+          status: "completed",
+          output: [
+            { type: "message", content: [{ type: "output_text", text: "{}" }] },
+          ],
+        });
+      }
+      const sse = [
+        { type: "response.output_text.delta", delta: "{}" },
+        { type: "response.completed", response: { output: [] } },
+      ]
+        .map((e) => `data: ${JSON.stringify(e)}\n\n`)
+        .join("");
+      return new Response(sse, {
+        headers: { "content-type": "text/event-stream" },
+      });
+    }) as typeof fetch;
+    return { bodies, fetchImpl };
+  }
+
+  it("on GPT, background mode with the 2h window; on Gemini, the flex tier; neither when off", async () => {
+    for (const [model, cheaper, expected] of [
+      [
+        "gpt-6.2-sol",
+        true,
+        { background: true, background_options: { completion_window: "2h" } },
+      ],
+      ["gemini-4-neon", true, { service_tier: "flex" }],
+    ] as const) {
+      const { bodies, fetchImpl } = net();
+      // GPT's background call polls every 15 s: the test stops it once the
+      // create has gone out, which is all it checks.
+      const ac = new AbortController();
+      const client = new AdapterJsonClient({
+        model,
+        keys: { openai: "k", gemini: "k" },
+        cheaper,
+        fetchImpl,
+        signal: ac.signal,
+      });
+      const call = client.chatJson({ ...ask, reasoningEffort: "high" });
+      for (let i = 0; i < 100 && bodies.length === 0; i++) {
+        await new Promise((r) => setTimeout(r, 5));
+      }
+      ac.abort();
+      await call.catch(() => undefined);
+      expect(bodies[0], model).toMatchObject(expected);
+    }
+    for (const model of ["gpt-6.2-sol", "gemini-4-neon"]) {
+      const { bodies, fetchImpl } = net();
+      const client = new AdapterJsonClient({
+        model,
+        keys: { openai: "k", gemini: "k" },
+        fetchImpl,
+      });
+      await client.chatJson(ask);
+      expect(JSON.stringify(bodies[0]), model).not.toMatch(
+        /background|service_tier/,
+      );
+    }
+  });
+});

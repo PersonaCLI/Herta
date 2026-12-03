@@ -8,6 +8,11 @@ import { throwIfAborted } from "../openai-compat/abort.js";
 import { postJsonWithRetry } from "../openai-compat/retry-post.js";
 import { parseSSE } from "../openai-compat/sse.js";
 import { observedCall, type ProviderUsage } from "../usage.js";
+import {
+  type CompletionWindow,
+  eventsOfFinishedResponse,
+  runBackgroundResponse,
+} from "./background.js";
 import { mapOpenAIStream } from "./stream.js";
 import { OPENAI, toOpenAIRequest } from "./translate.js";
 
@@ -32,6 +37,10 @@ export interface OpenAIProviderOpts {
   idleTimeoutMs?: number;
   site?: string;
   onUsage?: (usage: ProviderUsage) => void;
+  /** Background mode with a completion window (ADR 0088 amendment item
+   *  30): the call is created and polled instead of streamed, at OpenAI's
+   *  cheaper rate. The dream pass's "for less" tier on GPT. */
+  background?: { window: CompletionWindow; pollMs?: number };
 }
 
 /**
@@ -57,6 +66,9 @@ export class OpenAIProvider implements ProviderAdapter {
         provider: OPENAI,
         model: this.opts.model,
         ...(this.opts.site !== undefined ? { site: this.opts.site } : {}),
+        ...(this.opts.background !== undefined
+          ? { tier: `background ${this.opts.background.window}` }
+          : {}),
       },
       (stated) => this.stream(frame, signal, stated),
       this.opts.onUsage,
@@ -78,6 +90,42 @@ export class OpenAIProvider implements ProviderAdapter {
       });
     }
     const parts = toOpenAIRequest(frame, this.opts.model);
+    const bg = this.opts.background;
+    if (bg !== undefined) {
+      const finished = await runBackgroundResponse(
+        {
+          baseUrl: this.opts.baseUrl ?? OPENAI_API_BASE,
+          apiKey: this.opts.apiKey,
+          window: bg.window,
+          maxRetries: this.opts.maxRetries ?? 0,
+          headersTimeoutMs: this.opts.headersTimeoutMs ?? 60_000,
+          ...(this.opts.fetchImpl !== undefined
+            ? { fetchImpl: this.opts.fetchImpl }
+            : {}),
+          ...(bg.pollMs !== undefined ? { pollMs: bg.pollMs } : {}),
+        },
+        {
+          model: this.opts.model,
+          input: parts.input,
+          ...(parts.tools.length > 0 ? { tools: parts.tools } : {}),
+          reasoning: {
+            ...(this.opts.effort !== undefined
+              ? { effort: this.opts.effort }
+              : {}),
+            summary: "auto",
+          },
+          max_output_tokens: this.opts.maxTokens ?? 64_000,
+          store: false,
+        },
+        signal,
+      );
+      yield* mapOpenAIStream(
+        eventsOfFinishedResponse(finished),
+        this.opts.model,
+        stated,
+      );
+      return;
+    }
     const body = {
       model: this.opts.model,
       input: parts.input,

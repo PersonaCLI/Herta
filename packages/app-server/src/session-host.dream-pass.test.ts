@@ -282,3 +282,74 @@ describe("the dream pass's model (ADR 0088 amendment items 23, 28, 29)", () => {
     host.dispose();
   });
 });
+
+describe("dream for less and a choice that moves mid-pass (ADR 0088 amendment items 31, 33)", () => {
+  const base = (): AppServerConfig => {
+    const cfg = mkConfig();
+    return {
+      ...cfg,
+      providers: {
+        ...cfg.providers,
+        dreamModel: "gpt-6.2-sol",
+        openaiApiKey: "sk-oa",
+      },
+    };
+  };
+
+  it("a pass steps aside at its next episode once the model, its key or the switch changes, and the other language waits", async () => {
+    const moves: ((host: ReturnType<typeof createSessionHost>) => void)[] = [
+      (h) => h.setModels({ dreamModel: "gemini-4-neon" }),
+      (h) => h.setProviderKey("openai", ""),
+      (h) => h.setDreamCheaper?.(true),
+    ];
+    for (const move of moves) {
+      const cfg = base();
+      writeSession(cfg, "zh-1", "zh");
+      writeSession(cfg, "en-1", "en");
+      const host = createSessionHost(cfg);
+      pass.langs = [];
+      pass.duringPass = () => move(host);
+      await runPass(host);
+      expect(pass.langs).toHaveLength(1);
+      host.dispose();
+    }
+  });
+
+  it("the switch reaches the next pass's client", async () => {
+    const cfg = base();
+    writeSession(cfg, "s-1");
+    const host = createSessionHost(cfg);
+    await runPass(host);
+    host.setDreamCheaper?.(true);
+    await runPass(host);
+    const cheaperOf = (c: unknown): boolean | undefined =>
+      (c as { opts: { cheaper?: boolean } }).opts.cheaper;
+    expect(cheaperOf(pass.clients[0])).toBe(false);
+    expect(cheaperOf(pass.clients[1])).toBe(true);
+    host.dispose();
+  });
+
+  it("on DeepSeek, no pass starts in a peak hour, and one under way steps aside when a peak hour begins", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const cfg = mkConfig();
+      const cheap = { ...cfg, dream: { cheaper: true } };
+      writeSession(cheap, "zh-1", "zh");
+      writeSession(cheap, "en-1", "en");
+      const host = createSessionHost(cheap);
+      // Thursday 02:00 UTC: peak.
+      vi.setSystemTime(new Date("2026-12-03T02:00:00Z"));
+      await runPass(host);
+      expect(pass.langs).toHaveLength(0);
+      // Noon: off-peak, and the pass runs — until a peak hour begins.
+      vi.setSystemTime(new Date("2026-12-03T12:00:00Z"));
+      pass.duringPass = () =>
+        vi.setSystemTime(new Date("2026-12-04T01:00:00Z"));
+      await runPass(host);
+      expect(pass.langs).toHaveLength(1);
+      host.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

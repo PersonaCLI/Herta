@@ -450,7 +450,7 @@ export interface MockHertaBridge {
     unstageImage: Array<[string, string]>;
     pathForFile: number;
     getDreamConfig: number;
-    setDreamConfig: DreamConfig[];
+    setDreamConfig: SettingWrites["dream"][];
     getBackendConfig: number;
     setBackendConfig: BackendConfig[];
     getModelConfig: number;

@@ -48,6 +48,7 @@ import {
   updateGlobalSettings,
 } from "./app-global-settings.js";
 import {
+  dreamCheaper,
   dreamEnabled,
   effectiveModels,
   readAppSettings,
@@ -260,7 +261,12 @@ export async function buildConfig(
     ...(speechSynthesizer !== undefined
       ? { speech: { synthesizer: speechSynthesizer } }
       : {}),
-    dream: { enabled: dreamEnabled(settings) },
+    dream: {
+      enabled: dreamEnabled(settings),
+      // "Dream for less" (ADR 0088 amendment item 30); Settings mirrors a
+      // change to the host live.
+      cheaper: dreamCheaper(settings),
+    },
     providers: {
       deepseekApiKey,
       // Model names MUST match the working CLI (packages/cli/src/app/main.ts).

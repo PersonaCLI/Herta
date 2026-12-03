@@ -7,6 +7,7 @@ import {
   narrativeDirFor,
   readSessionFile,
 } from "@herta/core";
+import { isDeepSeekOffPeak, nextDeepSeekOffPeak } from "@herta/providers";
 import { normalizeModel, providerOf } from "@herta/providers/catalog";
 import {
   archiveLiveRecord,
@@ -91,7 +92,10 @@ export interface CliDeps {
   makeAdapterClient?: (opts: {
     model: string;
     keys: { openai?: string; gemini?: string };
+    cheaper?: boolean;
   }) => AdapterJsonClient;
+  /** Test seam: the clock `--cheaper` reads DeepSeek's off-peak hours by. */
+  now?: () => Date;
 }
 
 const USAGE = `usage: herta knowledge <subcommand>
@@ -168,6 +172,10 @@ Options:
                               gemini-4-neon or gemini-4-carbon. GPT reads its key
                               from HERTA_OPENAI_API_KEY, Gemini from
                               HERTA_GEMINI_API_KEY. A refusal stops the pass.
+  --cheaper                   The provider's cheaper, slower tier: DeepSeek only
+                              in its off-peak hours (refused in a peak hour, and
+                              stepping aside when one begins), Gemini's flex
+                              tier, GPT's background mode with the 2h window.
   --deepseek-model <name>     Default: deepseek-v4-pro
   --deepseek-key-file <path>  Override key location
 
@@ -1276,6 +1284,7 @@ async function runDreamSubcommand(
   let deepseekModel = "deepseek-v4-pro";
   let deepseekKeyFile: string | undefined;
   let model: string | undefined;
+  let cheaper = false;
 
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
@@ -1294,6 +1303,10 @@ async function runDreamSubcommand(
     }
     if (a === "--reconsider") {
       reconsider = true;
+      continue;
+    }
+    if (a === "--cheaper") {
+      cheaper = true;
       continue;
     }
     if (a === "--workspace" && next !== undefined) {
@@ -1431,6 +1444,19 @@ async function runDreamSubcommand(
     return 0;
   }
 
+  // DeepSeek's cheaper tier is the clock (ADR 0088 amendment item 31): no
+  // pass starts in a peak hour, and one under way steps aside when a peak
+  // hour begins.
+  const clock = deps.now ?? (() => new Date());
+  if (cheaper && !onAdapter && !isDeepSeekOffPeak(clock())) {
+    io.err(
+      `dream: --cheaper on DeepSeek runs only off-peak; the next off-peak hour starts ${nextDeepSeekOffPeak(clock()).toISOString()}`,
+    );
+    return 2;
+  }
+  const peakBegun = (): boolean =>
+    cheaper && !onAdapter && !isDeepSeekOffPeak(clock());
+
   // Resolve the client: DeepSeek's own, or the provider's adapter (item 27).
   let client: DeepSeekClient | undefined;
   let adapterClient: AdapterJsonClient | undefined;
@@ -1451,7 +1477,7 @@ async function runDreamSubcommand(
     }
     adapterClient = (
       deps.makeAdapterClient ?? ((o) => new AdapterJsonClient(o))
-    )({ model: dreamModel, keys });
+    )({ model: dreamModel, keys, ...(cheaper ? { cheaper: true } : {}) });
     client = adapterClient;
   } else {
     client = await resolveDeepSeekClient({
@@ -1488,6 +1514,7 @@ async function runDreamSubcommand(
         reconsider,
         lang,
         config: { model: dreamModel },
+        ...(cheaper ? { shouldYield: peakBegun } : {}),
       });
     } catch (err) {
       io.err(`dream[${lang}]: pass failed: ${(err as Error).message}`);

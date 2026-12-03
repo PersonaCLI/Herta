@@ -192,6 +192,15 @@ export const en = {
   "voice.volumeDesc": "Adjust the loudness of Herta's voice.",
   "dream.enable": "Enable Dream",
   "dream.enableDesc": "Dreaming uses your {provider} API quota.",
+  // "Dream for less" (ADR 0088 amendment item 30): what it does for the
+  // provider the next pass runs on. Applies from the next pass.
+  "dream.cheaper": "Dream for less",
+  "dream.cheaperDescDeepseek":
+    "Dreams only in DeepSeek's off-peak hours (outside 01:00–04:00 and 06:00–10:00 UTC on weekdays), at half the price.",
+  "dream.cheaperDescGemini":
+    "Each call goes on Gemini's flex tier: half the price, a few minutes per call, tried again later when Gemini is busy.",
+  "dream.cheaperDescOpenai":
+    "Each call goes in GPT's background mode (done within 2 hours) at 30% off; on this tier OpenAI keeps the request's data for a while.",
   // A refusal or a suspension ended a pass (ADR 0088 amendment item 28).
   "dream.stoodDownRefusal":
     "{provider} declined a dream request, so that pass stopped. Dreaming is back on DeepSeek Pro until you pick a model again in Models.",

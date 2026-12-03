@@ -301,3 +301,90 @@ describe("dream --model: the pass on GPT or Gemini (ADR 0088 amendment items 23,
     ).toBe(false);
   });
 });
+
+describe("dream --cheaper (ADR 0088 amendment items 30, 31)", () => {
+  let ws: string;
+  let transcriptDir: string;
+
+  beforeEach(() => {
+    ws = mkdtempSync(join(tmpdir(), "dream-cli-cheaper-"));
+    transcriptDir = join(ws, ".herta", "transcript", "v2");
+    mkdirSync(transcriptDir, { recursive: true });
+    writeMinimalSession(transcriptDir, "sess-zh-1", ws, "zh");
+    process.env.HERTA_DEEPSEEK_API_KEY = "fake-key-for-test";
+  });
+
+  afterEach(() => {
+    delete process.env.HERTA_DEEPSEEK_API_KEY;
+    rmSync(ws, { recursive: true, force: true });
+  });
+
+  const empty = {
+    promoted: 0,
+    reinforced: 0,
+    reconsolidated: 0,
+    skipped: 0,
+    archived: 0,
+    considered: 0,
+  };
+
+  it("on DeepSeek, refuses a peak hour and names the next off-peak one; off-peak it runs and steps aside when a peak hour begins", async () => {
+    const errs: string[] = [];
+    const io = { cwd: ws, log: () => {}, err: (l: string) => errs.push(l) };
+    const dreamPassSpy = vi.fn().mockResolvedValue(empty);
+    let now = new Date("2026-12-03T02:30:00Z"); // Thursday, peak
+    const deps: CliDeps = {
+      runDreamPass: dreamPassSpy,
+      makeDeepSeekClient: vi.fn().mockReturnValue({ chatJson: vi.fn() }),
+      now: () => now,
+    };
+    expect(
+      await runKnowledgeCli(
+        ["dream", "--workspace", ws, "--cheaper"],
+        io,
+        deps,
+      ),
+    ).toBe(2);
+    expect(errs.at(-1)).toContain("2026-12-03T04:00:00.000Z");
+    expect(dreamPassSpy).not.toHaveBeenCalled();
+
+    now = new Date("2026-12-03T12:00:00Z");
+    expect(
+      await runKnowledgeCli(
+        ["dream", "--workspace", ws, "--cheaper"],
+        io,
+        deps,
+      ),
+    ).toBe(0);
+    const arg = dreamPassSpy.mock.calls[0]?.[0] as {
+      shouldYield?: () => boolean;
+    };
+    expect(arg.shouldYield?.()).toBe(false);
+    now = new Date("2026-12-04T06:30:00Z"); // Friday, peak
+    expect(arg.shouldYield?.()).toBe(true);
+  });
+
+  it("on GPT or Gemini, hands the cheaper tier to the client", async () => {
+    const made: unknown[] = [];
+    const code = await runKnowledgeCli(
+      ["dream", "--workspace", ws, "--model", "gemini-4-carbon", "--cheaper"],
+      { cwd: ws, log: () => {}, err: () => {} },
+      {
+        runDreamPass: vi.fn().mockResolvedValue(empty),
+        env: { HERTA_GEMINI_API_KEY: "sk-gm" },
+        makeAdapterClient: (o) => {
+          made.push(o);
+          return { stopped: null, chatJson: vi.fn() } as never;
+        },
+      },
+    );
+    expect(code).toBe(0);
+    expect(made).toEqual([
+      {
+        model: "gemini-4-carbon",
+        keys: { openai: "", gemini: "sk-gm" },
+        cheaper: true,
+      },
+    ]);
+  });
+});

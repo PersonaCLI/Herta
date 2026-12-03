@@ -39,6 +39,7 @@ import {
   runDreamPass,
 } from "@herta/knowledge";
 import {
+  isDeepSeekOffPeak,
   providerFetch,
   reportProviderFailure,
   reportProviderUsage,
@@ -114,6 +115,8 @@ class SessionHostImpl implements SessionHost {
   private serverProvider: ((sessionId: string) => ServerHost) | null = null;
   private serverJournalInstance: ServerJournal | null = null;
   private readonly predictionsHolder = { current: true };
+  /** "Dream for less" (ADR 0088 amendment item 30), live. */
+  private readonly dreamCheaperHolder: { current: boolean };
   /** The models and 板砖's effort (ADR 0081), live the same way: seeded from
    *  the config, read by each session at a turn's or a dispatch's start. */
   private readonly modelsHolder: { current: SessionModels };
@@ -160,6 +163,7 @@ class SessionHostImpl implements SessionHost {
       },
     };
     const dreamCfg = resolveDreamConfig(config.dream);
+    this.dreamCheaperHolder = { current: config.dream?.cheaper === true };
 
     this.dreamTrigger = new DreamTrigger({
       idleMs: dreamCfg.idleMs,
@@ -170,6 +174,9 @@ class SessionHostImpl implements SessionHost {
       lastFullPassAt: () => this.lastDreamPassAtMs(),
       hasEnoughMaterial: () => this.hasEnoughDreamMaterial(),
       runPass: () => this.runDreamPassDetached(),
+      // On DeepSeek the cheaper tier is its off-peak hours: the pass waits
+      // for one (item 31).
+      mayRunNow: () => !this.dreamWaitsForOffPeak(),
       isBusy: () => this._active?.turnInFlight === true,
     });
 
@@ -301,27 +308,40 @@ class SessionHostImpl implements SessionHost {
         return;
       }
       const dreamCfg = resolveDreamConfig(this.config.dream);
+      // The dream pass's model (ADR 0088 amendment item 23) and its tier
+      // (item 30), read once here: they hold for every call of this pass.
+      const dreamModel = this.dreamModelNow();
+      const cheaper = this.dreamCheaperHolder.current;
+      const onDeepSeek = providerOf(dreamModel) === "deepseek";
+      // On DeepSeek the cheaper tier is the clock: no pass starts in a peak
+      // hour (item 31).
+      if (cheaper && onDeepSeek && !isDeepSeekOffPeak(new Date())) return;
       // The pass steps aside between episodes once the user is back — any
       // action since it started, or a turn in flight (finding 12). It used
-      // to run to completion beside the live turn on the same key.
+      // to run to completion beside the live turn on the same key. And once
+      // the owner's choice moved under it (item 33): another dream model,
+      // its key cleared (which reads as Pro), the switch flipped — or, on
+      // DeepSeek's cheaper tier, a peak hour begun (item 31). The episode in
+      // hand finishes; the rest wait for the next pass on the new choice.
       const activityAtStart = this.dreamTrigger.activityCount;
       const shouldYield = (): boolean =>
         this.dreamAbort.signal.aborted ||
         this._active?.turnInFlight === true ||
-        this.dreamTrigger.activityCount !== activityAtStart;
-      // The dream pass's model (ADR 0088 amendment item 23), read once here:
-      // a change in Settings reaches the next pass, never this one. One
+        this.dreamTrigger.activityCount !== activityAtStart ||
+        this.dreamModelNow() !== dreamModel ||
+        this.dreamCheaperHolder.current !== cheaper ||
+        (cheaper && onDeepSeek && !isDeepSeekOffPeak(new Date()));
+      // A change in Settings reaches the next pass, never this one. One
       // model for the page and its gates (item 24). A GPT or Gemini model
       // whose key is gone runs on Pro, as a role's choice does (item 29).
-      const dreamModel = this.dreamModelNow();
-      const adapterClient =
-        providerOf(dreamModel) === "deepseek"
-          ? null
-          : new AdapterJsonClient({
-              model: dreamModel,
-              keys: this.providerKeysHolder.current,
-              signal: this.dreamAbort.signal,
-            });
+      const adapterClient = onDeepSeek
+        ? null
+        : new AdapterJsonClient({
+            model: dreamModel,
+            keys: this.providerKeysHolder.current,
+            signal: this.dreamAbort.signal,
+            cheaper,
+          });
       const client: DeepSeekClient =
         adapterClient ??
         new RealDeepSeekClient({
@@ -331,7 +351,15 @@ class SessionHostImpl implements SessionHost {
           // (dream review 2026-09-22, finding 4): the one consumer of the key
           // that runs while the user is away was the one the log never saw.
           onUsage: (u) =>
-            reportProviderUsage({ endpoint: "chat", source: "dream", ...u }),
+            reportProviderUsage({
+              endpoint: "chat",
+              source: "dream",
+              ...u,
+              // The tier each call was billed at (item 36): the clock decides.
+              ...(cheaper && isDeepSeekOffPeak(new Date())
+                ? { tier: "off-peak" }
+                : {}),
+            }),
           // And the calls that ended with no answer, as every other provider's
           // do since the review of 2026-11-10.
           onFailure: (f) =>
@@ -438,6 +466,20 @@ class SessionHostImpl implements SessionHost {
       // Swallow all errors — this is a background pass and must never
       // surface to the user or interrupt any turn. D4.
     }
+  }
+
+  setDreamCheaper(enabled: boolean): void {
+    this.dreamCheaperHolder.current = enabled;
+  }
+
+  /** The cheaper tier on DeepSeek, outside its off-peak hours: no pass may
+   *  start (item 31). */
+  private dreamWaitsForOffPeak(): boolean {
+    return (
+      this.dreamCheaperHolder.current &&
+      providerOf(this.dreamModelNow()) === "deepseek" &&
+      !isDeepSeekOffPeak(new Date())
+    );
   }
 
   /** The model the next dream pass runs on: the live choice, on Pro when

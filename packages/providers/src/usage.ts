@@ -69,6 +69,10 @@ export interface ProviderUsage {
    *  call's: the supervisor's adapter also writes the recap. Absent on a
    *  provider nobody labelled. */
   readonly site?: string;
+  /** The provider's cheaper tier the call ran on, where it was not the
+   *  standard one (ADR 0088 amendment item 36): "flex" (Gemini), "background
+   *  2h" (GPT), "off-peak" (DeepSeek, by the clock). Absent = standard. */
+  readonly tier?: string;
   /** Wall time from the request to the chunk that stated the usage. */
   readonly ms?: number;
 }
@@ -81,6 +85,8 @@ export interface ProviderCallFailure {
   readonly provider?: string;
   readonly model: string;
   readonly site?: string;
+  /** As on `ProviderUsage`: absent = the standard tier. */
+  readonly tier?: string;
   /** A `ProviderError`'s code ("network", "http", "stall", "sse", …),
    *  "aborted" (an interrupt, a deadline), "unread" (the reader stopped
    *  before the usage arrived), "no_usage" (the call ran to its end and the
@@ -144,7 +150,7 @@ function outcomeOf(err: unknown): string {
 
 type Observed = Pick<
   ProviderCallFailure,
-  "endpoint" | "provider" | "model" | "site"
+  "endpoint" | "provider" | "model" | "site" | "tier"
 >;
 type Stated = (usage: Omit<ProviderUsage, "endpoint" | "model">) => void;
 

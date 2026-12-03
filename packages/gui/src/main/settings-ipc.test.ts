@@ -124,12 +124,17 @@ describe("settings IPC — Dream says what the running app has (dream review 202
       providerKeys: () => ({}),
     });
     const { get, set } = settingOf(handlers, "dream");
-    expect(await get()).toEqual({ enabled: false, provider: "deepseek" });
+    expect(await get()).toEqual({
+      enabled: false,
+      cheaper: false,
+      provider: "deepseek",
+    });
     running = false; // the host bootstrapped with Dream off
     await set({ enabled: true });
     expect(await get()).toEqual({
       enabled: true,
       running: false,
+      cheaper: false,
       provider: "deepseek",
     });
   });
@@ -234,7 +239,11 @@ describe("settings IPC — models and effort apply live (ADR 0081)", () => {
         handlers.set(channel, fn);
       }) as never,
       hooks,
-      host: () => ({ setModels: (m: unknown) => applied.push(m) }) as never,
+      host: () =>
+        ({
+          setModels: (m: unknown) => applied.push(m),
+          setDreamCheaper: (c: boolean) => applied.push({ dreamCheaper: c }),
+        }) as never,
       workspaceRoot: () => userData.dir,
       providerKeys: () => keys,
       voice: {
@@ -525,6 +534,7 @@ describe("settings IPC — models and effort apply live (ADR 0081)", () => {
     expect(applied.at(-1)).toMatchObject({ dreamModel: "gpt-6.2-sol" });
     expect(await settingOf(handlers, "dream").get()).toEqual({
       enabled: true,
+      cheaper: false,
       provider: "openai",
     });
     const read = (await model.get()) as {
@@ -540,6 +550,19 @@ describe("settings IPC — models and effort apply live (ADR 0081)", () => {
       "gemini-4-neon",
       "gemini-4-hydrogen",
     ]);
+  });
+
+  it("dream for less: saved, live from the next pass, read back — and the enable switch left as it was (ADR 0088 amendment item 30)", async () => {
+    const { handlers, applied } = setup();
+    const dream = settingOf(handlers, "dream");
+    await dream.set({ enabled: true });
+    expect(await dream.get()).toMatchObject({ enabled: true, cheaper: false });
+    await dream.set({ cheaper: true });
+    expect(applied).toEqual([{ dreamCheaper: true }]);
+    expect(await dream.get()).toMatchObject({ enabled: true, cheaper: true });
+    // A write of neither field changes nothing.
+    await dream.set({ cheaper: "yes" });
+    expect(applied).toHaveLength(1);
   });
 
   it("an off-list model is refused and nothing reaches the host", async () => {

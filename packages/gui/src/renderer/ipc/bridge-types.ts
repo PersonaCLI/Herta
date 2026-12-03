@@ -160,6 +160,10 @@ export interface DreamConfig {
   /** On a read: whose API the next pass runs on (ADR 0088 amendment item
    *  23), for the line that says whose quota dreaming uses. Absent: DeepSeek. */
   readonly provider?: ProviderId;
+  /** "Dream for less" (ADR 0088 amendment item 30): the pass on its
+   *  provider's cheaper, slower tier. Applies from the next pass. Absent on
+   *  a bridge from before it existed. */
+  readonly cheaper?: boolean;
   /** On a read: the pass stood down from this provider after a refusal or a
    *  suspension (item 28), and runs on DeepSeek Pro until the owner picks a
    *  dream model again. */
@@ -609,7 +613,8 @@ export interface SettingReads {
 /** What each setting writes (`setSetting`). "follow" deletes the stored
  *  interaction language; attention takes either or both of its values. */
 export interface SettingWrites {
-  dream: DreamConfig;
+  /** One switch at a time: the enable flag, or "dream for less". */
+  dream: { readonly enabled?: boolean; readonly cheaper?: boolean };
   backend: BackendConfig;
   model: ModelConfig;
   locale: Locale;

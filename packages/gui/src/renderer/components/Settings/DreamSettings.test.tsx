@@ -62,6 +62,42 @@ describe("DreamSettings", () => {
     expect(second.getByText(/uses your DeepSeek API quota/)).toBeTruthy();
   });
 
+  it("dream for less: its line says what it does for the next pass's provider, and a toggle writes it alone (ADR 0088 amendment item 30)", async () => {
+    const lines: Record<string, RegExp> = {
+      deepseek: /DeepSeek's off-peak hours/,
+      gemini: /Gemini's flex tier/,
+      openai: /GPT's background mode .* keeps the request's data/,
+    };
+    for (const provider of ["deepseek", "gemini", "openai"] as const) {
+      const mock = createMockHertaBridge({
+        getDreamConfigResult: { enabled: true, provider, cheaper: false },
+      });
+      const view = renderWithLocale(
+        <HertaBridgeProvider bridge={mock.bridge}>
+          <DreamSettings />
+        </HertaBridgeProvider>,
+      );
+      const line = lines[provider] ?? /never/;
+      await waitFor(() => expect(view.getByText(line)).toBeTruthy());
+      const toggle = view.getByLabelText("Dream for less");
+      expect(toggle.getAttribute("aria-checked")).toBe("false");
+      fireEvent.click(toggle);
+      expect(mock.calls.setDreamConfig.at(-1)).toEqual({ cheaper: true });
+      view.unmount();
+    }
+    // A bridge from before it existed shows no row.
+    const old = createMockHertaBridge({
+      getDreamConfigResult: { enabled: true },
+    });
+    const view = renderWithLocale(
+      <HertaBridgeProvider bridge={old.bridge}>
+        <DreamSettings />
+      </HertaBridgeProvider>,
+    );
+    await waitFor(() => expect(old.calls.getDreamConfig).toBe(1));
+    expect(view.queryByLabelText("Dream for less")).toBeNull();
+  });
+
   it("reflects the persisted value, writes on toggle, shows the restart note", async () => {
     const mock = createMockHertaBridge({
       getDreamConfigResult: { enabled: false },

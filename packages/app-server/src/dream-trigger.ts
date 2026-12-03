@@ -21,6 +21,11 @@ export interface DreamTriggerOptions {
    *  half-run as a finished episode (dream review 2026-09-22, finding 2).
    *  Never fire while this says busy. Optional for tests. */
   isBusy?: () => boolean;
+  /** Whether a pass may start now at all: false while the owner wants the
+   *  pass cheaper and the provider is in its expensive hours (DeepSeek's
+   *  peak, ADR 0088 amendment item 31). Like `isBusy`, not an attempt: the
+   *  backoff must not hold the pass past the hour it may start. Optional. */
+  mayRunNow?: () => boolean;
   /** Detached pass. The trigger never awaits its effects on the turn loop. */
   runPass: () => Promise<void>;
 }
@@ -56,6 +61,8 @@ export class DreamTrigger {
     // Not an attempt: the backoff below must not delay the pass past the
     // turn's end.
     if (this.opts.isBusy?.() === true) return;
+    // (1c) the hour the owner's cheaper tier allows (item 31).
+    if (this.opts.mayRunNow?.() === false) return;
     // (2) attempted recently — back off so a no-op pass doesn't spin each poll.
     if (t - this.lastAttempt < this.opts.minRetryMs) return;
     // Record the attempt BEFORE the expensive gates (audit BL9). It used to be

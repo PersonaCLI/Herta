@@ -26,11 +26,18 @@ export interface GeminiProviderOpts {
   /** Default 32 000 (Carbon's cap is the lowest of the three). */
   maxTokens?: number;
   maxRetries?: number;
+  /** The first retry's wait (it doubles each time). Default 500 ms. */
+  retryBaseMs?: number;
   fetchImpl?: typeof fetch;
   headersTimeoutMs?: number;
   idleTimeoutMs?: number;
   site?: string;
   onUsage?: (usage: ProviderUsage) => void;
+  /** `service_tier: "flex"` (ADR 0088 amendment item 30): half price,
+   *  minutes per call, and a call the provider may turn away (429 / 503)
+   *  — the caller's retries wait those out. The dream pass's "for less"
+   *  tier on Gemini. */
+  serviceTier?: "flex";
 }
 
 /**
@@ -56,6 +63,9 @@ export class GeminiProvider implements ProviderAdapter {
         provider: GEMINI,
         model: this.opts.model,
         ...(this.opts.site !== undefined ? { site: this.opts.site } : {}),
+        ...(this.opts.serviceTier !== undefined
+          ? { tier: this.opts.serviceTier }
+          : {}),
       },
       (stated) => this.stream(frame, signal, stated),
       this.opts.onUsage,
@@ -86,6 +96,9 @@ export class GeminiProvider implements ProviderAdapter {
       ...(parts.tools.length > 0 ? { tools: parts.tools } : {}),
       store: false,
       stream: true,
+      ...(this.opts.serviceTier !== undefined
+        ? { service_tier: this.opts.serviceTier }
+        : {}),
       generation_config: {
         ...(this.opts.thinkingLevel !== undefined
           ? { thinking_level: this.opts.thinkingLevel }
@@ -100,6 +113,9 @@ export class GeminiProvider implements ProviderAdapter {
         keyHeader: "x-goog-api-key",
         headers: { "Api-Revision": GEMINI_API_REVISION },
         maxRetries: this.opts.maxRetries ?? 0,
+        ...(this.opts.retryBaseMs !== undefined
+          ? { retryBaseMs: this.opts.retryBaseMs }
+          : {}),
         headersTimeoutMs: this.opts.headersTimeoutMs ?? 60_000,
         ...(this.opts.fetchImpl !== undefined
           ? { fetchImpl: this.opts.fetchImpl }

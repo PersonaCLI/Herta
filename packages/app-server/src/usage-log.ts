@@ -104,6 +104,8 @@ export function installUsageLog(filePath: string): () => Promise<void> {
       ...(u.source !== undefined ? { source: u.source } : {}),
       // Whose call it was and how long it took (review 2026-11-10).
       ...(u.site !== undefined ? { site: u.site } : {}),
+      // A cheaper tier says so (ADR 0088 amendment item 36).
+      ...(u.tier !== undefined ? { tier: u.tier } : {}),
       ...(u.ms !== undefined ? { ms: u.ms } : {}),
     });
   };
@@ -116,6 +118,7 @@ export function installUsageLog(filePath: string): () => Promise<void> {
       ...(f.provider !== undefined ? { provider: f.provider } : {}),
       model: f.model,
       ...(f.site !== undefined ? { site: f.site } : {}),
+      ...(f.tier !== undefined ? { tier: f.tier } : {}),
       ms: f.ms,
     });
   };

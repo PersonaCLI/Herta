@@ -126,6 +126,10 @@ export interface AppServerConfig {
   };
   readonly dream?: {
     readonly enabled?: boolean;
+    /** "Dream for less" (ADR 0088 amendment item 30): the pass on its
+     *  provider's cheaper, slower tier. Live from the next pass through
+     *  `SessionHost.setDreamCheaper`. */
+    readonly cheaper?: boolean;
     readonly idleMs?: number;
     readonly cooldownMs?: number;
     readonly minRetryMs?: number;
@@ -688,6 +692,11 @@ export interface SessionHost {
    *  finished turn, in any session, reads it — no restart. On until set.
    *  Persistence is the caller's job. */
   setComposerPredictions(enabled: boolean): void;
+  /** "Dream for less" (ADR 0088 amendment item 30): the next pass runs on
+   *  its provider's cheaper tier, and a pass under way steps aside at its
+   *  next episode once this changes (item 33). Optional: a host without a
+   *  dream pass omits it. */
+  setDreamCheaper?(enabled: boolean): void;
   /** The desktop's browser pages (ADR 0083): each session opened after this
    *  gets its own page from the provider, and the page steps with it. Null
    *  takes the provider away. OPTIONAL: a host without pages (the CLI's)

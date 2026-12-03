@@ -26,6 +26,10 @@ export type { DeepseekCompletionProviderOpts } from "./deepseek/completion-facto
 export { deepseekCompletionProvider } from "./deepseek/completion-factory.js";
 export type { DeepseekProviderOpts } from "./deepseek/factory.js";
 export { deepseekProvider } from "./deepseek/factory.js";
+export {
+  isDeepSeekOffPeak,
+  nextDeepSeekOffPeak,
+} from "./deepseek/off-peak.js";
 export type { DeepseekVisionOpts } from "./deepseek/vision-factory.js";
 export { deepseekVisionCaptioner } from "./deepseek/vision-factory.js";
 export type { DeepseekWebClientOpts } from "./deepseek/web-client.js";

@@ -174,6 +174,15 @@ export const zh = {
   // Opt-in since 2026-09-21: the pass runs while the user is away, on their
   // key — the row says so, since that is the whole reason it is a choice.
   "dream.enableDesc": "入梦会消耗 {provider} API 额度。",
+  // "Dream for less" (ADR 0088 amendment item 30): what it does for the
+  // provider the next pass runs on. Applies from the next pass.
+  "dream.cheaper": "省钱入梦",
+  "dream.cheaperDescDeepseek":
+    "只在 DeepSeek 的闲时入梦（工作日 UTC 01:00–04:00、06:00–10:00 以外），费用减半。",
+  "dream.cheaperDescGemini":
+    "每次调用走 Gemini 的 flex 档，费用减半，一次要等几分钟；忙时被拒会稍后再试。",
+  "dream.cheaperDescOpenai":
+    "每次调用走 GPT 的后台模式（2 小时内完成），省三成；这一档 OpenAI 会暂存请求数据一段时间。",
   // A refusal or a suspension ended a pass (ADR 0088 amendment item 28).
   "dream.stoodDownRefusal":
     "{provider} 拒绝了一次入梦请求，这一轮已停下。入梦改回 DeepSeek Pro，直到你在「模型」里重新选择。",

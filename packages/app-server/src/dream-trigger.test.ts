@@ -61,6 +61,26 @@ describe("DreamTrigger", () => {
     expect(runPass).toHaveBeenCalledTimes(1);
   });
 
+  it("waits for the hour the cheaper tier allows, without spending its backoff on it (ADR 0088 amendment item 31)", async () => {
+    let offPeak = false;
+    const material = vi.fn(() => true);
+    const { trig, runPass, clock } = setup({
+      mayRunNow: () => offPeak,
+      hasEnoughMaterial: material,
+    });
+    trig.noteActivity();
+    clock.t = 500;
+    await trig.tick();
+    expect(runPass).not.toHaveBeenCalled();
+    expect(material).not.toHaveBeenCalled();
+    // The peak ends a moment later: the next tick fires, inside what would
+    // have been the retry backoff.
+    offPeak = true;
+    clock.t = 600;
+    await trig.tick();
+    expect(runPass).toHaveBeenCalledTimes(1);
+  });
+
   it("fires once idle, never-run, and material is present", async () => {
     const { trig, runPass, clock } = setup();
     trig.noteActivity(); // lastActivity = 0

@@ -20,12 +20,25 @@ const PROVIDER_NAME: Record<ProviderId, MessageKey> = {
   gemini: "keys.provider.gemini",
 };
 
+/** What "dream for less" does on each provider (ADR 0088 amendment item
+ *  30). Claude has no dream role. */
+const CHEAPER_DESC: Record<ProviderId, MessageKey> = {
+  deepseek: "dream.cheaperDescDeepseek",
+  anthropic: "dream.cheaperDescDeepseek",
+  openai: "dream.cheaperDescOpenai",
+  gemini: "dream.cheaperDescGemini",
+};
+
 export function DreamSettings(): JSX.Element {
   const t = useT();
   const { bridge } = useHertaBridge();
   // Whose quota the next pass uses, and a stand-down in force (ADR 0088
   // amendment items 23, 28): main says both on a read.
   const [provider, setProvider] = useState<ProviderId>("deepseek");
+  // "Dream for less" (item 30): null until main says, so a bridge from
+  // before it shows no row.
+  const [cheaper, setCheaper] = useState<boolean | null>(null);
+  const [cheaperFailed, setCheaperFailed] = useState(false);
   const [stoodDown, setStoodDown] = useState<DreamConfig["stoodDown"]>();
   // The last-known value on the first frame (settings-snapshot.ts); OFF —
   // Dream is opt-in (2026-09-21) — only when nothing has been read yet.
@@ -56,6 +69,7 @@ export function DreamSettings(): JSX.Element {
           setInitial(c.running ?? c.enabled);
           setProvider(c.provider ?? "deepseek");
           setStoodDown(c.stoodDown);
+          setCheaper(c.cheaper ?? null);
         }
       },
       () => {
@@ -80,6 +94,15 @@ export function DreamSettings(): JSX.Element {
 
   const changed = initial !== null && enabled !== initial;
 
+  const onCheaper = (next: boolean): void => {
+    setCheaper(next);
+    setCheaperFailed(false);
+    void bridge.setSetting("dream", { cheaper: next }).catch(() => {
+      setCheaper(!next);
+      setCheaperFailed(true);
+    });
+  };
+
   return (
     <>
       <p className="settings-intro">{t("dream.intro")}</p>
@@ -96,6 +119,24 @@ export function DreamSettings(): JSX.Element {
           />
         }
       />
+      {cheaper !== null && (
+        <SettingRow
+          title={t("dream.cheaper")}
+          description={t(CHEAPER_DESC[provider], {
+            provider: t(PROVIDER_NAME[provider]),
+          })}
+          control={
+            <Toggle
+              checked={cheaper}
+              ariaLabel={t("dream.cheaper")}
+              onChange={onCheaper}
+            />
+          }
+        />
+      )}
+      {cheaperFailed && (
+        <p className="settings-note">{t("common.couldntSave")}</p>
+      )}
       {stoodDown !== undefined && (
         <p className="settings-note">
           {t(

@@ -46,8 +46,13 @@ export interface AdapterJsonClientOptions {
   readonly keys: { readonly openai?: string; readonly gemini?: string };
   /** Cuts every call (the host's dispose). */
   readonly signal?: AbortSignal;
+  /** "Dream for less" (ADR 0088 amendment item 30): Gemini's flex tier,
+   *  GPT's background mode with the `2h` window. */
+  readonly cheaper?: boolean;
   /** Test seam: the adapter a call at `effort` goes through. */
   readonly adapterFor?: (effort: ReasoningEffort) => ProviderAdapter;
+  /** Test seam: the transport the built adapters use. */
+  readonly fetchImpl?: typeof fetch;
 }
 
 /** Why a dream client stopped sending: the provider declined or suspended. */
@@ -60,6 +65,16 @@ export interface DreamProviderStop {
  *  connection), as Herta's chat providers have: the pass retries nothing
  *  itself, and a failed call aborts it. */
 const DREAM_RETRIES = 2;
+
+/** Gemini's flex tier turns a call away with a 429 or 503 when it is busy
+ *  (seen live 2026-12-03: a 503, "high demand"). Waited out three times
+ *  over about ten minutes (80 s, 160 s, 320 s, give or take), then the pass
+ *  stops as on any transport failure, the episode not consumed (item 32). A
+ *  flex call may take up to 15 minutes, so its deadlines are longer than a
+ *  standard call's. */
+const FLEX_RETRIES = 3;
+const FLEX_RETRY_BASE_MS = 80_000;
+const FLEX_DEADLINE_MS = 16 * 60_000;
 
 export class AdapterJsonClient implements DeepSeekClient {
   /** Set by a refusal or a suspension; every later call throws. */
@@ -119,14 +134,25 @@ function buildAdapter(
         effort: gptEffort(effort),
         maxRetries: DREAM_RETRIES,
         site: "dream",
+        ...(opts.cheaper === true ? { background: { window: "2h" } } : {}),
+        ...(opts.fetchImpl !== undefined ? { fetchImpl: opts.fetchImpl } : {}),
       });
     case "gemini":
       return geminiProvider({
         apiKey: opts.keys.gemini ?? "",
         model,
         thinkingLevel: geminiThinkingLevel(model, effort),
-        maxRetries: DREAM_RETRIES,
         site: "dream",
+        ...(opts.cheaper === true
+          ? {
+              serviceTier: "flex",
+              maxRetries: FLEX_RETRIES,
+              retryBaseMs: FLEX_RETRY_BASE_MS,
+              headersTimeoutMs: FLEX_DEADLINE_MS,
+              idleTimeoutMs: FLEX_DEADLINE_MS,
+            }
+          : { maxRetries: DREAM_RETRIES }),
+        ...(opts.fetchImpl !== undefined ? { fetchImpl: opts.fetchImpl } : {}),
       });
     default:
       throw new Error(`dream: ${model} is not a GPT or Gemini model`);

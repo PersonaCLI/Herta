@@ -67,6 +67,30 @@ describe("installUsageLog", () => {
     expect(rows[1]).toMatchObject({ endpoint: "chat", source: "dream" });
   });
 
+  it("a call on a cheaper tier says which, on its usage line and on its call note (ADR 0088 amendment item 36)", async () => {
+    const file = join(dir, "usage.jsonl");
+    const uninstall = installUsageLog(file);
+    reportProviderUsage(call(1));
+    reportProviderUsage({ ...call(2), site: "dream", tier: "flex" });
+    reportProviderFailure({
+      endpoint: "chat",
+      provider: "openai",
+      model: "gpt-6.2-sol",
+      site: "dream",
+      tier: "background 2h",
+      outcome: "stall",
+      ms: 10,
+    });
+    await uninstall();
+    const rows = readFileSync(file, "utf8")
+      .trimEnd()
+      .split("\n")
+      .map((l) => JSON.parse(l));
+    expect(rows[0]).not.toHaveProperty("tier");
+    expect(rows[1]).toMatchObject({ site: "dream", tier: "flex" });
+    expect(rows[2]).toMatchObject({ note: "call", tier: "background 2h" });
+  });
+
   it("writes a run's and a turn's measurements beside the calls, told apart by `note` (long-run study item 6)", async () => {
     const file = join(dir, "usage.jsonl");
     const uninstall = installUsageLog(file);

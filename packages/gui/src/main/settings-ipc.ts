@@ -56,6 +56,7 @@ import {
   DEFAULT_ACTOR_MODEL,
   DEFAULT_BACKEND_MODEL,
   DEFAULT_PREDICTION_MODEL,
+  dreamCheaper,
   dreamEnabled,
   dreamStoodDown,
   effectiveModels,
@@ -231,6 +232,7 @@ export function settingRows(deps: SettingsIpcDeps): SettingRows {
         return {
           enabled: dreamEnabled(s),
           ...(running !== undefined ? { running } : {}),
+          cheaper: dreamCheaper(s),
           provider: providerOf(chosenDreamModel(s, keyed)),
           ...(stood !== undefined && isProviderId(stood.provider)
             ? {
@@ -240,11 +242,24 @@ export function settingRows(deps: SettingsIpcDeps): SettingRows {
         };
       },
       set: async (value) => {
-        const cfg = value as { enabled: boolean };
+        // Each field as it comes: the enable switch applies at the next
+        // start, "dream for less" from the next pass (ADR 0088 amendment
+        // item 30), so the pane writes them one at a time.
+        const cfg = value as { enabled?: unknown; cheaper?: unknown };
+        const enabled =
+          typeof cfg.enabled === "boolean" ? cfg.enabled : undefined;
+        const cheaper =
+          typeof cfg.cheaper === "boolean" ? cfg.cheaper : undefined;
+        if (enabled === undefined && cheaper === undefined) return;
         await updateAppSettings(workspaceRoot(), (s) => ({
           ...s,
-          dream: { ...s.dream, enabled: cfg.enabled },
+          dream: {
+            ...s.dream,
+            ...(enabled !== undefined ? { enabled } : {}),
+            ...(cheaper !== undefined ? { cheaper } : {}),
+          },
         }));
+        if (cheaper !== undefined) deps.host()?.setDreamCheaper?.(cheaper);
       },
     },
     // Settings → Coprocessor: backend reasoning effort. It applies from

@@ -41,6 +41,8 @@ export interface DreamStoodDown {
 export interface AppSettings {
   readonly dream?: {
     readonly enabled?: boolean;
+    /** "Dream for less" (ADR 0088 amendment item 30). Off unless chosen. */
+    readonly cheaper?: boolean;
     readonly stoodDown?: DreamStoodDown;
   };
   readonly backend?: {
@@ -175,6 +177,12 @@ export function effectiveModels(
  */
 export function dreamEnabled(settings: AppSettings): boolean {
   return settings.dream?.enabled ?? false;
+}
+
+/** Whether the dream pass runs on its provider's cheaper tier (ADR 0088
+ *  amendment item 30). Off unless the owner chose it. */
+export function dreamCheaper(settings: AppSettings): boolean {
+  return settings.dream?.cheaper === true;
 }
 
 function settingsPath(workspaceRoot: string): string {

@@ -1,6 +1,6 @@
 import type { BackendPromptFrame, Message, ProviderEvent } from "@herta/core";
 import { describe, expect, it } from "vitest";
-import type { ProviderUsage } from "../usage.js";
+import { type ProviderUsage, setProviderUsageSink } from "../usage.js";
 import { GeminiProvider } from "./provider.js";
 import { mapGeminiStream } from "./stream.js";
 import { toGeminiRequest } from "./translate.js";
@@ -305,5 +305,68 @@ describe("GeminiProvider", () => {
       /temperature|top_p|top_k/,
     );
     expect(p.provider).toBe("gemini");
+  });
+});
+
+describe("Gemini's flex tier for the dream pass (ADR 0088 amendment items 30, 32)", () => {
+  it("asks for service_tier flex, waits out a busy 503, and logs the tier", async () => {
+    const bodies: Record<string, unknown>[] = [];
+    let calls = 0;
+    const sse = [
+      {
+        event_type: "step.delta",
+        index: 0,
+        delta: { type: "text", text: "{}" },
+      },
+      {
+        event_type: "interaction.completed",
+        interaction: {
+          status: "completed",
+          usage: { total_input_tokens: 10, total_output_tokens: 2 },
+        },
+      },
+    ]
+      .map((e) => `event: ${e.event_type}\ndata: ${JSON.stringify(e)}\n\n`)
+      .join("");
+    const fetchImpl = (async (_url: unknown, init?: RequestInit) => {
+      bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+      calls += 1;
+      if (calls === 1) {
+        return Response.json(
+          { error: { message: "high demand", code: "service_unavailable" } },
+          { status: 503 },
+        );
+      }
+      return new Response(sse, {
+        status: 200,
+        headers: { "content-type": "text/event-stream" },
+      });
+    }) as typeof fetch;
+    const tiers: (string | undefined)[] = [];
+    setProviderUsageSink((u) => tiers.push(u.tier));
+    try {
+      const p = new GeminiProvider({
+        apiKey: "k",
+        model: MODEL,
+        fetchImpl,
+        serviceTier: "flex",
+        maxRetries: 3,
+        retryBaseMs: 1,
+        site: "dream",
+      });
+      const out: ProviderEvent[] = [];
+      for await (const ev of p.streamChat(
+        frame([{ role: "user", text: "go", ts: T }]),
+        new AbortController().signal,
+      )) {
+        out.push(ev);
+      }
+      expect(out.at(-1)).toEqual({ type: "finish", reason: "stop" });
+      expect(calls).toBe(2);
+      expect(bodies[0]).toMatchObject({ service_tier: "flex", store: false });
+      expect(tiers).toEqual(["flex"]);
+    } finally {
+      setProviderUsageSink(undefined);
+    }
   });
 });

@@ -19,6 +19,7 @@ import { useHertaBridge } from "../../context/HertaBridgeContext.js";
 import { useSessionSelector } from "../../hooks/useSessionSelector.js";
 import { useLocale, useT } from "../../i18n/LocaleProvider.js";
 import { OVERLAY_Z, useModalOverlay } from "../../lib/overlay-stack.js";
+import { afterMotion, DUR, EASE } from "../../styles/motion.js";
 import {
   PAGE_TAB_PATH,
   useFileViewerOpen,
@@ -629,11 +630,10 @@ function FlowOpened(props: {
     // read as a smear; at the row's width it simply recedes as it fades.
     const k = from.width / to.width;
     root.classList.add("is-closing");
-    card.style.transition =
-      "transform 380ms var(--flow-spring), opacity 320ms ease";
+    card.style.transition = `transform ${DUR.slow}ms ${EASE.standard}, opacity ${DUR.slow}ms ${EASE.standard}`;
     card.style.transform = `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${k})`;
     card.style.opacity = "0.4";
-    const id = window.setTimeout(onClosed, 360);
+    const id = window.setTimeout(onClosed, afterMotion(DUR.slow));
     return () => window.clearTimeout(id);
   }, [props.closing, props.from]);
   useLayoutEffect(() => {

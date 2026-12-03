@@ -11,6 +11,7 @@ import {
 import { createPortal } from "react-dom";
 import { useT } from "../../i18n/LocaleProvider.js";
 import { OVERLAY_Z, useModalOverlay } from "../../lib/overlay-stack.js";
+import { DUR } from "../../styles/motion.js";
 import {
   getHoverTip,
   hideHoverTip,
@@ -113,7 +114,7 @@ function CopyPathButton(props: { readonly path: string }): JSX.Element {
 /** Leave-animation duration; keep in sync with the `cardMenuOut` keyframe in
  *  reference-ux.css. The menu stays mounted this long after closing so the exit
  *  animation can play, then unmounts. */
-const MENU_EXIT_MS = 120;
+const MENU_EXIT_MS = DUR.fast;
 
 export interface CardMenuProps {
   readonly cardKind: CardKind;

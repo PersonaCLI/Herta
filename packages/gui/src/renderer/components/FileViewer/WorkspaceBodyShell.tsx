@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { DUR } from "../../styles/motion.js";
 import { FileViewerPanel } from "./FileViewerPanel.js";
 import { useFileViewerState } from "./file-viewer-context.js";
 
@@ -15,7 +16,7 @@ import { useFileViewerState } from "./file-viewer-context.js";
  *  own end event; the timer floor below covers the cases that fire none
  *  (reduced motion runs no transition; a divider drag mid-slide cancels
  *  it). */
-export const DOCK_SLIDE_MS = 800;
+export const DOCK_SLIDE_MS = DUR.morph;
 /** The floor sits well past the slide: a busy main thread delays the grid
  *  transition's end, and dropping a hold before the track has reached its
  *  rest would snap the rail into a half-open slot — the very glitch the

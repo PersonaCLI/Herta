@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { useHertaBridge } from "../../context/HertaBridgeContext.js";
 import { useT } from "../../i18n/LocaleProvider.js";
+import { DUR } from "../../styles/motion.js";
 
 /** Exit-animation duration; keep in sync with the `connectOut` keyframe. */
-export const CONNECT_EXIT_MS = 200;
+export const CONNECT_EXIT_MS = DUR.fast;
 
 export interface ConnectStationProps {
   /** True while the session is disconnected. When it flips false, the button

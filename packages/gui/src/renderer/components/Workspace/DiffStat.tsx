@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { DUR } from "../../styles/motion.js";
 
 /** The magnitude of one patch, or the honest absence of one. */
 export type DiffStatValue =
@@ -9,7 +10,7 @@ export type DiffStatValue =
 
 /** How long the digits take to reach their value. Long enough to read as
  *  accumulation, short enough that a row is never stale when the eye lands. */
-const COUNT_MS = 460;
+const COUNT_MS = DUR.slower;
 
 /** How old a block can be and still count as a LIVE append. Same window as
  *  the live-attach entrance gate in ActivityBlock: a live projection is

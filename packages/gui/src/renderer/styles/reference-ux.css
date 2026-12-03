@@ -108,23 +108,11 @@
   --ink-a70: color-mix(in srgb, var(--tint) 70%, transparent);
   --glass-a34: color-mix(in srgb, var(--glass) 34%, transparent);
   --glass-a44: color-mix(in srgb, var(--glass) 44%, transparent);
-  /* ── Motion vocabulary (2026-07-11) ────────────────────────────────────
-     Shared easing + duration tokens. Every migrated rule keeps its exact
-     previous computed value (pure aliasing; the one exception: two
-     near-duplicate `.2,.8,.2,1` curves were normalized onto the signature
-     curve — imperceptible at their 200ms durations). New animation work
-     picks from these instead of minting new magic numbers. Duration bands
-     for new work: ~120–180ms micro (hovers, small fades), ~200–320ms
-     standard (panel enters/exits), 400–800ms signature morphs. Durations
-     NOT tokenized below are deliberate one-off tunings or are mirrored by
-     JS timing constants — do not force-fit them onto tokens. */
-  --ease-signature: cubic-bezier(0.2, 0.85, 0.2, 1); /* the house morph curve */
-  --ease-pop: cubic-bezier(0.16, 1, 0.3, 1); /* fast-out entrance */
-  --ease-out-soft: cubic-bezier(0.22, 0.61, 0.36, 1); /* gentle decelerate */
-  --ease-accel: cubic-bezier(0.4, 0, 1, 1); /* exit accelerate */
-  --ease-overshoot: cubic-bezier(0.34, 1.3, 0.5, 1); /* playful swap-in */
-  --dur-micro: 140ms;
-  --dur-morph: 800ms; /* the connect/disconnect signature move */
+  /* Motion lives in tokens.css (ADR 0089, slice 3): five durations, four
+     curves, three loops, and styles/motion.ts holds the same numbers for
+     code. What still names its own length does so on purpose — the device
+     card's state rhythms, the morph's own steps and the owner's tuned
+     pieces (each says why beside it); motion.test.ts counts them. */
   /* The record's LEFT EDGE — where Herta's bubbles and the 系统 /
      差分协处理器 activity rows both begin. One token because they drifted
      apart: the bubble carried a 34px gutter from the lifted UX_v5
@@ -366,7 +354,7 @@ button,
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  transition: padding 220ms ease, border-color 220ms ease, margin 220ms ease;
+  transition: padding var(--dur-base) var(--ease-standard), border-color var(--dur-base) var(--ease-standard), margin var(--dur-base) var(--ease-standard);
 }
 /* `.sidebar > .sidebar-list` (not a bare `.sidebar-list`) so this wins the
    `transition` property over the equal-specificity `.sidebar > *` collapse rule
@@ -401,9 +389,9 @@ button,
     transparent 100%
   );
   transition:
-    opacity 150ms ease,
-    --fog-top-h 180ms ease,
-    --fog-bottom-h 180ms ease;
+    opacity var(--dur-fast) var(--ease-standard),
+    --fog-top-h var(--dur-base) var(--ease-standard),
+    --fog-bottom-h var(--dur-base) var(--ease-standard);
 }
 .sidebar-list::-webkit-scrollbar {
   display: none;
@@ -428,7 +416,7 @@ button,
   font-size: 15px;
   text-align: left;
   cursor: pointer;
-  transition: background var(--dur-micro) ease;
+  transition: background var(--dur-fast) var(--ease-standard);
 }
 .sidebar-settings:hover {
   background: var(--wash-2);
@@ -451,17 +439,17 @@ button,
    than the slide so the clipping reads as a dissolve, not a guillotine. */
 .sidebar > * {
   width: var(--sidebar-content-w);
-  transition: opacity 150ms ease, visibility 0s;
+  transition: opacity var(--dur-fast) var(--ease-standard), visibility 0s;
 }
 /* Hidden once faded (ADR 0082 §11): at opacity 0 alone the cards were still
    in the Tab order, invisible. Visible again at once on expand. */
 .app.sidebar-collapsed .sidebar > * {
   opacity: 0;
   visibility: hidden;
-  transition: opacity 150ms ease, visibility 0s linear 150ms;
+  transition: opacity var(--dur-fast) var(--ease-standard), visibility 0s var(--dur-fast);
 }
 .app {
-  transition: grid-template-columns 220ms ease;
+  transition: grid-template-columns var(--dur-base) var(--ease-standard);
 }
 .app.sidebar-collapsed {
   grid-template-columns: 0 1fr;
@@ -519,15 +507,15 @@ button,
      the border-radius cutouts, which then read as square grey corner notches
      (seen live 2026-06-13). The old card needed the clip for its rounded
      chrome; flattened, nothing requires it: the conversation clips itself,
-     and the suppressed composer's slide-down is covered by its 0.18s opacity
-     fade. */
+     and the suppressed composer's slide-down is covered by its opacity fade
+     (base). */
 }
 /* Session title reveal — fade the placeholder out, then typewriter the title. */
 .title-text{display:inline}
 @keyframes hertaTitleFadeOut{from{opacity:1}to{opacity:0}}
-.title-fade-out{animation:hertaTitleFadeOut 220ms ease forwards}
+.title-fade-out{animation: hertaTitleFadeOut var(--dur-base) var(--ease-in) forwards}
 @keyframes hertaCaretBlink{0%,100%{opacity:.55}50%{opacity:0}}
-.title-caret{display:inline-block;margin-left:2px;font-weight:400;color:currentColor;animation:hertaCaretBlink 850ms steps(1,end) infinite}
+.title-caret{display:inline-block;margin-left:2px;font-weight:400;color:currentColor;animation: hertaCaretBlink var(--loop-pulse) steps(1,end) infinite}
 @media(prefers-reduced-motion:reduce){.title-fade-out{animation:none}.title-caret{animation:none;opacity:0}}
 .workspace-body{
   min-height:0;
@@ -698,8 +686,8 @@ button,
     transparent 100%
   );
   transition:
-    --fog-top-h 180ms ease,
-    --fog-bottom-h 180ms ease;
+    --fog-top-h var(--dur-base) var(--ease-standard),
+    --fog-bottom-h var(--dur-base) var(--ease-standard);
 }
 .conversation.has-fog-top {
   --fog-top-h: 44px;
@@ -738,8 +726,8 @@ button,
   transform: translate(-50%, 8px);
   pointer-events: none;
   transition:
-    opacity 0.2s var(--ease-pop),
-    transform 0.2s var(--ease-pop);
+    opacity var(--dur-base) var(--ease-out),
+    transform var(--dur-base) var(--ease-out);
 }
 .jump-to-latest.is-open {
   opacity: 1;
@@ -773,8 +761,8 @@ button,
   font-size: 12px;
   cursor: pointer;
   transition:
-    background var(--dur-micro) ease,
-    color var(--dur-micro) ease;
+    background var(--dur-fast) var(--ease-standard),
+    color var(--dur-fast) var(--ease-standard);
 }
 /* Its mirror at the BOTTOM of a window that stands away from the live end
    (a far jump): the room goes above it instead. */
@@ -806,11 +794,11 @@ button,
   z-index: 3;
   /* The rail had no entrance: React mints it in its final state the moment a
      second topic exists, so it appeared between one frame and the next — next
-     to a gutter that now eases open over 220ms, that read as half-animated
+     to a gutter that now eases open over base (200 ms), that read as half-animated
      (2026-07-30). Fades in over the same window so the ticks arrive WITH the
      room being made for them. Same @starting-style shape the plan strip uses;
      opacity only, so nothing about the tick geometry moves. */
-  transition: opacity 220ms var(--ease-out-soft);
+  transition: opacity var(--dur-base) var(--ease-standard);
 }
 @starting-style {
   .topic-rail {
@@ -835,7 +823,7 @@ button,
      making room, short enough not to hold up the reply landing in it. Padding
      is a layout property, so this DOES reflow — but only the flow's own width,
      once, and the alternative is the instant jump. */
-  transition: padding-left 220ms var(--ease-out-soft);
+  transition: padding-left var(--dur-base) var(--ease-standard);
 }
 /* The gutter itself: only when the centered flow's natural margin can't
    absorb the rail. */
@@ -887,8 +875,8 @@ button,
   border-radius: 999px;
   background: var(--ink-a22);
   transition:
-    width 140ms var(--ease-out-soft),
-    background 140ms ease;
+    width var(--dur-fast) var(--ease-standard),
+    background var(--dur-fast) var(--ease-standard);
 }
 .topic-rail__tick:hover .topic-rail__line,
 .topic-rail__tick:focus-visible .topic-rail__line {
@@ -932,9 +920,9 @@ button,
   opacity: 0;
   transform: translateX(-6px);
   transition:
-    opacity 160ms var(--ease-pop),
-    transform 160ms var(--ease-pop),
-    top 140ms var(--ease-out-soft);
+    opacity var(--dur-base) var(--ease-out),
+    transform var(--dur-base) var(--ease-out),
+    top var(--dur-fast) var(--ease-standard);
 }
 .topic-rail__card.is-open {
   opacity: 1;
@@ -1017,7 +1005,7 @@ button,
   margin: 0 0 26px;
 }
 /* Long-session layout cost (user 2026-07-12: toggling the sidebar on a
-   240-block session lagged visibly vs short ones — the 220ms grid-column
+   240-block session lagged visibly vs short ones — the 200ms grid-column
    animation re-lays-out and re-WRAPS every row on every frame, and the
    same storm hits the connect morph and composer-height moves). With
    content-visibility, off-screen rows skip layout and paint entirely, so
@@ -1073,7 +1061,7 @@ button,
 .herta-bubble {
   /* FIXED wrap measure (bug 2026-07-09): this was min(76%, 630px), but the
      conversation column's width ANIMATES (the 800ms rail slide-in on
-     connect, the 220ms sidebar collapse — both transition
+     connect, the 200ms sidebar collapse — both transition
      grid-template-columns), and a %-based max-width makes the text
      re-wrap live through the whole animation ("lines changing" on cold
      start / sidebar toggle). A fixed measure keeps the wrap stable
@@ -1194,7 +1182,7 @@ button,
   padding-top: 5px;
   opacity: 0;
   pointer-events: none; /* hidden row never intercepts gap clicks/scroll */
-  transition: opacity var(--dur-micro) ease;
+  transition: opacity var(--dur-fast) var(--ease-standard);
 }
 .user-row .message-actions {
   right: 0;
@@ -1219,7 +1207,7 @@ button,
   background: transparent;
   color: var(--muted-3);
   cursor: pointer;
-  transition: background 130ms ease, color 130ms ease;
+  transition: background var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard);
 }
 .message-rewind:hover {
   background: var(--wash-3);
@@ -1266,7 +1254,7 @@ button,
   background: transparent;
   color: var(--muted-3);
   cursor: pointer;
-  transition: background 130ms ease, color 130ms ease;
+  transition: background var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard);
 }
 .message-copy:hover {
   background: var(--wash-3);
@@ -1303,7 +1291,7 @@ button,
 }
 .message-row.is-withdrawing,
 .activity-line-group.is-withdrawing {
-  animation: rewind-withdraw 220ms ease forwards;
+  animation: rewind-withdraw var(--dur-base) var(--ease-in) forwards;
   pointer-events: none;
 }
 .system-row,
@@ -1550,7 +1538,7 @@ button,
   border-radius: 10px;
   background: var(--card-solid);
   box-shadow: var(--shadow-3);
-  animation: mentions-in 140ms var(--ease-pop) both;
+  animation: mentions-in var(--dur-base) var(--ease-out) both;
 }
 .composer-chip-menu--sub {
   left: 100%;
@@ -1693,9 +1681,9 @@ button.message-chip:hover {
   cursor: pointer;
   opacity: 0;
   transition:
-    opacity 0.12s ease,
-    color 0.12s ease,
-    background 0.12s ease;
+    opacity var(--dur-fast) var(--ease-standard),
+    color var(--dur-fast) var(--ease-standard),
+    background var(--dur-fast) var(--ease-standard);
 }
 .activity-step__remove svg {
   display: block;
@@ -1762,12 +1750,12 @@ button.message-chip:hover {
   width: 0;
   border-radius: inherit;
   background: color-mix(in srgb, var(--banzhuan-led) 78%, transparent);
-  transition: width 240ms var(--ease-out-soft);
+  transition: width var(--dur-base) var(--ease-standard);
 }
 /* The real row that replaced a placeholder: the full line fades AND folds,
    so the row settles at its final height instead of losing 5px later. */
 .activity-step__progress.is-finishing {
-  animation: attach-progress-finish 300ms ease forwards;
+  animation: attach-progress-finish var(--dur-slow) var(--ease-standard) forwards;
 }
 @keyframes attach-progress-finish {
   from {
@@ -1810,9 +1798,9 @@ button.message-chip:hover {
   color: var(--muted-3);
   cursor: pointer;
   transition:
-    color 0.15s ease,
-    background 0.15s ease,
-    opacity 0.15s ease;
+    color var(--dur-fast) var(--ease-standard),
+    background var(--dur-fast) var(--ease-standard),
+    opacity var(--dur-fast) var(--ease-standard);
 }
 .composer-attach svg {
   width: 16px;
@@ -1857,8 +1845,8 @@ button.message-chip:hover {
      send ↔ stop morph (turn start re-enables the button), so it must ease
      with the glyph cross-fade rather than snap. */
   transition:
-    opacity 0.15s,
-    background 0.2s ease;
+    opacity var(--dur-fast) var(--ease-standard),
+    background var(--dur-base) var(--ease-standard);
 }
 /* The arrow is DRAWN (SendArrowIcon), not the ↑ text character — font
    metrics rendered the character thin and small inside the circle and
@@ -1898,8 +1886,8 @@ button.message-chip:hover {
   display: grid;
   place-items: center;
   transition:
-    opacity 180ms ease,
-    transform 180ms ease;
+    opacity var(--dur-base) var(--ease-standard),
+    transform var(--dur-base) var(--ease-standard);
 }
 .composer-send__glyph--send {
   opacity: 1;
@@ -1949,7 +1937,7 @@ button.message-chip:hover {
   vertical-align: -0.12em;
   background: currentColor;
   opacity: 0.6;
-  animation: streaming-caret-pulse 1.1s ease-in-out infinite;
+  animation: streaming-caret-pulse var(--loop-pulse) ease-in-out infinite;
 }
 @keyframes streaming-caret-pulse {
   0%,
@@ -2205,10 +2193,10 @@ button.agent-preview {
   color: var(--ink-3);
   z-index: 10;
   transform-origin: top right;
-  animation: cardMenuIn 130ms var(--ease-out-soft) both;
+  animation: cardMenuIn var(--dur-base) var(--ease-out) both;
 }
 .card-menu-tooltip.is-leaving {
-  animation: cardMenuOut 120ms ease both;
+  animation: cardMenuOut var(--dur-fast) var(--ease-in) both;
   pointer-events: none;
 }
 /* The menu escapes the card (2026-09-17): `.device-card` clips its overflow
@@ -2293,7 +2281,7 @@ button.agent-preview {
   text-decoration: underline;
   text-decoration-color: var(--ink-a22);
   text-underline-offset: 2px;
-  transition: color 130ms ease, text-decoration-color 130ms ease;
+  transition: color var(--dur-fast) var(--ease-standard), text-decoration-color var(--dur-fast) var(--ease-standard);
 }
 .card-menu-path.is-action:hover {
   color: var(--accent-blue);
@@ -2317,7 +2305,7 @@ button.agent-preview {
   background: transparent;
   color: var(--muted-3);
   cursor: pointer;
-  transition: background 130ms ease, color 130ms ease;
+  transition: background var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard);
 }
 .card-menu-copy:hover {
   background: var(--ink-a06);
@@ -2512,8 +2500,8 @@ button.agent-preview {
   color: var(--muted);
   stroke-width: 1.5;
   transition:
-    color 120ms ease,
-    stroke-width 120ms ease;
+    color var(--dur-fast) var(--ease-standard),
+    stroke-width var(--dur-fast) var(--ease-standard);
 }
 .sidebar-header-icon:hover .sidebar-header-icon-svg,
 .sidebar-header-icon:focus-visible .sidebar-header-icon-svg,
@@ -2590,10 +2578,10 @@ button.agent-preview {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  /* Fade in sync with the sidebar collapse (same 220ms): while the sidebar is
+  /* Fade in sync with the sidebar collapse (same base length): while the sidebar is
      open the title is redundant with the highlighted session card, so it fades
      out; it fades back in as the sidebar slides closed (user 2026-06-14). */
-  transition: opacity 220ms ease;
+  transition: opacity var(--dur-base) var(--ease-standard);
 }
 .topbar-title.is-tucked {
   opacity: 0;
@@ -2639,7 +2627,7 @@ button.agent-preview {
   max-height: 0;
   margin-bottom: 0;
   overflow: hidden;
-  transition: max-height 200ms ease, margin-bottom 200ms ease, opacity 150ms ease;
+  transition: max-height var(--dur-base) var(--ease-standard), margin-bottom var(--dur-base) var(--ease-standard), opacity var(--dur-fast) var(--ease-standard);
 }
 .sidebar-search-wrap.is-open {
   max-height: 38px;
@@ -2650,7 +2638,7 @@ button.agent-preview {
    bottom to a straight line under its still-rounded top — it read as a
    rectangle sliding up over the input). The inner compresses toward its
    top (scaleY, origin top) so the field keeps its own rounded shape at
-   BOTH edges as it goes, and the fast opacity fade (120ms out vs the
+   BOTH edges as it goes, and the fast opacity fade (fast, 140ms, out vs the
    wrap's 200ms height) guarantees the residual clip line is never seen.
    On open the order flips: the field is already near-full shape as it
    fades in under the growing clip. Reduced motion: none of this — the
@@ -2660,12 +2648,12 @@ button.agent-preview {
   transform-origin: top center;
   transform: scaleY(0.55);
   opacity: 0;
-  transition: transform 200ms ease, opacity 120ms ease;
+  transition: transform var(--dur-base) var(--ease-standard), opacity var(--dur-fast) var(--ease-in);
 }
 .sidebar-search-wrap.is-open .sidebar-search-inner {
   transform: none;
   opacity: 1;
-  transition: transform 200ms ease, opacity 160ms ease 30ms;
+  transition: transform var(--dur-base) var(--ease-standard), opacity var(--dur-fast) var(--ease-out) 30ms;
 }
 
 /* ── Slice 4: bootstrap error panel ─────────────────────────────── */
@@ -2727,7 +2715,7 @@ button.agent-preview {
 
 .workspace-footer {
   position: relative;
-  transition: opacity 280ms ease;
+  transition: opacity 280ms var(--ease-standard);
 }
 /* Herta's tide wave living at the composer's floor (glass-wave merge,
    2026-07-05). Inside the composer it tracks composer width when the
@@ -2757,7 +2745,7 @@ button.agent-preview {
      flips instantly, which is exactly its contract. visibility:hidden keeps
      layout, so the morph's footer-rect measurement is unaffected. */
   visibility: hidden;
-  transition: opacity 280ms ease, visibility 0s linear 280ms;
+  transition: opacity 280ms var(--ease-standard), visibility 0s linear 280ms;
 }
 /* Skip the INVISIBLE composer's per-frame layout while the disconnect grid
    collapse animates (user 2026-07-13: fullscreen frame drops in the morph's
@@ -2790,8 +2778,8 @@ button.agent-preview {
    until the clone hands off. */
 .workspace.is-reconnecting .workspace-footer {
   transition:
-    opacity 0.3s ease 0.4s,
-    transform 0.46s var(--ease-signature) 0.4s;
+    opacity var(--dur-slow) var(--ease-standard) calc(var(--dur-morph) / 2),
+    transform 0.46s var(--ease-signature) calc(var(--dur-morph) / 2);
 }
 .app.is-disconnected .workspace.is-reconnecting .workspace-footer {
   /* Start fully BELOW the app's bottom edge (clipped by .app overflow:hidden),
@@ -2914,9 +2902,9 @@ button.agent-preview {
     width var(--dur-morph) var(--ease-signature),
     height var(--dur-morph) var(--ease-signature),
     border-radius var(--dur-morph) var(--ease-signature),
-    border-color 480ms ease,
-    background 560ms ease,
-    box-shadow 560ms ease,
+    border-color 480ms var(--ease-standard),
+    background 560ms var(--ease-standard),
+    box-shadow 560ms var(--ease-standard),
     opacity 0.16s linear;
   will-change: left, top, width, height;
 }
@@ -2943,7 +2931,7 @@ button.agent-preview {
   justify-content: space-between;
   padding: 0 18px 0 22px;
   opacity: 1;
-  transition: opacity 360ms ease;
+  transition: opacity 360ms var(--ease-standard);
 }
 .connect-morph-clone.is-target .connect-morph-clone-input {
   opacity: 0;
@@ -3007,7 +2995,7 @@ button.agent-preview {
   background-clip: text;
   -webkit-text-fill-color: transparent;
   opacity: 0;
-  transition: opacity 380ms ease 220ms;
+  transition: opacity 380ms var(--ease-standard) 220ms;
 }
 .connect-morph-clone.is-target .connect-morph-clone-label {
   opacity: 1;
@@ -3062,7 +3050,7 @@ button.agent-preview {
    useReconnectMorph). The rest of the composer fades in normally. */
 /* Hidden only while the clone is in FLIGHT; during the hand-off cross-fade
    (`.is-revealing`) the real send button is un-hidden and fades in (its own
-   0.15s opacity transition above) beneath the fading clone. */
+   fast opacity transition above) beneath the fading clone. */
 .workspace.is-reconnecting:not(.is-revealing) .composer-send {
   opacity: 0;
 }
@@ -3071,7 +3059,7 @@ button.agent-preview {
    dissolves into the send button instead of being swapped instantly. */
 .workspace.is-revealing .reconnect-morph-clone {
   opacity: 0;
-  transition: opacity 0.26s ease;
+  transition: opacity 0.26s var(--ease-standard);
 }
 /* Waiting pulse (2026-07-13): the landed clone breathes while a slow session
    load holds the hand-off — "still connecting", not frozen. Delayed 250ms so
@@ -3088,7 +3076,7 @@ button.agent-preview {
   }
 }
 .reconnect-morph-clone.is-waiting {
-  animation: reconnect-wait-pulse 1.2s ease-in-out 250ms infinite;
+  animation: reconnect-wait-pulse var(--loop-pulse) ease-in-out 250ms infinite;
 }
 
 /* Composer glass + shrink (toggled imperatively during a morph). */
@@ -3110,10 +3098,10 @@ button.agent-preview {
   transition:
     height 0.44s var(--ease-signature),
     padding 0.44s var(--ease-signature),
-    opacity 0.18s ease,
-    border-color 0.18s ease,
-    box-shadow 0.18s ease,
-    transform 0.24s var(--ease-pop);
+    opacity var(--dur-base) var(--ease-standard),
+    border-color var(--dur-base) var(--ease-standard),
+    box-shadow var(--dur-base) var(--ease-standard),
+    transform var(--dur-base) var(--ease-out);
 }
 /* Rewind file-edit warning — a frosted spill that emerges from the composer and
    settles just above it (not an inline flex child, which read as cramped beside
@@ -3144,12 +3132,12 @@ button.agent-preview {
   pointer-events: none;
   z-index: 6;
   /* Enter: rise from behind the composer's top edge while fading in. */
-  animation: notice-in 300ms var(--ease-pop) both;
+  animation: notice-in var(--dur-slow) var(--ease-out) both;
 }
 /* Exit (held mounted by the Composer through the animation): slide back down
    into the composer and fade out. */
 .composer-notice.is-exiting {
-  animation: notice-out 240ms var(--ease-accel) both;
+  animation: notice-out var(--dur-base) var(--ease-in) both;
 }
 /* 撤销改动 (ADR 0074 §4): the pill lets clicks through to the record; its
    one action does not. */
@@ -3194,7 +3182,7 @@ button.agent-preview {
   box-shadow: var(--shadow-3);
   backdrop-filter: var(--blur-thin);
   z-index: 7;
-  animation: mentions-in 160ms var(--ease-pop) both;
+  animation: mentions-in var(--dur-base) var(--ease-out) both;
 }
 /* The rows scroll inside the card (ADR 0072 amendment 2026-10-20): the
    card's edge stays whole while the rows fade at whichever edge has more
@@ -3353,7 +3341,7 @@ button.agent-preview {
      the textarea and the ENABLED stop button in the tab order — during a
      permission gate, Shift+Tab reached the invisible stop button and Enter
      aborted the gated turn (the same teardown mainNavigationBlock exists to
-     prevent). visibility flips as a step AFTER the 240ms slide-out via the
+     prevent). visibility flips as a step AFTER the slide-out (base) via the
      restated transition below (`transition` is not additive — keep the list
      in sync with .composer's). Un-suppressing falls back to the base
      .composer transition, which has no visibility entry, so the composer is
@@ -3362,11 +3350,11 @@ button.agent-preview {
   transition:
     height 0.44s var(--ease-signature),
     padding 0.44s var(--ease-signature),
-    opacity 0.18s ease,
-    border-color 0.18s ease,
-    box-shadow 0.18s ease,
-    transform 0.24s var(--ease-pop),
-    visibility 0s linear 0.24s;
+    opacity var(--dur-base) var(--ease-in),
+    border-color var(--dur-base) var(--ease-in),
+    box-shadow var(--dur-base) var(--ease-in),
+    transform var(--dur-base) var(--ease-in),
+    visibility 0s var(--dur-base);
 }
 .composer.is-glass {
   opacity: 0.42;
@@ -3397,7 +3385,7 @@ button.agent-preview {
 .status-row {
   opacity: 0;
   transform: translateY(8px);
-  transition: opacity 0.45s cubic-bezier(0.55, 0, 0.8, 0.3), transform 0.45s ease;
+  transition: opacity 0.45s cubic-bezier(0.55, 0, 0.8, 0.3), transform 0.45s var(--ease-standard);
 }
 .status-row.is-shown {
   opacity: 1;
@@ -3408,12 +3396,12 @@ button.agent-preview {
    after IN_FLIGHT_EXIT_MS. Keep the duration in sync with that constant. */
 .status-row.is-exiting {
   opacity: 0;
-  transition: opacity 0.2s ease;
+  transition: opacity var(--dur-base) var(--ease-in);
 }
 .status-row::before,
 .status-row::after {
   transform: scaleX(0);
-  transition: transform 0.42s ease 0.06s;
+  transition: transform 0.42s var(--ease-standard) 0.06s;
 }
 .status-row.is-shown::before,
 .status-row.is-shown::after {
@@ -3534,7 +3522,7 @@ button.agent-preview {
   background: var(--card-solid);
   box-shadow: var(--shadow-4);
   border: 1px solid var(--hairline-strong);
-  animation: approval-rise 220ms var(--ease-pop);
+  animation: approval-rise var(--dur-slow) var(--ease-out);
 }
 /* A fresh gate focuses the dialog itself, not a button (UX review
    2026-09-22): the card is its own focus sign, so no ring around it. The
@@ -3546,7 +3534,7 @@ button.agent-preview {
 .approval-panel.is-out {
   opacity: 0;
   transform: translateY(12px);
-  transition: opacity 200ms ease-in, transform 200ms ease-in;
+  transition: opacity var(--dur-base) var(--ease-in), transform var(--dur-base) var(--ease-in);
 }
 @keyframes approval-rise {
   from { opacity: 0; transform: translateY(24px); }
@@ -3694,14 +3682,14 @@ button.agent-preview {
   opacity: 0;
   transition:
     visibility 0s linear 360ms,
-    opacity 160ms ease 200ms;
+    opacity 160ms var(--ease-standard) var(--dur-base);
 }
 .approval-panel__diff-wrap.is-open .approval-panel__diff-clip {
   visibility: visible;
   opacity: 1;
   transition:
     visibility 0s linear 0s,
-    opacity 140ms var(--ease-out-soft) 0s;
+    opacity var(--dur-fast) var(--ease-standard) 0s;
 }
 @media (prefers-reduced-motion: reduce) {
   .approval-panel__diff-wrap,
@@ -3834,7 +3822,7 @@ button.agent-preview {
   line-height: 1.5;
   overflow-wrap: anywhere; /* a spaceless CJK title wraps instead of overflowing */
   pointer-events: none;
-  animation: title-tip-in 120ms ease-out;
+  animation: title-tip-in var(--dur-base) var(--ease-out);
 }
 @keyframes title-tip-in {
   from {
@@ -3861,7 +3849,7 @@ button.agent-preview {
      approval panel's own dismissal, where attention already is. The
      variants opt out: --dismiss keeps actionSwapIn (higher specificity),
      --warn's width growth IS its entrance. */
-  animation: badge-pop-in 180ms var(--ease-pop);
+  animation: badge-pop-in var(--dur-base) var(--ease-out);
 }
 @keyframes badge-pop-in {
   from {
@@ -3886,9 +3874,9 @@ button.agent-preview {
   overflow: hidden;
   white-space: nowrap;
   transition:
-    max-width 140ms ease,
-    padding 140ms ease,
-    opacity 70ms ease 70ms;
+    max-width var(--dur-fast) var(--ease-in),
+    padding var(--dur-fast) var(--ease-in),
+    opacity var(--dur-instant) var(--ease-in) calc(var(--dur-fast) - var(--dur-instant));
 }
 /* Armed top-bar new-chat (mid-turn two-step, 2026-07-12): the icon tints
    amber while the tooltip carries the warning — same palette as the
@@ -3904,9 +3892,9 @@ button.agent-preview {
   padding-inline: 7px;
   opacity: 1;
   transition:
-    max-width 140ms ease,
-    padding 140ms ease,
-    opacity 140ms ease;
+    max-width var(--dur-fast) var(--ease-out),
+    padding var(--dur-fast) var(--ease-out),
+    opacity var(--dur-fast) var(--ease-out);
 }
 /* Live pulse on the ACTIVE row while a turn is in flight — the peripheral
    "Herta is mid-reply here" signal (its click-side counterpart is the
@@ -3924,9 +3912,9 @@ button.agent-preview {
   opacity: 0;
   overflow: hidden;
   transition:
-    max-width 160ms ease,
-    margin-left 160ms ease,
-    opacity 160ms ease;
+    max-width var(--dur-fast) var(--ease-standard),
+    margin-left var(--dur-fast) var(--ease-standard),
+    opacity var(--dur-fast) var(--ease-standard);
 }
 .session-item__live.is-on {
   max-width: 10px;
@@ -3957,24 +3945,24 @@ button.agent-preview {
   width: 2px;
   border-radius: 1px;
   background: var(--accent-blue);
-  animation: session-live-wave 1.15s ease-in-out infinite;
+  animation: session-live-wave var(--loop-pulse) ease-in-out infinite;
 }
 /* Natural heights carry the glyph: under reduced-motion the animation is
    removed and the bars simply REST at 6/10/7 — a static equalizer mark,
    still legibly "activity", not a degraded blob. */
 .session-item__live-bar:nth-child(1) {
   height: 6px;
-  animation-duration: 1.05s;
-  animation-delay: -0.9s;
+  animation-duration: calc(var(--loop-pulse) * 0.9);
+  animation-delay: calc(var(--loop-pulse) * -0.75);
 }
 .session-item__live-bar:nth-child(2) {
   height: 10px;
-  animation-duration: 1.25s;
-  animation-delay: -0.45s;
+  animation-duration: calc(var(--loop-pulse) * 1.1);
+  animation-delay: calc(var(--loop-pulse) * -0.375);
 }
 .session-item__live-bar:nth-child(3) {
   height: 7px;
-  animation-delay: -0.15s;
+  animation-delay: calc(var(--loop-pulse) * -0.125);
 }
 @keyframes session-live-wave {
   0%,
@@ -4015,7 +4003,7 @@ button.agent-preview {
    fades out when its time is up, rather than vanish. */
 .session-item__badge--notice {
   white-space: nowrap;
-  transition: opacity 150ms ease;
+  transition: opacity var(--dur-fast) var(--ease-standard);
 }
 .session-item__badge--notice.is-error {
   background: var(--danger-soft);
@@ -4032,7 +4020,7 @@ button.session-item__badge--dismiss {
   background: var(--danger-soft);
   color: var(--danger);
   opacity: 0;
-  transition: opacity 120ms ease;
+  transition: opacity var(--dur-fast) var(--ease-standard);
 }
 .session-item.is-pending-approval { font-weight: 600; }
 
@@ -4062,7 +4050,7 @@ button.session-item__badge--dismiss {
   place-items: center;
   cursor: pointer;
   opacity: 0;
-  transition: opacity 120ms ease;
+  transition: opacity var(--dur-fast) var(--ease-standard);
 }
 /* Reveal the trash on card hover, or on KEYBOARD focus (focus-visible) — not
    plain :focus-within. The trash/confirm share one reused <button> DOM node
@@ -4090,8 +4078,8 @@ button.session-item__badge--dismiss {
   color: var(--muted);
   stroke-width: 1.5;
   transition:
-    color 120ms ease,
-    stroke-width 120ms ease;
+    color var(--dur-fast) var(--ease-standard),
+    stroke-width var(--dur-fast) var(--ease-standard);
 }
 .session-item__trash:hover .session-item__trash-svg {
   color: var(--danger); /* reddish — telegraph the destructive action */
@@ -4123,19 +4111,19 @@ button.session-item__badge--dismiss {
      never the hover reveal, whose independent fade outran the shrink and
      read as a pop (702001a). Direction-specific timing: this BASE rule's
      transition governs the EXIT (going to collapsed), where the fade is
-     DELAYED to the back half (hold opacity 120ms, dissolve over the last
-     120ms) so the narrowing is visible at full strength before the pill
+     DELAYED to the back (hold opacity 120ms, dissolve over the last
+     80ms) so the narrowing is visible at full strength before the pill
      melts away — a full-length exit fade was mostly transparent by
-     mid-shrink and still read as a pop. Exit slowed 140→240ms (user
+     mid-shrink and still read as a pop. Exit slowed 140→240ms, base (200) on the tokens (user
      2026-07-13: even with the dark-contrast fix, 140ms still read as an
      instant vanish); the ENTER stays the snappy 140ms (`.is-open` below),
      matching the asymmetric enter-fast/exit-calm convention. Timer twin:
      SessionItem's CONFIRM_LEAVE_RESET_MS must exceed this. */
   opacity: 0;
   transition:
-    max-width 240ms ease,
-    padding 240ms ease,
-    opacity 120ms ease 120ms;
+    max-width var(--dur-base) var(--ease-in),
+    padding var(--dur-base) var(--ease-in),
+    opacity var(--dur-instant) var(--ease-in) calc(var(--dur-base) - var(--dur-instant));
 }
 .session-item__confirm-del.is-open {
   /* Comfortably wider than the rendered pill (确认删除 + padding ≈ 70px) so
@@ -4145,29 +4133,29 @@ button.session-item__badge--dismiss {
   opacity: 1;
   /* Enter timing (see the base rule): fade-in across the whole grow. */
   transition:
-    max-width 140ms ease,
-    padding 140ms ease,
-    opacity 140ms ease;
+    max-width var(--dur-fast) var(--ease-out),
+    padding var(--dur-fast) var(--ease-out),
+    opacity var(--dur-fast) var(--ease-out);
 }
 .session-item__confirm-del:hover {
   background: color-mix(in srgb, var(--danger) 24%, transparent);
 }
 /* The LABEL fades on its own clock (user 2026-07-10): on EXIT it dissolves
-   over the FIRST 90ms of the shrink (base rule, no delay) — text sliding
+   over the FIRST 80ms of the shrink (base rule, no delay) — text sliding
    under the narrowing clip edge read rough; with the label gone early, the
-   capsule's collapse + back-half fade carry the exit (90ms ≈ the same
-   early fraction of the 240ms exit that 60ms was of the old 140ms). On
+   capsule's collapse + back-half fade carry the exit (80ms of the 200ms
+   exit, as 90ms was of 240ms). On
    ENTER (.is-open) the label fades in slightly behind the capsule's growth
-   (40ms delay, done by 140ms), so the pill opens first and the words
+   (60ms delay, done by 140ms), so the pill opens first and the words
    settle into it. */
 .session-item__confirm-del__text {
   display: inline-block;
   opacity: 0;
-  transition: opacity 90ms ease;
+  transition: opacity var(--dur-instant) var(--ease-in);
 }
 .session-item__confirm-del.is-open .session-item__confirm-del__text {
   opacity: 1;
-  transition: opacity 100ms ease 40ms;
+  transition: opacity var(--dur-instant) var(--ease-out) calc(var(--dur-fast) - var(--dur-instant));
 }
 /* State swap in the card's action slot (trash ↔ 确认删除 ↔ 存档损坏): the
    incoming control settles in with a quick scale-spring instead of popping
@@ -4186,7 +4174,7 @@ button.session-item__badge--dismiss {
 }
 .session-item__trash,
 button.session-item__badge--dismiss {
-  animation: actionSwapIn 170ms var(--ease-overshoot);
+  animation: actionSwapIn var(--dur-fast) var(--ease-out);
 }
 /* The confirm pill's entrance is its width GROWTH (above) — the scale pop
    on top of it read as a double animation, so the pill is no longer in the
@@ -4214,7 +4202,7 @@ button.session-item__badge--dismiss {
 .session-item__preview-wrap {
   display: grid;
   grid-template-rows: 0fr;
-  transition: grid-template-rows 280ms ease;
+  transition: grid-template-rows var(--dur-slow) var(--ease-standard);
 }
 .session-item__preview-wrap.is-open {
   grid-template-rows: 1fr;
@@ -4229,7 +4217,7 @@ button.session-item__badge--dismiss {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
-  transition: opacity 150ms ease;
+  transition: opacity var(--dur-fast) var(--ease-standard);
 }
 /* Cross-fade the message when it changes (e.g. switching away flips the
    preview from the activation's first message to the last message). */
@@ -4301,7 +4289,7 @@ button.session-item__badge--dismiss {
   z-index: 50;
   opacity: 0;
   visibility: hidden;
-  transition: opacity 120ms ease, visibility 0s linear 120ms;
+  transition: opacity var(--dur-fast) var(--ease-in), visibility 0s var(--dur-fast);
 }
 /* Muted second line (e.g. the attach hint's supported-formats note). Its own
    block line under the label; both lines keep the pill's nowrap. */
@@ -4336,7 +4324,7 @@ button.session-item__badge--dismiss {
 .tooltip-wrap:has(:focus-visible) .tooltip {
   opacity: 1;
   visibility: visible;
-  transition: opacity 120ms ease;
+  transition: opacity var(--dur-base) var(--ease-out);
   transition-delay: 400ms;
 }
 /* After the control is clicked, force the tooltip hidden even while the
@@ -4415,7 +4403,7 @@ button.session-item__badge--dismiss {
    stood. Also softens the placeholder's arrival on backend starts that never
    showed a galaxy at all. */
 .activity-line-group.is-pending {
-  animation: pending-activity-in 0.3s ease both;
+  animation: pending-activity-in var(--dur-slow) var(--ease-out) both;
 }
 @keyframes pending-activity-in {
   from {
@@ -4443,7 +4431,7 @@ button.session-item__badge--dismiss {
   background: var(--banzhuan-led);
 }
 .activity-line__led.is-pulsing {
-  animation: led-pulse 1.6s ease-in-out infinite;
+  animation: led-pulse var(--loop-shimmer) ease-in-out infinite;
 }
 @keyframes led-pulse {
   0%, 100% { opacity: 0.45; box-shadow: 0 0 0 0 color-mix(in srgb, var(--banzhuan-led) 0%, transparent); }
@@ -4493,8 +4481,8 @@ button.session-item__badge--dismiss {
   color: var(--muted-slate);
   cursor: pointer;
   transition:
-    background var(--dur-micro) ease,
-    color var(--dur-micro) ease;
+    background var(--dur-fast) var(--ease-standard),
+    color var(--dur-fast) var(--ease-standard);
 }
 .activity-undo:hover {
   background: var(--ink-a09);
@@ -4541,7 +4529,7 @@ button.session-item__badge--dismiss {
   line-height: 18px;
   color: var(--muted-4);
   cursor: pointer;
-  transition: color var(--dur-micro) ease;
+  transition: color var(--dur-fast) var(--ease-standard);
 }
 .run-row__record:hover {
   color: var(--ink-2);
@@ -4637,8 +4625,8 @@ button.session-item__badge--dismiss {
   overflow: hidden;
   max-height: 0;
   opacity: 0;
-  transition: max-height 240ms var(--ease-out-soft),
-    opacity 160ms ease;
+  transition: max-height var(--dur-base) var(--ease-standard),
+    opacity var(--dur-fast) var(--ease-standard);
 }
 .activity-line__history.is-open {
   opacity: 1;
@@ -4695,14 +4683,14 @@ button.session-item__badge--dismiss {
   pointer-events: none;
   transition:
     transform 640ms var(--ease-signature),
-    opacity 300ms ease;
+    opacity var(--dur-slow) var(--ease-standard);
   /* Retracted, the card keeps its content (so the slide-back has something to
      animate) but must stop costing layout/paint. Delayed past the slide, the
      same technique — and the same allow-discrete shape — the rail itself uses
      for the disconnected state. */
   content-visibility: hidden;
   transition-property: transform, opacity, content-visibility;
-  transition-duration: 640ms, 300ms, 0s;
+  transition-duration: 640ms, var(--dur-slow), 0s;
   transition-delay: 0s, 0s, 680ms;
   transition-behavior: allow-discrete;
 }
@@ -4714,7 +4702,7 @@ button.session-item__badge--dismiss {
   /* Opacity LEADS the entrance (fades in over the first half of the travel)
      and trails on the way out, so the card is never a hard-edged rectangle
      sliding across the rail. */
-  transition-duration: 640ms, 420ms, 0s;
+  transition-duration: 640ms, var(--dur-slower), 0s;
   transition-delay: 0s, 0s, 0s;
 }
 /* THE entrance fix. The card is created by React only once a plan exists, and
@@ -4792,8 +4780,8 @@ button.session-item__badge--dismiss {
     transparent 100%
   );
   transition:
-    --fog-top-h 180ms ease,
-    --fog-bottom-h 180ms ease;
+    --fog-top-h var(--dur-base) var(--ease-standard),
+    --fog-bottom-h var(--dur-base) var(--ease-standard);
 }
 /* A card sliding shut squeezes its list: no scrollbar for the moment it
    takes (`hidden` still scrolls, so the position is kept). */
@@ -4825,7 +4813,7 @@ button.session-item__badge--dismiss {
   line-height: 1.45;
   /* A row changing status EASES: two rows settling in one update recolour
      over a beat instead of flickering at once. */
-  transition: color 260ms ease;
+  transition: color var(--dur-base) var(--ease-standard);
   /* --muted-2: measured on the composited card surface, --muted-4 lands at
      3.1:1 in light mode, and these rows are meant to be read. The in-flight
      row is promoted to full --ink. */
@@ -4842,10 +4830,10 @@ button.session-item__badge--dismiss {
   justify-content: center;
   color: var(--muted-faint);
   transition:
-    color 260ms ease,
-    background-color 260ms ease,
-    border-color 260ms ease,
-    opacity 260ms ease;
+    color var(--dur-base) var(--ease-standard),
+    background-color var(--dur-base) var(--ease-standard),
+    border-color var(--dur-base) var(--ease-standard),
+    opacity var(--dur-base) var(--ease-standard);
 }
 .plan-card__mark svg {
   width: 10px;
@@ -4921,9 +4909,9 @@ button.session-item__badge--dismiss {
   border: 1.5px solid transparent;
   background: color-mix(in srgb, var(--banzhuan-led) 42%, transparent);
   transition:
-    background-color 260ms ease,
-    border-color 260ms ease,
-    border-width 260ms ease;
+    background-color var(--dur-base) var(--ease-standard),
+    border-color var(--dur-base) var(--ease-standard),
+    border-width var(--dur-base) var(--ease-standard);
 }
 .trace-node.is-fail .trace-node__dot {
   background: var(--danger);
@@ -4960,8 +4948,8 @@ button.session-item__badge--dismiss {
   grid-template-rows: 0fr;
   opacity: 0;
   transition:
-    grid-template-rows 260ms var(--ease-signature),
-    opacity 200ms ease;
+    grid-template-rows var(--dur-base) var(--ease-standard),
+    opacity var(--dur-base) var(--ease-standard);
 }
 .trace-node__slot.is-open {
   grid-template-rows: 1fr;
@@ -4970,8 +4958,8 @@ button.session-item__badge--dismiss {
 /* Closing: the line goes first, then its room. */
 .trace-node__slot.is-closing {
   transition:
-    grid-template-rows 260ms var(--ease-signature),
-    opacity 140ms ease;
+    grid-template-rows var(--dur-base) var(--ease-standard),
+    opacity var(--dur-fast) var(--ease-in);
 }
 .trace-node__slot-inner {
   min-height: 0;
@@ -4985,7 +4973,7 @@ button.session-item__badge--dismiss {
   font-size: 12.5px;
   line-height: 1.45;
   color: var(--muted-2);
-  transition: color 260ms ease;
+  transition: color var(--dur-base) var(--ease-standard);
 }
 .trace-node.is-in-flight .trace-node__line {
   color: var(--ink);
@@ -5051,8 +5039,8 @@ button.session-item__badge--dismiss {
   color: var(--muted-slate);
   cursor: pointer;
   transition:
-    background var(--dur-micro) ease,
-    color var(--dur-micro) ease;
+    background var(--dur-fast) var(--ease-standard),
+    color var(--dur-fast) var(--ease-standard);
 }
 .trace-card__action:hover {
   background: var(--ink-a09);
@@ -5093,7 +5081,7 @@ button.session-item__badge--dismiss {
   min-width: 0;
   overflow: hidden;
   text-overflow: clip;
-  animation: trace-ticker-rise 180ms var(--ease-signature) both;
+  animation: trace-ticker-rise var(--dur-base) var(--ease-out) both;
 }
 @keyframes trace-ticker-rise {
   from {
@@ -5295,7 +5283,7 @@ button.repo-card__path:hover {
   letter-spacing: inherit;
   color: var(--muted-4);
   cursor: pointer;
-  transition: color 140ms ease, background-color 140ms ease;
+  transition: color var(--dur-fast) var(--ease-standard), background-color var(--dur-fast) var(--ease-standard);
 }
 .repo-card__all:hover,
 .repo-card__all:focus-visible {
@@ -5304,7 +5292,7 @@ button.repo-card__path:hover {
   outline: none;
 }
 .repo-card__all svg {
-  transition: transform 180ms var(--ease-signature);
+  transition: transform var(--dur-base) var(--ease-standard);
 }
 .repo-card__all:hover svg {
   transform: translateX(1px);
@@ -5351,7 +5339,7 @@ button.repo-card__path:hover {
   position: relative;
   border-radius: 6px;
   padding: 1px 6px;
-  transition: background-color 140ms ease, color 260ms ease;
+  transition: background-color var(--dur-fast) var(--ease-standard), color var(--dur-base) var(--ease-standard);
 }
 .repo-card__row:has(> button:hover),
 .repo-card__row:has(> button:focus-visible) {
@@ -5359,7 +5347,7 @@ button.repo-card__path:hover {
 }
 .repo-card__row:has(> button:active) {
   background: var(--ink-a22);
-  transition-duration: 60ms;
+  transition-duration: var(--dur-instant);
 }
 .repo-card__row:has(> button:hover) .plan-card__mark,
 .repo-card__row:has(> button:hover) .repo-card__path {
@@ -5370,7 +5358,7 @@ button.repo-card__path:hover {
 }
 button.repo-card__path,
 .repo-card__row .plan-card__mark {
-  transition: color 140ms ease;
+  transition: color var(--dur-fast) var(--ease-standard);
 }
 /* Row entrance / exit, shared by every card in the family (repository,
    trace — card-motion.ts). The height animates to and from `auto`
@@ -5392,12 +5380,12 @@ button.repo-card__path,
 .plan-card__row.is-entering,
 .trace-card__segment.is-entering,
 .trace-card__steer.is-entering {
-  animation: card-row-in 300ms var(--ease-signature) both;
+  animation: card-row-in var(--dur-slow) var(--ease-out) both;
 }
 .plan-card__row.is-leaving,
 .trace-card__segment.is-leaving,
 .trace-card__steer.is-leaving {
-  animation: card-row-out 220ms ease both;
+  animation: card-row-out var(--dur-base) var(--ease-in) both;
   pointer-events: none;
 }
 @keyframes card-row-in {
@@ -5511,7 +5499,7 @@ button.repo-card__path,
    a reloaded session's history renders settled instead of replaying every
    dispatch's count-up at once (2026-08-25). */
 .diff-stat--live {
-  animation: diffStatIn 260ms var(--ease-pop) both;
+  animation: diffStatIn var(--dur-base) var(--ease-out) both;
 }
 .diff-stat__n {
   /* Fixed-width digits do not reflow the row as the count climbs. */
@@ -5571,7 +5559,7 @@ button.repo-card__path,
   color: inherit;
   cursor: pointer;
   border-radius: 6px;
-  transition: background 140ms var(--ease-out-soft);
+  transition: background var(--dur-fast) var(--ease-standard);
 }
 .activity-step__fold-head:hover {
   background: color-mix(in srgb, var(--muted-faint) 14%, transparent);
@@ -5588,7 +5576,7 @@ button.repo-card__path,
   flex: none;
   margin-top: 4px;
   color: var(--muted-4);
-  transition: transform 200ms var(--ease-signature), color 140ms ease;
+  transition: transform var(--dur-base) var(--ease-standard), color var(--dur-fast) var(--ease-standard);
 }
 .activity-step__fold-head:hover .activity-step__fold-chevron {
   color: var(--muted-strong);
@@ -5605,7 +5593,7 @@ button.repo-card__path,
   overflow: hidden;
   max-height: 0;
   opacity: 0;
-  transition: max-height 240ms var(--ease-out-soft), opacity 160ms ease;
+  transition: max-height var(--dur-base) var(--ease-standard), opacity var(--dur-fast) var(--ease-standard);
 }
 .activity-step__fold.is-open {
   opacity: 1;
@@ -5791,12 +5779,12 @@ button.repo-card__path,
   vertical-align: bottom;
 }
 .swap-text__in.is-entering {
-  animation: swap-in 240ms ease;
+  animation: swap-in var(--dur-base) var(--ease-out);
 }
 /* The live 板砖 working step shimmers — continuous with the pending 处理中…
    shimmer — so the line reads as active even when the step text is static
    between backend events (the LED pulse alone wasn't enough; live
-   verification 2026-06-13). `:not(.is-entering)` yields to the 240ms in-place
+   verification 2026-06-13). `:not(.is-entering)` yields to the in-place
    swap, then the shimmer resumes once the new step settles. */
 .swap-text__in.is-shimmer:not(.is-entering) {
   background: linear-gradient(90deg, var(--muted-strong) 0%, var(--muted-deep) 35%, var(--muted-faint) 50%, var(--muted-deep) 65%, var(--muted-strong) 100%);
@@ -5805,13 +5793,13 @@ button.repo-card__path,
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
-  animation: text-shimmer 2.8s linear infinite;
+  animation: text-shimmer var(--loop-breathe) linear infinite;
 }
 .swap-text__out {
   position: absolute;
   left: 0;
   top: 0;
-  animation: swap-out 240ms ease forwards;
+  animation: swap-out var(--dur-fast) var(--ease-in) forwards;
 }
 @keyframes swap-in {
   from { opacity: 0; transform: translateY(5px); }
@@ -5838,7 +5826,7 @@ button.repo-card__path,
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
-  animation: text-shimmer 2.8s linear infinite;
+  animation: text-shimmer var(--loop-breathe) linear infinite;
 }
 .transfer-text.is-shimmer {
   background: linear-gradient(90deg, var(--muted-2) 0%, var(--shimmer-1) 35%, var(--shimmer-2) 50%, var(--shimmer-1) 65%, var(--muted-2) 100%);
@@ -5847,7 +5835,7 @@ button.repo-card__path,
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
-  animation: text-shimmer 2.4s linear infinite reverse;
+  animation: text-shimmer var(--loop-breathe) linear infinite reverse;
 }
 .activity-line__summary.is-shimmer {
   background: linear-gradient(90deg, var(--muted-strong) 0%, var(--muted-deep) 35%, var(--muted-faint) 50%, var(--muted-deep) 65%, var(--muted-strong) 100%);
@@ -5856,7 +5844,7 @@ button.repo-card__path,
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
-  animation: text-shimmer 2.8s linear infinite;
+  animation: text-shimmer var(--loop-breathe) linear infinite;
 }
 
 /* ── 板砖 device-card states ──────────────────────────────────────── */
@@ -6033,18 +6021,18 @@ button.repo-card__path,
   grid-template-columns: minmax(0, 1fr) 0 0;
   gap: 0;
   transition:
-    grid-template-columns var(--dur-morph) var(--ease-signature) 400ms,
-    gap var(--dur-morph) var(--ease-signature) 400ms;
+    grid-template-columns var(--dur-morph) var(--ease-signature) calc(var(--dur-morph) / 2),
+    gap var(--dur-morph) var(--ease-signature) calc(var(--dur-morph) / 2);
 }
 /* The old gap-to-zero reclaim, now on the margin that replaced the gap. */
 .app.is-disconnected .workspace {
   margin-right: 0;
-  transition: margin-right var(--dur-morph) var(--ease-signature) 400ms;
+  transition: margin-right var(--dur-morph) var(--ease-signature) calc(var(--dur-morph) / 2);
 }
 .utility-rail {
   transition:
     transform var(--dur-morph) var(--ease-signature),
-    opacity 360ms ease;
+    opacity 360ms var(--ease-standard);
 }
 .app.is-disconnected .utility-rail {
   /* A PIXEL distance, not a percentage: 130% resolved against the rail's
@@ -6067,8 +6055,8 @@ button.repo-card__path,
   content-visibility: hidden;
   transition-property: transform, opacity, content-visibility;
   transition-duration: var(--dur-morph), 360ms, 0s;
-  transition-timing-function: var(--ease-signature), ease, linear;
-  transition-delay: 400ms, 400ms, 780ms;
+  transition-timing-function: var(--ease-signature), var(--ease-standard), linear;
+  transition-delay: calc(var(--dur-morph) / 2), calc(var(--dur-morph) / 2), 780ms;
   transition-behavior: normal, normal, allow-discrete;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -6136,8 +6124,8 @@ button.repo-card__path,
   content-visibility: hidden;
   transition-property: transform, opacity, content-visibility;
   transition-duration: var(--dur-morph), 360ms, 0s;
-  transition-timing-function: var(--ease-signature), ease, linear;
-  transition-delay: 0s, 120ms, 500ms;
+  transition-timing-function: var(--ease-signature), var(--ease-standard), linear;
+  transition-delay: 0s, 120ms, var(--dur-slower);
   transition-behavior: normal, normal, allow-discrete;
 }
 
@@ -6164,7 +6152,7 @@ button.repo-card__path,
     var(--shadow-2),
     inset 0 1px 0 var(--glass-a72);
   opacity: 0;
-  transition: opacity 360ms ease;
+  transition: opacity 360ms var(--ease-standard);
 }
 /* The panel takes programmatic focus on open (so Escape lands); the
    focus is functional, not navigational — no ring. */
@@ -6224,7 +6212,7 @@ button.repo-card__path,
   z-index: 40;
   opacity: 1;
   box-shadow: var(--shadow-4);
-  animation: fileViewerSheetIn 280ms var(--ease-signature) both;
+  animation: fileViewerSheetIn var(--dur-slow) var(--ease-out) both;
 }
 @keyframes fileViewerSheetIn {
   from { transform: translateX(18px); opacity: 0; }
@@ -6252,7 +6240,7 @@ button.repo-card__path,
   width: 2px;
   border-radius: 2px;
   background: transparent;
-  transition: background-color 140ms ease;
+  transition: background-color var(--dur-fast) var(--ease-standard);
 }
 .file-viewer__divider:hover::after { background: var(--ink-a22); }
 
@@ -6283,7 +6271,7 @@ button.repo-card__path,
   max-width: 180px;
   border-radius: 8px;
   padding: 0 2px 0 0;
-  transition: background-color 140ms ease;
+  transition: background-color var(--dur-fast) var(--ease-standard);
 }
 /* A run's name is long and starts with what tells it apart: it gives up its
    width first, so 「Browser」 beside three of them stays a word. */
@@ -6328,7 +6316,7 @@ button.repo-card__path,
   color: var(--muted-slate);
   cursor: pointer;
   opacity: 0;
-  transition: opacity 140ms ease, background-color 140ms ease;
+  transition: opacity var(--dur-fast) var(--ease-standard), background-color var(--dur-fast) var(--ease-standard);
 }
 .file-viewer__tab:hover .file-viewer__tab-x,
 .file-viewer__tab.is-active .file-viewer__tab-x,
@@ -6346,7 +6334,7 @@ button.repo-card__path,
   background: transparent;
   color: var(--muted-slate);
   cursor: pointer;
-  transition: background-color 140ms ease, color 140ms ease;
+  transition: background-color var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard);
 }
 .file-viewer__action:hover { background: var(--ink-a13); color: var(--slate-deep); }
 
@@ -6715,7 +6703,7 @@ button.commit-view__path:hover {
   font: inherit;
   font-size: 12px;
   color: var(--slate-deep);
-  transition: border-color 120ms ease, background-color 120ms ease;
+  transition: border-color var(--dur-fast) var(--ease-standard), background-color var(--dur-fast) var(--ease-standard);
 }
 .log-view__search::placeholder {
   color: var(--muted-4);
@@ -6737,7 +6725,7 @@ button.commit-view__path:hover {
   margin: 0 -8px;
 }
 .log-view__row.is-entering {
-  animation: log-row-in 260ms var(--ease-signature) both;
+  animation: log-row-in var(--dur-base) var(--ease-out) both;
 }
 @keyframes log-row-in {
   from { opacity: 0; transform: translateY(4px); }
@@ -6757,7 +6745,7 @@ button.commit-view__path:hover {
   text-align: left;
   color: var(--slate-deep);
   cursor: pointer;
-  transition: background-color 140ms ease;
+  transition: background-color var(--dur-fast) var(--ease-standard);
 }
 .log-view__commit:hover,
 .log-view__commit:focus-visible {
@@ -6766,7 +6754,7 @@ button.commit-view__path:hover {
 }
 .log-view__commit:active {
   background: var(--ink-a22);
-  transition-duration: 60ms;
+  transition-duration: var(--dur-instant);
 }
 .log-view__sha {
   font-family: ui-monospace, "SF Mono", Menlo, "Cascadia Mono", Consolas, monospace;
@@ -6805,7 +6793,7 @@ button.commit-view__path:hover {
   font-size: 12px;
   color: var(--muted-2);
   cursor: pointer;
-  transition: background-color 140ms ease, color 140ms ease, transform 180ms var(--ease-signature);
+  transition: background-color var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard), transform var(--dur-base) var(--ease-standard);
 }
 .log-view__more:hover:not(:disabled) {
   background: var(--ink-a13);
@@ -7177,7 +7165,7 @@ button.commit-view__path:hover {
   overflow: hidden;
   background: var(--paper);
   box-shadow: 0 0 0 1px var(--hairline-strong);
-  transition: box-shadow 140ms ease;
+  transition: box-shadow var(--dur-fast) var(--ease-standard);
 }
 .file-viewer__thumb:hover .file-viewer__thumb-box { box-shadow: 0 0 0 1px var(--ink-a35); }
 .file-viewer__thumb.is-active .file-viewer__thumb-box { box-shadow: 0 0 0 2px var(--accent-blue); }
@@ -7273,7 +7261,7 @@ button.commit-view__path:hover {
   text-decoration: underline dotted;
   text-decoration-color: var(--ink-a22);
   text-underline-offset: 3px;
-  transition: background-color 140ms ease, text-decoration-color 140ms ease;
+  transition: background-color var(--dur-fast) var(--ease-standard), text-decoration-color var(--dur-fast) var(--ease-standard);
 }
 .file-open-name:hover,
 .file-open-name:focus-visible {
@@ -7305,7 +7293,7 @@ button.commit-view__path:hover {
   display: grid;
   place-items: center;
   pointer-events: none;
-  animation: connectIn 260ms var(--ease-signature) both;
+  animation: connectIn var(--dur-base) var(--ease-out) both;
 }
 /* Post-morph hand-off: the flying clone already played the entrance, so the
    static button appears in place with no `connectIn` (suppresses the settle
@@ -7314,7 +7302,7 @@ button.commit-view__path:hover {
   animation: none;
 }
 .connect-station-wrap.is-leaving {
-  animation: connectOut 200ms ease both;
+  animation: connectOut var(--dur-fast) var(--ease-in) both;
   pointer-events: none;
 }
 @keyframes connectIn {
@@ -7350,8 +7338,8 @@ button.commit-view__path:hover {
   cursor: pointer;
   box-shadow: var(--shadow-3);
   transition:
-    transform 150ms ease,
-    box-shadow 150ms ease;
+    transform var(--dur-fast) var(--ease-standard),
+    box-shadow var(--dur-fast) var(--ease-standard);
 }
 .connect-station:hover {
   transform: translateY(-2px);
@@ -7363,8 +7351,8 @@ button.commit-view__path:hover {
   transform: translateY(1px);
   box-shadow: 0 4px 14px color-mix(in srgb, var(--shade) 18%, transparent);
   transition:
-    transform 80ms ease,
-    box-shadow 80ms ease;
+    transform var(--dur-instant) var(--ease-standard),
+    box-shadow var(--dur-instant) var(--ease-standard);
 }
 /* Text shimmer (user 2026-06-17): the settled button is the ONLY place the
    bright sweep lives. Its dim stops (0.55) match the rising clone label's flat
@@ -7393,7 +7381,7 @@ button.commit-view__path:hover {
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
-  animation: connectShimmer 2.8s ease-in-out infinite;
+  animation: connectShimmer var(--loop-breathe) ease-in-out infinite;
 }
 /* A create that failed (audit BL20). Under the button, in the wrap's flow —
    the button keeps its size and position, so the notice reads as an answer to
@@ -7435,12 +7423,12 @@ button.commit-view__path:hover {
   background: var(--backdrop);
   backdrop-filter: var(--blur-regular);
   -webkit-backdrop-filter: var(--blur-regular);
-  animation: settings-backdrop-in 160ms ease both;
+  animation: settings-backdrop-in var(--dur-slow) var(--ease-out) both;
 }
 .settings-backdrop.is-out {
   animation: none;
   opacity: 0;
-  transition: opacity 180ms ease;
+  transition: opacity var(--dur-base) var(--ease-in);
 }
 .settings-card {
   display: flex;
@@ -7455,13 +7443,13 @@ button.commit-view__path:hover {
   border: 1px solid var(--hairline);
   border-radius: 18px;
   box-shadow: var(--shadow-4);
-  animation: settings-card-in 200ms var(--ease-signature) both;
+  animation: settings-card-in var(--dur-slow) var(--ease-out) both;
 }
 .settings-backdrop.is-out .settings-card {
   animation: none;
   opacity: 0;
   transform: translateY(8px) scale(.985);
-  transition: opacity 180ms ease, transform 180ms ease;
+  transition: opacity var(--dur-base) var(--ease-in), transform var(--dur-base) var(--ease-in);
 }
 .settings-card:focus { outline: none; }
 .settings-nav {
@@ -7529,7 +7517,7 @@ button.commit-view__path:hover {
   color: var(--muted);
   text-align: left;
   cursor: pointer;
-  transition: background var(--dur-micro) ease;
+  transition: background var(--dur-fast) var(--ease-standard);
 }
 .settings-nav-foot:hover { background: var(--ink-a06); }
 .settings-nav-foot:focus-visible {
@@ -7732,7 +7720,7 @@ button.commit-view__path:hover {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  transition: opacity var(--dur-micro) ease;
+  transition: opacity var(--dur-fast) var(--ease-standard);
 }
 .settings-slider-wrap.is-disabled {
   opacity: 0.45;
@@ -8097,7 +8085,7 @@ button.commit-view__path:hover {
   border: 1px solid var(--ink-a22);
   border-radius: 50%;
   cursor: help;
-  transition: color .15s, border-color .15s;
+  transition: color var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard);
 }
 .settings-help-btn:hover,
 .settings-help-btn:focus-visible,
@@ -8155,7 +8143,7 @@ button.commit-view__path:hover {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   pointer-events: none;
-  animation: hover-tip-in 120ms ease-out both;
+  animation: hover-tip-in var(--dur-base) var(--ease-out) both;
 }
 @keyframes hover-tip-in {
   from { opacity: 0; transform: translateY(2px); }
@@ -8181,7 +8169,7 @@ button.commit-view__path:hover {
   border: 1px solid var(--ink-a14);
   border-radius: 9px;
   outline: none;
-  transition: border-color .15s, background .15s;
+  transition: border-color var(--dur-fast) var(--ease-standard), background var(--dur-fast) var(--ease-standard);
 }
 .settings-key-input:focus {
   border-color: var(--banzhuan-led);
@@ -8199,7 +8187,7 @@ button.commit-view__path:hover {
   border: none;
   border-radius: 9px;
   cursor: pointer;
-  transition: opacity .15s, filter .15s;
+  transition: opacity var(--dur-fast) var(--ease-standard), filter var(--dur-fast) var(--ease-standard);
 }
 .settings-key-save:hover:not(:disabled) { filter: brightness(1.05); }
 .settings-key-save:disabled { opacity: .5; cursor: not-allowed; }
@@ -8221,7 +8209,7 @@ button.commit-view__path:hover {
   border: 1px solid var(--ink-a14);
   border-radius: 9px;
   cursor: pointer;
-  transition: opacity 0.15s, filter 0.15s;
+  transition: opacity var(--dur-fast) var(--ease-standard), filter var(--dur-fast) var(--ease-standard);
 }
 .settings-btn:hover:not(:disabled) { filter: brightness(0.98); }
 .settings-btn:disabled { opacity: 0.5; cursor: not-allowed; }
@@ -8263,7 +8251,7 @@ button.commit-view__path:hover {
   background: var(--panel);
   border-radius: 18px;
   box-shadow: var(--shadow-4);
-  animation: settings-card-in 200ms var(--ease-signature) both;
+  animation: settings-card-in var(--dur-slow) var(--ease-out) both;
 }
 .keyprompt-title {
   margin: 0 0 8px;
@@ -8316,7 +8304,7 @@ button.commit-view__path:hover {
   border-radius: 999px;
   background: var(--track);
   cursor: pointer;
-  transition: background .18s;
+  transition: background var(--dur-fast) var(--ease-standard);
 }
 .settings-toggle[aria-checked="true"] { background: var(--banzhuan-led); }
 /* The setting cannot apply on this install (ADR 0042: real-time voice with
@@ -8341,7 +8329,7 @@ button.commit-view__path:hover {
   display: block;
   height: 100%;
   background: var(--banzhuan-led);
-  transition: width 0.25s ease-out;
+  transition: width var(--dur-base) var(--ease-standard);
 }
 /* An action inside a note's sentence (ADR 0062: the clone's retry) — the
    note's own type, underlined, no chrome. */
@@ -8374,7 +8362,7 @@ button.commit-view__path:hover {
   box-shadow: var(--shadow-1);
   /* transform, not `left` (2026-07-11): same 18px travel (21px − 3px base),
      but compositor-only — animating `left` relayouts per frame. */
-  transition: transform .18s;
+  transition: transform var(--dur-fast) var(--ease-out);
 }
 .settings-toggle[aria-checked="true"] .settings-toggle-knob {
   transform: translateX(18px);
@@ -8409,8 +8397,8 @@ button.commit-view__path:hover {
   color: inherit;
   cursor: pointer;
   transition:
-    border-color 120ms ease,
-    background-color 120ms ease;
+    border-color var(--dur-fast) var(--ease-standard),
+    background-color var(--dur-fast) var(--ease-standard);
 }
 .settings-select-trigger:hover,
 .settings-select-trigger.is-open {
@@ -8426,7 +8414,7 @@ button.commit-view__path:hover {
   width: 11px;
   height: 11px;
   color: var(--muted-4);
-  transition: transform 160ms var(--ease-out-soft);
+  transition: transform var(--dur-fast) var(--ease-standard);
 }
 .settings-select-trigger.is-open .settings-select__chevron {
   transform: rotate(180deg);
@@ -8447,12 +8435,15 @@ button.commit-view__path:hover {
   transform: translateY(-4px) scale(0.98);
   transform-origin: top right;
   transition:
-    opacity 150ms var(--ease-pop),
-    transform 150ms var(--ease-pop);
+    opacity var(--dur-fast) var(--ease-in),
+    transform var(--dur-fast) var(--ease-in);
 }
 .settings-select-menu.is-open {
   opacity: 1;
   transform: translateY(0) scale(1);
+  /* A menu opens at base and closes at fast (the rule above). */
+  transition-duration: var(--dur-base);
+  transition-timing-function: var(--ease-out);
 }
 /* A floating menu (Select's `floating`, Settings → 模型): at the body,
    fixed at its trigger by inline top/bottom and right, over the Settings
@@ -8659,7 +8650,7 @@ button.commit-view__path:hover {
      translate(-50%, 0) for a centered absolute pill, and borrowed here it
      parked the strip half its width to the left (seen live 2026-09-15).
      Rises out from behind the composer. */
-  animation: held-in 260ms var(--ease-pop) both;
+  animation: held-in var(--dur-base) var(--ease-out) both;
 }
 .composer-held__icon {
   flex: none;
@@ -8711,9 +8702,9 @@ button.commit-view__path:hover {
   color: var(--muted-2);
   cursor: pointer;
   transition:
-    background-color 140ms ease,
-    border-color 140ms ease,
-    color 140ms ease;
+    background-color var(--dur-fast) var(--ease-standard),
+    border-color var(--dur-fast) var(--ease-standard),
+    color var(--dur-fast) var(--ease-standard);
 }
 .composer-held__action:hover {
   background: var(--ink-a09);
@@ -8761,9 +8752,9 @@ button.commit-view__path:hover {
   pointer-events: none;
   visibility: hidden;
   transition:
-    opacity 0.18s ease,
-    transform 0.24s var(--ease-pop),
-    visibility 0s linear 0.24s;
+    opacity var(--dur-base) var(--ease-in),
+    transform var(--dur-base) var(--ease-in),
+    visibility 0s var(--dur-base);
 }
 @media (prefers-reduced-motion: reduce) {
   .composer-held {
@@ -8792,7 +8783,7 @@ button.commit-view__path:hover {
   /* The strip mounts at its final slot while the box is still growing over
      it — fading in under the grow keeps the first frames from showing
      thumbnails outside the glass. */
-  animation: staged-strip-in 0.28s ease 0.14s both;
+  animation: staged-strip-in var(--dur-slow) var(--ease-out) var(--dur-fast) both;
 }
 @keyframes staged-strip-in {
   from {
@@ -8868,8 +8859,8 @@ button.commit-view__path:hover {
   cursor: pointer;
   opacity: 0.86;
   transition:
-    opacity 0.15s ease,
-    background 0.15s ease;
+    opacity var(--dur-fast) var(--ease-standard),
+    background var(--dur-fast) var(--ease-standard);
 }
 .composer-staged__remove:hover {
   opacity: 1;
@@ -8963,7 +8954,7 @@ button.commit-view__path:hover {
   inset: 0;
   z-index: 64;
   background: color-mix(in srgb, var(--media-shade) 82%, transparent);
-  animation: lightbox-in 0.18s ease both;
+  animation: lightbox-in var(--dur-slow) var(--ease-out) both;
 }
 @keyframes lightbox-in {
   from {
@@ -9050,7 +9041,7 @@ button.commit-view__path:hover {
   background: color-mix(in srgb, var(--on-media) 12%, transparent);
   color: var(--on-media);
   cursor: pointer;
-  transition: background 0.15s ease;
+  transition: background var(--dur-fast) var(--ease-standard);
   /* The mount focuses this button (keyboard users land in the dialog); the
      UA default ring read as a highlighted control. Keep a ring for the
      keyboard, styled, and none for pointer opens. */
@@ -9091,7 +9082,7 @@ button.commit-view__path:hover {
   font-size: 16px;
   line-height: 1;
   cursor: pointer;
-  transition: background 0.15s ease;
+  transition: background var(--dur-fast) var(--ease-standard);
 }
 .lightbox-zoom__btn:hover {
   background: color-mix(in srgb, var(--on-media) 14%, transparent);
@@ -9134,7 +9125,7 @@ button.commit-view__path:hover {
   right: 0;
   background: color-mix(in srgb, var(--ink-3) 14%, transparent);
   cursor: pointer;
-  transition: background-color 160ms ease;
+  transition: background-color var(--dur-fast) var(--ease-standard);
 }
 .piece-mask__piece:hover {
   background: color-mix(in srgb, var(--ink-3) 8%, transparent);
@@ -9173,7 +9164,7 @@ button.commit-view__path:hover {
   border-radius: 999px;
   padding: 2px 8px;
   cursor: pointer;
-  transition: background-color 140ms ease;
+  transition: background-color var(--dur-fast) var(--ease-standard);
 }
 .piece-mask__quote:hover,
 .piece-mask__clear:hover {
@@ -9186,9 +9177,9 @@ button.commit-view__path:hover {
   color: var(--muted-slate);
 }
 /* The switch's icon (icon B, 抽出一块): the middle band pulled out 2 px
-   while on, slid back into line while off — 220 ms with a little overshoot. */
+   while on, slid back into line while off, at base, easing out. */
 .piece-quote-icon__mid {
-  transition: transform 220ms cubic-bezier(.34, 1.56, .64, 1);
+  transition: transform var(--dur-base) var(--ease-out);
 }
 .piece-quote-icon.is-off .piece-quote-icon__mid {
   transform: translateX(-2px);
@@ -9221,7 +9212,7 @@ button.commit-view__path:hover {
   padding: 0;
   list-style: none;
   position: relative;
-  animation: staged-strip-in 0.28s ease 0.14s both;
+  animation: staged-strip-in var(--dur-slow) var(--ease-out) var(--dur-fast) both;
 }
 .composer-quote {
   display: inline-flex;
@@ -9346,7 +9337,7 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
 .sidebar-settings__keys {
   margin-left: auto;
   opacity: 0;
-  transition: opacity var(--dur-micro) ease;
+  transition: opacity var(--dur-fast) var(--ease-standard);
 }
 .sidebar-settings:hover .sidebar-settings__keys,
 .sidebar-settings:focus-visible .sidebar-settings__keys {
@@ -9370,7 +9361,7 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
 }
 .approval-btn .keycaps--digit {
   opacity: 0;
-  transition: opacity 160ms ease;
+  transition: opacity var(--dur-fast) var(--ease-standard);
 }
 .approval-panel.is-armed .approval-btn .keycaps--digit {
   opacity: 1;
@@ -9392,7 +9383,7 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   background: var(--backdrop);
   backdrop-filter: var(--blur-regular);
   -webkit-backdrop-filter: var(--blur-regular);
-  animation: settings-backdrop-in 160ms ease both;
+  animation: settings-backdrop-in var(--dur-slow) var(--ease-out) both;
 }
 .shortcuts-card {
   width: 560px;
@@ -9405,7 +9396,7 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   border: 1px solid var(--hairline);
   border-radius: 16px;
   box-shadow: var(--shadow-4);
-  animation: settings-card-in 200ms var(--ease-signature) both;
+  animation: settings-card-in var(--dur-slow) var(--ease-out) both;
 }
 .shortcuts-card:focus {
   outline: none;
@@ -9589,7 +9580,7 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
 .page-server__dot.is-ready { background: var(--success); }
 .page-server__dot.is-starting {
   background: var(--accent);
-  animation: page-server-pulse 1.2s ease-in-out infinite;
+  animation: page-server-pulse var(--loop-pulse) ease-in-out infinite;
 }
 .page-server__dot.is-exited { background: var(--danger); }
 @keyframes page-server-pulse { 50% { opacity: 0.35; } }
@@ -9664,7 +9655,7 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
    picture and the title over it, then numbered rows with a small picture
    beside, and her word as a note in her own hand. Motion follows the usual
    card numbers: a staggered rise, a 2px hover lift, a press-in before the
-   open, a 300–500 ms spring to grow. Transform, opacity and filter only. */
+   open, a slower (500 ms) ease-out to grow. Transform, opacity and filter only. */
 /* The panel takes focus when it opens (so the composer under it does not
    keep the keyboard); the panel itself draws no ring. */
 .flow-panel:focus {
@@ -9672,7 +9663,6 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
 }
 .flow-panel {
   --flow-herta: var(--speaker-herta);
-  --flow-spring: cubic-bezier(0.16, 1, 0.3, 1);
   position: absolute;
   /* A card like the sidebar: inset from the window by the sidebar's own
      18px, every corner round, and everything inside clipped to them. It ran
@@ -9693,9 +9683,9 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   visibility: hidden;
   pointer-events: none;
   transition:
-    transform 520ms var(--ease-signature),
-    opacity 380ms ease,
-    visibility 0s linear 520ms;
+    transform var(--dur-slow) var(--ease-in),
+    opacity var(--dur-base) var(--ease-in),
+    visibility 0s var(--dur-slow);
 }
 .flow-panel.is-open {
   transform: none;
@@ -9703,8 +9693,8 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   visibility: visible;
   pointer-events: auto;
   transition:
-    transform 520ms var(--ease-signature),
-    opacity 380ms ease,
+    transform var(--dur-slower) var(--ease-out),
+    opacity var(--dur-slow) var(--ease-out),
     visibility 0s;
 }
 .flow-scroll {
@@ -9716,7 +9706,7 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
    its scrollbar showed through the frosted page. */
 .flow-panel.is-reading .flow-scroll {
   visibility: hidden;
-  transition: visibility 0s linear 280ms;
+  transition: visibility 0s var(--dur-base);
 }
 .flow-col {
   width: min(560px, calc(100% - 48px));
@@ -9791,8 +9781,8 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   background: transparent;
   cursor: pointer;
   transition:
-    border-color var(--dur-micro) ease,
-    background var(--dur-micro) ease;
+    border-color var(--dur-fast) var(--ease-standard),
+    background var(--dur-fast) var(--ease-standard);
 }
 .flow-tab:hover {
   border-color: var(--accent);
@@ -9808,7 +9798,7 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   background: var(--flow-herta);
 }
 .flow-tab.is-gathering {
-  animation: flow-pulse 1.6s ease-in-out infinite;
+  animation: flow-pulse var(--loop-shimmer) ease-in-out infinite;
 }
 @keyframes flow-pulse {
   50% {
@@ -9841,11 +9831,11 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   box-shadow:
     0 1px 2px var(--shadow-pop),
     0 10px 30px -18px var(--shadow-pop);
-  animation: flow-in 640ms var(--flow-spring) backwards;
+  animation: flow-in var(--dur-slower) var(--ease-out) backwards;
   animation-delay: calc(var(--i, 0) * 70ms);
   transition:
-    transform 280ms var(--flow-spring),
-    box-shadow 280ms ease;
+    transform var(--dur-slow) var(--ease-out),
+    box-shadow var(--dur-slow) var(--ease-standard);
 }
 .flow-post:hover {
   transform: translateY(-2px);
@@ -9855,7 +9845,7 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
 }
 .flow-post:active {
   transform: scale(0.985);
-  transition-duration: 120ms;
+  transition-duration: var(--dur-instant);
 }
 .flow-post:focus-visible {
   outline: 2px solid var(--accent);
@@ -9923,8 +9913,8 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   );
   background-size: 9px 9px;
   transition:
-    opacity 700ms ease,
-    transform 1400ms var(--flow-spring);
+    opacity var(--dur-slower) var(--ease-standard),
+    transform 1400ms var(--ease-out);
 }
 .flow-pic-halftone span {
   font: 700 40px/1 Inter, sans-serif;
@@ -9943,8 +9933,8 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   opacity: 0;
   transform: scale(1.04);
   transition:
-    opacity 700ms ease,
-    transform 1400ms var(--flow-spring);
+    opacity var(--dur-slower) var(--ease-standard),
+    transform 1400ms var(--ease-out);
 }
 .flow-pic.is-loaded img {
   opacity: 1;
@@ -9974,7 +9964,7 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   line-height: 1.4;
   color: var(--ink);
   text-wrap: balance;
-  transition: color 200ms ease;
+  transition: color var(--dur-base) var(--ease-standard);
 }
 .flow-post-summary {
   display: -webkit-box;
@@ -10082,7 +10072,7 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   margin-top: 12px;
   padding-top: 12px;
   border-top: 1px dashed var(--hairline-strong);
-  animation: flow-word-in 560ms var(--flow-spring) backwards;
+  animation: flow-word-in var(--dur-slower) var(--ease-out) backwards;
   animation-delay: calc(var(--i, 0) * 70ms + 280ms);
 }
 @keyframes flow-word-in {
@@ -10100,7 +10090,7 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   box-shadow:
     0 0 0 2px var(--card-solid),
     0 0 0 3px color-mix(in srgb, var(--flow-herta) 45%, transparent);
-  transition: transform 460ms var(--flow-spring);
+  transition: transform var(--dur-slower) var(--ease-out);
 }
 .flow-post:hover .flow-word-av {
   transform: rotate(-6deg) scale(1.06);
@@ -10124,7 +10114,7 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   content: "▍";
   margin-left: 1px;
   color: var(--flow-herta);
-  animation: flow-blink 0.9s steps(2) infinite;
+  animation: flow-blink var(--loop-pulse) steps(2) infinite;
 }
 @keyframes flow-blink {
   50% {
@@ -10186,7 +10176,7 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   border-radius: 16px;
   background: var(--card-solid);
   box-shadow: 0 8px 28px -14px var(--shadow-pop);
-  animation: flow-in 520ms var(--flow-spring) backwards;
+  animation: flow-in var(--dur-slower) var(--ease-out) backwards;
 }
 .flow-gather-head {
   display: flex;
@@ -10229,10 +10219,10 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   border-radius: 50%;
   border: 1.5px solid var(--banzhuan-led);
   opacity: 0;
-  animation: flow-send 2.2s ease-out infinite;
+  animation: flow-send var(--loop-breathe) var(--ease-out) infinite;
 }
 .flow-gather-signal::after {
-  animation-delay: 1.1s;
+  animation-delay: calc(var(--loop-breathe) / 2);
 }
 @keyframes flow-send {
   from {
@@ -10256,7 +10246,7 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   inset: 0 auto 0 0;
   border-radius: inherit;
   background: var(--banzhuan-led);
-  transition: width 700ms var(--flow-spring);
+  transition: width var(--dur-slower) var(--ease-standard);
 }
 .flow-gather-bar i::after {
   content: "";
@@ -10269,7 +10259,7 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
     transparent
   );
   transform: translateX(-100%);
-  animation: flow-sweep 1.6s ease-in-out infinite;
+  animation: flow-sweep var(--loop-shimmer) ease-in-out infinite;
 }
 @keyframes flow-sweep {
   to {
@@ -10315,8 +10305,8 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   border-radius: 50%;
   background: var(--card-solid);
   transition:
-    background 300ms ease,
-    border-color 300ms ease;
+    background var(--dur-slow) var(--ease-standard),
+    border-color var(--dur-slow) var(--ease-standard);
 }
 .flow-gather-steps li.is-done {
   color: var(--muted-strong);
@@ -10332,7 +10322,7 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
 .flow-gather-steps li.is-now .flow-gather-dot {
   border-color: var(--banzhuan-led);
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--banzhuan-led) 18%, transparent);
-  animation: flow-now 1.4s ease-in-out infinite;
+  animation: flow-now var(--loop-shimmer) ease-in-out infinite;
 }
 @keyframes flow-now {
   50% {
@@ -10381,7 +10371,7 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
     var(--soft-gray) 70%
   );
   background-size: 300% 100%;
-  animation: flow-shimmer 1.5s linear infinite;
+  animation: flow-shimmer var(--loop-shimmer) linear infinite;
 }
 .flow-skel-pic {
   aspect-ratio: 2.3 / 1;
@@ -10408,7 +10398,7 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   z-index: 2;
   overflow-y: auto;
   background: var(--shell);
-  animation: flow-fade 260ms ease both;
+  animation: flow-fade var(--dur-base) var(--ease-out) both;
 }
 @keyframes flow-fade {
   from {
@@ -10420,7 +10410,7 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
    transparent instead of fading. */
 .flow-open.is-closing {
   pointer-events: none;
-  animation: flow-fade-out 340ms ease forwards;
+  animation: flow-fade-out var(--dur-slow) var(--ease-in) forwards;
 }
 @keyframes flow-fade-out {
   to {
@@ -10457,13 +10447,13 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   background: var(--card-solid);
   box-shadow: 0 18px 48px -18px var(--shadow-pop);
   transform-origin: 0 0;
-  transition: transform 480ms var(--flow-spring);
+  transition: transform var(--dur-slower) var(--ease-out);
 }
 .flow-open-card .flow-pic {
   aspect-ratio: 2.2 / 1;
 }
 .flow-open-body > * {
-  animation: flow-in 560ms var(--flow-spring) backwards;
+  animation: flow-in var(--dur-slower) var(--ease-out) backwards;
 }
 .flow-open-body > :nth-child(2) {
   animation-delay: 50ms;
@@ -10619,7 +10609,7 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   color: var(--banzhuan-led);
 }
 .flow-radio.is-gathering .flow-radio-wave {
-  animation: flow-radio-wave 2.4s ease-in-out infinite;
+  animation: flow-radio-wave var(--loop-breathe) ease-in-out infinite;
 }
 .flow-radio.is-gathering .flow-radio-wave--far {
   animation-delay: 0.35s;
@@ -10630,16 +10620,16 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   transform-origin: center;
 }
 .flow-radio.is-gathering .flow-radio-core {
-  animation: flow-radio-core 2.4s ease-in-out infinite;
+  animation: flow-radio-core var(--loop-breathe) ease-in-out infinite;
 }
 .flow-radio.is-ready .flow-radio-wave {
-  animation: flow-radio-land 0.5s ease-out both;
+  animation: flow-radio-land var(--dur-slower) var(--ease-out) both;
 }
 .flow-radio.is-ready .flow-radio-wave--far {
   animation-delay: 0.18s;
 }
 .flow-radio.is-ready .flow-radio-core {
-  animation: flow-radio-core 0.6s ease-out 1;
+  animation: flow-radio-core var(--dur-slower) var(--ease-out) 1;
 }
 @keyframes flow-radio-land {
   from {
@@ -10762,12 +10752,12 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   background: transparent;
   cursor: pointer;
   transition:
-    background 180ms ease,
-    border-color 180ms ease,
-    color 180ms ease,
-    transform 160ms var(--ease-pop),
-    gap 220ms ease,
-    padding 220ms ease;
+    background var(--dur-base) var(--ease-standard),
+    border-color var(--dur-base) var(--ease-standard),
+    color var(--dur-base) var(--ease-standard),
+    transform var(--dur-fast) var(--ease-out),
+    gap var(--dur-base) var(--ease-standard),
+    padding var(--dur-base) var(--ease-standard);
 }
 .flow-topic-chip:hover:not(:disabled) {
   border-color: color-mix(in srgb, var(--banzhuan-led) 55%, transparent);
@@ -10793,8 +10783,8 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   height: 12px;
   opacity: 0;
   transition:
-    width 220ms ease,
-    opacity 180ms ease;
+    width var(--dur-base) var(--ease-standard),
+    opacity var(--dur-base) var(--ease-standard);
 }
 .flow-topic-chip.is-on .flow-topic-check {
   width: 12px;

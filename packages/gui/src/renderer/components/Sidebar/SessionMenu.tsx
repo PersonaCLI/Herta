@@ -8,9 +8,10 @@ import {
 import { createPortal } from "react-dom";
 import { useT } from "../../i18n/LocaleProvider.js";
 import { OVERLAY_Z, useModalOverlay } from "../../lib/overlay-stack.js";
+import { DUR } from "../../styles/motion.js";
 
 /** Leave-animation duration; the `cardMenuOut` keyframe's. */
-export const SESSION_MENU_EXIT_MS = 120;
+export const SESSION_MENU_EXIT_MS = DUR.fast;
 
 /** Space kept between the menu and the window's edge. */
 const EDGE = 8;

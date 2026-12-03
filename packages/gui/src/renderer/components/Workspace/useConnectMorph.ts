@@ -1,18 +1,21 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import { DUR, EASE } from "../../styles/motion.js";
+import { E_OUT_CUBIC } from "./useRiseAnimation.js";
 import { useWorkspaceRefs } from "./WorkspaceRefs.js";
 
 /** Travel time of the composer→button rise. Tuned for a deliberate, calm
  *  "lift" rather than a snap (the reconnect direction stays a 200ms fade).
  *  The cards-slide is staggered to begin 400ms in (CSS transition-delay), so
  *  the morph leads and the layout reflow follows — see reference-ux.css. */
-const MORPH_MS = 800;
+const MORPH_MS = DUR.morph;
 /** The rise distance MORPH_MS was tuned against (~1440×900: composer →
  *  workspace center ≈ 350–400px). Fullscreen roughly doubles the travel, so
  *  the duration stretches by sqrt(distance/reference), capped at 1.5× —
  *  same velocity discipline as the reconnect swoop (2026-07-13). */
 const RISE_REF_PX = 380;
-/** CSS twin of the old easeOutCubic the rAF rise used. */
-const E_RISE = "cubic-bezier(0.215, 0.61, 0.355, 1)";
+/** CSS twin of the old easeOutCubic the rAF rise used (the message rise's
+ *  own curve, one definition). */
+const E_RISE = E_OUT_CUBIC;
 /** The static ConnectStation button's footprint (width × height, see the
  *  `.connect-station` rule). The riser morphs into exactly this so the
  *  hand-off to the static button is seamless. */
@@ -273,7 +276,7 @@ export function useConnectMorph(args: {
           const parsed = Number.parseFloat(el.style.left);
           const currentLeft = Number.isNaN(parsed) ? trueLeft : parsed;
           if (Math.abs(trueLeft - currentLeft) > 1) {
-            el.style.transition = "left 180ms cubic-bezier(0.2,0.85,0.2,1)";
+            el.style.transition = `left 180ms ${EASE.signature}`;
             el.style.left = `${trueLeft}px`;
             const glideStart = performance.now();
             const waitGlide = (): void => {

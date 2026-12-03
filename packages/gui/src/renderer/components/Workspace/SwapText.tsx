@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import { DUR } from "../../styles/motion.js";
 
-/** Must match the swap-in/swap-out CSS animation duration. */
-const SWAP_MS = 240;
+/** The longer of the swap-in (base) and swap-out (fast) animations. */
+const SWAP_MS = DUR.base;
 
 export interface SwapTextProps {
   readonly text: string;

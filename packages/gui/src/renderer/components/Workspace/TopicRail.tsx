@@ -15,6 +15,7 @@ import {
   aliasBanzhuanPlain,
   stripInlineCodeTicks,
 } from "../../lib/banzhuan-mention.js";
+import { afterMotion, DUR } from "../../styles/motion.js";
 
 /** Ticks in the rail's WINDOW. The rail is a spatial guide, not an index:
  *  it shows where you are and what is just around you, and the window slides
@@ -212,7 +213,7 @@ export const TopicRail = memo(function TopicRail(
   // first hover, and the card cannot be mounted then.
   const lastHoveredRef = useRef<HoverState | null>(null);
   if (hovered !== null) lastHoveredRef.current = hovered;
-  const card = usePresence(hovered !== null, 200);
+  const card = usePresence(hovered !== null, afterMotion(DUR.base));
 
   // ── Scrollspy (user 2026-07-14) ──────────────────────────────────────────
   // Track the record-index span the viewport shows and ink the tick(s) whose

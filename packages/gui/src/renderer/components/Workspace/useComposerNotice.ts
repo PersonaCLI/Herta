@@ -6,10 +6,11 @@
  * they run in the same place among the composer's own.
  */
 import { useEffect, useRef, useState } from "react";
+import { DUR } from "../../styles/motion.js";
 
 /** How long the rewind notice's slide-out runs before it unmounts. Must match
  *  the `.composer-notice.is-exiting` animation duration in reference-ux.css. */
-const NOTICE_EXIT_MS = 240;
+const NOTICE_EXIT_MS = DUR.base;
 
 /** The notice to draw, and whether it is sliding out. */
 export function useComposerNotice(composerNotice: string | null): {

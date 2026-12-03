@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { useReducedMotion } from "../../hooks/useReducedMotion.js";
+import { DUR } from "../../styles/motion.js";
 
 /** Half of the cross-fade (out, then in). Keep in sync with the CSS opacity
  *  transition on `.session-item__preview`. */
-const FADE_MS = 150;
+const FADE_MS = DUR.fast;
 
 /**
  * The sidebar card's message-preview text. When `text` changes — e.g. you

@@ -8,6 +8,7 @@ import {
   useModalOverlay,
 } from "../../lib/overlay-stack.js";
 import { runShortcut } from "../../lib/shortcut-registry.js";
+import { DUR } from "../../styles/motion.js";
 import { KeyCaps, useMacKeys } from "../common/KeyCaps.js";
 import { FlowIcon } from "../Flow/FlowPanel.js";
 import { BanzhuanSettings } from "./BanzhuanSettings.js";
@@ -21,7 +22,7 @@ import { UpdateSettings } from "./UpdateSettings.js";
 import { VoiceSettings } from "./VoiceSettings.js";
 import { WindowSettings } from "./WindowSettings.js";
 
-const EXIT_MS = 180;
+const EXIT_MS = DUR.base;
 
 export interface SettingsModalProps {
   readonly open: boolean;

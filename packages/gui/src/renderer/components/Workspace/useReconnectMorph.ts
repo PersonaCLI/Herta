@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { EASE } from "../../styles/motion.js";
 import { useWorkspaceRefs } from "./WorkspaceRefs.js";
 
 /** Cross-fade duration at hand-off: the landed clone fades out (carrying its
@@ -49,7 +50,7 @@ const E_SHRINK = "cubic-bezier(0.4,0,0.2,1)";
  *  two-segment travel used an overshoot bezier for the rightward pop, then
  *  came to a FULL STOP at the 90° corner before accelerating down — the
  *  curved path replaces both with one continuous velocity profile. */
-const E_SWOOP = "cubic-bezier(0.2,0.85,0.2,1)";
+const E_SWOOP = EASE.signature;
 
 interface Rect {
   left: number;

@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useReducedMotion } from "../hooks/useReducedMotion.js";
 import { useTypewriter } from "../hooks/useTypewriter.js";
+import { DUR } from "../styles/motion.js";
 
 /** Must match the `.title-fade-out` CSS animation duration. */
-const FADE_MS = 220;
+const FADE_MS = DUR.base;
 
 export interface TitleTextProps {
   /** The title to show (the real generated title, or the placeholder). */

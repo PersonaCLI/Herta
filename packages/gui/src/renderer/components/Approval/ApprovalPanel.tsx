@@ -4,6 +4,7 @@ import { useHertaBridge } from "../../context/HertaBridgeContext.js";
 import { useSessionSelector } from "../../hooks/useSessionSelector.js";
 import { useT } from "../../i18n/LocaleProvider.js";
 import { OVERLAY_Z, useModalOverlay } from "../../lib/overlay-stack.js";
+import { DUR } from "../../styles/motion.js";
 import { KeyCaps } from "../common/KeyCaps.js";
 import { DiffBody } from "../Workspace/DiffBody.js";
 import { countHeredocs, foldHeredocs } from "./fold-heredocs.js";
@@ -15,7 +16,7 @@ import {
 } from "./risk-label.js";
 
 /** Exit-animation duration; must match .approval-panel.is-out in reference-ux.css. */
-const EXIT_MS = 200;
+const EXIT_MS = DUR.base;
 
 /** How long the card must be in view, with no typing, before its number
  *  keys answer (ADR 0082 §6, amended 2026-10-22): a key meant for something

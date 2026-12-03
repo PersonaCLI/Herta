@@ -10,6 +10,7 @@ import type { TFn } from "../../i18n/LocaleProvider.js";
 import type { HertaBridge } from "../../ipc/bridge-types.js";
 import { dealiasBrickDraft } from "../../lib/banzhuan-mention.js";
 import type { SessionStore } from "../../store/session-store.js";
+import { DUR } from "../../styles/motion.js";
 import type { ConversationScroll } from "./useConversationScroll.js";
 
 export function useRewindTurn(opts: {
@@ -67,7 +68,7 @@ export function useRewindTurn(opts: {
         if (lastUserRow !== -1) {
           withdrawing = rows.slice(lastUserRow);
           for (const el of withdrawing) el.classList.add("is-withdrawing");
-          await new Promise<void>((resolve) => setTimeout(resolve, 220));
+          await new Promise<void>((resolve) => setTimeout(resolve, DUR.base));
         }
       }
       if (sessionStore.getSnapshot().sessionId !== clickedSessionId) {

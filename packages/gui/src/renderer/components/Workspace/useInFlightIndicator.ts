@@ -11,6 +11,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { SessionStatus } from "../../store/session-store.js";
+import { afterMotion, DUR } from "../../styles/motion.js";
 import type { OutgoingClone } from "./useOutgoingMorph.js";
 
 // Small grace before the galaxy row APPEARS, so a long-session recap can lead.
@@ -41,7 +42,7 @@ export const IN_FLIGHT_MIN_VISIBLE_MS = 800;
 // the .status-row.is-exiting CSS transition. Loud hides (a stream, a morph)
 // still unmount in the same render — that boundary is load-bearing for the
 // incoming-rise morph measurement (bug 2026-07-10) and stays instant.
-export const IN_FLIGHT_EXIT_MS = 220;
+export const IN_FLIGHT_EXIT_MS = afterMotion(DUR.base);
 
 export function useInFlightIndicator(opts: {
   readonly status: SessionStatus;

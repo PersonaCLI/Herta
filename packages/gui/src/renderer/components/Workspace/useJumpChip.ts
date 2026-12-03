@@ -10,6 +10,7 @@
 import type { TerminalRecord } from "@herta/app-server";
 import { useEffect, useRef } from "react";
 import { usePresence } from "../../hooks/usePresence.js";
+import { afterMotion, DUR } from "../../styles/motion.js";
 import type { ConversationScroll } from "./useConversationScroll.js";
 
 export function useJumpChip(opts: {
@@ -47,6 +48,9 @@ export function useJumpChip(opts: {
   // Presence-managed chip: the entrance transition arms one frame after
   // mount, and hiding (click, manual scroll-back, re-pin) plays the reverse
   // slide-fade before the unmount (user 2026-07-11 — it used to vanish with
-  // no motion). 240ms exit ≥ the CSS's 200ms transition.
-  return usePresence(away || (!scroll.pinnedState && scroll.newBelow), 240);
+  // no motion). Unmounts once the CSS's base transition has finished.
+  return usePresence(
+    away || (!scroll.pinnedState && scroll.newBelow),
+    afterMotion(DUR.base),
+  );
 }

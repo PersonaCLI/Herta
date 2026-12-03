@@ -15,6 +15,7 @@ import {
 import { journeyMark } from "../../lib/journey.js";
 import { quotedMessagePreview } from "../../lib/quote-format.js";
 import { isRepeatClick } from "../../lib/repeat-click.js";
+import { afterMotion, DUR } from "../../styles/motion.js";
 import { TitleText } from "../TitleText.js";
 import { TrashIcon } from "./icons.js";
 import { PreviewText } from "./PreviewText.js";
@@ -34,7 +35,7 @@ const NOTICE_KEY = {
 } as const;
 /** How long a notice stays, and its fade-out. */
 const NOTICE_MS = 2400;
-const NOTICE_EXIT_MS = 160;
+const NOTICE_EXIT_MS = afterMotion(DUR.fast);
 
 export interface SessionItemProps {
   readonly session: SessionMetadata;
@@ -63,11 +64,11 @@ export function SessionItem(props: SessionItemProps): JSX.Element {
   // cut them; an armed second click may.
   const turnInFlight = useSessionSelector((s) => s.status !== "idle");
   // Presence-managed pulse dot: fades/slides in at turn start and back out
-  // at turn end instead of popping (user 2026-07-11). 200ms exit ≥ the
-  // CSS's 160ms collapse.
+  // at turn end instead of popping (user 2026-07-11). Unmounts once the
+  // CSS's fast collapse has finished.
   const liveDot = usePresence(
     activeSessionId === props.session.sessionId && turnInFlight,
-    200,
+    afterMotion(DUR.fast),
   );
   const gatePending = useApprovalPending();
   const live = useLiveTitle();
@@ -150,9 +151,10 @@ export function SessionItem(props: SessionItemProps): JSX.Element {
   // continuously. Once collapsed, swap in the trash: nothing visible
   // flashes (the trash is itself hover-hidden with the cursor gone, and the
   // keyed slot mounts it as a fresh node at opacity 0). Must exceed the
-  // CSS exit — 240ms since 2026-07-13 (user: the 140ms exit still read as
-  // an instant vanish even after the dark-contrast fix).
-  const CONFIRM_LEAVE_RESET_MS = 260;
+  // CSS exit — slower than the enter since 2026-07-13 (user: the 140ms exit
+  // still read as an instant vanish even after the dark-contrast fix): 240ms
+  // then, base (200ms) on the motion tokens.
+  const CONFIRM_LEAVE_RESET_MS = afterMotion(DUR.base);
   const confirmLeaveTimer = useRef<number | null>(null);
   const cancelConfirmLeaveTimer = (): void => {
     if (confirmLeaveTimer.current !== null) {
@@ -201,8 +203,8 @@ export function SessionItem(props: SessionItemProps): JSX.Element {
   // Enter/exit-animated presence (user 2026-07-11): the badge GROWS out of
   // the trash slot on arm and melts away on disarm — same width-driven move
   // as the 确认删除 pill — instead of mounting/unmounting with no motion.
-  // 160ms exit ≥ the CSS's 140ms shrink.
-  const arm = usePresence(switchArmed, 160);
+  // Unmounts once the CSS's fast shrink has finished.
+  const arm = usePresence(switchArmed, afterMotion(DUR.fast));
   const switchArmTimer = useRef<number | null>(null);
   const disarmSwitch = (): void => {
     if (switchArmTimer.current !== null) {

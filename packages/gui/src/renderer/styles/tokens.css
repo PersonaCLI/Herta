@@ -1,4 +1,4 @@
-/* The app's colour tokens (ADR 0089). Two layers:
+/* The app's colour and motion tokens (ADR 0089). Two layers:
 
    1. Primitives: scales measured from the design reference (a girl in a
       royal-blue jacket over a white dress; reference_UX_design). Slate is
@@ -161,6 +161,33 @@
   --blur-thin: blur(12px) saturate(130%);
   --blur-regular: blur(18px) saturate(140%);
   --blur-thick: blur(22px) saturate(160%);
+
+  /* Motion, the same in both themes; styles/motion.ts holds these numbers
+     for code, and its test keeps the two equal. A duration is picked by how
+     much of the screen changes: instant for press feedback, fast for hover,
+     focus, toggles and chips, base for menus, tooltips and a row entering,
+     slow for dialogs, approval and rail cards, slower for a large move (a
+     card sliding, a panel). An exit runs at least one step faster than its
+     enter. The morph (connect, reconnect, the viewer docking) keeps 800. */
+  --dur-instant: 80ms;
+  --dur-fast: 140ms;
+  --dur-base: 200ms;
+  --dur-slow: 300ms;
+  --dur-slower: 500ms;
+  --dur-morph: 800ms;
+  /* out to enter, in to leave, standard for a change that stays on screen,
+     signature for the morph. */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-signature: cubic-bezier(0.2, 0.85, 0.2, 1);
+  /* Three loops, by rhythm: pulse the quick one (a live dot, a caret),
+     shimmer the middle (a sweep, a skeleton), breathe the slow one (an
+     idle glow, a label's shimmer). A loop runs linear, ease-in-out or in
+     steps. */
+  --loop-pulse: 1.2s;
+  --loop-shimmer: 1.6s;
+  --loop-breathe: 2.8s;
 
   /* The speakers' rings (ADR 0085 amendment 2026-11-04): two small rings,
      never an area. Herta's is also her colour in Flow. */

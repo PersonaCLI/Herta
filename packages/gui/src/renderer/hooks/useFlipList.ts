@@ -1,11 +1,12 @@
 import { type RefObject, useLayoutEffect, useRef } from "react";
+import { afterMotion, DUR, EASE } from "../styles/motion.js";
 
-/** Glide duration for a list reorder; matches the app's 220ms structural
- *  transitions with a touch more travel time for long jumps. */
-export const FLIP_MS = 260;
-/** Re-measure delay after a search toggle — longer than the 200ms search
- *  height transition so the refreshed baseline reflects settled positions. */
-const SETTLE_MS = 240;
+/** Glide duration for a list reorder: a step past the app's structural
+ *  transitions (base), for the travel of a long jump. */
+export const FLIP_MS = DUR.slow;
+/** Re-measure delay after a search toggle — after the search's height
+ *  transition (base) so the refreshed baseline reflects settled positions. */
+const SETTLE_MS = afterMotion(DUR.base);
 
 type Rect = { readonly top: number; readonly left: number };
 
@@ -103,7 +104,7 @@ export function useFlipList(
         if (typeof el.animate !== "function") continue;
         el.animate(
           [{ transform: `translateY(${dy}px)` }, { transform: "none" }],
-          { duration: FLIP_MS, easing: "cubic-bezier(0.2, 0.85, 0.2, 1)" },
+          { duration: FLIP_MS, easing: EASE.standard },
         );
         // Heal the stale composite raster at the glide's START (see repaintRow),
         // so the row's new transform layer never shows a flashed stale mask.

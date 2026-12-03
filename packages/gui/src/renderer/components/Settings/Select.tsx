@@ -10,6 +10,7 @@ import {
 import { createPortal } from "react-dom";
 import { usePresence } from "../../hooks/usePresence.js";
 import { OVERLAY_Z, useModalOverlay } from "../../lib/overlay-stack.js";
+import { afterMotion, DUR } from "../../styles/motion.js";
 
 export interface SelectOption<V extends string> {
   readonly value: V;
@@ -104,7 +105,7 @@ function CheckIcon(): JSX.Element {
  */
 export function Select<V extends string>(props: SelectProps<V>): JSX.Element {
   const [open, setOpen] = useState(false);
-  const menu = usePresence(open, 160);
+  const menu = usePresence(open, afterMotion(DUR.fast));
   const rootRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 

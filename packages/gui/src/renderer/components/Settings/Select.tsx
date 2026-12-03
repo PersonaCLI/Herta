@@ -1,4 +1,13 @@
-import { useEffect, useId, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  Fragment,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { createPortal } from "react-dom";
 import { usePresence } from "../../hooks/usePresence.js";
 import { OVERLAY_Z, useModalOverlay } from "../../lib/overlay-stack.js";
 
@@ -9,6 +18,9 @@ export interface SelectOption<V extends string> {
   readonly disabled?: boolean;
   /** A word after the label saying why it is disabled. */
   readonly hint?: string;
+  /** A hairline above this option: the first model of the next provider
+   *  in Settings → 模型's one menu per role. */
+  readonly startsGroup?: boolean;
 }
 
 export interface SelectProps<V extends string> {
@@ -16,7 +28,18 @@ export interface SelectProps<V extends string> {
   readonly options: readonly SelectOption<V>[];
   readonly onChange: (value: V) => void;
   readonly ariaLabel: string;
+  /** The menu goes to the body, fixed at the trigger, below it or above it
+   *  wherever the window has more room — so a box that clips its overflow
+   *  (the Settings card) never cuts it off. Settings → 模型's menus list up
+   *  to eleven models (owner 2026-12-03); as `CardMenu` does since
+   *  2026-09-17. */
+  readonly floating?: boolean;
 }
+
+/** Gap between the trigger and a floating menu, and the least room kept
+ *  between the menu and the window's edge. */
+const FLOAT_GAP = 6;
+const FLOAT_EDGE = 8;
 
 /** Chevron for the trigger — inline SVG so CSS owns color/size. */
 function ChevronIcon(): JSX.Element {
@@ -85,7 +108,12 @@ export function Select<V extends string>(props: SelectProps<V>): JSX.Element {
     if (!open) return;
     const onDown = (e: MouseEvent): void => {
       if (!(e.target instanceof Node)) return;
-      if (rootRef.current?.contains(e.target) !== true) setOpen(false);
+      if (
+        rootRef.current?.contains(e.target) !== true &&
+        listRef.current?.contains(e.target) !== true
+      ) {
+        setOpen(false);
+      }
     };
     const onKey = (e: KeyboardEvent): void => {
       if (e.key === "Escape") setOpen(false);
@@ -97,6 +125,56 @@ export function Select<V extends string>(props: SelectProps<V>): JSX.Element {
       document.removeEventListener("keydown", onKey);
     };
   }, [open]);
+
+  // A floating menu is placed when it mounts and when the window resizes:
+  // below the trigger when it fits there, else on the side with more room,
+  // scrolling inside only when neither side holds it.
+  const floating = props.floating === true;
+  const [floatStyle, setFloatStyle] = useState<CSSProperties>({});
+  const [opensUp, setOpensUp] = useState(false);
+  useLayoutEffect(() => {
+    if (!floating || !menu.mounted) return undefined;
+    const place = (): void => {
+      const trigger = rootRef.current?.querySelector<HTMLElement>(
+        ".settings-select-trigger",
+      );
+      const list = listRef.current;
+      if (trigger === null || trigger === undefined || list === null) return;
+      const r = trigger.getBoundingClientRect();
+      const height = list.scrollHeight;
+      const below = window.innerHeight - r.bottom - FLOAT_GAP - FLOAT_EDGE;
+      const above = r.top - FLOAT_GAP - FLOAT_EDGE;
+      const up = height > below && above > below;
+      const room = up ? above : below;
+      setOpensUp(up);
+      setFloatStyle({
+        ...(up
+          ? { bottom: window.innerHeight - r.top + FLOAT_GAP }
+          : { top: r.bottom + FLOAT_GAP }),
+        right: Math.max(FLOAT_EDGE, window.innerWidth - r.right),
+        minWidth: r.width,
+        ...(height > room
+          ? { maxHeight: Math.max(120, room), overflowY: "auto" }
+          : {}),
+      });
+    };
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, [floating, menu.mounted]);
+  // Fixed at the trigger, a floating menu would part from it if the pane
+  // under it scrolled: a scroll anywhere but inside the menu closes it.
+  useEffect(() => {
+    if (!open || !floating) return;
+    const onScroll = (e: Event): void => {
+      if (e.target instanceof Node && listRef.current?.contains(e.target))
+        return;
+      setOpen(false);
+    };
+    document.addEventListener("scroll", onScroll, { capture: true });
+    return () =>
+      document.removeEventListener("scroll", onScroll, { capture: true });
+  }, [open, floating]);
 
   const selected = props.options.find((o) => o.value === props.value);
 
@@ -118,6 +196,9 @@ export function Select<V extends string>(props: SelectProps<V>): JSX.Element {
     buttons[next]?.focus();
   };
 
+  const wrap = (el: JSX.Element): JSX.Element =>
+    floating ? createPortal(el, document.body) : el;
+
   return (
     <div className="settings-select-wrap" ref={rootRef}>
       <button
@@ -137,48 +218,68 @@ export function Select<V extends string>(props: SelectProps<V>): JSX.Element {
         <span className="settings-select__value">{selected?.label}</span>
         <ChevronIcon />
       </button>
-      {menu.mounted && (
-        <div
-          ref={listRef}
-          className={`settings-select-menu${menu.open ? " is-open" : ""}`}
-          role="listbox"
-          aria-label={props.ariaLabel}
-          onKeyDown={(e) => {
-            if (e.key === "ArrowDown") {
-              e.preventDefault();
-              moveFocus(1);
-            } else if (e.key === "ArrowUp") {
-              e.preventDefault();
-              moveFocus(-1);
-            }
-          }}
-        >
-          {props.options.map((o) => (
-            <button
-              key={o.value}
-              type="button"
-              role="option"
-              aria-selected={o.value === props.value}
-              aria-disabled={o.disabled === true ? true : undefined}
-              disabled={o.disabled === true}
-              className={`settings-select__option${
-                o.value === props.value ? " is-selected" : ""
-              }`}
-              onClick={() => {
-                if (o.disabled === true) return;
+      {menu.mounted &&
+        wrap(
+          <div
+            ref={listRef}
+            className={`settings-select-menu${menu.open ? " is-open" : ""}${
+              floating ? " is-floating" : ""
+            }${floating && opensUp ? " opens-up" : ""}`}
+            style={floating ? floatStyle : undefined}
+            role="listbox"
+            aria-label={props.ariaLabel}
+            onKeyDown={(e) => {
+              if (e.key === "Tab" && floating) {
+                // At the body, the menu is past the modal's last control:
+                // Tab closes it and hands focus back to its trigger.
+                e.preventDefault();
                 setOpen(false);
-                if (o.value !== props.value) props.onChange(o.value);
-              }}
-            >
-              <span className="settings-select__option-label">{o.label}</span>
-              {o.hint !== undefined && (
-                <span className="settings-select__option-hint">{o.hint}</span>
-              )}
-              {o.value === props.value && <CheckIcon />}
-            </button>
-          ))}
-        </div>
-      )}
+                rootRef.current
+                  ?.querySelector<HTMLElement>(".settings-select-trigger")
+                  ?.focus({ preventScroll: true });
+              } else if (e.key === "ArrowDown") {
+                e.preventDefault();
+                moveFocus(1);
+              } else if (e.key === "ArrowUp") {
+                e.preventDefault();
+                moveFocus(-1);
+              }
+            }}
+          >
+            {props.options.map((o) => (
+              <Fragment key={o.value}>
+                {o.startsGroup === true && (
+                  <div className="settings-select__sep" aria-hidden="true" />
+                )}
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={o.value === props.value}
+                  aria-disabled={o.disabled === true ? true : undefined}
+                  disabled={o.disabled === true}
+                  className={`settings-select__option${
+                    o.value === props.value ? " is-selected" : ""
+                  }`}
+                  onClick={() => {
+                    if (o.disabled === true) return;
+                    setOpen(false);
+                    if (o.value !== props.value) props.onChange(o.value);
+                  }}
+                >
+                  <span className="settings-select__option-label">
+                    {o.label}
+                  </span>
+                  {o.hint !== undefined && (
+                    <span className="settings-select__option-hint">
+                      {o.hint}
+                    </span>
+                  )}
+                  {o.value === props.value && <CheckIcon />}
+                </button>
+              </Fragment>
+            ))}
+          </div>,
+        )}
     </div>
   );
 }

@@ -228,29 +228,19 @@ export const zh = {
   "keys.rejected": "{provider} 拒绝了该密钥——请检查后重试。",
   // Settings → 模型 (ADR 0081, ADR 0088 §21): Herta's model from the next
   // message, the prediction's from the next one it makes, 板砖's from the
-  // next delegation; a provider without a key is shown and not pickable.
+  // next delegation; one row a role, one menu of its models; a model whose
+  // provider has no key is shown and not pickable.
   "models.intro":
-    "黑塔的模型从下一条消息起生效，输入预测的从下一次预测起生效，板砖的从下一次委托起生效，入梦的从下一轮入梦起生效。DeepSeek Flash 更快、更省，能直接看图片；Pro 成本较高。",
+    "黑塔的模型从下一条消息起生效，输入预测的从下一次预测起生效，板砖的从下一次委托起生效，入梦的从下一轮入梦起生效。",
   "models.herta": "大黑塔",
-  "models.banzhuan": "板砖",
-  "models.actor": "对话模型",
-  "models.actorDesc": "与黑塔交流时使用的模型。",
-  "models.actorProvider": "对话服务商",
-  "models.actorProviderDesc": "和黑塔说话时用谁的模型。",
-  "models.provider": "协处理器服务商",
-  "models.providerDesc": "板砖执行任务时调用谁的模型。",
-  "models.backend": "协处理器模型",
-  "models.backendDesc": "板砖执行任务时使用的模型。",
+  "models.hertaDesc": "与黑塔交流时使用的模型。",
   "models.prediction": "输入预测",
-  "models.predictionProvider": "预测服务商",
-  "models.predictionProviderDesc": "输入框猜你下一句时用谁的模型。",
-  "models.predictionModel": "预测模型",
-  "models.predictionModelDesc": "输入框猜你下一句时使用的模型。",
+  "models.predictionDesc": "输入框猜你下一句时使用的模型。",
+  "models.banzhuan": "板砖",
+  "models.banzhuanDesc": "板砖执行任务时使用的模型。",
   "models.dream": "入梦",
-  "models.dreamProvider": "入梦服务商",
-  "models.dreamProviderDesc": "她整理记忆时用谁的模型。",
-  "models.dreamModel": "入梦模型",
-  "models.dreamModelDesc": "入梦时写下记忆、再审定它的模型。",
+  "models.dreamDesc": "入梦时写下记忆、再审定它的模型。",
+  "models.aria": "{role}模型",
   "models.needsKey": "需要密钥",
   "keyprompt.title": "将黑塔接入 DeepSeek",
   "keyprompt.body":

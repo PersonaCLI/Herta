@@ -19,7 +19,16 @@ function renderPane(mock: ReturnType<typeof createMockHertaBridge>) {
 
 const CONNECTED = { set: true, hint: "abcd", encrypted: true } as const;
 
-describe("ModelSettings — Settings → 模型 (ADR 0088 §21)", () => {
+/** A menu's option labels, the hint word left off. */
+const labelsOf = (menu: HTMLElement): string[] =>
+  within(menu)
+    .getAllByRole("option")
+    .map(
+      (o) =>
+        o.querySelector(".settings-select__option-label")?.textContent ?? "",
+    );
+
+describe("ModelSettings — Settings → 模型 (ADR 0088 §21): one row a role, one menu of its models", () => {
   it("loads the persisted choice into the rows", async () => {
     const mock = createMockHertaBridge({
       getModelConfigResult: {
@@ -29,21 +38,19 @@ describe("ModelSettings — Settings → 模型 (ADR 0088 §21)", () => {
       },
     });
     const { getByLabelText } = renderPane(mock);
-    const actor = getByLabelText("Conversation model");
-    const provider = getByLabelText("Coprocessor provider");
-    const backend = getByLabelText("Coprocessor model");
-    await waitFor(() => expect(actor.textContent).toContain("Flash"));
-    expect(provider.textContent).toContain("DeepSeek");
-    expect(backend.textContent).toContain("DeepSeek Pro");
+    const herta = getByLabelText("Herta model");
+    const brick = getByLabelText("Brick model");
+    await waitFor(() => expect(herta.textContent).toContain("Flash"));
+    expect(brick.textContent).toContain("DeepSeek Pro");
     expect(mock.calls.getModelConfig).toBe(1);
   });
 
-  it("a pick sends every role's name and the intro says when it applies — no restart note", async () => {
+  it("a pick sends every role's name; the intro says when it applies and carries no line about DeepSeek's models", async () => {
     const mock = createMockHertaBridge();
     const { getByLabelText, getByRole, queryByText } = renderPane(mock);
-    const actor = getByLabelText("Conversation model");
-    await waitFor(() => expect(actor.textContent).toContain("Pro"));
-    fireEvent.click(actor);
+    const herta = getByLabelText("Herta model");
+    await waitFor(() => expect(herta.textContent).toContain("Pro"));
+    fireEvent.click(herta);
     fireEvent.click(getByRole("option", { name: "DeepSeek Flash" }));
     expect(mock.calls.setModelConfig).toEqual([
       {
@@ -55,120 +62,19 @@ describe("ModelSettings — Settings → 模型 (ADR 0088 §21)", () => {
     ]);
     expect(queryByText("Restart to apply")).toBeNull();
     expect(queryByText(/from the next delegation/)).toBeTruthy();
+    expect(queryByText(/faster and cheaper/)).toBeNull();
   });
 
-  it("a provider without a key is listed but not pickable, and says it needs one", async () => {
-    const mock = createMockHertaBridge();
-    const { getByLabelText, getByRole } = renderPane(mock);
-    const provider = getByLabelText("Coprocessor provider");
-    await waitFor(() => expect(provider.textContent).toContain("DeepSeek"));
-    fireEvent.click(provider);
-    const claude = getByRole("option", { name: /Claude/ }) as HTMLButtonElement;
-    expect(claude.disabled).toBe(true);
-    expect(claude.textContent).toContain("Needs a key");
-    fireEvent.click(claude);
-    expect(mock.calls.setModelConfig).toEqual([]);
-  });
-
-  it("picking a provider with a key moves 板砖 to that provider's preferred model, and the model row lists only its models", async () => {
-    const mock = createMockHertaBridge({
-      providerKeyStatus: { anthropic: CONNECTED },
-    });
-    const { getByLabelText, getByRole, queryByRole } = renderPane(mock);
-    const provider = getByLabelText("Coprocessor provider");
-    await waitFor(() => expect(provider.textContent).toContain("DeepSeek"));
-    fireEvent.click(provider);
-    fireEvent.click(getByRole("option", { name: "Claude" }));
-    expect(mock.calls.setModelConfig).toEqual([
-      {
-        actor: "deepseek-v4-pro",
-        prediction: "deepseek-v4-pro",
-        backend: "claude-opus-5-5",
-        dream: "deepseek-v4-pro",
-      },
-    ]);
-    const backend = getByLabelText("Coprocessor model");
-    expect(backend.textContent).toContain("Claude Opus 5.5");
-    fireEvent.click(backend);
-    expect(getByRole("option", { name: "Claude Sonnet 5.5" })).toBeTruthy();
-    expect(queryByRole("option", { name: "DeepSeek Flash" })).toBeNull();
-    fireEvent.click(getByRole("option", { name: "Claude Sonnet 5.5" }));
-    expect(mock.calls.setModelConfig.at(-1)).toEqual({
-      actor: "deepseek-v4-pro",
-      prediction: "deepseek-v4-pro",
-      backend: "claude-sonnet-5-5",
-      dream: "deepseek-v4-pro",
-    });
-  });
-
-  it("Herta picks a provider and a model of it, Sonnet not among them (ADR 0088 §12)", async () => {
-    const mock = createMockHertaBridge({
-      providerKeyStatus: { anthropic: CONNECTED },
-    });
-    const { getByLabelText, getByRole } = renderPane(mock);
-    const provider = getByLabelText("Conversation provider");
-    await waitFor(() => expect(provider.textContent).toContain("DeepSeek"));
-    fireEvent.click(provider);
-    fireEvent.click(getByRole("option", { name: "Claude" }));
-    expect(mock.calls.setModelConfig).toEqual([
-      {
-        actor: "claude-opus-5-5",
-        prediction: "deepseek-v4-pro",
-        backend: "deepseek-flash",
-        dream: "deepseek-v4-pro",
-      },
-    ]);
-    const actor = getByLabelText("Conversation model");
-    fireEvent.click(actor);
-    const menu = getByRole("listbox", { name: "Conversation model" });
-    expect(
-      within(menu)
-        .getAllByRole("option")
-        .map((o) => o.textContent),
-    ).toEqual(["Claude Fable 5.2", "Claude Opus 5.5"]);
-  });
-
-  it("the prediction picks its own provider and model; Claude starts it on Sonnet (ADR 0088 §17, step 5)", async () => {
-    const mock = createMockHertaBridge({
-      providerKeyStatus: { anthropic: CONNECTED, openai: CONNECTED },
-    });
-    const { getByLabelText, getByRole } = renderPane(mock);
-    const provider = getByLabelText("Prediction provider");
-    const model = getByLabelText("Prediction model");
-    await waitFor(() => expect(model.textContent).toContain("DeepSeek Pro"));
-    fireEvent.click(provider);
-    const menu = getByRole("listbox", { name: "Prediction provider" });
-    expect(
-      within(menu)
-        .getAllByRole("option")
-        .map((o) => o.textContent),
-    ).toEqual(["DeepSeek", "Claude", "GPT", expect.stringContaining("Gemini")]);
-    fireEvent.click(within(menu).getByRole("option", { name: "Claude" }));
-    expect(mock.calls.setModelConfig).toEqual([
-      {
-        actor: "deepseek-v4-pro",
-        prediction: "claude-sonnet-5-5",
-        backend: "deepseek-flash",
-        dream: "deepseek-v4-pro",
-      },
-    ]);
-    expect(model.textContent).toContain("Claude Sonnet 5.5");
-    fireEvent.click(model);
-    expect(
-      within(getByRole("listbox", { name: "Prediction model" }))
-        .getAllByRole("option")
-        .map((o) => o.textContent),
-    ).toEqual(["Claude Fable 5.2", "Claude Opus 5.5", "Claude Sonnet 5.5"]);
-  });
-
-  it("the groups read 大黑塔, 输入预测, 板砖; a bridge with no prediction rows shows no prediction group", async () => {
+  it("the rows read 大黑塔, 输入预测, 板砖, 入梦 — four rows, no provider rows; a bridge with no prediction rows shows no prediction row", async () => {
     const mock = createMockHertaBridge();
     const { getByLabelText, container } = renderPane(mock);
     await waitFor(() =>
-      expect(getByLabelText("Prediction model").textContent).toContain("Pro"),
+      expect(getByLabelText("Composer prediction model").textContent).toContain(
+        "Pro",
+      ),
     );
     expect(
-      [...container.querySelectorAll(".settings-rows-label")].map(
+      [...container.querySelectorAll(".settings-row-title")].map(
         (n) => n.textContent,
       ),
     ).toEqual(["Herta", "Composer prediction", "Brick", "Dream"]);
@@ -186,54 +92,142 @@ describe("ModelSettings — Settings → 模型 (ADR 0088 §21)", () => {
     const second = renderPane(old);
     await waitFor(() => expect(old.calls.getModelConfig).toBe(1));
     await waitFor(() =>
-      expect(
-        second.container.querySelectorAll(".settings-rows-label"),
-      ).toHaveLength(2),
+      expect(second.container.querySelectorAll(".settings-row")).toHaveLength(
+        2,
+      ),
     );
     expect(
-      within(second.container).queryByLabelText("Prediction model"),
+      within(second.container).queryByLabelText("Composer prediction model"),
     ).toBeNull();
   });
 
-  it("Dream picks its own provider and model: no Claude, Sol first on GPT, no Terra (ADR 0088 amendment item 23)", async () => {
+  it("a model whose provider has no key is listed but not pickable, and says it needs one", async () => {
+    const mock = createMockHertaBridge();
+    const { getByLabelText, getByRole } = renderPane(mock);
+    const brick = getByLabelText("Brick model");
+    await waitFor(() => expect(brick.textContent).toContain("Flash"));
+    fireEvent.click(brick);
+    const opus = getByRole("option", {
+      name: /Claude Opus 5\.5/,
+    }) as HTMLButtonElement;
+    expect(opus.disabled).toBe(true);
+    expect(opus.textContent).toContain("Needs a key");
+    fireEvent.click(opus);
+    expect(mock.calls.setModelConfig).toEqual([]);
+  });
+
+  it("板砖's one menu lists every provider's models, a hairline between providers, and a keyed provider's model is picked straight from it", async () => {
+    const mock = createMockHertaBridge({
+      providerKeyStatus: { anthropic: CONNECTED },
+    });
+    const { getByLabelText, getByRole } = renderPane(mock);
+    const brick = getByLabelText("Brick model");
+    await waitFor(() => expect(brick.textContent).toContain("Flash"));
+    fireEvent.click(brick);
+    const menu = getByRole("listbox", { name: "Brick model" });
+    expect(labelsOf(menu).slice(0, 5)).toEqual([
+      "DeepSeek Pro",
+      "DeepSeek Flash",
+      "Claude Fable 5.2",
+      "Claude Opus 5.5",
+      "Claude Sonnet 5.5",
+    ]);
+    expect(menu.querySelectorAll(".settings-select__sep")).toHaveLength(3);
+    fireEvent.click(within(menu).getByRole("option", { name: /Sonnet/ }));
+    expect(mock.calls.setModelConfig).toEqual([
+      {
+        actor: "deepseek-v4-pro",
+        prediction: "deepseek-v4-pro",
+        backend: "claude-sonnet-5-5",
+        dream: "deepseek-v4-pro",
+      },
+    ]);
+    expect(brick.textContent).toContain("Claude Sonnet 5.5");
+  });
+
+  it("Herta's menu has no Sonnet (ADR 0088 §12)", async () => {
+    const mock = createMockHertaBridge({
+      providerKeyStatus: { anthropic: CONNECTED },
+    });
+    const { getByLabelText, getByRole } = renderPane(mock);
+    const herta = getByLabelText("Herta model");
+    await waitFor(() => expect(herta.textContent).toContain("Pro"));
+    fireEvent.click(herta);
+    const menu = getByRole("listbox", { name: "Herta model" });
+    expect(labelsOf(menu)).toEqual([
+      "DeepSeek Pro",
+      "DeepSeek Flash",
+      "Claude Fable 5.2",
+      "Claude Opus 5.5",
+      "GPT-6.2 Astra",
+      "GPT-6.2 Sol",
+      "GPT-6.1 Terra",
+      "Gemini 4 Carbon",
+      "Gemini 4 Neon",
+      "Gemini 4 Hydrogen",
+    ]);
+    fireEvent.click(within(menu).getByRole("option", { name: /Opus/ }));
+    expect(mock.calls.setModelConfig.at(-1)).toMatchObject({
+      actor: "claude-opus-5-5",
+    });
+  });
+
+  it("the prediction's menu has Sonnet (ADR 0088 §17, step 5)", async () => {
+    const mock = createMockHertaBridge({
+      providerKeyStatus: { anthropic: CONNECTED },
+    });
+    const { getByLabelText, getByRole } = renderPane(mock);
+    const model = getByLabelText("Composer prediction model");
+    await waitFor(() => expect(model.textContent).toContain("DeepSeek Pro"));
+    fireEvent.click(model);
+    const menu = getByRole("listbox", { name: "Composer prediction model" });
+    expect(labelsOf(menu)).toContain("Claude Sonnet 5.5");
+    fireEvent.click(within(menu).getByRole("option", { name: /Sonnet/ }));
+    expect(mock.calls.setModelConfig).toEqual([
+      {
+        actor: "deepseek-v4-pro",
+        prediction: "claude-sonnet-5-5",
+        backend: "deepseek-flash",
+        dream: "deepseek-v4-pro",
+      },
+    ]);
+  });
+
+  it("Dream's menu: no Claude, no Flash, no Terra (ADR 0088 amendment item 23)", async () => {
     const mock = createMockHertaBridge({
       providerKeyStatus: { anthropic: CONNECTED, openai: CONNECTED },
     });
     const { getByLabelText, getByRole } = renderPane(mock);
-    const provider = getByLabelText("Dream provider");
     const model = getByLabelText("Dream model");
     await waitFor(() => expect(model.textContent).toContain("DeepSeek Pro"));
-    fireEvent.click(provider);
-    const menu = getByRole("listbox", { name: "Dream provider" });
-    expect(
-      within(menu)
-        .getAllByRole("option")
-        .map((o) => o.textContent),
-    ).toEqual(["DeepSeek", "GPT", expect.stringContaining("Gemini")]);
-    fireEvent.click(within(menu).getByRole("option", { name: "GPT" }));
+    fireEvent.click(model);
+    const menu = getByRole("listbox", { name: "Dream model" });
+    expect(labelsOf(menu)).toEqual([
+      "DeepSeek Pro",
+      "GPT-6.2 Astra",
+      "GPT-6.2 Sol",
+      "Gemini 4 Carbon",
+      "Gemini 4 Neon",
+      "Gemini 4 Hydrogen",
+    ]);
+    fireEvent.click(within(menu).getByRole("option", { name: "GPT-6.2 Sol" }));
     expect(mock.calls.setModelConfig.at(-1)).toEqual({
       actor: "deepseek-v4-pro",
       prediction: "deepseek-v4-pro",
       backend: "deepseek-flash",
       dream: "gpt-6.2-sol",
     });
-    fireEvent.click(model);
-    expect(
-      within(getByRole("listbox", { name: "Dream model" }))
-        .getAllByRole("option")
-        .map((o) => o.textContent),
-    ).toEqual(["GPT-6.2 Astra", "GPT-6.2 Sol"]);
   });
 
   it("a refused write snaps back and shows the error note", async () => {
     const mock = createMockHertaBridge({ failSetModelConfig: true });
     const { getByLabelText, getByRole, queryByText } = renderPane(mock);
-    const backend = getByLabelText("Coprocessor model");
-    await waitFor(() => expect(backend.textContent).toContain("Flash"));
-    fireEvent.click(backend);
+    const brick = getByLabelText("Brick model");
+    await waitFor(() => expect(brick.textContent).toContain("Flash"));
+    fireEvent.click(brick);
     fireEvent.click(getByRole("option", { name: "DeepSeek Pro" }));
     await waitFor(() => expect(queryByText(/Could not save/)).toBeTruthy());
-    expect(backend.textContent).toContain("Flash");
+    expect(brick.textContent).toContain("Flash");
   });
 
   it("hides the rows when the host has no model setting", () => {
@@ -244,6 +238,6 @@ describe("ModelSettings — Settings → 模型 (ADR 0088 §21)", () => {
       </HertaBridgeProvider>,
     );
     expect(queryByText(/from the next delegation/)).toBeTruthy();
-    expect(queryByLabelText("Conversation model")).toBeNull();
+    expect(queryByLabelText("Herta model")).toBeNull();
   });
 });

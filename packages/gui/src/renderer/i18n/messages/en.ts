@@ -249,30 +249,17 @@ export const en = {
   "keys.rejected": "{provider} rejected that key — check it and try again.",
   // Settings → Models (ADR 0081, ADR 0088 §21).
   "models.intro":
-    "Herta's model applies from your next message, the prediction's from its next guess, Brick's from the next delegation, Dream's from the next pass. DeepSeek Flash is faster and cheaper and can read images; Pro costs more.",
+    "Herta's model applies from your next message, the prediction's from its next guess, Brick's from the next delegation, Dream's from the next pass.",
   "models.herta": "Herta",
-  "models.banzhuan": "Brick",
-  "models.actor": "Conversation model",
-  "models.actorDesc": "The model used when talking with Herta.",
-  "models.actorProvider": "Conversation provider",
-  "models.actorProviderDesc": "Whose models Herta talks on.",
-  "models.provider": "Coprocessor provider",
-  "models.providerDesc": "Whose models Brick runs tasks on.",
-  "models.backend": "Coprocessor model",
-  "models.backendDesc": "The model Brick runs tasks with.",
+  "models.hertaDesc": "The model used when talking with Herta.",
   "models.prediction": "Composer prediction",
-  "models.predictionProvider": "Prediction provider",
-  "models.predictionProviderDesc":
-    "Whose models the message box guesses your next line on.",
-  "models.predictionModel": "Prediction model",
-  "models.predictionModelDesc":
+  "models.predictionDesc":
     "The model the message box guesses your next line with.",
+  "models.banzhuan": "Brick",
+  "models.banzhuanDesc": "The model Brick runs tasks with.",
   "models.dream": "Dream",
-  "models.dreamProvider": "Dream provider",
-  "models.dreamProviderDesc": "Whose models she sorts her memories on.",
-  "models.dreamModel": "Dream model",
-  "models.dreamModelDesc":
-    "The model that writes her dream pages and judges them.",
+  "models.dreamDesc": "The model that writes her dream pages and judges them.",
+  "models.aria": "{role} model",
   "models.needsKey": "Needs a key",
   "keyprompt.title": "Connect Herta to DeepSeek",
   // "stored in your OS keychain", not "stored encrypted" (audit BL18):

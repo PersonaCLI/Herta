@@ -8054,15 +8054,14 @@ button.commit-view__path:hover {
   padding-top: 14px;
   border-top: 1px solid var(--hairline, rgba(148, 163, 184, 0.22));
 }
-/* Settings → 模型 (ADR 0088 §21): a small label over each role's group of
-   rows — 大黑塔, 板砖. */
-.settings-rows-label {
-  margin: 16px 2px 0;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--muted);
+/* Settings → 模型 (ADR 0088 §21, owner 2026-12-03): one row a role, one
+   menu of its models. The triggers share one width so the four menus line
+   up and a pick never shifts its row; the widest label, "Gemini 4
+   Hydrogen", fits inside it. */
+.settings-models .settings-select-trigger {
+  min-width: 172px;
+  justify-content: space-between;
 }
-.settings-intro + .settings-rows-label { margin-top: 0; }
 /* ── 差分协处理器 (板砖) lifecycle section ─────────────────────────── */
 .settings-intro code {
   font-family: var(--mono, ui-monospace, "SF Mono", Menlo, monospace);
@@ -8667,6 +8666,29 @@ button.commit-view__path:hover {
   opacity: 1;
   transform: translateY(0) scale(1);
 }
+/* A floating menu (Select's `floating`, Settings → 模型): at the body,
+   fixed at its trigger by inline top/bottom and right, over the Settings
+   backdrop (60) as the card menu is (70). */
+.settings-select-menu.is-floating {
+  position: fixed;
+  top: auto;
+  z-index: 70;
+}
+.settings-select-menu.is-floating::-webkit-scrollbar { width: 10px; }
+.settings-select-menu.is-floating::-webkit-scrollbar-track { background: transparent; }
+.settings-select-menu.is-floating::-webkit-scrollbar-thumb {
+  background: var(--ink-a13);
+  border-radius: 999px;
+  border: 3px solid transparent;
+  background-clip: padding-box;
+}
+.settings-select-menu.opens-up {
+  transform: translateY(4px) scale(0.98);
+  transform-origin: bottom right;
+}
+.settings-select-menu.opens-up.is-open {
+  transform: translateY(0) scale(1);
+}
 .settings-select__option {
   display: flex;
   align-items: center;
@@ -8700,6 +8722,13 @@ button.commit-view__path:hover {
   color: var(--muted);
 }
 .settings-select__option:disabled:hover { background: transparent; }
+/* A hairline between one provider's models and the next's (Settings →
+   模型's one menu per role). */
+.settings-select__sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--ink-a09);
+}
 .settings-select__option-hint {
   margin-left: auto;
   font-size: 11.5px;

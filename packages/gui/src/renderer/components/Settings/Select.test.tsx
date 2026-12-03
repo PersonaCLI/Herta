@@ -119,4 +119,44 @@ describe("Select", () => {
     fireEvent.keyDown(screen.getByRole("listbox"), { key: "ArrowDown" });
     expect(document.activeElement?.textContent).toBe("GPT");
   });
+
+  it("a floating menu sits at the body, outside the box that holds its trigger; a press in it is not outside, Tab and a scroll close it (owner 2026-12-03)", () => {
+    const onChange = vi.fn();
+    const { container } = renderWithLocale(
+      <div className="clipping-box">
+        <Select
+          floating
+          value="a"
+          options={[
+            { value: "a", label: "DeepSeek Pro" },
+            { value: "b", label: "GPT-6.2 Sol", startsGroup: true },
+          ]}
+          onChange={onChange}
+          ariaLabel="Brick model"
+        />
+      </div>,
+    );
+    const trigger = screen.getByLabelText("Brick model");
+    fireEvent.click(trigger);
+    const menu = screen.getByRole("listbox");
+    expect(container.contains(menu)).toBe(false);
+    expect(menu.parentElement).toBe(document.body);
+    expect(menu.classList.contains("is-floating")).toBe(true);
+    expect(menu.querySelectorAll(".settings-select__sep")).toHaveLength(1);
+    // A press inside the menu is not an outside press.
+    fireEvent.mouseDown(screen.getByRole("option", { name: "GPT-6.2 Sol" }));
+    expect(screen.queryByRole("listbox")).not.toBeNull();
+    fireEvent.click(screen.getByRole("option", { name: "GPT-6.2 Sol" }));
+    expect(onChange).toHaveBeenCalledWith("b");
+    // Tab closes it and hands focus back to the trigger.
+    fireEvent.click(trigger);
+    fireEvent.keyDown(screen.getByRole("listbox"), { key: "Tab" });
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(trigger);
+    // A scroll of the page under it closes it.
+    fireEvent.click(trigger);
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.scroll(container);
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+  });
 });

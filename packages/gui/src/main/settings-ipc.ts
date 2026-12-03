@@ -49,6 +49,7 @@ import {
   chosenModel,
   DEFAULT_ACTOR_MODEL,
   DEFAULT_BACKEND_MODEL,
+  DEFAULT_PREDICTION_MODEL,
   dreamEnabled,
   effectiveModels,
   isBackendThinking,
@@ -272,6 +273,9 @@ export function settingRows(deps: SettingsIpcDeps): SettingRows {
         return {
           actor:
             chosenModel(s.models?.actor, "herta", keyed) ?? DEFAULT_ACTOR_MODEL,
+          prediction:
+            chosenModel(s.models?.prediction, "prediction", keyed) ??
+            DEFAULT_PREDICTION_MODEL,
           backend:
             chosenModel(s.models?.backend, "banzhuan", keyed) ??
             DEFAULT_BACKEND_MODEL,
@@ -280,19 +284,25 @@ export function settingRows(deps: SettingsIpcDeps): SettingRows {
       },
       set: async (value) => {
         const cfg = value as
-          | { actor?: unknown; backend?: unknown }
+          | { actor?: unknown; prediction?: unknown; backend?: unknown }
           | null
           | undefined;
         const keyed = liveKeyed();
         // A current catalog name the role takes, on a provider with a key —
-        // anything else is refused, and the pane snaps back.
+        // anything else is refused, and the pane snaps back. A write from a
+        // pane without the prediction's rows leaves its choice as it is.
         const actor = chosenModel(cfg?.actor, "herta", keyed);
         const backend = chosenModel(cfg?.backend, "banzhuan", keyed);
+        const prediction =
+          cfg?.prediction === undefined
+            ? undefined
+            : chosenModel(cfg.prediction, "prediction", keyed);
         if (
           actor === undefined ||
           backend === undefined ||
           actor !== cfg?.actor ||
-          backend !== cfg?.backend
+          backend !== cfg?.backend ||
+          (cfg?.prediction !== undefined && prediction !== cfg.prediction)
         ) {
           throw new Error("not a model this app can run here");
         }
@@ -300,15 +310,22 @@ export function settingRows(deps: SettingsIpcDeps): SettingRows {
           workspaceRoot(),
           (s): AppSettings => ({
             ...s,
-            models: { ...s.models, actor, backend },
+            models: {
+              ...s.models,
+              actor,
+              backend,
+              ...(prediction !== undefined ? { prediction } : {}),
+            },
           }),
         );
-        // Live (ADR 0081): Herta's next turn and 板砖's next dispatch use
-        // them. An env override still wins, as at a fresh start.
+        // Live (ADR 0081): Herta's next turn, the next prediction and
+        // 板砖's next dispatch use them. An env override still wins, as at a
+        // fresh start.
         const live = effectiveModels(next, process.env, keyed);
         deps.host()?.setModels({
           actorModel: live.actorModel,
           backendModel: live.backendModel,
+          predictionModel: live.predictionModel,
         });
       },
     },
@@ -694,6 +711,7 @@ export function registerSettingsHandlers(deps: SettingsIpcDeps): void {
     host.setModels({
       actorModel: live.actorModel,
       backendModel: live.backendModel,
+      predictionModel: live.predictionModel,
     });
   };
   const providerArg = (provider: unknown): OtherProvider => {

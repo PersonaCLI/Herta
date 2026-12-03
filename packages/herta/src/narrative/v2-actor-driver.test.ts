@@ -2605,6 +2605,52 @@ describe("V2ActorDriver.predictNextUserMessage (composer predictions, owner 2026
   });
 });
 
+describe("V2ActorDriver.predictNextUserMessage — its own model (ADR 0088 §17)", () => {
+  it("asks the chat model its own choice names, and tells the outcome with that model", async () => {
+    const asked: string[] = [];
+    const told: [string, unknown][] = [];
+    const turns = mkProvider([
+      [
+        { type: "text-delta", text: "说吧。（/我 说）" },
+        { type: "finish", reason: "stop" },
+      ],
+      [
+        { type: "text-delta", text: "写好了。（/我 说）" },
+        { type: "finish", reason: "stop" },
+      ],
+    ]);
+    const chat: ProviderAdapter = {
+      streamChat: (): AsyncIterable<ProviderEvent> =>
+        streamOf<ProviderEvent>([
+          { type: "text-delta", text: "这么快？给我看看。" },
+          { type: "finish", reason: "stop" },
+        ]),
+    };
+    const driver = new V2ActorDriver({
+      provider: turns,
+      model: "deepseek-v4-pro",
+      predictionModel: () => "gpt-6.2-sol",
+      predictionChat: (model) => {
+        asked.push(model);
+        return { provider: chat, form: "one-reply" };
+      },
+      onPredictionOutcome: (model, error) => told.push([model, error]),
+      staticPrefix: { bio: "[prefix]", env: "", fewShots: [] },
+      bus: new InMemoryEventBus<AgentEvent>(),
+      runtimeFactory: () => ({}) as unknown as CodingAgentRuntime,
+      routerProvider: mkNoopRouter(),
+      metaThinkCorpus: mkEmptyCorpusForHelper(),
+    });
+    await driver.runTurn("在吗", new AbortController().signal);
+    await driver.runTurn("帮我写个小工具", new AbortController().signal);
+    expect(
+      await driver.predictNextUserMessage(new AbortController().signal),
+    ).toBe("这么快？给我看看。");
+    expect(asked).toEqual(["gpt-6.2-sol"]);
+    expect(told).toEqual([["gpt-6.2-sol", null]]);
+  });
+});
+
 describe("V2ActorDriver.predictNextUserMessage — not after the opening (owner 2026-10-10)", () => {
   it("a new session's opening line alone offers no prediction, and makes no call", async () => {
     let calls = 0;

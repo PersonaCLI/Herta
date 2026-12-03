@@ -1,6 +1,7 @@
 import {
   DEFAULT_BANZHUAN_MODEL,
   DEFAULT_HERTA_MODEL,
+  DEFAULT_PREDICTION_MODEL,
   type ModelRole,
   modelsFor,
   PROVIDERS,
@@ -89,10 +90,18 @@ export function keyedBy(keys: ProviderKeys): KeyedProviders {
 
 /** The model a role takes when its provider is picked and none of that
  *  provider's was chosen before. */
-function preferredFor(role: ModelRole, provider: ProviderId): string {
-  return role === "banzhuan"
-    ? DEFAULT_BANZHUAN_MODEL[provider]
-    : DEFAULT_HERTA_MODEL[provider];
+function preferredFor(
+  role: ModelRole,
+  provider: ProviderId,
+): string | undefined {
+  switch (role) {
+    case "herta":
+      return DEFAULT_HERTA_MODEL[provider];
+    case "prediction":
+      return DEFAULT_PREDICTION_MODEL[provider];
+    case "banzhuan":
+      return DEFAULT_BANZHUAN_MODEL[provider];
+  }
 }
 
 function optionsFor(role: ModelRole): readonly ModelOption[] {
@@ -105,10 +114,11 @@ function optionsFor(role: ModelRole): readonly ModelOption[] {
 }
 
 /** What Settings → 模型 may offer (ADR 0088 §21): the catalog's rows per
- *  role, and the providers with a key. The prediction's section is step 4. */
+ *  role, and the providers with a key. */
 export function modelCatalogFor(keyed: KeyedProviders): ModelCatalog {
   return {
     herta: optionsFor("herta"),
+    prediction: optionsFor("prediction"),
     banzhuan: optionsFor("banzhuan"),
     keyed: PROVIDERS.filter((p) => keyed(p)),
   };

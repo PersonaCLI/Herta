@@ -89,6 +89,8 @@ export interface AppServerConfig {
     readonly actorModel: string;
     /** DeepSeek chat model used by the coding backend. */
     readonly backendModel: string;
+    /** The composer's prediction (ADR 0088 §17). Absent: DeepSeek Pro. */
+    readonly predictionModel?: string;
     /** DeepSeek chat model (with thinking) used by the mood router. */
     readonly routerModel: string;
     /** Optional API base override for the TURN-path providers (actor,
@@ -608,6 +610,8 @@ export type RenameSessionResult =
 export interface SessionModels {
   readonly actorModel: string;
   readonly backendModel: string;
+  /** The composer's prediction (ADR 0088 §17). Absent: DeepSeek Pro. */
+  readonly predictionModel?: string;
   readonly thinking?: "low" | "high" | "max" | "off";
 }
 

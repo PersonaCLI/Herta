@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  notedRoles,
   ProviderStandDown,
   providerFailureOf,
   standDownNote,
@@ -58,10 +59,26 @@ describe("refusals and stand-down (ADR 0088 §18, §19)", () => {
     const sd = new ProviderStandDown();
     expect(sd.failed("banzhuan", "anthropic", "suspended")).toEqual([
       "herta",
+      "prediction",
       "banzhuan",
     ]);
     expect(sd.isDown("herta", "anthropic")).toBe(true);
     expect(sd.failed("herta", "anthropic", "suspended")).toEqual([]);
+  });
+
+  it("the prediction stands down like a role, to DeepSeek Pro, and no note names it (D7)", () => {
+    const sd = new ProviderStandDown();
+    expect(sd.failed("prediction", "openai", "refusal")).toEqual([]);
+    expect(sd.failed("prediction", "openai", "refusal")).toEqual([
+      "prediction",
+    ]);
+    expect(sd.modelFor("prediction", "gpt-6.2-sol")).toBe("deepseek-v4-pro");
+    expect(sd.modelFor("herta", "gpt-6.2-sol")).toBe("gpt-6.2-sol");
+    expect(notedRoles(["herta", "prediction", "banzhuan"])).toEqual([
+      "herta",
+      "banzhuan",
+    ]);
+    expect(notedRoles(["prediction"])).toEqual([]);
   });
 
   it("DeepSeek is never stood down", () => {

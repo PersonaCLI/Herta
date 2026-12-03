@@ -2,6 +2,7 @@ import type { PromptLang } from "@herta/herta";
 import {
   DEFAULT_BANZHUAN_MODEL,
   DEFAULT_HERTA_MODEL,
+  DEFAULT_PREDICTION_MODEL,
   type ProviderId,
   providerOf,
 } from "@herta/providers/catalog";
@@ -17,8 +18,25 @@ import {
  *
  * Deterministic harness code, per session, in memory: a new session starts
  * on the owner's choice again.
+ *
+ * The composer's prediction is a role too (§17): it runs after every turn
+ * with no one asking for it, so a refusing provider would be asked again
+ * and again. It stands down silently: it is user-side chrome that never
+ * enters the record (D7), so no note names it.
  */
-export type StandDownRole = "herta" | "banzhuan";
+export type StandDownRole = "herta" | "prediction" | "banzhuan";
+
+/** The roles a `→ 系统` note may name: hers and 板砖's. */
+export type NotedRole = Exclude<StandDownRole, "prediction">;
+
+const ROLES: readonly StandDownRole[] = ["herta", "prediction", "banzhuan"];
+
+/** The roles of `roles` a note names, in order. */
+export function notedRoles(
+  roles: readonly StandDownRole[],
+): readonly NotedRole[] {
+  return roles.filter((r): r is NotedRole => r !== "prediction");
+}
 
 export type ProviderFailure = "refusal" | "suspended";
 
@@ -61,12 +79,12 @@ export function standDownNote(
   e:
     | {
         readonly kind: "refused";
-        readonly role: StandDownRole;
+        readonly role: NotedRole;
         readonly provider: ProviderId;
       }
     | {
         readonly kind: "stood-down";
-        readonly roles: readonly StandDownRole[];
+        readonly roles: readonly NotedRole[];
         readonly provider: ProviderId;
         readonly suspended: boolean;
       },
@@ -112,9 +130,7 @@ export class ProviderStandDown {
   ): readonly StandDownRole[] {
     if (provider === "deepseek") return [];
     if (failure === "suspended") {
-      const roles = (["herta", "banzhuan"] as const).filter(
-        (r) => !this.down.has(key(r, provider)),
-      );
+      const roles = ROLES.filter((r) => !this.down.has(key(r, provider)));
       for (const r of roles) this.down.add(key(r, provider));
       return roles;
     }
@@ -143,9 +159,16 @@ export class ProviderStandDown {
    *  the role while it is stood down from the chosen one's provider. */
   modelFor(role: StandDownRole, model: string): string {
     if (!this.isDown(role, providerOf(model))) return model;
-    return role === "herta"
-      ? DEFAULT_HERTA_MODEL.deepseek
-      : DEFAULT_BANZHUAN_MODEL.deepseek;
+    switch (role) {
+      case "herta":
+        return DEFAULT_HERTA_MODEL.deepseek;
+      case "prediction":
+        return (
+          DEFAULT_PREDICTION_MODEL.deepseek ?? DEFAULT_HERTA_MODEL.deepseek
+        );
+      case "banzhuan":
+        return DEFAULT_BANZHUAN_MODEL.deepseek;
+    }
   }
 }
 

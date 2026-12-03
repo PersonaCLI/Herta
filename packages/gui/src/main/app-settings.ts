@@ -2,6 +2,7 @@ import { mkdir, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { writeFileAtomic } from "@herta/core";
 import {
+  DEFAULT_PREDICTION_MODEL as CATALOG_PREDICTION_MODEL,
   type ModelRole,
   normalizeModel,
   type ProviderId,
@@ -35,14 +36,16 @@ export interface AppSettings {
     // retired tool-set choice). Nothing reads it.
   };
   /** Per-stage model choice (Settings → 模型). `actor` drives the narrative
-   *  actor (speech / thought / beats, completion mode); `backend` drives 板砖
-   *  (chat + tools). Absent = the built-in default. Live since ADR 0081.
+   *  actor (speech / thought / beats, completion mode); `prediction` the
+   *  composer's prediction (ADR 0088 §17); `backend` drives 板砖 (chat +
+   *  tools). Absent = the built-in default. Live since ADR 0081.
    *  Readers go through the catalog's `normalizeModel` (ADR 0088 §3): the
    *  file may carry a retired name (`deepseek-v4-flash-vision-exp`, a
    *  `claude-opus-5`), which reads as its successor, or anything a hand put
    *  there, which reads as the default. */
   readonly models?: {
     readonly actor?: string;
+    readonly prediction?: string;
     readonly backend?: string;
   };
 }
@@ -52,6 +55,11 @@ export interface AppSettings {
  *  flash, which reads images (ADR 0048 §5a/§5b). */
 export const DEFAULT_ACTOR_MODEL = "deepseek-v4-pro";
 export const DEFAULT_BACKEND_MODEL = "deepseek-flash";
+/** The composer's prediction (ADR 0088 §17): DeepSeek Pro, the model it was
+ *  built and checked on (ADR 0076). Before its own choice it ran on Herta's
+ *  model while she was on DeepSeek; it no longer follows her. */
+export const DEFAULT_PREDICTION_MODEL =
+  CATALOG_PREDICTION_MODEL.deepseek ?? DEFAULT_ACTOR_MODEL;
 
 /** Which providers the app holds a key for. DeepSeek counts as keyed always:
  *  its key is required, and the app asks for it before anything runs. */
@@ -85,6 +93,7 @@ export function effectiveModels(
 ): {
   readonly actorModel: string;
   readonly backendModel: string;
+  readonly predictionModel: string;
   readonly thinking: BackendThinking;
 } {
   const thinking = settings.backend?.thinking;
@@ -97,6 +106,11 @@ export function effectiveModels(
       env.HERTA_BACKEND_MODEL ??
       chosenModel(settings.models?.backend, "banzhuan", keyed) ??
       DEFAULT_BACKEND_MODEL,
+    // No env override: the prediction has no lab knob, and an override
+    // would pass by the catalog's rule that Claude waits for its own test.
+    predictionModel:
+      chosenModel(settings.models?.prediction, "prediction", keyed) ??
+      DEFAULT_PREDICTION_MODEL,
     thinking: isBackendThinking(thinking) ? thinking : "high",
   };
 }

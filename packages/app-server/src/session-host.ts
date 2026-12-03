@@ -146,6 +146,9 @@ class SessionHostImpl implements SessionHost {
       current: {
         actorModel: config.providers.actorModel,
         backendModel: config.providers.backendModel,
+        ...(config.providers.predictionModel !== undefined
+          ? { predictionModel: config.providers.predictionModel }
+          : {}),
         ...(config.thinking !== undefined ? { thinking: config.thinking } : {}),
       },
     };

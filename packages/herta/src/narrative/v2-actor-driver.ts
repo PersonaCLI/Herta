@@ -135,10 +135,16 @@ export interface V2ActorDriverDeps {
   /** The mood notes for a chat model (`loadChatMetaThinkCorpus`). Absent or
    *  empty: a chat turn runs without notes. */
   readonly chatMetaThinkCorpus?: MetaThinkCorpus;
-  /** The model the composer's prediction runs on, or a getter for it. It is
-   *  a completion call, so it stays on DeepSeek while Herta runs on a chat
-   *  model (ADR 0088 §17, step 4). Absent: Herta's own model. */
+  /** The model the composer's prediction runs on, or a getter for it: its
+   *  own choice (ADR 0088 §17). Absent: Herta's own model. */
   readonly predictionModel?: string | (() => string);
+  /** The chat model a prediction on `model` runs on, or undefined for
+   *  DeepSeek's completion mode (ADR 0088 §17). Absent: every prediction is
+   *  a completion call. */
+  readonly predictionChat?: (model: string) => ActorChat | undefined;
+  /** How a prediction's request on `model` ended: `null` answered, else the
+   *  provider's error (ADR 0088 §19: the stand-down counts it). */
+  readonly onPredictionOutcome?: (model: string, error: unknown) => void;
   /** Structured static Herta prefix. See `StaticHertaPrefix` in
    *  `@herta/herta`'s narrative/actor-prompt. */
   readonly staticPrefix: StaticHertaPrefix;
@@ -1033,18 +1039,21 @@ export class V2ActorDriver {
     // with it after a dream pass (ADR 0076).
     const notes = trailblazerNotesOf(this.staticPrefix.fewShots, lang);
     const pm = this.deps.predictionModel;
+    const model =
+      pm === undefined ? this.modelNow() : typeof pm === "function" ? pm() : pm;
+    const chat = this.deps.predictionChat?.(model);
+    const told = this.deps.onPredictionOutcome;
     return predictNextUserMessage(
       {
         provider: this.deps.provider,
-        model:
-          pm === undefined
-            ? this.modelNow()
-            : typeof pm === "function"
-              ? pm()
-              : pm,
+        model,
+        ...(chat !== undefined ? { chat: chat.provider } : {}),
         record: this.record,
         lang,
         ...(notes !== undefined ? { notes } : {}),
+        ...(told !== undefined
+          ? { onOutcome: (error: unknown) => told(model, error) }
+          : {}),
       },
       signal,
     );

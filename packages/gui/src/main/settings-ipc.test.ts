@@ -258,7 +258,11 @@ describe("settings IPC — models and effort apply live (ADR 0081)", () => {
       backend: "deepseek-v4-pro",
     });
     expect(applied).toEqual([
-      { actorModel: "deepseek-flash", backendModel: "deepseek-v4-pro" },
+      {
+        actorModel: "deepseek-flash",
+        backendModel: "deepseek-v4-pro",
+        predictionModel: "deepseek-v4-pro",
+      },
     ]);
   });
 
@@ -269,7 +273,11 @@ describe("settings IPC — models and effort apply live (ADR 0081)", () => {
       backend: "claude-opus-5-5",
     });
     expect(applied).toEqual([
-      { actorModel: "deepseek-v4-pro", backendModel: "claude-opus-5-5" },
+      {
+        actorModel: "deepseek-v4-pro",
+        backendModel: "claude-opus-5-5",
+        predictionModel: "deepseek-v4-pro",
+      },
     ]);
     const read = (await settingOf(handlers, "model").get()) as {
       backend: string;
@@ -368,7 +376,11 @@ describe("settings IPC — models and effort apply live (ADR 0081)", () => {
       vi.unstubAllEnvs();
     }
     expect(applied).toEqual([
-      { actorModel: "deepseek-v4-pro", backendModel: "deepseek-flash" },
+      {
+        actorModel: "deepseek-v4-pro",
+        backendModel: "deepseek-flash",
+        predictionModel: "deepseek-v4-pro",
+      },
     ]);
   });
 
@@ -392,6 +404,50 @@ describe("settings IPC — models and effort apply live (ADR 0081)", () => {
     expect(await settingOf(handlers, "dream").get()).toMatchObject({
       enabled: false,
     });
+  });
+
+  it("the prediction's pick is saved and reaches the host; Claude is refused for it, and a write without it keeps it (ADR 0088 §17)", async () => {
+    const { handlers, applied } = setup(
+      {},
+      { anthropic: "sk-ant", openai: "sk-oa" },
+    );
+    await settingOf(handlers, "model").set({
+      actor: "deepseek-v4-pro",
+      prediction: "gpt-6.1-terra",
+      backend: "deepseek-flash",
+    });
+    expect(applied.at(-1)).toEqual({
+      actorModel: "deepseek-v4-pro",
+      backendModel: "deepseek-flash",
+      predictionModel: "gpt-6.1-terra",
+    });
+    const read = (await settingOf(handlers, "model").get()) as {
+      prediction: string;
+      catalog: {
+        prediction: Array<{ id: string; provider: string; preferred: boolean }>;
+      };
+    };
+    expect(read.prediction).toBe("gpt-6.1-terra");
+    expect(read.catalog.prediction.map((m) => m.provider)).not.toContain(
+      "anthropic",
+    );
+    expect(
+      read.catalog.prediction.filter((m) => m.preferred).map((m) => m.id),
+    ).toEqual(["deepseek-v4-pro", "gpt-6.2-sol", "gemini-4-hydrogen"]);
+    await expect(
+      settingOf(handlers, "model").set({
+        actor: "deepseek-v4-pro",
+        prediction: "claude-opus-5-5",
+        backend: "deepseek-flash",
+      }),
+    ).rejects.toThrow();
+    expect(applied).toHaveLength(1);
+    // An older pane sends no prediction: the choice stays.
+    await settingOf(handlers, "model").set({
+      actor: "deepseek-flash",
+      backend: "deepseek-flash",
+    });
+    expect(applied.at(-1)).toMatchObject({ predictionModel: "gpt-6.1-terra" });
   });
 
   it("an off-list model is refused and nothing reaches the host", async () => {
@@ -514,6 +570,7 @@ describe("settings IPC — the other providers' keys (ADR 0088 §20)", () => {
     expect(models.at(-1)).toEqual({
       actorModel: "deepseek-v4-pro",
       backendModel: "deepseek-flash",
+      predictionModel: "deepseek-v4-pro",
     });
     // The choice stays in the file for when the key comes back.
     expect(readFileSync(settings, "utf-8")).toContain("claude-opus-5-5");

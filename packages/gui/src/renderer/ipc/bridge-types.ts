@@ -194,18 +194,25 @@ export interface ModelOption {
  *  catalog with the setting, so the renderer carries no model table. */
 export interface ModelCatalog {
   readonly herta: readonly ModelOption[];
+  /** The composer's prediction (ADR 0088 §17): no Claude until its own
+   *  test. Absent on a bridge from before it had a choice. */
+  readonly prediction?: readonly ModelOption[];
   readonly banzhuan: readonly ModelOption[];
   /** DeepSeek always; another provider once its key is stored. */
   readonly keyed: readonly ProviderId[];
 }
 
 /** Settings → 模型: which model drives the actor (Herta's speech / thought /
- *  beats) and which drives 板砖 (ADR 0081, ADR 0088). Live: Herta's from her
- *  next turn, 板砖's from the next delegation. `catalog` is main's, on a
- *  read; a write sends the two names. Absent on a bridge from before ADR
- *  0088: the two DeepSeek models, for both. */
+ *  beats), which the composer's prediction, and which 板砖 (ADR 0081, ADR
+ *  0088). Live: Herta's from her next turn, the prediction's from its next
+ *  guess, 板砖's from the next delegation. `catalog` is main's, on a read; a
+ *  write sends the names. `catalog` absent on a bridge from before ADR 0088:
+ *  the two DeepSeek models, for every role. */
 export interface ModelConfig {
   readonly actor: string;
+  /** The composer's prediction's model (ADR 0088 §17). Absent on a bridge
+   *  from before it had a choice. */
+  readonly prediction?: string;
   readonly backend: string;
   readonly catalog?: ModelCatalog;
 }

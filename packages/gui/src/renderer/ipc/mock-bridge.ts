@@ -42,6 +42,7 @@ import type {
   MiniMaxVoiceState,
   ModelCatalog,
   ModelConfig,
+  ModelOption,
   NavBlockedEvent,
   OtherProvider,
   ProviderId,
@@ -62,71 +63,76 @@ import type {
   VoiceModelState,
 } from "./bridge-types.js";
 
+/** Herta's rows of the stand-in catalog below. */
+const MOCK_HERTA: readonly ModelOption[] = [
+  {
+    id: "deepseek-v4-pro",
+    provider: "deepseek",
+    label: "DeepSeek Pro",
+    preferred: true,
+  },
+  {
+    id: "deepseek-flash",
+    provider: "deepseek",
+    label: "DeepSeek Flash",
+    preferred: false,
+  },
+  {
+    id: "claude-fable-5-2",
+    provider: "anthropic",
+    label: "Claude Fable 5.2",
+    preferred: false,
+  },
+  {
+    id: "claude-opus-5-5",
+    provider: "anthropic",
+    label: "Claude Opus 5.5",
+    preferred: true,
+  },
+  {
+    id: "gpt-6.2-astra",
+    provider: "openai",
+    label: "GPT-6.2 Astra",
+    preferred: false,
+  },
+  {
+    id: "gpt-6.2-sol",
+    provider: "openai",
+    label: "GPT-6.2 Sol",
+    preferred: true,
+  },
+  {
+    id: "gpt-6.1-terra",
+    provider: "openai",
+    label: "GPT-6.1 Terra",
+    preferred: false,
+  },
+  {
+    id: "gemini-4-carbon",
+    provider: "gemini",
+    label: "Gemini 4 Carbon",
+    preferred: false,
+  },
+  {
+    id: "gemini-4-neon",
+    provider: "gemini",
+    label: "Gemini 4 Neon",
+    preferred: false,
+  },
+  {
+    id: "gemini-4-hydrogen",
+    provider: "gemini",
+    label: "Gemini 4 Hydrogen",
+    preferred: true,
+  },
+];
+
 /** A stand-in for main's catalog (ADR 0088 §3), for the model pane's
- *  tests: the renderer carries no model table of its own. */
+ *  tests: the renderer carries no model table of its own. The prediction
+ *  takes Herta's rows less Claude's (§17), with the same preferred ones. */
 export const MOCK_CATALOG: Omit<ModelCatalog, "keyed"> = {
-  herta: [
-    {
-      id: "deepseek-v4-pro",
-      provider: "deepseek",
-      label: "DeepSeek Pro",
-      preferred: true,
-    },
-    {
-      id: "deepseek-flash",
-      provider: "deepseek",
-      label: "DeepSeek Flash",
-      preferred: false,
-    },
-    {
-      id: "claude-fable-5-2",
-      provider: "anthropic",
-      label: "Claude Fable 5.2",
-      preferred: false,
-    },
-    {
-      id: "claude-opus-5-5",
-      provider: "anthropic",
-      label: "Claude Opus 5.5",
-      preferred: true,
-    },
-    {
-      id: "gpt-6.2-astra",
-      provider: "openai",
-      label: "GPT-6.2 Astra",
-      preferred: false,
-    },
-    {
-      id: "gpt-6.2-sol",
-      provider: "openai",
-      label: "GPT-6.2 Sol",
-      preferred: true,
-    },
-    {
-      id: "gpt-6.1-terra",
-      provider: "openai",
-      label: "GPT-6.1 Terra",
-      preferred: false,
-    },
-    {
-      id: "gemini-4-carbon",
-      provider: "gemini",
-      label: "Gemini 4 Carbon",
-      preferred: false,
-    },
-    {
-      id: "gemini-4-neon",
-      provider: "gemini",
-      label: "Gemini 4 Neon",
-      preferred: false,
-    },
-    {
-      id: "gemini-4-hydrogen",
-      provider: "gemini",
-      label: "Gemini 4 Hydrogen",
-      preferred: true,
-    },
-  ],
+  herta: MOCK_HERTA,
+  prediction: MOCK_HERTA.filter((m) => m.provider !== "anthropic"),
   banzhuan: [
     {
       id: "deepseek-v4-pro",
@@ -789,6 +795,7 @@ export function createMockHertaBridge(
         return (
           opts.getModelConfigResult ?? {
             actor: "deepseek-v4-pro",
+            prediction: "deepseek-v4-pro",
             // Mirrors the real handler's default: the flash, which reads
             // images since the 2026-09 rename (ADR 0048 §5a/§5b).
             backend: "deepseek-flash",

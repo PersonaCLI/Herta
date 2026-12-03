@@ -285,6 +285,8 @@ export async function buildConfig(
       // in, and V4.1 Flash is that model under its current name.
       actorModel: live.actorModel,
       backendModel: live.backendModel,
+      // The composer's prediction (ADR 0088 §17), its own choice.
+      predictionModel: live.predictionModel,
       routerModel: "deepseek-flash",
       // The other providers' keys (ADR 0088 §20): Settings → API 密钥.
       ...keyField("anthropicApiKey", providerKeys.anthropic),

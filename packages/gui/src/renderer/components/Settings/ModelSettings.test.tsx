@@ -38,7 +38,7 @@ describe("ModelSettings — Settings → 模型 (ADR 0088 §21)", () => {
     expect(mock.calls.getModelConfig).toBe(1);
   });
 
-  it("a pick sends both names and the intro says when it applies — no restart note", async () => {
+  it("a pick sends every role's name and the intro says when it applies — no restart note", async () => {
     const mock = createMockHertaBridge();
     const { getByLabelText, getByRole, queryByText } = renderPane(mock);
     const actor = getByLabelText("Conversation model");
@@ -46,7 +46,11 @@ describe("ModelSettings — Settings → 模型 (ADR 0088 §21)", () => {
     fireEvent.click(actor);
     fireEvent.click(getByRole("option", { name: "DeepSeek Flash" }));
     expect(mock.calls.setModelConfig).toEqual([
-      { actor: "deepseek-flash", backend: "deepseek-flash" },
+      {
+        actor: "deepseek-flash",
+        prediction: "deepseek-v4-pro",
+        backend: "deepseek-flash",
+      },
     ]);
     expect(queryByText("Restart to apply")).toBeNull();
     expect(queryByText(/from the next delegation/)).toBeTruthy();
@@ -75,7 +79,11 @@ describe("ModelSettings — Settings → 模型 (ADR 0088 §21)", () => {
     fireEvent.click(provider);
     fireEvent.click(getByRole("option", { name: "Claude" }));
     expect(mock.calls.setModelConfig).toEqual([
-      { actor: "deepseek-v4-pro", backend: "claude-opus-5-5" },
+      {
+        actor: "deepseek-v4-pro",
+        prediction: "deepseek-v4-pro",
+        backend: "claude-opus-5-5",
+      },
     ]);
     const backend = getByLabelText("Coprocessor model");
     expect(backend.textContent).toContain("Claude Opus 5.5");
@@ -85,6 +93,7 @@ describe("ModelSettings — Settings → 模型 (ADR 0088 §21)", () => {
     fireEvent.click(getByRole("option", { name: "Claude Sonnet 5.5" }));
     expect(mock.calls.setModelConfig.at(-1)).toEqual({
       actor: "deepseek-v4-pro",
+      prediction: "deepseek-v4-pro",
       backend: "claude-sonnet-5-5",
     });
   });
@@ -99,7 +108,11 @@ describe("ModelSettings — Settings → 模型 (ADR 0088 §21)", () => {
     fireEvent.click(provider);
     fireEvent.click(getByRole("option", { name: "Claude" }));
     expect(mock.calls.setModelConfig).toEqual([
-      { actor: "claude-opus-5-5", backend: "deepseek-flash" },
+      {
+        actor: "claude-opus-5-5",
+        prediction: "deepseek-v4-pro",
+        backend: "deepseek-flash",
+      },
     ]);
     const actor = getByLabelText("Conversation model");
     fireEvent.click(actor);
@@ -109,6 +122,66 @@ describe("ModelSettings — Settings → 模型 (ADR 0088 §21)", () => {
         .getAllByRole("option")
         .map((o) => o.textContent),
     ).toEqual(["Claude Fable 5.2", "Claude Opus 5.5"]);
+  });
+
+  it("the prediction picks its own provider and model: no Claude in its list (ADR 0088 §17)", async () => {
+    const mock = createMockHertaBridge({
+      providerKeyStatus: { anthropic: CONNECTED, openai: CONNECTED },
+    });
+    const { getByLabelText, getByRole } = renderPane(mock);
+    const provider = getByLabelText("Prediction provider");
+    const model = getByLabelText("Prediction model");
+    await waitFor(() => expect(model.textContent).toContain("DeepSeek Pro"));
+    fireEvent.click(provider);
+    const menu = getByRole("listbox", { name: "Prediction provider" });
+    expect(
+      within(menu)
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual(["DeepSeek", "GPT", expect.stringContaining("Gemini")]);
+    fireEvent.click(within(menu).getByRole("option", { name: "GPT" }));
+    expect(mock.calls.setModelConfig).toEqual([
+      {
+        actor: "deepseek-v4-pro",
+        prediction: "gpt-6.2-sol",
+        backend: "deepseek-flash",
+      },
+    ]);
+    expect(model.textContent).toContain("GPT-6.2 Sol");
+  });
+
+  it("the groups read 大黑塔, 输入预测, 板砖; a bridge with no prediction rows shows no prediction group", async () => {
+    const mock = createMockHertaBridge();
+    const { getByLabelText, container } = renderPane(mock);
+    await waitFor(() =>
+      expect(getByLabelText("Prediction model").textContent).toContain("Pro"),
+    );
+    expect(
+      [...container.querySelectorAll(".settings-rows-label")].map(
+        (n) => n.textContent,
+      ),
+    ).toEqual(["Herta", "Composer prediction", "Brick"]);
+    const old = createMockHertaBridge({
+      getModelConfigResult: {
+        actor: "deepseek-v4-pro",
+        backend: "deepseek-flash",
+        catalog: {
+          herta: MOCK_CATALOG.herta,
+          banzhuan: MOCK_CATALOG.banzhuan,
+          keyed: ["deepseek"],
+        },
+      },
+    });
+    const second = renderPane(old);
+    await waitFor(() => expect(old.calls.getModelConfig).toBe(1));
+    await waitFor(() =>
+      expect(
+        second.container.querySelectorAll(".settings-rows-label"),
+      ).toHaveLength(2),
+    );
+    expect(
+      within(second.container).queryByLabelText("Prediction model"),
+    ).toBeNull();
   });
 
   it("a refused write snaps back and shows the error note", async () => {

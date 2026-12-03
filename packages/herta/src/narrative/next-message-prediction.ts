@@ -1,10 +1,12 @@
 import {
   type CompletionProviderAdapter,
+  type ProviderAdapter,
   type SystemBlock,
   type TerminalRecord,
   type TerminalRecordBlock,
   trailblazerNotesFileName,
 } from "@herta/core";
+import { chatFrame } from "./actor-chat.js";
 import { STOP_CLOSER_USER, STOP_OPENER_USER } from "./actor-turn-stream.js";
 import { buildCompactionBody } from "./compact-record.js";
 import { parseHertaBlock } from "./parse.js";
@@ -52,6 +54,13 @@ import { serializeBlock } from "./serialize.js";
  * sits between the frame and the turns, word for word, taken from the prefix
  * her session holds (`trailblazerNotesOf`) — the same text she reads,
  * refreshed when hers is, with no file read and no model call of its own.
+ *
+ * ON A CHAT MODEL (ADR 0088 §17): GPT and Gemini have no completion mode,
+ * so the same window and guidance go as the one user message, less the open
+ * `（开拓者 说）`, under one instruction to write the Trailblazer's next
+ * message and nothing else (`PREDICTION_CHAT_ASK`). The reply passes the
+ * same filter. No Claude: the prediction waits for its own guarded test
+ * there (step 5).
  *
  * WHAT IT NEVER DOES. The prediction is user-side composer chrome (D7): it
  * never enters the record, and Herta never sees it unless the user sends it,
@@ -178,11 +187,106 @@ const ZERO_WIDTH = /[​-‍⁠﻿]/g;
 export interface PredictionDeps {
   readonly provider: CompletionProviderAdapter;
   readonly model: string;
+  /** On a chat model (ADR 0088 §17): its adapter, asked in place of the
+   *  completion call. */
+  readonly chat?: ProviderAdapter;
   /** The record as the turn left it, ending on Herta's speech. */
   readonly record: TerminalRecord;
   readonly lang: PromptLang;
   /** Her page on this Trailblazer (`trailblazerNotesOf`), when there is one. */
   readonly notes?: string;
+  /** How a request ended: `null` answered, else the provider's error. Not
+   *  told for an abort, nor when there was nothing to ask. The stand-down
+   *  counts it (ADR 0088 §19): the prediction runs after every turn with no
+   *  one asking for it, so a refusing provider must not be asked forever. */
+  readonly onOutcome?: (error: unknown) => void;
+}
+
+/**
+ * The one instruction the window goes under on a chat model (ADR 0088
+ * §17), as the system text. NEVER persisted.
+ */
+export const PREDICTION_CHAT_ASK: Record<PromptLang, string> = {
+  zh: "下面是一段终端对话的记录。只回开拓者接下来要打的那一句话本身，别的什么都不写：不带（开拓者 说）这样的标签，不加引号，不作说明。",
+  en: "Below is the record of a conversation in a terminal. Reply with only the line the Trailblazer types next, and nothing else: no （开拓者 说） tag, no quotes, no explanation.",
+};
+
+/**
+ * The prediction's prompt as a chat request: the instruction as the system
+ * text, and the window with its guidance, less the open tag a completion
+ * would continue, as the one user message. Pure.
+ */
+export function predictionChatRequest(
+  prompt: PredictionPrompt,
+  lang: PromptLang,
+): { readonly system: string; readonly user: string } {
+  const text = prompt.text.trimEnd();
+  const user = text.endsWith(STOP_OPENER_USER)
+    ? text.slice(0, -STOP_OPENER_USER.length).trimEnd()
+    : text;
+  return { system: PREDICTION_CHAT_ASK[lang], user };
+}
+
+/** Quotes a chat model may put around the whole line. */
+const WRAPPING_QUOTES: readonly (readonly [string, string])[] = [
+  ["「", "」"],
+  ["『", "』"],
+  ["“", "”"],
+  ['"', '"'],
+];
+
+/**
+ * A chat reply as a completion's body would read: the open tag it wrote
+ * itself dropped, and one pair of quotes around the whole line taken off.
+ * What follows the line (a closing tag, a block of hers) is left for
+ * `acceptPrediction`, which cuts at it. Pure.
+ */
+export function chatLineOf(raw: string): string {
+  let text = raw.replace(ZERO_WIDTH, "").trim();
+  if (text.startsWith(STOP_OPENER_USER)) {
+    text = text.slice(STOP_OPENER_USER.length).trim();
+  }
+  const tag = text.search(/（\/|（我 |（开拓者 /);
+  const line = (tag >= 0 ? text.slice(0, tag) : text).trim();
+  for (const [open, close] of WRAPPING_QUOTES) {
+    const inner = line.slice(open.length, line.length - close.length);
+    if (
+      line.length > open.length + close.length &&
+      line.startsWith(open) &&
+      line.endsWith(close) &&
+      !inner.includes(open) &&
+      !inner.includes(close)
+    ) {
+      return inner.trim();
+    }
+  }
+  return line;
+}
+
+/** A chat reply longer than this is no typed line: reading stops there. */
+const PREDICTION_CHAT_MAX_CHARS = 1000;
+
+/** The text of a chat reply, and whether it was cut off (its token cap,
+ *  an error finish, or `PREDICTION_CHAT_MAX_CHARS`). */
+async function chatReply(
+  chat: ProviderAdapter,
+  request: { readonly system: string; readonly user: string },
+  signal: AbortSignal,
+): Promise<{ readonly text: string; readonly cutOff: boolean }> {
+  let text = "";
+  for await (const ev of chat.streamChat(
+    chatFrame(request.system, request.user),
+    signal,
+  )) {
+    if (ev.type === "text-delta") {
+      text += ev.text;
+      if (text.length > PREDICTION_CHAT_MAX_CHARS)
+        return { text, cutOff: true };
+    } else if (ev.type === "finish") {
+      return { text, cutOff: ev.reason === "length" || ev.reason === "error" };
+    }
+  }
+  return { text, cutOff: false };
 }
 
 /** What introduces her page on the Trailblazer. NEVER persisted. */
@@ -296,6 +400,21 @@ export async function predictNextUserMessage(
   let text = "";
   let cutOff = false;
   try {
+    if (deps.chat !== undefined) {
+      const reply = await chatReply(
+        deps.chat,
+        predictionChatRequest(prompt, deps.lang),
+        signal,
+      );
+      deps.onOutcome?.(null);
+      if (signal.aborted || reply.cutOff) return null;
+      return acceptPrediction(
+        chatLineOf(reply.text),
+        deps.record,
+        prompt.mode,
+        deps.lang,
+      );
+    }
     for await (const ev of deps.provider.streamCompletion(
       {
         model: deps.model,
@@ -316,8 +435,10 @@ export async function predictNextUserMessage(
     }
   } catch (err) {
     if (signal.aborted) throw err;
+    deps.onOutcome?.(err);
     return null;
   }
+  deps.onOutcome?.(null);
   if (signal.aborted || cutOff) return null;
   return acceptPrediction(text, deps.record, prompt.mode, deps.lang);
 }

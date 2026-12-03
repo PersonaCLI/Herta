@@ -55,8 +55,7 @@ import {
 } from "@herta/herta";
 import { type ApiKey, deepseekVisionCaptioner } from "@herta/providers";
 import {
-  actorFormOf,
-  DEFAULT_HERTA_MODEL,
+  DEFAULT_PREDICTION_MODEL,
   type ProviderId,
   providerOf,
 } from "@herta/providers/catalog";
@@ -112,6 +111,7 @@ import {
 } from "./session-wiring.js";
 import type { StagedImage } from "./staged-images.js";
 import {
+  notedRoles,
   ProviderStandDown,
   providerFailureOf,
   standDownNote,
@@ -661,7 +661,7 @@ export class SessionImpl implements Session {
     this.queueProviderNote(
       standDownNote(this.lang, { kind: "refused", role: "herta", provider }),
     );
-    const roles = this.standDown.failed("herta", provider, failure);
+    const roles = notedRoles(this.standDown.failed("herta", provider, failure));
     if (roles.length > 0) {
       this.queueProviderNote(
         standDownNote(this.lang, {
@@ -2166,6 +2166,9 @@ export class SessionImpl implements Session {
       (() => ({
         actorModel: config.providers.actorModel,
         backendModel: config.providers.backendModel,
+        ...(config.providers.predictionModel !== undefined
+          ? { predictionModel: config.providers.predictionModel }
+          : {}),
         ...(config.thinking !== undefined ? { thinking: config.thinking } : {}),
       }));
     // Refusals and stand-down (ADR 0088 §19): a role stood down from its
@@ -2178,6 +2181,10 @@ export class SessionImpl implements Session {
         ...m,
         actorModel: standDown.modelFor("herta", m.actorModel),
         backendModel: standDown.modelFor("banzhuan", m.backendModel),
+        predictionModel: standDown.modelFor(
+          "prediction",
+          m.predictionModel ?? DEFAULT_PREDICTION_MODEL.deepseek ?? "",
+        ),
       };
     };
     // One provider per model, effort and key, built when a dispatch first
@@ -2368,7 +2375,7 @@ export class SessionImpl implements Session {
           const failure = providerFailureOf(ev.error);
           const roles =
             failure !== null
-              ? standDown.failed("banzhuan", runsOn, failure)
+              ? notedRoles(standDown.failed("banzhuan", runsOn, failure))
               : [];
           if (roles.length > 0 && failure !== null) {
             s.queueProviderNote(
@@ -2527,13 +2534,42 @@ export class SessionImpl implements Session {
       ...(stubs === undefined ? { chat: actorChat } : {}),
       chatHints: actor.chatHints,
       chatMetaThinkCorpus: actor.chatMetaThinkCorpus,
-      // The prediction is a completion call: it stays on DeepSeek while Herta
-      // runs on a chat model, until its own choice (ADR 0088 §17, step 4).
-      predictionModel: () => {
-        const m = models().actorModel;
-        return actorFormOf(m) === "completion"
-          ? m
-          : DEFAULT_HERTA_MODEL.deepseek;
+      // The composer's prediction on its own choice (ADR 0088 §17): on a
+      // chat model the same window under one instruction. Its refusals are
+      // counted like a role's, silently: it never enters the record (D7),
+      // so only a suspension, which takes her and 板砖 off the provider
+      // too, writes a note.
+      predictionModel: () => models().predictionModel ?? "",
+      ...(stubs === undefined
+        ? {
+            predictionChat: liveActorChat({
+              site: "prediction",
+              providerKeys,
+            }),
+          }
+        : {}),
+      onPredictionOutcome: (model: string, err: unknown) => {
+        const provider = providerOf(model);
+        if (provider === "deepseek") return;
+        if (err === null) {
+          standDown.answered("prediction", provider);
+          return;
+        }
+        const failure = providerFailureOf(err);
+        if (failure === null) return;
+        const roles = notedRoles(
+          standDown.failed("prediction", provider, failure),
+        );
+        if (roles.length > 0) {
+          sessionHolder.session?.queueProviderNote(
+            standDownNote(lang, {
+              kind: "stood-down",
+              roles,
+              provider,
+              suspended: failure === "suspended",
+            }),
+          );
+        }
       },
       staticPrefix: actor.staticPrefix,
       bus,

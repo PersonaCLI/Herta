@@ -29,6 +29,20 @@ const DEEPSEEK_ONLY: ModelCatalog = {
       preferred: false,
     },
   ],
+  prediction: [
+    {
+      id: "deepseek-v4-pro",
+      provider: "deepseek",
+      label: "DeepSeek Pro",
+      preferred: true,
+    },
+    {
+      id: "deepseek-flash",
+      provider: "deepseek",
+      label: "DeepSeek Flash",
+      preferred: false,
+    },
+  ],
   banzhuan: [
     {
       id: "deepseek-v4-pro",
@@ -46,11 +60,13 @@ const DEEPSEEK_ONLY: ModelCatalog = {
   keyed: ["deepseek"],
 };
 
-/** The real handler's defaults (actor Pro, owner 2026-08-17; 板砖 the
- *  flash, ADR 0048 §5a/§5b), so the rows never flash a wrong pick while the
- *  read is in flight. Keep in lockstep with main's `DEFAULT_*_MODEL`. */
+/** The real handler's defaults (actor Pro, owner 2026-08-17; the
+ *  prediction Pro, ADR 0088 §17; 板砖 the flash, ADR 0048 §5a/§5b), so the
+ *  rows never flash a wrong pick while the read is in flight. Keep in
+ *  lockstep with main's `DEFAULT_*_MODEL`. */
 const DEFAULT_MODELS: ModelConfig = {
   actor: "deepseek-v4-pro",
+  prediction: "deepseek-v4-pro",
   backend: "deepseek-flash",
 };
 
@@ -76,6 +92,13 @@ const ROLE_KEYS = {
     model: "models.actor",
     modelDesc: "models.actorDesc",
   },
+  prediction: {
+    label: "models.prediction",
+    provider: "models.predictionProvider",
+    providerDesc: "models.predictionProviderDesc",
+    model: "models.predictionModel",
+    modelDesc: "models.predictionModelDesc",
+  },
   banzhuan: {
     label: "models.banzhuan",
     provider: "models.provider",
@@ -94,13 +117,15 @@ function providerOfModel(
 
 /**
  * Settings → 模型 (ADR 0081, ADR 0088 §21): one group of rows per role.
- * 大黑塔 and 板砖 each pick a provider, then one of its models (Herta's
- * list has no Sonnet, item 12). A provider without a key is
- * listed and not pickable, with a word saying it needs one (Settings → API
- * 密钥). The effort stays on the 差分协处理器 pane. Live: main hands a pick
- * to the running host — Herta's next turn, 板砖's next delegation — and
- * refuses one it cannot run; the row then snaps back. The prediction's
- * section is the ADR's step 4.
+ * 大黑塔, 输入预测 and 板砖 each pick a provider, then one of its models
+ * (Herta's list has no Sonnet, item 12; the prediction's no Claude until
+ * its own test, item 17, so Claude is not in its provider list). A
+ * provider without a key is listed and not pickable, with a word saying it
+ * needs one (Settings → API 密钥). The effort stays on the 差分协处理器
+ * pane. Live: main hands a pick to the running host — Herta's next turn,
+ * the next prediction, 板砖's next delegation — and refuses one it cannot
+ * run; the row then snaps back. A bridge whose catalog has no prediction
+ * rows shows no prediction group.
  */
 export function ModelSettings(): JSX.Element {
   const t = useT();
@@ -137,7 +162,8 @@ export function ModelSettings(): JSX.Element {
   const catalog = models.catalog ?? DEEPSEEK_ONLY;
   const keyed = new Set(catalog.keyed);
 
-  const write = (next: { actor: string; backend: string }): void => {
+  type Picks = { actor: string; prediction?: string; backend: string };
+  const write = (next: Picks): void => {
     const prev = models;
     writeSeqRef.current += 1;
     const seq = writeSeqRef.current;
@@ -145,7 +171,13 @@ export function ModelSettings(): JSX.Element {
     setModels({ ...models, ...next });
     setFailed(false);
     void bridge
-      .setSetting("model", { actor: next.actor, backend: next.backend })
+      .setSetting("model", {
+        actor: next.actor,
+        ...(next.prediction !== undefined
+          ? { prediction: next.prediction }
+          : {}),
+        backend: next.backend,
+      })
       .catch(() => {
         if (seq !== writeSeqRef.current) return;
         setModels(prev);
@@ -155,9 +187,23 @@ export function ModelSettings(): JSX.Element {
 
   /** A role's two rows: its provider, then a model of that provider. A
    *  provider pick takes the provider's preferred model for the role. */
-  const roleRows = (role: "herta" | "banzhuan"): JSX.Element => {
-    const options = role === "herta" ? catalog.herta : catalog.banzhuan;
-    const current = role === "herta" ? models.actor : models.backend;
+  const picks: Picks = {
+    actor: models.actor,
+    ...(models.prediction !== undefined
+      ? { prediction: models.prediction }
+      : {}),
+    backend: models.backend,
+  };
+  const roleRows = (
+    role: "herta" | "prediction" | "banzhuan",
+    options: readonly ModelOption[],
+  ): JSX.Element => {
+    const current =
+      role === "herta"
+        ? models.actor
+        : role === "prediction"
+          ? (models.prediction ?? DEFAULT_MODELS.prediction ?? "")
+          : models.backend;
     const provider = providerOfModel(options, current);
     const providers = PROVIDER_ORDER.filter((p) =>
       options.some((m) => m.provider === p),
@@ -165,8 +211,10 @@ export function ModelSettings(): JSX.Element {
     const set = (id: string): void =>
       write(
         role === "herta"
-          ? { actor: id, backend: models.backend }
-          : { actor: models.actor, backend: id },
+          ? { ...picks, actor: id }
+          : role === "prediction"
+            ? { ...picks, prediction: id }
+            : { ...picks, backend: id },
       );
     const onProvider = (p: ProviderId): void => {
       const ofIt = options.filter((m) => m.provider === p);
@@ -221,8 +269,10 @@ export function ModelSettings(): JSX.Element {
           in the app, 2026-12-02). */}
       {supported && (
         <>
-          {roleRows("herta")}
-          {roleRows("banzhuan")}
+          {roleRows("herta", catalog.herta)}
+          {catalog.prediction !== undefined &&
+            roleRows("prediction", catalog.prediction)}
+          {roleRows("banzhuan", catalog.banzhuan)}
         </>
       )}
       {failed && <p className="settings-note">{t("common.couldntSave")}</p>}

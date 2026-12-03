@@ -98,12 +98,15 @@ export {
 } from "./narrative/meta-think.js";
 export {
   acceptPrediction,
+  chatLineOf,
   MAX_REPLY_CHARS,
+  PREDICTION_CHAT_ASK,
   PREDICTION_FRAME,
   PREDICTION_HINT,
   type PredictionDeps,
   type PredictionMode,
   type PredictionPrompt,
+  predictionChatRequest,
   predictionPrompt,
   predictNextUserMessage,
   RECENT_TURNS,

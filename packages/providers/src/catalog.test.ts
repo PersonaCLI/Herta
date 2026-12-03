@@ -5,6 +5,7 @@ import {
   claudeEffort,
   DEFAULT_BANZHUAN_MODEL,
   DEFAULT_HERTA_MODEL,
+  DEFAULT_PREDICTION_MODEL,
   geminiThinkingLevel,
   MODEL_CATALOG,
   modelsFor,
@@ -25,11 +26,20 @@ describe("the model catalog (ADR 0088 §3)", () => {
     }
   });
 
-  it("Herta runs on every chat model but Sonnet; the prediction stays on DeepSeek until step 4", () => {
-    expect(modelsFor("prediction").map((m) => m.provider)).toEqual([
-      "deepseek",
-      "deepseek",
-    ]);
+  it("Herta runs on every chat model but Sonnet; the prediction on DeepSeek, GPT and Gemini, no Claude until step 5", () => {
+    expect(modelsFor("prediction", "anthropic")).toHaveLength(0);
+    expect(modelsFor("prediction", "deepseek")).toHaveLength(2);
+    expect(modelsFor("prediction", "openai")).toHaveLength(3);
+    expect(modelsFor("prediction", "gemini")).toHaveLength(3);
+    for (const p of PROVIDERS) {
+      const d = DEFAULT_PREDICTION_MODEL[p];
+      if (p === "anthropic") {
+        expect(d, p).toBeUndefined();
+        continue;
+      }
+      expect(catalogModel(d ?? "")?.provider, p).toBe(p);
+      expect(catalogModel(d ?? "")?.roles, p).toContain("prediction");
+    }
     expect(modelsFor("herta", "anthropic").map((m) => m.id)).toEqual([
       "claude-fable-5-2",
       "claude-opus-5-5",
@@ -60,6 +70,7 @@ describe("the model catalog (ADR 0088 §3)", () => {
     expect(normalizeModel("gpt-6.1-sol", "banzhuan")).toBe("gpt-6.2-sol");
     expect(normalizeModel("claude-sonnet-5-5", "herta")).toBeUndefined();
     expect(normalizeModel("claude-opus-5-5", "prediction")).toBeUndefined();
+    expect(normalizeModel("gpt-6-sol", "prediction")).toBe("gpt-6.2-sol");
     expect(normalizeModel("gpt-9", "banzhuan")).toBeUndefined();
     expect(normalizeModel(7, "banzhuan")).toBeUndefined();
   });

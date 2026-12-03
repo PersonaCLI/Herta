@@ -12,9 +12,10 @@
 export type ProviderId = "deepseek" | "anthropic" | "openai" | "gemini";
 
 /** What a model may be chosen for: Herta's own replies, the composer's
- *  prediction, or 板砖's runs. The prediction stays on DeepSeek until ADR
- *  0088's step 4; Sonnet 5.5 is not offered for Herta (item 12: it refused
- *  a plain dispatch with nothing about her thought in its prompt). */
+ *  prediction, or 板砖's runs. Sonnet 5.5 is not offered for Herta (ADR
+ *  0088 §12: it refused a plain dispatch with nothing about her thought in
+ *  its prompt); no Claude model is offered for the prediction until its own
+ *  guarded test (§17, step 5). */
 export type ModelRole = "herta" | "prediction" | "banzhuan";
 
 export interface CatalogModel {
@@ -71,42 +72,42 @@ export const MODEL_CATALOG: readonly CatalogModel[] = [
     id: "gpt-6.2-astra",
     provider: "openai",
     label: "GPT-6.2 Astra",
-    roles: HERTA_BANZHUAN,
+    roles: ALL,
     vision: true,
   },
   {
     id: "gpt-6.2-sol",
     provider: "openai",
     label: "GPT-6.2 Sol",
-    roles: HERTA_BANZHUAN,
+    roles: ALL,
     vision: true,
   },
   {
     id: "gpt-6.1-terra",
     provider: "openai",
     label: "GPT-6.1 Terra",
-    roles: HERTA_BANZHUAN,
+    roles: ALL,
     vision: true,
   },
   {
     id: "gemini-4-carbon",
     provider: "gemini",
     label: "Gemini 4 Carbon",
-    roles: HERTA_BANZHUAN,
+    roles: ALL,
     vision: true,
   },
   {
     id: "gemini-4-neon",
     provider: "gemini",
     label: "Gemini 4 Neon",
-    roles: HERTA_BANZHUAN,
+    roles: ALL,
     vision: true,
   },
   {
     id: "gemini-4-hydrogen",
     provider: "gemini",
     label: "Gemini 4 Hydrogen",
-    roles: HERTA_BANZHUAN,
+    roles: ALL,
     vision: true,
   },
 ];
@@ -137,6 +138,18 @@ export const DEFAULT_BANZHUAN_MODEL: Readonly<Record<ProviderId, string>> = {
 export const DEFAULT_HERTA_MODEL: Readonly<Record<ProviderId, string>> = {
   deepseek: "deepseek-v4-pro",
   anthropic: "claude-opus-5-5",
+  openai: "gpt-6.2-sol",
+  gemini: "gemini-4-hydrogen",
+};
+
+/** The model the composer's prediction takes (ADR 0088 §17): DeepSeek Pro,
+ *  the model it was built and checked on (ADR 0076); on GPT and Gemini the
+ *  ones Herta starts on, checked live in step 3. No Claude: the prediction
+ *  waits for its own guarded test there (step 5). */
+export const DEFAULT_PREDICTION_MODEL: Readonly<
+  Partial<Record<ProviderId, string>>
+> = {
+  deepseek: "deepseek-v4-pro",
   openai: "gpt-6.2-sol",
   gemini: "gemini-4-hydrogen",
 };

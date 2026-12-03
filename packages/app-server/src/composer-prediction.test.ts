@@ -14,7 +14,11 @@ import {
   stubCompletionProvider,
 } from "./testing/stub-providers.js";
 import { removeTmpDir } from "./testing/tmp-workspace.js";
-import type { AppServerConfig, TurnLifecycleEvent } from "./types.js";
+import type {
+  AppServerConfig,
+  SessionModels,
+  TurnLifecycleEvent,
+} from "./types.js";
 
 /** The zero-width space the serializer breaks `@板砖` with. */
 const ZWSP = String.fromCodePoint(0x200b);
@@ -65,6 +69,7 @@ async function mkSession(
   predictions: boolean | undefined,
   scripts: readonly string[],
   actor?: CompletionProviderAdapter,
+  models?: () => SessionModels,
 ): Promise<SessionImpl> {
   const cfg = mkConfig();
   const sessionId = randomUUID();
@@ -83,6 +88,7 @@ async function mkSession(
     ...(predictions !== undefined
       ? { composerPredictions: () => predictions }
       : {}),
+    ...(models !== undefined ? { models } : {}),
     deps: {
       providerOverrides: {
         // The turn's speech, then (when asked) the prediction.
@@ -176,6 +182,57 @@ describe("Session — composer predictions (owner 2026-10-10)", () => {
       await new Promise((r) => setTimeout(r, 50));
       expect(events.map((e) => e.kind)).toEqual(["started", "finished"]);
     }
+  });
+
+  // ADR 0088 §17, §19: the prediction runs on its own choice, after every
+  // turn with no one asking, so a provider that refuses it must not be asked
+  // forever. It stands down like a role, silently: it never enters the
+  // record (D7).
+  it("a refusing provider is asked twice, then the prediction runs on DeepSeek Pro, and the record says nothing", async () => {
+    const asked: string[] = [];
+    const turn = stubCompletionProvider(
+      [1, 2, 3].map(() => ({
+        deltas: ["写好了。（/我 说）"],
+        stopReason: "stop" as const,
+      })),
+    );
+    const refusal = Object.assign(new Error("the model declined"), {
+      code: "refusal",
+    });
+    const actor: CompletionProviderAdapter = {
+      streamCompletion(request, signal) {
+        if (!request.prompt.endsWith("（开拓者 说）\n")) {
+          return turn.streamCompletion(request, signal);
+        }
+        asked.push(request.model);
+        return {
+          [Symbol.asyncIterator]: () => ({
+            next: () => Promise.reject(refusal),
+          }),
+        };
+      },
+    };
+    const session = await mkSession(true, [], actor, () => ({
+      actorModel: "deepseek-v4-base",
+      backendModel: "deepseek-v4-chat",
+      predictionModel: "gpt-6.2-sol",
+    }));
+    for (let n = 1; n <= 3; n += 1) {
+      await turnEvents(
+        session,
+        "@板砖 帮我写个五子棋",
+        (e) => e.kind === "finished",
+      );
+      for (let i = 0; i < 200 && asked.length < n; i++) {
+        await new Promise((r) => setTimeout(r, 5));
+      }
+    }
+    expect(asked).toEqual(["gpt-6.2-sol", "gpt-6.2-sol", "deepseek-v4-pro"]);
+    expect(
+      session.record.some(
+        (b) => b.kind === "system" && /DeepSeek|拒绝|declined/.test(b.body),
+      ),
+    ).toBe(false);
   });
 
   // Review 2026-11-10, second pass: a rewind is allowed exactly while the

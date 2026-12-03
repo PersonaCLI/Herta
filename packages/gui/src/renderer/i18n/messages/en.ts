@@ -235,7 +235,7 @@ export const en = {
   "keys.rejected": "{provider} rejected that key — check it and try again.",
   // Settings → Models (ADR 0081, ADR 0088 §21).
   "models.intro":
-    "Herta's model applies from your next message, Brick's from the next delegation. DeepSeek Flash is faster and cheaper and can read images; Pro costs more.",
+    "Herta's model applies from your next message, the prediction's from its next guess, Brick's from the next delegation. DeepSeek Flash is faster and cheaper and can read images; Pro costs more.",
   "models.herta": "Herta",
   "models.banzhuan": "Brick",
   "models.actor": "Conversation model",
@@ -246,6 +246,13 @@ export const en = {
   "models.providerDesc": "Whose models Brick runs tasks on.",
   "models.backend": "Coprocessor model",
   "models.backendDesc": "The model Brick runs tasks with.",
+  "models.prediction": "Composer prediction",
+  "models.predictionProvider": "Prediction provider",
+  "models.predictionProviderDesc":
+    "Whose models the message box guesses your next line on.",
+  "models.predictionModel": "Prediction model",
+  "models.predictionModelDesc":
+    "The model the message box guesses your next line with.",
   "models.needsKey": "Needs a key",
   "keyprompt.title": "Connect Herta to DeepSeek",
   // "stored in your OS keychain", not "stored encrypted" (audit BL18):

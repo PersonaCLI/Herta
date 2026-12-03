@@ -213,10 +213,10 @@ export const zh = {
   "keys.aria": "{provider} API 密钥",
   "keys.rejected": "{provider} 拒绝了该密钥——请检查后重试。",
   // Settings → 模型 (ADR 0081, ADR 0088 §21): Herta's model from the next
-  // message, 板砖's from the next delegation. Herta stays on DeepSeek until
-  // the ADR's step 3; a provider without a key is shown and not pickable.
+  // message, the prediction's from the next one it makes, 板砖's from the
+  // next delegation; a provider without a key is shown and not pickable.
   "models.intro":
-    "黑塔的模型从下一条消息起生效，板砖的从下一次委托起生效。DeepSeek Flash 更快、更省，能直接看图片；Pro 成本较高。",
+    "黑塔的模型从下一条消息起生效，输入预测的从下一次预测起生效，板砖的从下一次委托起生效。DeepSeek Flash 更快、更省，能直接看图片；Pro 成本较高。",
   "models.herta": "大黑塔",
   "models.banzhuan": "板砖",
   "models.actor": "对话模型",
@@ -227,6 +227,11 @@ export const zh = {
   "models.providerDesc": "板砖执行任务时调用谁的模型。",
   "models.backend": "协处理器模型",
   "models.backendDesc": "板砖执行任务时使用的模型。",
+  "models.prediction": "输入预测",
+  "models.predictionProvider": "预测服务商",
+  "models.predictionProviderDesc": "输入框猜你下一句时用谁的模型。",
+  "models.predictionModel": "预测模型",
+  "models.predictionModelDesc": "输入框猜你下一句时使用的模型。",
   "models.needsKey": "需要密钥",
   "keyprompt.title": "将黑塔接入 DeepSeek",
   "keyprompt.body":

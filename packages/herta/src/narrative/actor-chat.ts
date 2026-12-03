@@ -180,7 +180,9 @@ export function chatRequestOf(
   };
 }
 
-function frameOf(system: string, user: string): ActorPromptFrame {
+/** A chat request of one system text and one user message, as the
+ *  adapters take it. */
+export function chatFrame(system: string, user: string): ActorPromptFrame {
   return {
     stableSystem: system,
     memoryContext: "",
@@ -531,7 +533,7 @@ export function chatCompletion(opts: {
       tail = null;
       const both = AbortSignal.any([signal, own.signal]);
       const events = opts.provider.streamChat(
-        frameOf(req.system, req.user),
+        chatFrame(req.system, req.user),
         both,
       );
       if (req.block === "thought") return oneReplyThought(events, stops);

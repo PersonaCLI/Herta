@@ -1,15 +1,21 @@
 import { createHash } from "node:crypto";
 import type {
+  ActorPromptFrame,
   CompletionEvent,
   CompletionProviderAdapter,
   CompletionRequest,
+  ProviderAdapter,
+  ProviderEvent,
+  ProviderPromptFrame,
   TerminalRecord,
 } from "@herta/core";
 import { describe, expect, it } from "vitest";
 import {
   acceptPrediction,
+  chatLineOf,
   MAX_REPLY_CHARS,
   MAX_RUN_LINES,
+  PREDICTION_CHAT_ASK,
   PREDICTION_FRAME,
   PREDICTION_HINT,
   predictionPrompt,
@@ -111,6 +117,125 @@ describe("predictNextUserMessage (composer predictions, owner 2026-10-10)", () =
     await expect(
       predictNextUserMessage(deps(aborting), ac.signal),
     ).rejects.toThrow();
+  });
+});
+
+/** A chat model that answers every request with `reply`. */
+function chatModel(
+  reply: string | Error,
+  reason: "stop" | "length" | "error" = "stop",
+): ProviderAdapter & { frames: ActorPromptFrame[] } {
+  const frames: ActorPromptFrame[] = [];
+  return {
+    frames,
+    streamChat(frame: ProviderPromptFrame): AsyncIterable<ProviderEvent> {
+      frames.push(frame as ActorPromptFrame);
+      return (async function* () {
+        if (reply instanceof Error) throw reply;
+        yield { type: "reasoning-delta", text: "想想看" } as const;
+        yield { type: "text-delta", text: reply } as const;
+        yield { type: "finish", reason } as const;
+      })();
+    },
+  };
+}
+
+describe("predictNextUserMessage on a chat model (ADR 0088 §17)", () => {
+  it("sends the same window and guidance less the open tag, under one instruction, and never the completion call", async () => {
+    const p = provider("unused");
+    const chat = chatModel(
+      "（开拓者 说）\n「再给 AI 加一档地狱难度？」\n（/开拓者 说）",
+    );
+    const text = await predictNextUserMessage({ ...deps(p), chat }, signal());
+    expect(text).toBe("再给 AI 加一档地狱难度？");
+    expect(p.requests).toHaveLength(0);
+    const frame = chat.frames[0];
+    expect(frame?.stableSystem).toBe(PREDICTION_CHAT_ASK.zh);
+    expect(frame?.messages).toHaveLength(1);
+    const first = frame?.messages[0];
+    const user = first?.role === "user" ? first.text : "";
+    expect(user.startsWith(PREDICTION_FRAME.work.zh)).toBe(true);
+    // The window and its guidance, less the open tag a completion continues.
+    expect(user.endsWith(PREDICTION_HINT.work.zh)).toBe(true);
+  });
+
+  it("the reply passes the same filter: a long one, a cut one, or a call in plain talk is no prediction", async () => {
+    expect(
+      await predictNextUserMessage(
+        { ...deps(provider("x")), chat: chatModel("好".repeat(1200)) },
+        signal(),
+      ),
+    ).toBeNull();
+    expect(
+      await predictNextUserMessage(
+        { ...deps(provider("x")), chat: chatModel("这么快？", "length") },
+        signal(),
+      ),
+    ).toBeNull();
+    expect(
+      await predictNextUserMessage(
+        { ...deps(provider("x"), CHAT), chat: chatModel("@板砖 跑一遍") },
+        signal(),
+      ),
+    ).toBeNull();
+  });
+
+  it("tells how each request ended — answered or the error — and never for an abort or no request", async () => {
+    const told: unknown[] = [];
+    const onOutcome = (e: unknown) => told.push(e);
+    const refusal = Object.assign(new Error("declined"), { code: "refusal" });
+    await predictNextUserMessage(
+      { ...deps(provider("x")), chat: chatModel("这么快？"), onOutcome },
+      signal(),
+    );
+    await predictNextUserMessage(
+      { ...deps(provider("x")), chat: chatModel(refusal), onOutcome },
+      signal(),
+    );
+    await predictNextUserMessage(
+      { ...deps(provider("再来一个")), onOutcome },
+      signal(),
+    );
+    const down = new Error("down");
+    await predictNextUserMessage(
+      { ...deps(provider(down)), onOutcome },
+      signal(),
+    );
+    // One message and no run: nothing to ask, so nothing told.
+    await predictNextUserMessage(
+      {
+        ...deps(provider("x"), [{ kind: "user", text: "在吗？" }]),
+        onOutcome,
+      },
+      signal(),
+    );
+    expect(told).toEqual([null, refusal, null, down]);
+    const ac = new AbortController();
+    ac.abort();
+    const aborting: ProviderAdapter = {
+      streamChat: (): AsyncIterable<ProviderEvent> => ({
+        [Symbol.asyncIterator]: () => ({
+          next: () => Promise.reject(new DOMException("aborted", "AbortError")),
+        }),
+      }),
+    };
+    await expect(
+      predictNextUserMessage(
+        { ...deps(provider("x")), chat: aborting, onOutcome },
+        ac.signal,
+      ),
+    ).rejects.toThrow();
+    expect(told).toHaveLength(4);
+  });
+
+  it("a chat line: its own open tag and one pair of quotes around the whole line dropped, and cut at a tag after it", () => {
+    expect(chatLineOf("（开拓者 说）\n“看看你写的”")).toBe("看看你写的");
+    expect(chatLineOf('"run it again"')).toBe("run it again");
+    expect(chatLineOf("「好」和「坏」")).toBe("「好」和「坏」");
+    expect(chatLineOf("再跑一遍（/开拓者 说）\n（我 说）不。")).toBe(
+      "再跑一遍",
+    );
+    expect(chatLineOf("「」")).toBe("「」");
   });
 });
 

@@ -1,0 +1,186 @@
+/* The app's colour tokens (ADR 0089). Two layers:
+
+   1. Primitives: scales measured from the design reference (a girl in a
+      royal-blue jacket over a white dress; reference_UX_design). Slate is
+      the picture's blue-greys (hair, dress and stocking shadows, metal),
+      OKLCH hue 280, chroma 0.004–0.056; night is the jacket's lining and
+      the shoes at low lightness; charcoal is the shoes; royal is the
+      jacket, hue 269–271.
+   2. Roles: what each colour is for, set once per theme. The day block is
+      :root, the night block :root[data-theme="dark"] (renderer/lib/theme.ts
+      stamps the attribute). Nothing outside this file names a primitive
+      for a role it does not own.
+
+   The rules the roles keep (ADR 0089):
+   - blue-grey carries every surface and line, charcoal every word and
+     button; royal is a small mark only (a link, a selected row, a switch
+     that is on, the focus ring, a live run's dot), never an area;
+   - no gradient, glow or iridescence used as decoration;
+   - night is designed, not inverted: its own surfaces, buttons that turn
+     pale (a charcoal button would vanish), royal lifted to its light steps.
+
+   reference-ux.css still uses its older names (--ink, --muted-2,
+   --glass-a62 …); they are aliases of the roles below, at the top of that
+   sheet. Later slices move rules onto the roles and retire the aliases. */
+
+:root {
+  /* ── Primitives ───────────────────────────────────────────────────── */
+  --slate-25: #fafbfe;
+  --slate-50: #f5f5fb;
+  --slate-100: #edeef7;
+  --slate-200: #dee0ee;
+  --slate-300: #cbcee1;
+  --slate-400: #adb0cc;
+  --slate-500: #8a8eae;
+  --slate-600: #666a8e;
+  --slate-700: #494c6a;
+  --slate-800: #303246;
+  --slate-900: #1e1f2e;
+  --slate-950: #11121c;
+
+  --night-1: #0b0c12;
+  --night-2: #12131b;
+  --night-3: #191b25;
+  --night-4: #222431;
+  --night-5: #2f3142;
+  --night-6: #333753;
+
+  --charcoal: #34323e;
+  --charcoal-deep: #252436;
+
+  --royal-50: #f5f5fe;
+  --royal-100: #eaebfe;
+  --royal-200: #d6dafa;
+  --royal-300: #b9c0f5;
+  --royal-400: #909def;
+  --royal-500: #687eec;
+  --royal-600: #455dd5;
+  --royal-700: #2c42b6;
+  --royal-800: #203192;
+  --royal-900: #172473;
+  --royal-950: #0c1443;
+
+  /* ── Roles, day ───────────────────────────────────────────────────── */
+  /* Text, strongest to faintest. 1 is 18.6:1 on white; 4 (5.2:1) is the
+     lightest that may carry text; 5 and 6 are for hints and outlines. */
+  --text-1: var(--slate-950);
+  --text-2: var(--slate-800);
+  --text-3: var(--slate-700);
+  --text-4: var(--slate-600);
+  --text-5: var(--slate-500);
+  --text-6: var(--slate-400);
+
+  /* What the alpha families are mixed from: hairlines and scrims (tint),
+     hover washes (wash), frosted surfaces (glass), shadows (shade). */
+  --tint: var(--slate-900);
+  --wash: var(--slate-700);
+  --glass: #fff;
+  --shade: var(--slate-800);
+
+  /* Surfaces. own = the Trailblazer's bubbles. */
+  --surface-shell: var(--slate-50);
+  --surface-solid: var(--slate-25);
+  --surface-raised: #fff;
+  --surface-card: #fff;
+  --surface-sunken: var(--slate-100);
+  --surface-own: var(--slate-200);
+  --surface-sidebar: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--slate-25) 84%, transparent),
+    color-mix(in srgb, var(--slate-100) 60%, transparent)
+  );
+  --control-off: var(--slate-300);
+
+  /* Buttons: the shoes' charcoal; white text on it is 12.6:1. */
+  --action: var(--charcoal);
+  --action-hover: var(--charcoal-deep);
+  --on-action: #fff;
+
+  /* Royal, for marks only. */
+  --mark: var(--royal-700);
+  --mark-2: var(--royal-600);
+  --live: var(--royal-600);
+  --focus: var(--royal-500);
+
+  /* The backdrop: light from the upper left, falling to a blue-grey shadow
+     at the lower right, as the reference's whites fall into theirs. */
+  --canvas-fill:
+    radial-gradient(
+      circle at 10% 0%,
+      rgb(255 255 255 / 0.95) 0 8%,
+      transparent 42%
+    ),
+    radial-gradient(
+      circle at 92% 100%,
+      color-mix(in srgb, var(--slate-400) 70%, transparent) 0 10%,
+      transparent 46%
+    ),
+    linear-gradient(
+      165deg,
+      var(--slate-50) 0%,
+      color-mix(in oklab, var(--slate-100), var(--slate-200)) 52%,
+      color-mix(in oklab, var(--slate-200), var(--slate-300)) 100%
+    );
+  --canvas-bloom: radial-gradient(
+    circle at 58% 30%,
+    rgb(255 255 255 / 0.5),
+    transparent 40%
+  );
+}
+
+/* ── Roles, night ─────────────────────────────────────────────────────── */
+:root[data-theme="dark"] {
+  --text-1: var(--slate-100);
+  --text-2: var(--slate-200);
+  --text-3: var(--slate-400);
+  --text-4: var(--slate-500);
+  --text-5: var(--slate-600);
+  --text-6: var(--slate-600);
+
+  --tint: var(--slate-200);
+  --wash: var(--slate-200);
+  --glass: var(--night-3);
+  --shade: #000;
+
+  --surface-shell: var(--night-1);
+  --surface-solid: var(--night-3);
+  --surface-raised: var(--night-4);
+  --surface-card: var(--night-3);
+  --surface-sunken: var(--night-5);
+  --surface-own: var(--night-6);
+  --surface-sidebar: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--night-4) 90%, transparent),
+    color-mix(in srgb, var(--night-3) 64%, transparent)
+  );
+  --control-off: var(--slate-700);
+
+  /* Pale buttons with dark text (14:1). */
+  --action: var(--slate-200);
+  --action-hover: var(--slate-100);
+  --on-action: var(--slate-950);
+
+  --mark: var(--royal-300);
+  --mark-2: var(--royal-400);
+  --live: var(--royal-400);
+  --focus: var(--royal-400);
+
+  --canvas-fill:
+    radial-gradient(
+      circle at 10% 0%,
+      color-mix(in srgb, var(--slate-700) 50%, transparent) 0 8%,
+      transparent 40%
+    ),
+    radial-gradient(circle at 92% 100%, rgb(0 0 0 / 0.5) 0 10%, transparent 46%),
+    linear-gradient(
+      165deg,
+      var(--night-3) 0%,
+      var(--night-2) 52%,
+      var(--night-1) 100%
+    );
+  --canvas-bloom: radial-gradient(
+    circle at 58% 30%,
+    color-mix(in srgb, var(--slate-200) 3.5%, transparent),
+    transparent 40%
+  );
+}

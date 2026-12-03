@@ -74,9 +74,10 @@ export const RENDER_OPTIONS = {
 /**
  * Base ink style — used for the `default` and `detail` layers. Matches the V2
  * preview's base options (soft charcoal ink at near-full opacity, gamma 0.85).
+ * The ink is tokens.css's slate-800 (ADR 0089).
  */
 export const BASE_LAYER_STYLE: LayerStyle = {
-  foreground: "rgba(60, 60, 67, 1)",
+  foreground: "rgba(48, 50, 70, 1)",
   inkOpacity: 0.92,
   gamma: 0.85,
   alphaPower: 1,
@@ -89,7 +90,8 @@ export const BASE_LAYER_STYLE: LayerStyle = {
  *  vanishes on the dark splash veil, so dark mode draws a cool light ink —
  *  the same figure, inverted field. Only the foreground swaps; opacity/
  *  gamma stay, so the reveal reads identically. */
-export const DARK_FOREGROUND = "rgba(208, 218, 228, 1)";
+/* tokens.css slate-200 (ADR 0089). */
+export const DARK_FOREGROUND = "rgba(222, 224, 238, 1)";
 
 /**
  * Per-layer overrides merged onto {@link BASE_LAYER_STYLE}, keyed by layer

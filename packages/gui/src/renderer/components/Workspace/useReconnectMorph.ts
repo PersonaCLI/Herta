@@ -36,10 +36,11 @@ const TARGET = 38;
 const COLOR_START = 0.7;
 /** Fallback start color when the computed style is unreadable (jsdom).
  *  The REAL start color is read off the clone at animation time — its CSS
- *  background is var(--ink), which the dark theme flips to a light pill;
- *  hardcoding the light theme's #111417 here forced the button BLACK for
- *  the whole descent in dark mode (user bug 2026-07-13). */
-const DARK = "#111417";
+ *  background is var(--action), which the dark theme turns to a light pill;
+ *  hardcoding the light theme's colour here forced the button BLACK for
+ *  the whole descent in dark mode (user bug 2026-07-13). This is the day
+ *  theme's charcoal (tokens.css --charcoal, ADR 0089). */
+const DARK = "#34323e";
 /** The landing color — matches .composer-send:disabled, which keeps this
  *  muted slate in BOTH themes. */
 const GRAY = "rgba(154,160,181,0.55)";

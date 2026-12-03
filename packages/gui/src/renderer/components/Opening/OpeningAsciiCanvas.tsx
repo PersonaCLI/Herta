@@ -150,7 +150,7 @@ function createOpeningHost(
   // app on purpose once the veil thins), and an empty canvas let the blue
   // app through: the worker's first paint comes ~0.1–0.2 s after the mount
   // (owner 2026-09-25). The veil at playback 0 is this colour, fully opaque.
-  stage.style.background = dark ? "rgb(13, 17, 22)" : "rgb(255, 255, 255)";
+  stage.style.background = dark ? "rgb(11, 12, 18)" : "rgb(255, 255, 255)";
   const markFirstFrame = (frame: OpeningFirstFrame): void => {
     if (firstFrame || disposed) return;
     firstFrame = true;

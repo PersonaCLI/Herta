@@ -31,12 +31,13 @@ export function hexToRgb(hex: string, fallback: Rgb): Rgb {
 }
 
 /** The light theme's values — mirrors :root's --aura-* tokens in
- *  reference-ux.css, used when a token is missing (jsdom, a stripped sheet). */
+ *  reference-ux.css (slate 700 and 600, royal 700 in tokens.css, ADR 0089),
+ *  used when a token is missing (jsdom, a stripped sheet). */
 export const LIGHT_AURA_PALETTE: AuraPalette = {
-  color: hexToRgb("#3c5a62", [0, 0, 0]),
+  color: hexToRgb("#494c6a", [0, 0, 0]),
   base: 0.16,
-  prismA: hexToRgb("#13806b", [0, 0, 0]),
-  prismB: hexToRgb("#2c55c4", [0, 0, 0]),
+  prismA: hexToRgb("#666a8e", [0, 0, 0]),
+  prismB: hexToRgb("#2c42b6", [0, 0, 0]),
 };
 
 /** Read the palette the theme sets on `el`, token by token over the light

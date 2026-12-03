@@ -1,128 +1,115 @@
+/* Colour tokens first (ADR 0089): the primitives and the roles every
+   colour below is built from. */
+@import "./tokens.css";
+
 :root{
-  --ink:#111417;
-  --banzhuan-led:#4d86ff;
+  /* Colour (ADR 0089): every colour name below is an alias of a role in
+     tokens.css, which sets each role for day and night. The night block
+     after this one keeps only what differs by more than the role. */
+  --ink: var(--text-1);
+  --banzhuan-led: var(--live);
   /* Who steered 板砖 (ADR 0085 amendment 2026-11-04): the Trailblazer gold,
-     Herta violet — the ring of their avatar on a steer row. */
+     Herta violet — the ring of their avatar on a steer row. Kept by ADR
+     0089 as the one non-palette pair: two small rings, never an area. */
   --speaker-trailblazer:#ef9f27;
   --speaker-herta:#7f77dd;
-  --muted:#6f7782;
-  --hairline:rgba(17,20,23,.08);
-  --hairline-strong:rgba(17,20,23,.12);
-  --shell:rgba(250,252,253,.88);
-  --panel:rgba(255,255,255,.72);
-  --panel-solid:#fbfcfd;
-  --soft-gray:rgba(232,235,238,.62);
-  --message:#f3f4f5;
-  --speech-card-bg:rgba(255,255,255,.78);
-  --speech-border:rgba(17,20,23,.08);
-  --speech-shadow:rgba(34,45,57,.10);
-  --speech-ring:rgba(17,20,23,.25);
-  --speech-wave-main:rgba(17,20,23,.48);
-  --speech-wave-soft:rgba(17,20,23,.28);
-  --speech-menu:rgba(17,20,23,.42);
+  --muted: var(--text-4);
+  --hairline: color-mix(in srgb, var(--tint) 9%, transparent);
+  --hairline-strong: color-mix(in srgb, var(--tint) 15%, transparent);
+  --shell: color-mix(in srgb, var(--surface-shell) 60%, transparent);
+  --panel: color-mix(in srgb, var(--surface-raised) 80%, transparent);
+  --panel-solid: var(--surface-solid);
+  --soft-gray: color-mix(in srgb, var(--surface-own) 62%, transparent);
+  --message: var(--surface-sunken);
+  --speech-card-bg: color-mix(in srgb, var(--surface-card) 86%, transparent);
+  --speech-border: color-mix(in srgb, var(--tint) 9%, transparent);
+  --speech-shadow: color-mix(in srgb, var(--shade) 10%, transparent);
+  --speech-ring: color-mix(in srgb, var(--mark-2) 34%, transparent);
+  --speech-wave-main: color-mix(in srgb, var(--text-2) 50%, transparent);
+  --speech-wave-soft: color-mix(in srgb, var(--text-4) 34%, transparent);
+  --speech-menu: color-mix(in srgb, var(--tint) 42%, transparent);
   --agent-ring-opacity:.98;
   --agent-breathe-duration:2.8s;
-  /* ── Theme tokens (night-mode slice 1, 2026-07-13) ─────────────────────
-     Semantic color vocabulary extracted VALUE-PRESERVING from the inline
-     literals below: every token holds the exact string it replaced, so the
-     light theme's computed values are unchanged by construction. Dark mode
-     (slice 2) overrides these under [data-theme="dark"]. Literals still
-     inline are deliberate: sub-3× one-offs (slice 2 decides each), the
-     state-color LED/glow/status palettes (likely theme-invariant), and
-     mask-image alpha stops (theme-independent by nature). Names are
-     scaffolding — slice 2 may merge near-duplicate tiers (e.g. the four
-     ~#71-7a mid-grays) once a visual change is allowed. */
-  /* The cosmic body backdrop — the biggest dark-mode lever. */
-  --app-bg:
-    radial-gradient(circle at 18% 35%,rgba(192,246,215,.95) 0 10%,transparent 28%),
-    radial-gradient(circle at 58% 2%,rgba(205,248,210,.9) 0 8%,transparent 26%),
-    radial-gradient(circle at 82% 18%,rgba(165,240,250,.95) 0 13%,transparent 33%),
-    radial-gradient(circle at 38% 18%,rgba(38,158,236,.78) 0 22%,transparent 48%),
-    linear-gradient(135deg,#25b7ee 0%,#8fece7 46%,#14a5e2 100%);
-  --app-bg-bloom:
-    radial-gradient(circle at 12% 78%,rgba(220,255,224,.75),transparent 22%),
-    radial-gradient(circle at 66% 88%,rgba(6,104,195,.42),transparent 27%),
-    radial-gradient(circle at 50% 40%,rgba(255,255,255,.2),transparent 38%);
-  /* Accents. --accent was previously only a var() fallback (#2f7d92). */
-  --accent:#2f7d92;
-  --accent-blue:#2563eb;
+  /* ── Theme tokens: aliases of tokens.css's roles (ADR 0089) ──────────── */
+  /* The backdrop (tokens.css --canvas-*). */
+  --app-bg: var(--canvas-fill);
+  --app-bg-bloom: var(--canvas-bloom);
+  /* Marks: royal, small only. --accent was once only a var() fallback (#2f7d92). */
+  --accent: var(--mark);
+  --accent-blue: var(--mark-2);
   /* Ink ladder — text tiers, darkest to faintest. */
-  --ink-2:#283139;        /* headings, section labels, icons */
-  --ink-3:#2a2f34;        /* emphasized body text */
-  --ink-strong:#0f172a;   /* approval title ink */
-  --muted-strong:#3b4350; /* step text, shimmer base */
-  --muted-slate:#475569;  /* approval body text */
-  --muted-deep:#59616e;   /* secondary labels */
-  --muted-2:#717984;      /* tertiary labels */
-  --muted-3:#7a838e;      /* timestamps, activity labels */
-  --muted-4:#8b90a0;      /* activity line text */
-  --muted-faint:#aab2bf;  /* faintest text, shimmer highlight */
-  --ink-inverse:#fff;     /* text on ink/accent surfaces */
-  --surface-pop:#fff;     /* solid white popover/knob surfaces */
+  --ink-2: var(--text-2);        /* headings, section labels, icons */
+  --ink-3: var(--text-2);        /* emphasized body text */
+  --ink-strong: var(--text-1);   /* approval title ink */
+  --muted-strong: var(--text-3); /* step text, shimmer base */
+  --muted-slate: var(--text-3);  /* approval body text */
+  --muted-deep: var(--text-4);   /* secondary labels */
+  --muted-2: var(--text-4);      /* tertiary labels */
+  --muted-3: var(--text-4);      /* timestamps, activity labels */
+  --muted-4: var(--text-5);      /* activity line text */
+  --muted-faint: var(--text-6);  /* faintest text, shimmer highlight */
+  --ink-inverse: var(--on-action);     /* text on ink/accent surfaces */
+  --surface-pop: var(--surface-raised);     /* solid white popover/knob surfaces */
   /* Ink at alpha — hairlines, washes, scrims (flip with the ink). */
-  --ink-a05:rgba(17,20,23,.05);
-  --ink-a06:rgba(17,20,23,.06);
-  --ink-a09:rgba(17,20,23,.09);
-  --ink-a10:rgba(17,20,23,.1);
-  --ink-a13:rgba(17,20,23,.13);
-  --ink-a14:rgba(17,20,23,.14);
-  --ink-a22:rgba(17,20,23,.22);
-  --ink-a72:rgba(17,20,23,.72);
+  --ink-a05: color-mix(in srgb, var(--tint) 5%, transparent);
+  --ink-a06: color-mix(in srgb, var(--tint) 6%, transparent);
+  --ink-a09: color-mix(in srgb, var(--tint) 9%, transparent);
+  --ink-a10: color-mix(in srgb, var(--tint) 10%, transparent);
+  --ink-a13: color-mix(in srgb, var(--tint) 13%, transparent);
+  --ink-a14: color-mix(in srgb, var(--tint) 14%, transparent);
+  --ink-a22: color-mix(in srgb, var(--tint) 22%, transparent);
+  --ink-a72: color-mix(in srgb, var(--tint) 72%, transparent);
   /* White glass at alpha — frosted surfaces and highlights. */
-  --glass-a50:rgba(255,255,255,.5);
-  --glass-a55:rgba(255,255,255,.55);
-  --glass-a60:rgba(255,255,255,.6);
-  --glass-a62:rgba(255,255,255,.62);
-  --glass-a72:rgba(255,255,255,.72);
-  --glass-a78:rgba(255,255,255,.78);
-  --glass-a82:rgba(255,255,255,.82);
+  --glass-a50: color-mix(in srgb, var(--glass) 50%, transparent);
+  --glass-a55: color-mix(in srgb, var(--glass) 55%, transparent);
+  --glass-a60: color-mix(in srgb, var(--glass) 60%, transparent);
+  --glass-a62: color-mix(in srgb, var(--glass) 62%, transparent);
+  --glass-a72: color-mix(in srgb, var(--glass) 72%, transparent);
+  --glass-a78: color-mix(in srgb, var(--glass) 78%, transparent);
+  --glass-a82: color-mix(in srgb, var(--glass) 82%, transparent);
   /* Elevation + focus. */
-  --shadow-pop:rgba(32,45,58,.16); /* floating cards/popovers */
-  --focus-ring:rgba(35,44,55,.3);
-  /* ── Component surfaces (night-mode slice 2, 2026-07-13) ───────────────
-     The second sweep: surfaces the dark theme must flip. A few sites were
-     MERGED onto these from imperceptibly-different one-offs (.9→.92 pill,
-     .97/.98→.96 card, #717a84→#717984, …) — the first deliberate visual
-     deltas of the retheme, all below noticeability. */
-  --sidebar-bg:linear-gradient(180deg,rgba(244,248,250,.82),rgba(246,250,252,.56));
-  --pill-bg:rgba(255, 255, 255, 0.92);        /* floating pills (jump chip) */
-  --pill-bg-strong:rgba(255, 255, 255, 0.99);
-  --bubble-user:rgba(236,238,240,.76);
-  --bubble-herta:rgba(255, 255, 255, 0.64);
-  --bubble-border:rgba(17, 20, 23, 0.105);
-  --card-solid:rgba(255, 255, 255, 0.96);     /* approval panel, popovers */
-  --nav-bg:rgba(246, 249, 250, .9);           /* settings nav column */
+  --shadow-pop: color-mix(in srgb, var(--shade) 18%, transparent); /* floating cards/popovers */
+  --focus-ring: color-mix(in srgb, var(--focus) 60%, transparent);
+  /* ── Component surfaces ────────────────────────────────────────────── */
+  --sidebar-bg: var(--surface-sidebar);
+  --pill-bg: color-mix(in srgb, var(--surface-raised) 92%, transparent);        /* floating pills (jump chip) */
+  --pill-bg-strong: color-mix(in srgb, var(--surface-raised) 99%, transparent);
+  --bubble-user: color-mix(in srgb, var(--surface-own) 94%, transparent);
+  --bubble-herta: color-mix(in srgb, var(--surface-raised) 88%, transparent);
+  --bubble-border: color-mix(in srgb, var(--tint) 10%, transparent);
+  --card-solid: color-mix(in srgb, var(--surface-card) 96%, transparent);     /* approval panel, popovers */
+  --nav-bg: color-mix(in srgb, var(--surface-shell) 92%, transparent);           /* settings nav column */
   /* Composer surface — shared with .connect-morph-clone, which must start
      pixel-identical to the composer. Was var(--glass-a62); split out
      (2026-07-18) so dark can lift the composer off the backdrop without
-     moving the whole glass ladder. Light value preserved exactly. */
-  --composer-bg:rgba(255,255,255,.62);
-  --strip-bg:rgba(250, 252, 253, 0.6);        /* code-card head, disclaimer */
-  --track:#cdd3d9;                            /* toggle off-track */
-  --input-border:rgba(20, 30, 40, 0.12);
-  --input-border-focus:rgba(20, 30, 40, 0.28);
-  --backdrop:rgba(16, 24, 32, .10);           /* modal scrim */
-  --wash-1:rgba(35, 44, 55, 0.04);            /* hover washes, lightest→ */
-  --wash-2:rgba(35, 44, 55, 0.065);
-  --wash-3:rgba(35, 44, 55, 0.08);
-  --label-soft:rgba(35, 44, 55, 0.55);        /* group labels */
-  --label-soft-2:rgba(35, 44, 55, 0.5);       /* preview text */
-  --btn-ink:rgba(17, 20, 23, 0.82);           /* the dark primary button */
-  --btn-ink-hover:rgba(17, 20, 23, 0.92);
-  --slate-deep:#334155;                       /* approval summary text */
-  --wc-ink:#1d3a44;                           /* window-control glyphs */
-  --accent-deep:#1f4fae;                      /* settings nav active */
-  --mention-ink:#2f6fd0;                      /* @板砖 mention text */
-  --ink-a03:rgba(17,20,23,.03);
-  --ink-a04:rgba(17,20,23,.04);
-  --ink-a07:rgba(17,20,23,.07);
-  --ink-a11:rgba(17,20,23,.11);
-  --ink-a15:rgba(17,20,23,.15);
-  --ink-a35:rgba(17,20,23,.35);
-  --ink-a52:rgba(17,20,23,.52);
-  --ink-a70:rgba(17,20,23,.7);
-  --glass-a34:rgba(255,255,255,.34);
-  --glass-a44:rgba(252,253,255,.44);
+     moving the whole glass ladder. */
+  --composer-bg: color-mix(in srgb, var(--surface-raised) 76%, transparent);
+  --strip-bg: color-mix(in srgb, var(--surface-shell) 60%, transparent);        /* code-card head, disclaimer */
+  --track: var(--control-off);                            /* toggle off-track */
+  --input-border: color-mix(in srgb, var(--tint) 16%, transparent);
+  --input-border-focus: color-mix(in srgb, var(--focus) 55%, transparent);
+  --backdrop: color-mix(in srgb, var(--shade) 16%, transparent);           /* modal scrim */
+  --wash-1: color-mix(in srgb, var(--wash) 5%, transparent);            /* hover washes, lightest→ */
+  --wash-2: color-mix(in srgb, var(--wash) 8.5%, transparent);
+  --wash-3: color-mix(in srgb, var(--wash) 12%, transparent);
+  --label-soft: color-mix(in srgb, var(--text-2) 60%, transparent);        /* group labels */
+  --label-soft-2: color-mix(in srgb, var(--text-2) 52%, transparent);       /* preview text */
+  --btn-ink: var(--action);           /* the dark primary button */
+  --btn-ink-hover: var(--action-hover);
+  --slate-deep: var(--text-2);                       /* approval summary text */
+  --wc-ink: var(--text-2);                           /* window-control glyphs */
+  --accent-deep: var(--mark);                      /* settings nav active */
+  --mention-ink: var(--mark);                      /* @板砖 mention text */
+  --ink-a03: color-mix(in srgb, var(--tint) 3%, transparent);
+  --ink-a04: color-mix(in srgb, var(--tint) 4%, transparent);
+  --ink-a07: color-mix(in srgb, var(--tint) 7%, transparent);
+  --ink-a11: color-mix(in srgb, var(--tint) 11%, transparent);
+  --ink-a15: color-mix(in srgb, var(--tint) 15%, transparent);
+  --ink-a35: color-mix(in srgb, var(--tint) 35%, transparent);
+  --ink-a52: color-mix(in srgb, var(--tint) 52%, transparent);
+  --ink-a70: color-mix(in srgb, var(--tint) 70%, transparent);
+  --glass-a34: color-mix(in srgb, var(--glass) 34%, transparent);
+  --glass-a44: color-mix(in srgb, var(--glass) 44%, transparent);
   /* ── Motion vocabulary (2026-07-11) ────────────────────────────────────
      Shared easing + duration tokens. Every migrated rule keeps its exact
      previous computed value (pure aliasing; the one exception: two
@@ -150,141 +137,35 @@
      .conversation's overflow-x (measured 2026-07-12). */
   --record-left: 8px;
 }
-/* ── Night mode (slice 2, 2026-07-13) ────────────────────────────────────
-   The dark palette: every theme token overridden in one block. The theme
-   controller (renderer/lib/theme.ts) stamps data-theme on <html> from the
-   外观 setting (light / dark / system). Design keys:
-   - ink flips to a cool off-white; the --ink-aXX hairline/scrim family
-     flips with it (light lines on dark), alphas preserved;
-   - white frosted glass (--glass-aXX) becomes dark slate glass;
-   - the cosmic backdrop trades the cyan day-glass for a deep-space navy
-     with the same nebula composition, so the frost still has something
-     to blur;
-   - the ink-surface buttons (send, approval allow) INVERT to light —
-     --btn-ink/--ink-inverse swap roles by value, no rule changes;
-   - status/state palettes (LED, success/error glows, badge tints) are
-     deliberately NOT overridden — saturated accents read on both themes.
-   The opening splash stays light by design (its canvas glyphs are
-   JS-drawn for a light field; see .opening-ascii). */
+/* ── Night (ADR 0089) ─────────────────────────────────────────────────────
+   Night's roles live in tokens.css and turn every alias above. Left here:
+   alphas a dark ground needs higher (the shell, shadows, the modal scrim),
+   the speakers' rings, and the tide's palette. The status palettes (LED,
+   success and error glows, badge tints) are not overridden. */
 :root[data-theme="dark"]{
   --speaker-trailblazer:#f2b04d;
   --speaker-herta:#9d97ea;
-  --app-bg:
-    radial-gradient(circle at 18% 35%,rgba(22,78,66,.5) 0 10%,transparent 28%),
-    radial-gradient(circle at 58% 2%,rgba(26,84,74,.4) 0 8%,transparent 26%),
-    radial-gradient(circle at 82% 18%,rgba(18,66,104,.55) 0 13%,transparent 33%),
-    radial-gradient(circle at 38% 18%,rgba(14,54,102,.6) 0 22%,transparent 48%),
-    linear-gradient(135deg,#0a1a2a 0%,#0d2233 46%,#081524 100%);
-  --app-bg-bloom:
-    radial-gradient(circle at 12% 78%,rgba(36,110,100,.25),transparent 22%),
-    radial-gradient(circle at 66% 88%,rgba(10,60,130,.35),transparent 27%),
-    radial-gradient(circle at 50% 40%,rgba(120,160,200,.08),transparent 38%);
-  --ink:#e6ebf1;
-  --muted:#7e8894;
-  --hairline:rgba(226,236,246,.09);
-  --hairline-strong:rgba(226,236,246,.15);
-  --shell:rgba(13,17,22,.92);
-  --panel:rgba(22,28,36,.72);
-  --panel-solid:#14181e;
-  --soft-gray:rgba(46,54,64,.62);
-  --message:#242b34;
-  /* Chrome-separation lift (user 2026-07-18, tiered per owner review):
-     the chrome surfaces sat within a few luma points of the deep-navy
-     backdrop and melted into it. The fix is a three-tier ladder — the
-     composer lifts to grey slate (~#28303a), the sidebar sits halfway
-     between it and the backdrop, and the device card deliberately stays
-     on the deep tier (its glass + the device render read better sunken).
-     Record surfaces (bubbles, cards) also stay deep. */
-  --speech-card-bg:rgba(22,28,36,.8);
-  --speech-border:rgba(226,236,246,.08);
-  --speech-shadow:rgba(0,0,0,.4);
-  --speech-ring:rgba(226,236,246,.28);
-  --speech-wave-main:rgba(226,236,246,.55);
-  --speech-wave-soft:rgba(226,236,246,.3);
-  --speech-menu:rgba(226,236,246,.45);
-  --accent:#5cb6ca;
-  --accent-blue:#6b9dff;
-  --ink-2:#cdd6df;
-  --ink-3:#d5dce3;
-  --ink-strong:#eef3f9;
-  --muted-strong:#a7b1bd;
-  --muted-slate:#97a3b2;
-  --muted-deep:#8a94a1;
-  --muted-2:#747e8a;
-  --muted-3:#78828e;
-  --muted-4:#6d7784;
-  --muted-faint:#59626d;
-  --ink-inverse:#10141a;
-  --surface-pop:#1b222b;
-  --ink-a05:rgba(226,236,246,.05);
-  --ink-a06:rgba(226,236,246,.06);
-  --ink-a09:rgba(226,236,246,.09);
-  --ink-a10:rgba(226,236,246,.1);
-  --ink-a13:rgba(226,236,246,.13);
-  --ink-a14:rgba(226,236,246,.14);
-  --ink-a22:rgba(226,236,246,.22);
-  --ink-a72:rgba(226,236,246,.72);
-  --glass-a50:rgba(18,24,31,.5);
-  --glass-a55:rgba(18,24,31,.55);
-  --glass-a60:rgba(18,24,31,.6);
-  --glass-a62:rgba(18,24,31,.62);
-  --glass-a72:rgba(18,24,31,.72);
-  --glass-a78:rgba(18,24,31,.78);
-  --glass-a82:rgba(18,24,31,.82);
-  --shadow-pop:rgba(0,0,0,.5);
-  --focus-ring:rgba(190,205,220,.35);
-  --sidebar-bg:linear-gradient(180deg,rgba(27,34,42,.86),rgba(22,28,35,.61));
-  --pill-bg:rgba(30,37,46,.94);
-  --pill-bg-strong:rgba(36,44,54,.99);
-  --bubble-user:rgba(40,48,58,.78);
-  --bubble-herta:rgba(26,32,40,.72);
-  --bubble-border:rgba(226,236,246,.09);
-  --card-solid:rgba(24,30,38,.97);
-  --composer-bg:rgba(40,48,58,.7);
-  --nav-bg:rgba(18,23,30,.9);
-  --strip-bg:rgba(15,20,26,.6);
-  --track:#3a4450;
-  --input-border:rgba(210,225,240,.14);
-  --input-border-focus:rgba(210,225,240,.3);
-  --backdrop:rgba(0,0,0,.4);
-  --wash-1:rgba(200,215,230,.05);
-  --wash-2:rgba(200,215,230,.08);
-  --wash-3:rgba(200,215,230,.1);
-  --label-soft:rgba(200,212,224,.6);
-  --label-soft-2:rgba(200,212,224,.55);
-  --btn-ink:rgba(230,238,246,.9);
-  --btn-ink-hover:rgba(240,246,252,.98);
-  --slate-deep:#b9c4d2;
-  --wc-ink:#c2d2da;
-  --accent-deep:#9db9ff;
-  --mention-ink:#8cb2ff;
-  --ink-a03:rgba(226,236,246,.04);
-  --ink-a04:rgba(226,236,246,.05);
-  --ink-a07:rgba(226,236,246,.07);
-  --ink-a11:rgba(226,236,246,.11);
-  --ink-a15:rgba(226,236,246,.15);
-  --ink-a35:rgba(226,236,246,.35);
-  --ink-a52:rgba(226,236,246,.52);
-  --ink-a70:rgba(226,236,246,.7);
-  --glass-a34:rgba(18,24,31,.34);
-  --glass-a44:rgba(18,24,31,.44);
-  /* The aura canvas reads these via getComputedStyle (JS-drawn wave).
-     --aura-base is the glass-sheet base VALUE (0..1 gray) the shader mixes
-     the tint into — the light theme draws dark sheets that darken a light
-     backdrop; dark draws light sheets that lift a dark one. */
-  --aura-color:#9fc4ce;
-  --aura-base:0.84;
-  /* The tide's prism (2026-09-30): its sheets tinted the backdrop's jade →
-     blue, as light as the dark theme's sheets. */
-  --aura-prism-a:#8fead0;
-  --aura-prism-b:#a3bfff;
+  --shell: color-mix(in srgb, var(--surface-shell) 78%, transparent);
+  --speech-shadow: color-mix(in srgb, var(--shade) 40%, transparent);
+  --shadow-pop: color-mix(in srgb, var(--shade) 50%, transparent);
+  --backdrop: color-mix(in srgb, var(--shade) 55%, transparent);
+  /* The aura canvas reads these via getComputedStyle (JS-drawn wave), so
+     each is a plain hex primitive. --aura-base is the glass-sheet base VALUE
+     (0..1 gray) the shader mixes the tint into — the light theme draws dark
+     sheets that darken a light backdrop; dark draws light sheets that lift
+     a dark one. */
+  --aura-color: var(--slate-300);
+  --aura-base: 0.84;
+  /* The tide's prism: blue-grey into royal, no hue beyond the palette. */
+  --aura-prism-a: var(--slate-400);
+  --aura-prism-b: var(--royal-300);
 }
 :root{
   /* Light defaults — mirrored by LIGHT_AURA_PALETTE in aura-gl.ts. */
-  --aura-color:#3c5a62;
+  --aura-color: var(--slate-700);
   --aura-base:0.16;     /* mirrors the shader's original hardcoded sheet gray */
-  --aura-prism-a:#13806b; /* deep enough to stay ink on the light glass */
-  --aura-prism-b:#2c55c4;
+  --aura-prism-a: var(--slate-600); /* deep enough to stay ink on the light glass */
+  --aura-prism-b: var(--royal-700);
 }
 /* Dark-mode raster/canvas companions (night mode 2026-07-13): surfaces the
    token flip can't reach. The galaxy-row transfer icons swap for the
@@ -1786,7 +1667,7 @@ button,
   padding: 0 6px 0 4px;
   border: 0;
   border-radius: 6px;
-  background: rgba(77, 134, 255, 0.13);
+  background: var(--wash-2);
   color: var(--mention-ink);
   font: inherit;
   line-height: 1.45;
@@ -2037,8 +1918,8 @@ button.message-chip:hover {
   border-radius: 50%;
   display: grid;
   place-items: center;
-  background: var(--ink-a72);
-  color: var(--ink-inverse);
+  background: var(--action);
+  color: var(--on-action);
   line-height: 1;
   cursor: pointer;
   /* background included: the disabled grey ↔ active dark change rides the
@@ -2908,8 +2789,8 @@ button.agent-preview {
 
 /* ── Message morph (composer_send_morph_demo) ─────────────────────── */
 :root {
-  --morph-shadow-rest: 0 8px 22px rgba(32, 45, 58, 0.045);
-  --morph-shadow-float: 0 18px 42px rgba(32, 45, 58, 0.08);
+  --morph-shadow-rest: 0 8px 22px color-mix(in srgb, var(--shade) 4.5%, transparent);
+  --morph-shadow-float: 0 18px 42px color-mix(in srgb, var(--shade) 8%, transparent);
   --morph-shadow-duration: 320ms;
 }
 
@@ -3115,7 +2996,7 @@ button.agent-preview {
   /* Button target look (mirrors .connect-station). */
   border-radius: 28px;
   border-color: transparent;
-  background: var(--ink);
+  background: var(--action);
   box-shadow: 0 10px 30px var(--shadow-pop);
 }
 /* Composer content the clone carries at the start (placeholder left, send
@@ -3227,7 +3108,7 @@ button.agent-preview {
   display: grid;
   place-items: center;
   overflow: hidden;
-  background: var(--ink);
+  background: var(--action);
   box-shadow: 0 10px 30px var(--shadow-pop);
 }
 .reconnect-morph-clone-label,
@@ -7586,8 +7467,8 @@ button.commit-view__path:hover {
   place-items: center;
   line-height: 20px;
   border-radius: 28px;
-  background: var(--ink);
-  color: var(--ink-inverse);
+  background: var(--action);
+  color: var(--on-action);
   /* Buttons do NOT inherit font-family: the UA's Arial gives the label's
      CJK run different ascent/descent than the clone's Inter context — a
      1px vertical baseline hop at hand-off even with identical centering. */

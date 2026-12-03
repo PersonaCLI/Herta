@@ -48,10 +48,10 @@ export type OpeningContext =
   | OffscreenCanvasRenderingContext2D;
 
 /** The veil at `alpha`. It matches the shell surface it dissolves into
- *  (dark: --shell's 13,17,22; light: white), so the fade-out is seamless in
- *  both themes. */
+ *  (dark: --shell's 11,12,18, tokens.css night-1; light: white), so the
+ *  fade-out is seamless in both themes. */
 function veilFill(dark: boolean, alpha: number): string {
-  return dark ? `rgba(13, 17, 22, ${alpha})` : `rgba(255, 255, 255, ${alpha})`;
+  return dark ? `rgba(11, 12, 18, ${alpha})` : `rgba(255, 255, 255, ${alpha})`;
 }
 
 /**

@@ -244,7 +244,8 @@ if (!hasInstanceLock) {
 function windowBackgroundFor(theme: "light" | "dark" | "system"): string {
   const dark =
     theme === "dark" || (theme === "system" && nativeTheme.shouldUseDarkColors);
-  return dark ? "#0d1116" : "#eef6f9";
+  // tokens.css: night-1 (the night shell) and slate-100 (ADR 0089).
+  return dark ? "#0b0c12" : "#edeef7";
 }
 
 function applyWindowBackground(

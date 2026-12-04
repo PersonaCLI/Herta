@@ -1,6 +1,7 @@
 import { type Ref, useEffect, useRef, useState } from "react";
 import { useHertaBridge } from "../../context/HertaBridgeContext.js";
 import { useApprovalPending } from "../../hooks/useApprovalPending.js";
+import { useDeviceState } from "../../hooks/useDeviceState.js";
 import {
   shallowEqualObjects,
   useSessionSelector,
@@ -10,6 +11,7 @@ import { isRepeatClick } from "../../lib/repeat-click.js";
 import { runShortcut, useShortcut } from "../../lib/shortcut-registry.js";
 import { TitleText } from "../TitleText.js";
 import { Tooltip } from "../Tooltip/Tooltip.js";
+import { DEVICE_STATE_KEY, deviceLed } from "../UtilityRail/device-state.js";
 import {
   setRailCardHidden,
   useRailCardHidden,
@@ -54,6 +56,28 @@ export interface TopBarProps {
  * is a window drag region; only the buttons opt out via CSS so they stay
  * clickable.
  */
+/** The hidden device card's icon (owner 2026-12-04): its ring is the
+ *  device's lamp, in the colour and breath the card would show, and its tip
+ *  names the state. Its own component, so the device's state is read only
+ *  while the card is hidden. */
+function HiddenDeviceButton(): JSX.Element {
+  const t = useT();
+  const state = useDeviceState();
+  const name = t(DEVICE_STATE_KEY[state]);
+  return (
+    <Tooltip label={t("topbar.showDevice")} sub={name} align="end">
+      <IconButton
+        className="sidebar-header-icon rail-card-icon"
+        label={t("topbar.showDeviceState", { state: name })}
+        data-state={state}
+        onClick={() => setRailCardHidden("device", false)}
+      >
+        <DeviceIcon led={deviceLed(state)} />
+      </IconButton>
+    </Tooltip>
+  );
+}
+
 export function TopBar(props: TopBarProps): JSX.Element {
   const t = useT();
   const { bridge } = useHertaBridge();
@@ -242,17 +266,7 @@ export function TopBar(props: TopBarProps): JSX.Element {
         (sessionId !== null && bridge.pageShow !== undefined)) && (
         <span className="topbar-spacer" />
       )}
-      {deviceHidden && (
-        <Tooltip label={t("topbar.showDevice")} align="end">
-          <IconButton
-            className="sidebar-header-icon rail-card-icon"
-            label={t("topbar.showDevice")}
-            onClick={() => setRailCardHidden("device", false)}
-          >
-            <DeviceIcon />
-          </IconButton>
-        </Tooltip>
-      )}
+      {deviceHidden && <HiddenDeviceButton />}
       {repoHidden && (
         <Tooltip label={t("topbar.showRepo")} align="end">
           <IconButton

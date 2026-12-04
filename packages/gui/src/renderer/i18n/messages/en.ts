@@ -84,6 +84,7 @@ export const en = {
   "topbar.resolveApprovalFirst": "Resolve the pending approval first",
   "topbar.settings": "Settings",
   "topbar.showDevice": "Show the device card",
+  "topbar.showDeviceState": "Show the device card · {state}",
   "topbar.showRepo": "Show the repository card",
   "session.untitled": "Untitled",
   "session.searchPlaceholder": "Search sessions",

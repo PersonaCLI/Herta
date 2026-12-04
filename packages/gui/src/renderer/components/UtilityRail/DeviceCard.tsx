@@ -6,10 +6,7 @@ import frostDay from "../../assets/agent_frost.webp";
 import frostNight from "../../assets/agent_frost_night.webp";
 import agentShadow from "../../assets/agent_shadow.png";
 import { useHertaBridge } from "../../context/HertaBridgeContext.js";
-import {
-  type BanzhuanDeviceState,
-  useDeviceState,
-} from "../../hooks/useDeviceState.js";
+import { useDeviceState } from "../../hooks/useDeviceState.js";
 import { useDisconnected } from "../../hooks/useDisconnected.js";
 import {
   type ResolvedTheme,
@@ -20,7 +17,6 @@ import {
   shallowEqualObjects,
   useSessionSelector,
 } from "../../hooks/useSessionSelector.js";
-import type { MessageKey } from "../../i18n/keys.js";
 import { useT } from "../../i18n/LocaleProvider.js";
 import { afterLaunch } from "../../lib/launch-gate.js";
 import { useRailParked } from "../FileViewer/file-viewer-context.js";
@@ -34,23 +30,9 @@ import {
 } from "./device-scene/device-scene-prefs.js";
 import { readFrost, writeFrost } from "./device-scene/frost-store.js";
 import { useIdleMount } from "./device-scene/use-idle-mount.js";
+import { DEVICE_STATE_KEY } from "./device-state.js";
 import { setRailCardHidden } from "./rail-cards.js";
 import { useDragToLift } from "./useDragToLift.js";
-
-const STATE_KEY: Record<BanzhuanDeviceState, MessageKey> = {
-  idle: "device.state.idle",
-  delegated: "device.state.working",
-  // Slice 5: the fine working states get their own labels; visually they
-  // share the delegated blue halo (reference-ux.css groups the selectors) —
-  // the split is in the label, not a new palette.
-  reading: "device.state.reading",
-  writing: "device.state.writing",
-  runningCommand: "device.state.runningCommand",
-  waitingApproval: "device.state.awaitingApproval",
-  verifying: "device.state.verifying",
-  succeeded: "device.state.done",
-  failed: "device.state.error",
-};
 
 /** What the card shows for its device (ADR 0057 §2.13): `pending` — a
  *  scene is expected and not yet drawn, the flat art through frosted
@@ -305,7 +287,7 @@ export function DeviceCard(
       }${props.returning === true ? " is-returning" : ""}`}
       data-state={state}
       data-scene={sceneState === "flat" ? undefined : sceneState}
-      aria-label={t("device.ariaLabel", { state: t(STATE_KEY[state]) })}
+      aria-label={t("device.ariaLabel", { state: t(DEVICE_STATE_KEY[state]) })}
     >
       {mountScene && (
         <DeviceScene

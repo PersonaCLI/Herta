@@ -9,6 +9,7 @@ import {
   type MockHertaBridge,
 } from "../../ipc/mock-bridge.js";
 import { useShortcut } from "../../lib/shortcut-registry.js";
+import { STATE_TARGETS } from "../UtilityRail/device-scene/lighting.js";
 import {
   isRailCardHidden,
   reloadRailCardsForTest,
@@ -520,17 +521,17 @@ describe("TopBar hidden rail cards (owner 2026-12-04)", () => {
 
   it("shows no card icon while the cards are shown", () => {
     inSession();
-    expect(screen.queryByLabelText("Show the device card")).toBeNull();
+    expect(screen.queryByLabelText(/^Show the device card/)).toBeNull();
     expect(screen.queryByLabelText("Show the repository card")).toBeNull();
   });
 
   it("shows the device icon only while its card is hidden, and a click brings the card back", () => {
     inSession();
     act(() => setRailCardHidden("device", true));
-    const icon = screen.getByLabelText("Show the device card");
+    const icon = screen.getByLabelText(/^Show the device card/);
     fireEvent.click(icon);
     expect(isRailCardHidden("device")).toBe(false);
-    expect(screen.queryByLabelText("Show the device card")).toBeNull();
+    expect(screen.queryByLabelText(/^Show the device card/)).toBeNull();
   });
 
   it("shows the repository icon only while its card is hidden AND the workspace is a repository", () => {
@@ -546,9 +547,23 @@ describe("TopBar hidden rail cards (owner 2026-12-04)", () => {
     expect(screen.queryByLabelText("Show the repository card")).toBeNull();
   });
 
+  it("lights the hidden device's icon with the card's lamp: its colour, its breath, its state named", () => {
+    inSession();
+    act(() => setRailCardHidden("device", true));
+    const icon = screen.getByLabelText(/^Show the device card · /);
+    expect(icon.getAttribute("data-state")).toBe("idle");
+    const lamp = icon.querySelector<SVGCircleElement>("circle.device-led");
+    expect(lamp?.style.getPropertyValue("--led")).toBe(
+      STATE_TARGETS.idle.color,
+    );
+    expect(lamp?.style.getPropertyValue("--led-period")).toBe(
+      `${Math.round((1 / STATE_TARGETS.idle.hz) * 100) / 100}s`,
+    );
+  });
+
   it("shows no card icon on the connect screen (no session)", () => {
     renderTopBar();
     act(() => setRailCardHidden("device", true));
-    expect(screen.queryByLabelText("Show the device card")).toBeNull();
+    expect(screen.queryByLabelText(/^Show the device card/)).toBeNull();
   });
 });

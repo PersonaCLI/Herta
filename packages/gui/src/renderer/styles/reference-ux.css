@@ -2386,6 +2386,30 @@ button.agent-preview {
 .app.is-mac.is-fullscreen .topbar {
   padding-left: 20px;
 }
+/* The hidden device card's lamp on its top-bar icon (owner 2026-12-04):
+   the card's own LED colour and breath (device-state.ts reads the scene's
+   table). The ring is the lamp, as on the card: drawn larger and with no
+   outline, so its colour reads at the icon's size. A loop on the state's
+   own period; still under reduced motion. */
+.device-led {
+  fill: var(--led);
+  stroke: none;
+  animation: device-led-breathe var(--led-period) ease-in-out infinite;
+}
+@keyframes device-led-breathe {
+  0%,
+  100% {
+    fill-opacity: 1;
+  }
+  50% {
+    fill-opacity: calc(1 - var(--led-dim));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .device-led {
+    animation: none;
+  }
+}
 /* A hidden rail card's icon (owner 2026-12-04) leaves with the rail: the
    narrow layout shows no rail, so there is no card for it to bring back. */
 @media (max-width: 900px) {

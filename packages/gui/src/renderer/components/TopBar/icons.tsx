@@ -12,6 +12,9 @@
  * NOT set as an attribute here — CSS owns it so hover can change it.
  */
 
+import type { CSSProperties } from "react";
+import type { DeviceLed } from "../UtilityRail/device-state.js";
+
 function IconSvg(props: {
   readonly dataIcon: string;
   readonly children: JSX.Element;
@@ -59,13 +62,30 @@ export function GlobeIcon(): JSX.Element {
 }
 
 /** The device card, hidden (owner 2026-12-04): the device's block and its
- *  ring. */
-export function DeviceIcon(): JSX.Element {
+ *  ring. With `led`, the ring is the device's lamp — filled with the card's
+ *  LED colour and breathing at its rate (device-state.ts), so the state the
+ *  card would show stays in sight while the card is hidden. */
+export function DeviceIcon(props: { readonly led?: DeviceLed }): JSX.Element {
+  const led = props.led;
   return (
     <IconSvg dataIcon="device">
       <g>
         <rect x="7" y="3.5" width="10" height="17" rx="2.25" />
-        <circle cx="12" cy="8.5" r="1.75" />
+        <circle
+          cx="12"
+          cy="8.5"
+          r={led !== undefined ? 2.6 : 1.75}
+          className={led !== undefined ? "device-led" : undefined}
+          style={
+            led !== undefined
+              ? ({
+                  "--led": led.color,
+                  "--led-period": `${led.periodS}s`,
+                  "--led-dim": String(led.dim),
+                } as CSSProperties)
+              : undefined
+          }
+        />
       </g>
     </IconSvg>
   );

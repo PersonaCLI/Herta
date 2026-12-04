@@ -79,6 +79,7 @@ export const zh = {
   "topbar.resolveApprovalFirst": "先处理待批准请求",
   "topbar.settings": "设置",
   "topbar.showDevice": "显示设备卡片",
+  "topbar.showDeviceState": "显示设备卡片 · {state}",
   "topbar.showRepo": "显示仓库卡片",
   "session.untitled": "未命名",
   "session.searchPlaceholder": "搜索会话",

@@ -3386,12 +3386,24 @@ button.agent-preview {
   background: var(--terminal);
   border: 1px solid var(--ink-a09);
   color: var(--terminal-ink);
+  /* The app's code face (ADR 0089 slice 6, owner 2026-12-04). The <pre>
+     took the browser's generic monospace, which a zh-CN page renders in
+     NSimSun: its hyphen and tilde read like dashes ("--hard", "-rf",
+     "HEAD~1") on the one surface where a command must be read exactly.
+     Every other code surface already named the token. */
+  font-family: var(--font-mono);
   font-size: var(--type-caption);
+  line-height: var(--leading-code);
   white-space: pre-wrap;
   word-break: break-all;
   /* Large write previews must scroll inside the panel — unbounded they push
-     the panel taller than the workspace and the action buttons out of view. */
-  max-height: 240px;
+     the panel taller than the workspace and the action buttons out of view.
+     The cap follows the window (ADR 0089 slice 6, owner 2026-12-04): it was
+     240 px at every size, so a short window gave the card 62 % of the view
+     and a tall one hid a long command behind a scroll with room to spare.
+     28 % of the window's height, 160–440 px: 202 px at 1280 x 720, 302 at
+     1920 x 1080, 403 at 2560 x 1440. */
+  max-height: clamp(160px, 28vh, 440px);
   overflow-y: auto;
 }
 /* The diff behind a file-write ask (user 2026-07-24): same dark console
@@ -3409,7 +3421,8 @@ button.agent-preview {
   margin: 0;
   padding: 6px 0;
   color: var(--terminal-ink);
-  max-height: 240px;
+  /* The command well's cap, which follows the window (see there). */
+  max-height: clamp(160px, 28vh, 440px);
   overflow-y: auto;
 }
 .approval-panel__diff-toggle {

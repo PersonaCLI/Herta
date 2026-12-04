@@ -11,6 +11,7 @@ import { runShortcut } from "../../lib/shortcut-registry.js";
 import { DUR } from "../../styles/motion.js";
 import { KeyCaps, useMacKeys } from "../common/KeyCaps.js";
 import { FlowIcon } from "../Flow/FlowPanel.js";
+import { IconButton } from "../ui/index.js";
 import { BanzhuanSettings } from "./BanzhuanSettings.js";
 import { DreamSettings } from "./DreamSettings.js";
 import { FlowSettings } from "./FlowSettings.js";
@@ -466,10 +467,10 @@ export function SettingsModal({
   if (!mounted) return null;
 
   return (
-    <div className={`settings-backdrop${leaving ? " is-out" : ""}`}>
+    <div className={`scrim settings-backdrop${leaving ? " is-out" : ""}`}>
       <div
         ref={cardRef}
-        className="settings-card"
+        className="dialog settings-card"
         role="dialog"
         aria-modal="true"
         aria-label={t("settings.dialogAria")}
@@ -514,14 +515,13 @@ export function SettingsModal({
           </button>
         </nav>
         <div className={`settings-content${active.rows ? " has-rows" : ""}`}>
-          <button
-            type="button"
+          <IconButton
             className="settings-close"
-            aria-label={t("settings.closeAria")}
+            label={t("settings.closeAria")}
             onClick={onClose}
           >
             <CloseIcon />
-          </button>
+          </IconButton>
           <h2 className="settings-section-title">{t(active.labelKey)}</h2>
           <active.Pane />
         </div>

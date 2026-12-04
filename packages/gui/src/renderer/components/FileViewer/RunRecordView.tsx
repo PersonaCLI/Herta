@@ -4,6 +4,7 @@ import { useSessionSelector } from "../../hooks/useSessionSelector.js";
 import { makeT, type TFn } from "../../i18n/LocaleProvider.js";
 import { renderBanzhuanText } from "../../lib/banzhuan-text.js";
 import { SpeakerAvatar } from "../common/SpeakerAvatar.js";
+import { ChipButton } from "../ui/index.js";
 import {
   type FileLinkTarget,
   textWithLinks,
@@ -372,14 +373,13 @@ function RunHead(props: {
             {t("activity.undo.chipDone")}
           </span>
         ) : props.undo !== null ? (
-          <button
-            type="button"
+          <ChipButton
             className="activity-undo"
             disabled={props.undo === "busy"}
             onClick={props.onUndo}
           >
             {t("run.undoAll")}
-          </button>
+          </ChipButton>
         ) : null}
       </div>
     </header>

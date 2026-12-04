@@ -6,10 +6,10 @@ import type { MessageKey } from "../../i18n/keys.js";
 import { useLocale, useT } from "../../i18n/LocaleProvider.js";
 import type { BackendThinking } from "../../ipc/bridge-types.js";
 import { BanzhuanDemoCard } from "../UtilityRail/BanzhuanDemoCard.js";
+import { Button, Toggle } from "../ui/index.js";
 import { Select } from "./Select.js";
 import { SettingRow } from "./SettingRow.js";
 import { useRememberedSetting } from "./settings-snapshot.js";
-import { Toggle } from "./Toggle.js";
 
 type DemoState =
   | "idle"
@@ -132,10 +132,10 @@ function ClearBrowserData(props: {
     return () => document.removeEventListener("pointerdown", away, true);
   }, [state]);
   return (
-    <button
+    <Button
       ref={button}
-      type="button"
-      className={`settings-btn${state === "armed" ? " settings-btn--danger" : ""}`}
+      variant={state === "armed" ? "danger" : "secondary"}
+      className="settings-btn"
       disabled={state === "busy"}
       onBlur={() => {
         if (state === "armed") setState("idle");
@@ -169,7 +169,7 @@ function ClearBrowserData(props: {
           </span>
         ))}
       </span>
-    </button>
+    </Button>
   );
 }
 

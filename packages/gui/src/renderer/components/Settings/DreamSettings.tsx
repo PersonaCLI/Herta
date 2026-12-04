@@ -3,9 +3,9 @@ import { useHertaBridge } from "../../context/HertaBridgeContext.js";
 import type { MessageKey } from "../../i18n/keys.js";
 import { useT } from "../../i18n/LocaleProvider.js";
 import type { DreamConfig, ProviderId } from "../../ipc/bridge-types.js";
+import { Toggle } from "../ui/index.js";
 import { SettingRow } from "./SettingRow.js";
 import { useRememberedSetting } from "./settings-snapshot.js";
-import { Toggle } from "./Toggle.js";
 
 /**
  * The Dream settings section — a single "Enable Dream" toggle. Reads the

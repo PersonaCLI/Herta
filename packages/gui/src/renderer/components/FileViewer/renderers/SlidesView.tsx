@@ -7,6 +7,7 @@ import {
   useState,
 } from "react";
 import { useT } from "../../../i18n/LocaleProvider.js";
+import { IconButton } from "../../ui/index.js";
 import { imageMimeFor } from "./blob-url.js";
 import {
   type Deck,
@@ -454,10 +455,9 @@ export function SlidesView({
         </div>
       </div>
       <div className="file-viewer__slides-bar">
-        <button
-          type="button"
+        <IconButton
           className="file-viewer__action"
-          aria-label={t("viewer.prevSlide")}
+          label={t("viewer.prevSlide")}
           disabled={active === 0}
           onClick={() => go(-1)}
         >
@@ -473,14 +473,13 @@ export function SlidesView({
           >
             <path d="M7.5 2.5 4 6l3.5 3.5" />
           </svg>
-        </button>
+        </IconButton>
         <span className="file-viewer__slides-count">
           {active + 1} / {count}
         </span>
-        <button
-          type="button"
+        <IconButton
           className="file-viewer__action"
-          aria-label={t("viewer.nextSlide")}
+          label={t("viewer.nextSlide")}
           disabled={active >= count - 1}
           onClick={() => go(1)}
         >
@@ -496,7 +495,7 @@ export function SlidesView({
           >
             <path d="m4.5 2.5 3.5 3.5-3.5 3.5" />
           </svg>
-        </button>
+        </IconButton>
         {deck.slidesCapped && (
           <span className="file-viewer__notice">
             {t("viewer.slidesCapped", { n: count })}

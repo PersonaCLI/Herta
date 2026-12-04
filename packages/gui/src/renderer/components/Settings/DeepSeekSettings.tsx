@@ -3,6 +3,7 @@ import { useHertaBridge } from "../../context/HertaBridgeContext.js";
 import { useSessionSelector } from "../../hooks/useSessionSelector.js";
 import { useT } from "../../i18n/LocaleProvider.js";
 import { PROVIDER_AVATARS } from "../../lib/provider-avatar.js";
+import { Button, Field } from "../ui/index.js";
 import { useRememberedSetting } from "./settings-snapshot.js";
 
 /**
@@ -136,7 +137,7 @@ export function DeepSeekSettings(): JSX.Element {
       </div>
 
       <div className="settings-key-form">
-        <input
+        <Field
           type="password"
           className="settings-key-input"
           placeholder={status?.set ? t("deepseek.replaceKey") : "sk-…"}
@@ -160,25 +161,26 @@ export function DeepSeekSettings(): JSX.Element {
             }
           }}
         />
-        <button
-          type="button"
+        <Button
+          variant="primary"
           className="settings-key-save"
           disabled={draft.trim().length === 0 || locked}
           onClick={onSave}
         >
           {saving ? t("deepseek.verifying") : t("deepseek.save")}
-        </button>
+        </Button>
       </div>
 
       {status?.set && (
-        <button
-          type="button"
+        <Button
+          variant="danger"
+          size="sm"
           className="settings-key-delete"
           disabled={locked}
           onClick={onDelete}
         >
           {deleting ? t("deepseek.deleting") : t("deepseek.deleteKey")}
-        </button>
+        </Button>
       )}
 
       {rejected && (

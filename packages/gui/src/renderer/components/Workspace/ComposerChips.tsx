@@ -117,7 +117,7 @@ export function ChipMenu(props: {
     <button
       type="button"
       role="menuitem"
-      className={`composer-chip-menu__item${extra}`}
+      className={`menu-item composer-chip-menu__item${extra}`}
       onMouseDown={(e) => e.preventDefault()}
       onClick={onPick}
     >
@@ -127,7 +127,7 @@ export function ChipMenu(props: {
   return (
     <div
       ref={rootRef}
-      className="composer-chip-menu"
+      className="menu composer-chip-menu"
       role="menu"
       aria-label={props.chip.name}
       style={{ left: props.left, bottom: props.bottom }}
@@ -177,7 +177,7 @@ export function ChipMenu(props: {
               role="menuitem"
               aria-haspopup="menu"
               aria-expanded={props.copyOpen}
-              className="composer-chip-menu__item has-sub"
+              className="menu-item composer-chip-menu__item has-sub"
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => props.onCopyOpen(!props.copyOpen)}
             >
@@ -189,7 +189,7 @@ export function ChipMenu(props: {
             {props.copyOpen && (
               <div
                 ref={subRef}
-                className="composer-chip-menu composer-chip-menu--sub"
+                className="menu composer-chip-menu composer-chip-menu--sub"
                 role="menu"
               >
                 {item(t("composer.chip.copyRelative"), props.onCopyRelative)}
@@ -204,7 +204,10 @@ export function ChipMenu(props: {
             item(t("composer.chip.openDefault"), props.onOpenDefault)}
           {props.onReveal !== undefined &&
             item(t("composer.chip.reveal"), props.onReveal)}
-          <div className="composer-chip-menu__sep" aria-hidden="true" />
+          <div
+            className="menu-sep composer-chip-menu__sep"
+            aria-hidden="true"
+          />
         </>
       )}
       {item(t("composer.chip.remove"), props.onRemove, " is-danger")}

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { HertaBridgeProvider } from "../../context/HertaBridgeContext.js";
 import { renderWithLocale } from "../../i18n/test-util.js";
 import { createMockHertaBridge } from "../../ipc/mock-bridge.js";
+import { getHoverTip, hideHoverTip } from "../common/hover-tip.js";
 import {
   LightboxProvider,
   useLightbox,
@@ -160,9 +161,13 @@ describe("ImageLightbox", () => {
   it("the zoom hint names ⌘ and the pinch on a Mac, Ctrl elsewhere (2026-09-23)", () => {
     renderLightbox(createMockHertaBridge({ platform: "darwin" }));
     fireEvent.click(screen.getByText("trigger"));
-    expect(
-      document.querySelector(".lightbox-zoom")?.getAttribute("title"),
-    ).toBe("Pinch or ⌘ + wheel to zoom, drag to pan");
+    // The app's own tip, not the OS's (ADR 0089, slice 5): shown at once
+    // on focus, as on a dwell.
+    const pill = document.querySelector(".lightbox-zoom");
+    expect(pill).not.toBeNull();
+    fireEvent.focus(pill as Element);
+    expect(getHoverTip()?.text).toBe("Pinch or ⌘ + wheel to zoom, drag to pan");
+    hideHoverTip();
   });
 
   it("a BARE wheel is left to the browser — it scrolls the pane, it does not zoom", () => {

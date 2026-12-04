@@ -9,9 +9,9 @@ import type {
 } from "../../../shared/flow.js";
 import { useHertaBridge } from "../../context/HertaBridgeContext.js";
 import { useLocale, useT } from "../../i18n/LocaleProvider.js";
+import { Button, Toggle } from "../ui/index.js";
 import { SettingRow } from "./SettingRow.js";
 import { useRememberedSetting } from "./settings-snapshot.js";
-import { Toggle } from "./Toggle.js";
 
 /** One keyword picked or put back, in the list's own order, at most
  *  twelve picked. */
@@ -172,14 +172,13 @@ export function FlowSettings(): JSX.Element {
               : t("flow.settings.refreshDesc", { n: left ?? 3 })
           }
           control={
-            <button
-              type="button"
+            <Button
               className="settings-btn"
               disabled={!on || left === 0}
               onClick={refresh}
             >
               {t("flow.settings.refresh")}
-            </button>
+            </Button>
           }
         />
       </div>

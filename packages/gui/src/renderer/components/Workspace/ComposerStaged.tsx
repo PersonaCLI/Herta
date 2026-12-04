@@ -6,6 +6,7 @@
  */
 import { attachmentImageUrl } from "../../../shared/attachment-image.js";
 import type { useT } from "../../i18n/LocaleProvider.js";
+import { hoverTipProps } from "../common/hover-tip.js";
 import type { useLightbox } from "./ImageLightbox.js";
 import type { StagedImagesState } from "./useStagedImages.js";
 
@@ -32,7 +33,7 @@ export function ComposerStaged(props: {
               className="composer-staged__thumb"
               src={attachmentImageUrl(img.path)}
               alt={img.name}
-              title={img.name}
+              {...hoverTipProps(img.name)}
               draggable={false}
             />
           </button>

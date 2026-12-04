@@ -4,8 +4,10 @@ import { useT } from "../../i18n/LocaleProvider.js";
 import { renderBanzhuanText } from "../../lib/banzhuan-text.js";
 import { type MessagePick, renderMentionText } from "../../lib/mention-text.js";
 import { parseLeadingQuotes, quoteHost } from "../../lib/quote-format.js";
+import { hoverTipProps } from "../common/hover-tip.js";
 import { useFileViewerOpen } from "../FileViewer/file-viewer-context.js";
 import { Tooltip } from "../Tooltip/Tooltip.js";
+import { IconButton } from "../ui/index.js";
 import { BubbleTime } from "./BubbleTime.js";
 import type { SystemBlock } from "./group-record.js";
 import { useLightbox } from "./ImageLightbox.js";
@@ -254,7 +256,7 @@ export const UserBubble = memo(function UserBubble(
                 // The caption is what the picture IS; the filename is what it
                 // was called. A screen reader wants the former.
                 alt={img.caption ?? img.name}
-                title={img.name}
+                {...hoverTipProps(img.name)}
                 // True pixel dimensions (see UserImageView on why they stay
                 // under the fixed-size thumb CSS).
                 {...(img.width !== undefined ? { width: img.width } : {})}
@@ -284,14 +286,14 @@ export const UserBubble = memo(function UserBubble(
         <div className="message-actions">
           {props.onRewind !== undefined && (
             <Tooltip label={t("workspace.rewind")} placement="bottom">
-              <button
-                type="button"
+              <IconButton
+                size="sm"
                 className="message-rewind"
-                aria-label={t("workspace.rewind")}
+                label={t("workspace.rewind")}
                 onClick={props.onRewind}
               >
                 <RewindIcon />
-              </button>
+              </IconButton>
             </Tooltip>
           )}
           {props.at !== undefined && <BubbleTime at={props.at} />}

@@ -9,6 +9,7 @@ import {
   runTabPath,
   useFileViewerOpen,
 } from "../FileViewer/file-viewer-context.js";
+import { Button, ChipButton } from "../ui/index.js";
 import { textWithLinks } from "./ActivityStep.js";
 import { DiffStat } from "./DiffStat.js";
 import { formatTime } from "./format-time.js";
@@ -190,8 +191,7 @@ export const RunRow = memo(function RunRow(props: RunRowProps): JSX.Element {
               {t("activity.undo.chipDone")}
             </span>
           ) : (
-            <button
-              type="button"
+            <ChipButton
               className="activity-undo"
               // The app's tip, not the OS's (owner 2026-10-08).
               {...hoverTipProps(t("activity.undo.chipTitle"))}
@@ -199,12 +199,13 @@ export const RunRow = memo(function RunRow(props: RunRowProps): JSX.Element {
               onClick={props.undo.onUndo}
             >
               {t("activity.undo.chip")}
-            </button>
+            </ChipButton>
           ))}
         {active && canSteer && (
           // 插话 with the rail hidden (ADR 0085 §9): the composer's tag.
-          <button
-            type="button"
+          <Button
+            variant="primary"
+            size="sm"
             className="run-row__steer"
             onClick={() => {
               sessionStore.setComposerSteer(true);
@@ -212,18 +213,18 @@ export const RunRow = memo(function RunRow(props: RunRowProps): JSX.Element {
             }}
           >
             {t("run.steer")}
-          </button>
+          </Button>
         )}
         {active && (
           // The composer's own Stop, through its command: it cuts the voice
           // and drops a held message, as the button does.
-          <button
-            type="button"
+          <Button
+            size="sm"
             className="run-row__stop"
             onClick={() => runShortcut("stopRun")}
           >
             {t("run.stop")}
-          </button>
+          </Button>
         )}
         {durationMs !== null && (
           <span className="activity-line__duration">

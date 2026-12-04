@@ -14,6 +14,8 @@ import { useHertaBridge } from "../../context/HertaBridgeContext.js";
 import { useSessionScoped } from "../../hooks/useSessionScoped.js";
 import { useT } from "../../i18n/LocaleProvider.js";
 import { OVERLAY_Z, useModalOverlay } from "../../lib/overlay-stack.js";
+import { hoverTipProps } from "../common/hover-tip.js";
+import { IconButton } from "../ui/index.js";
 
 /**
  * Click-to-enlarge for attached pictures (ADR 0048 §4a, owner's Codex
@@ -377,7 +379,7 @@ function ImageLightbox({
           className="lightbox-img"
           src={attachmentImageUrl(image.path)}
           alt={image.caption ?? image.name}
-          title={image.name}
+          {...hoverTipProps(image.name)}
           draggable={false}
           style={
             zoom !== null && natural !== null
@@ -397,11 +399,13 @@ function ImageLightbox({
           }}
         />
       </div>
-      <button
+      <IconButton
         ref={closeRef}
-        type="button"
+        size="lg"
+        round
+        onMedia
         className="lightbox-close"
-        aria-label={t("lightbox.close")}
+        label={t("lightbox.close")}
         onClick={onClose}
       >
         <svg
@@ -414,12 +418,14 @@ function ImageLightbox({
         >
           <path d="M2.5 2.5l7 7M9.5 2.5l-7 7" />
         </svg>
-      </button>
+      </IconButton>
       {/* The pill is where zoom is discoverable — a bare wheel scrolls now,
           so the Ctrl gesture needs saying somewhere (⌘ and pinch on a Mac). */}
       <div
         className="lightbox-zoom"
-        title={t(isMac ? "lightbox.zoomHintMac" : "lightbox.zoomHint")}
+        {...hoverTipProps(
+          t(isMac ? "lightbox.zoomHintMac" : "lightbox.zoomHint"),
+        )}
       >
         <button
           type="button"

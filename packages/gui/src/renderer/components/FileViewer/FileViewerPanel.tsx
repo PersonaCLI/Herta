@@ -18,6 +18,7 @@ import type {
 } from "../../ipc/bridge-types.js";
 import { beginPageMotion, endPageMotion } from "../../lib/page-motion.js";
 import { Tooltip } from "../Tooltip/Tooltip.js";
+import { IconButton } from "../ui/index.js";
 import {
   CONVERSATION_MIN_PX,
   clampViewerWidth,
@@ -443,10 +444,10 @@ export function FileViewerPanel(): JSX.Element | null {
               >
                 {tab.kind === "page" ? t("page.tab") : tabName(tab)}
               </button>
-              <button
-                type="button"
+              <IconButton
+                size="xs"
                 className="file-viewer__tab-x"
-                aria-label={`${t("viewer.closeTab")} ${tab.kind === "page" ? t("page.tab") : tabName(tab)}`}
+                label={`${t("viewer.closeTab")} ${tab.kind === "page" ? t("page.tab") : tabName(tab)}`}
                 onClick={() => v.closeTab(i)}
               >
                 <svg
@@ -461,7 +462,7 @@ export function FileViewerPanel(): JSX.Element | null {
                 >
                   <path d="M1.5 1.5l6 6M7.5 1.5l-6 6" />
                 </svg>
-              </button>
+              </IconButton>
             </span>
           ))}
         </div>
@@ -478,18 +479,18 @@ export function FileViewerPanel(): JSX.Element | null {
               align="center"
               portal
             >
-              <button
-                type="button"
-                className={`file-viewer__action${pieceOn ? " is-on" : ""}`}
+              <IconButton
+                on={pieceOn}
+                className="file-viewer__action"
                 data-testid="viewer-piece-switch"
                 aria-pressed={pieceOn}
-                aria-label={t(
+                label={t(
                   pieceOn ? "viewer.piece.turnOff" : "viewer.piece.turnOn",
                 )}
                 onClick={togglePiece}
               >
                 <PieceQuoteIcon on={pieceOn} />
-              </button>
+              </IconButton>
             </Tooltip>
           )}
           {isMarkdown && (
@@ -503,12 +504,12 @@ export function FileViewerPanel(): JSX.Element | null {
               align="center"
               portal
             >
-              <button
-                type="button"
-                className={`file-viewer__action${mode === "source" ? " is-on" : ""}`}
+              <IconButton
+                on={mode === "source"}
+                className="file-viewer__action"
                 data-testid="viewer-toggle-source"
                 aria-pressed={mode === "source"}
-                aria-label={
+                label={
                   mode === "rendered"
                     ? t("viewer.showSource")
                     : t("viewer.showRendered")
@@ -533,7 +534,7 @@ export function FileViewerPanel(): JSX.Element | null {
                 >
                   <path d="M4.5 3.5 1.5 6.5l3 3M8.5 3.5l3 3-3 3" />
                 </svg>
-              </button>
+              </IconButton>
             </Tooltip>
           )}
           {/* The history tab has nothing to copy; nor has a run's record. */}
@@ -552,12 +553,9 @@ export function FileViewerPanel(): JSX.Element | null {
               align="center"
               portal
             >
-              <button
-                type="button"
+              <IconButton
                 className="file-viewer__action"
-                aria-label={
-                  isCommit ? t("viewer.copySha") : t("viewer.copyPath")
-                }
+                label={isCommit ? t("viewer.copySha") : t("viewer.copyPath")}
                 onClick={() => {
                   const write = navigator.clipboard?.writeText(relative);
                   if (write === undefined) {
@@ -582,7 +580,7 @@ export function FileViewerPanel(): JSX.Element | null {
                   <rect x="4" y="4" width="7" height="7" rx="1.5" />
                   <path d="M9 4V3a1.5 1.5 0 0 0-1.5-1.5H3A1.5 1.5 0 0 0 1.5 3v4.5A1.5 1.5 0 0 0 3 9h1" />
                 </svg>
-              </button>
+              </IconButton>
             </Tooltip>
           )}
           {/* A commit is not a file the OS could open; neither is history,
@@ -594,10 +592,9 @@ export function FileViewerPanel(): JSX.Element | null {
               align="center"
               portal
             >
-              <button
-                type="button"
+              <IconButton
                 className="file-viewer__action"
-                aria-label={t("viewer.openExternal")}
+                label={t("viewer.openExternal")}
                 onClick={() => {
                   if (sessionId !== null)
                     void bridge.openWorkspaceFile?.(sessionId, path);
@@ -616,7 +613,7 @@ export function FileViewerPanel(): JSX.Element | null {
                   <path d="M5.5 2.5H3A1.5 1.5 0 0 0 1.5 4v6A1.5 1.5 0 0 0 3 11.5h6A1.5 1.5 0 0 0 10.5 10V7.5" />
                   <path d="M7.5 1.5h4v4M11.2 1.8 6.5 6.5" />
                 </svg>
-              </button>
+              </IconButton>
             </Tooltip>
           )}
           <Tooltip
@@ -625,10 +622,9 @@ export function FileViewerPanel(): JSX.Element | null {
             align="center"
             portal
           >
-            <button
-              type="button"
+            <IconButton
               className="file-viewer__action"
-              aria-label={t("viewer.close")}
+              label={t("viewer.close")}
               onClick={v.close}
             >
               <svg
@@ -643,7 +639,7 @@ export function FileViewerPanel(): JSX.Element | null {
               >
                 <path d="M2.5 2.5l7 7M9.5 2.5l-7 7" />
               </svg>
-            </button>
+            </IconButton>
           </Tooltip>
         </span>
       </div>

@@ -6,6 +6,7 @@ import { useT } from "../../i18n/LocaleProvider.js";
 import { OVERLAY_Z, useModalOverlay } from "../../lib/overlay-stack.js";
 import { DUR } from "../../styles/motion.js";
 import { KeyCaps } from "../common/KeyCaps.js";
+import { Button } from "../ui/index.js";
 import { DiffBody } from "../Workspace/DiffBody.js";
 import { countHeredocs, foldHeredocs } from "./fold-heredocs.js";
 import {
@@ -473,8 +474,9 @@ export function ApprovalPanel(): JSX.Element | null {
       </div>
       {shown.diff !== undefined && diffStats !== null && (
         <>
-          <button
-            type="button"
+          <Button
+            variant="quiet"
+            size="sm"
             className="diff-disclosure approval-panel__diff-toggle"
             aria-expanded={diffOpen}
             aria-controls="approval-panel-diff"
@@ -499,7 +501,7 @@ export function ApprovalPanel(): JSX.Element | null {
                   add: diffStats.add,
                   del: diffStats.del,
                 })}`}
-          </button>
+          </Button>
           {/* Stays mounted; the wrapper animates open/closed (grid rows
               0fr → 1fr) so the panel grows smoothly instead of jumping to
               its new height (owner 2026-08-17). `hidden` while closed
@@ -528,8 +530,8 @@ export function ApprovalPanel(): JSX.Element | null {
         </>
       )}
       <div className="approval-panel__actions">
-        <button
-          type="button"
+        <Button
+          variant="primary"
           className="approval-btn approval-btn--allow"
           disabled={resolving}
           aria-keyshortcuts={digitShortcut("once")}
@@ -537,10 +539,9 @@ export function ApprovalPanel(): JSX.Element | null {
         >
           {digit("once")}
           <span>{t("approval.allow")}</span>
-        </button>
+        </Button>
         {shown.cacheable === true && (
-          <button
-            type="button"
+          <Button
             className="approval-btn approval-btn--always"
             disabled={resolving}
             aria-keyshortcuts={digitShortcut("session")}
@@ -548,11 +549,10 @@ export function ApprovalPanel(): JSX.Element | null {
           >
             {digit("session")}
             <span>{t("approval.alwaysAllow")}</span>
-          </button>
+          </Button>
         )}
         {shown.offerAutoReview === true && (
-          <button
-            type="button"
+          <Button
             className="approval-btn approval-btn--always"
             disabled={resolving}
             // Allows this one AND turns automatic review on for this
@@ -563,10 +563,10 @@ export function ApprovalPanel(): JSX.Element | null {
           >
             {digit("auto_review")}
             <span>{t("approval.autoReviewEnable")}</span>
-          </button>
+          </Button>
         )}
-        <button
-          type="button"
+        <Button
+          variant="quiet"
           className="approval-btn approval-btn--deny"
           disabled={resolving}
           aria-keyshortcuts="Escape"
@@ -574,7 +574,7 @@ export function ApprovalPanel(): JSX.Element | null {
         >
           <KeyCaps keys={[{ key: "Escape" }]} decorative />
           <span>{t("approval.deny")}</span>
-        </button>
+        </Button>
       </div>
     </div>
   );

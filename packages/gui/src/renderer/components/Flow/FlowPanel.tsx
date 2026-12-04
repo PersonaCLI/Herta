@@ -25,6 +25,7 @@ import {
   useFileViewerOpen,
 } from "../FileViewer/file-viewer-context.js";
 import { setSanitizedHtml } from "../FileViewer/renderers/dom-html.js";
+import { Button } from "../ui/index.js";
 import {
   dayLabel,
   dayText,
@@ -274,9 +275,9 @@ function FlowStateCard(props: {
       <div className="flow-state">
         <h3>{t("flow.off.title")}</h3>
         <p>{t("flow.off.body")}</p>
-        <button type="button" onClick={props.onTurnOn}>
+        <Button variant="primary" onClick={props.onTurnOn}>
           {t("flow.off.turnOn")}
-        </button>
+        </Button>
       </div>
     );
   if (s.gathering !== null)
@@ -287,9 +288,9 @@ function FlowStateCard(props: {
         <h3>{t("flow.failed.title")}</h3>
         <p>{t(`flow.failed.${s.failed}` as "flow.failed.other")}</p>
         {s.failed !== "no_key" && (
-          <button type="button" onClick={props.onRefresh}>
+          <Button variant="primary" onClick={props.onRefresh}>
             {t("flow.retry")}
-          </button>
+          </Button>
         )}
       </div>
     );
@@ -479,7 +480,7 @@ function FlowPost(props: {
           </div>
           <div className="flow-post-body">
             <div className="flow-post-summary">{p.summary}</div>
-            <span className="flow-chip">{p.why}</span>
+            <span className="chip chip--mark flow-chip">{p.why}</span>
           </div>
         </>
       ) : (
@@ -491,7 +492,7 @@ function FlowPost(props: {
             {meta}
             <div className="flow-post-title">{p.title}</div>
             <div className="flow-post-summary">{p.summary}</div>
-            <span className="flow-chip">{p.why}</span>
+            <span className="chip chip--mark flow-chip">{p.why}</span>
           </div>
           <FlowPicture post={p} />
         </div>
@@ -654,7 +655,7 @@ function FlowOpened(props: {
   return (
     <div className="flow-open" data-testid="flow-open" ref={rootRef}>
       <div className="flow-open-bar">
-        <button type="button" onClick={props.onBack}>
+        <Button variant="quiet" onClick={props.onBack}>
           <svg
             viewBox="0 0 16 16"
             width="14"
@@ -669,7 +670,7 @@ function FlowOpened(props: {
             <path d="M10 3.5 5.5 8l4.5 4.5" />
           </svg>
           {t("flow.back")}
-        </button>
+        </Button>
       </div>
       <div className="flow-open-card" ref={cardRef}>
         <FlowPicture post={p} />
@@ -693,17 +694,11 @@ function FlowOpened(props: {
           {p.word !== null && <HerWord text={p.word} animate={false} />}
           <div className="flow-open-acts">
             {props.onAsk !== undefined && (
-              <button
-                type="button"
-                className="is-primary"
-                onClick={props.onAsk}
-              >
+              <Button variant="primary" onClick={props.onAsk}>
                 {t("flow.ask")}
-              </button>
+              </Button>
             )}
-            <button type="button" onClick={props.onOpenSource}>
-              {t("flow.openSource")}
-            </button>
+            <Button onClick={props.onOpenSource}>{t("flow.openSource")}</Button>
           </div>
         </div>
       </div>

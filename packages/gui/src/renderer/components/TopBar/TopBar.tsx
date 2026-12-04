@@ -10,6 +10,7 @@ import { isRepeatClick } from "../../lib/repeat-click.js";
 import { runShortcut, useShortcut } from "../../lib/shortcut-registry.js";
 import { TitleText } from "../TitleText.js";
 import { Tooltip } from "../Tooltip/Tooltip.js";
+import { IconButton } from "../ui/index.js";
 import {
   FlowRadioIcon,
   GlobeIcon,
@@ -154,26 +155,25 @@ export function TopBar(props: TopBarProps): JSX.Element {
         keys="toggleSidebar"
         align="start"
       >
-        <button
-          type="button"
+        <IconButton
           className="sidebar-header-icon"
-          aria-label={t("topbar.toggleSidebar")}
+          label={t("topbar.toggleSidebar")}
           aria-expanded={!props.collapsed}
           onClick={props.onToggleCollapse}
         >
           <PanelToggleIcon />
-        </button>
+        </IconButton>
       </Tooltip>
       <Tooltip label={t("topbar.search")} keys="searchSessions" align="start">
-        <button
+        <IconButton
           ref={props.searchButtonRef}
-          type="button"
+          on={props.searchActive}
           className={`sidebar-header-icon${props.searchActive ? " is-active" : ""}`}
-          aria-label={t("topbar.search")}
+          label={t("topbar.search")}
           onClick={props.onToggleSearch}
         >
           <SearchIcon />
-        </button>
+        </IconButton>
       </Tooltip>
       <Tooltip
         label={
@@ -186,10 +186,9 @@ export function TopBar(props: TopBarProps): JSX.Element {
         keys="newSession"
         align="start"
       >
-        <button
-          type="button"
+        <IconButton
           className={`sidebar-header-icon${newArmed ? " is-armed" : ""}`}
-          aria-label={t("topbar.newSession")}
+          label={t("topbar.newSession")}
           disabled={gatePending}
           onClick={(e) => {
             // The second click of a double-click is never the arm's confirm:
@@ -200,7 +199,7 @@ export function TopBar(props: TopBarProps): JSX.Element {
           }}
         >
           <NewSessionIcon />
-        </button>
+        </IconButton>
       </Tooltip>
       {/* The active session's title. Rendered ONLY when there is a session —
           on the connect screen (no session) the bar shows just the controls and
@@ -234,22 +233,21 @@ export function TopBar(props: TopBarProps): JSX.Element {
           keys="openBrowser"
           align="end"
         >
-          <button
-            type="button"
+          <IconButton
             className="sidebar-header-icon"
-            aria-label={t("shortcut.openBrowser")}
+            label={t("shortcut.openBrowser")}
             onClick={() => runShortcut("openBrowser")}
           >
             <GlobeIcon />
-          </button>
+          </IconButton>
         </Tooltip>
       )}
       {props.flow !== undefined && (
         <Tooltip label={t("shortcut.openFlow")} keys="openFlow" align="end">
-          <button
-            type="button"
+          <IconButton
+            on={props.flow.open}
             className={`sidebar-header-icon flow-button${props.flow.open ? " is-active" : ""}`}
-            aria-label={t("shortcut.openFlow")}
+            label={t("shortcut.openFlow")}
             aria-pressed={props.flow.open}
             onClick={() => runShortcut("openFlow")}
           >
@@ -267,7 +265,7 @@ export function TopBar(props: TopBarProps): JSX.Element {
             {props.flow.unread && !props.flow.open && (
               <i className="flow-button-dot" aria-hidden="true" />
             )}
-          </button>
+          </IconButton>
         </Tooltip>
       )}
     </div>

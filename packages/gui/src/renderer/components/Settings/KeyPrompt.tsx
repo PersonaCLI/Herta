@@ -4,6 +4,7 @@ import { useSessionSelector } from "../../hooks/useSessionSelector.js";
 import { useT } from "../../i18n/LocaleProvider.js";
 import { OVERLAY_Z, useModalOverlay } from "../../lib/overlay-stack.js";
 import { submitMessage } from "../../lib/submit-message.js";
+import { Button, Field } from "../ui/index.js";
 
 /**
  * No-key onboarding card. Appears the first time the user sends a message with
@@ -130,10 +131,10 @@ export function KeyPrompt(): JSX.Element | null {
   }
 
   return (
-    <div className="settings-backdrop">
+    <div className="scrim settings-backdrop">
       <div
         ref={cardRef}
-        className="keyprompt-card"
+        className="dialog keyprompt-card"
         role="dialog"
         aria-modal="true"
         aria-label={t("keyprompt.title")}
@@ -145,7 +146,7 @@ export function KeyPrompt(): JSX.Element | null {
             external URLs by design, and a dead-looking anchor is worse than
             a domain the user can type. */}
         <p className="keyprompt-where">{t("keyprompt.where")}</p>
-        <input
+        <Field
           ref={inputRef}
           type="password"
           className="settings-key-input"
@@ -174,17 +175,17 @@ export function KeyPrompt(): JSX.Element | null {
         )}
         {failed && <p className="settings-note">{t("keyprompt.saveFail")}</p>}
         <div className="keyprompt-actions">
-          <button type="button" className="keyprompt-cancel" onClick={cancel}>
+          <Button className="keyprompt-cancel" onClick={cancel}>
             {t("keyprompt.notNow")}
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="primary"
             className="settings-key-save"
             disabled={draft.trim().length === 0 || saving}
             onClick={save}
           >
             {saving ? t("deepseek.verifying") : t("keyprompt.saveSend")}
-          </button>
+          </Button>
         </div>
       </div>
     </div>

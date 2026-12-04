@@ -11,6 +11,7 @@ import {
   subscribeOverlayStack,
 } from "../../lib/overlay-stack.js";
 import { pageInMotion, subscribePageMotion } from "../../lib/page-motion.js";
+import { IconButton } from "../ui/index.js";
 import { PageNewTab } from "./PageNewTab.js";
 
 /** How many frames the tab's box must hold still before the page is laid
@@ -299,10 +300,9 @@ export function PageView({
   return (
     <div className="page-view" data-testid="page-view">
       <div className="page-view__bar">
-        <button
-          type="button"
+        <IconButton
           className="file-viewer__action"
-          aria-label={t("page.back")}
+          label={t("page.back")}
           disabled={page?.canGoBack !== true}
           onClick={() => go({ go: "back" })}
         >
@@ -319,11 +319,10 @@ export function PageView({
           >
             <path d="M7.5 2.5 4 6l3.5 3.5" />
           </svg>
-        </button>
-        <button
-          type="button"
+        </IconButton>
+        <IconButton
           className="file-viewer__action"
-          aria-label={t("page.forward")}
+          label={t("page.forward")}
           disabled={page?.canGoForward !== true}
           onClick={() => go({ go: "forward" })}
         >
@@ -340,11 +339,10 @@ export function PageView({
           >
             <path d="M4.5 2.5 8 6 4.5 9.5" />
           </svg>
-        </button>
-        <button
-          type="button"
+        </IconButton>
+        <IconButton
           className="file-viewer__action"
-          aria-label={t(page?.loading === true ? "page.stop" : "page.reload")}
+          label={t(page?.loading === true ? "page.stop" : "page.reload")}
           disabled={!live}
           onClick={() => go({ go: page?.loading === true ? "stop" : "reload" })}
         >
@@ -377,7 +375,7 @@ export function PageView({
               <path d="M10 2v2.6H7.4" />
             </svg>
           )}
-        </button>
+        </IconButton>
         <form
           className="page-view__address"
           onSubmit={(e) => {
@@ -393,7 +391,7 @@ export function PageView({
           }}
         >
           <input
-            className="page-view__url"
+            className="field field--sm page-view__url"
             aria-label={t("page.address")}
             placeholder={t("page.addressPlaceholder")}
             spellCheck={false}
@@ -411,10 +409,9 @@ export function PageView({
           />
         </form>
         {bridge.pagePick !== undefined && (
-          <button
-            type="button"
+          <IconButton
             className={`file-viewer__action page-view__pick${picking ? " is-picking" : ""}`}
-            aria-label={t(picking ? "page.pickStop" : "page.pick")}
+            label={t(picking ? "page.pickStop" : "page.pick")}
             aria-pressed={picking}
             disabled={!live}
             onClick={() => {
@@ -435,12 +432,11 @@ export function PageView({
             >
               <path d="M2.5 1.8 9.6 5.2 6.4 6.3 5.2 9.6Z" />
             </svg>
-          </button>
+          </IconButton>
         )}
-        <button
-          type="button"
+        <IconButton
           className="file-viewer__action"
-          aria-label={t("page.openExternal")}
+          label={t("page.openExternal")}
           disabled={!live}
           onClick={() => void bridge.pageOpenExternal?.(sessionId)}
         >
@@ -457,7 +453,7 @@ export function PageView({
           >
             <path d="M7 2h3v3M10 2 5.5 6.5M8.5 7.5V10h-6.5V3.5H4.5" />
           </svg>
-        </button>
+        </IconButton>
       </div>
       <div ref={body} className="page-view__body">
         {still !== null && (

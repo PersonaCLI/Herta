@@ -1,0 +1,474 @@
+/* The app's components (ADR 0089, slice 5): one look each, written once.
+   A surface's own class may place a component — its margin, flex, order,
+   width — and may set a state the component does not know (hidden until a
+   row is hovered); it never restyles it. Every value is a token or a step
+   on tokens.css's scales. The React side is components/ui/. */
+
+/* ── Focus: one ring, for the keyboard only ───────────────────────────── */
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* ── Button ──────────────────────────────────────────────────────────────
+   primary: the shoes' charcoal (pale at night), for the one thing a place
+   is for. secondary: a raised white button with a hairline. quiet: grey
+   words with a wash under the pointer, for the many small actions on a
+   card. link: royal words, a link that acts. danger: a soft brick ground
+   for what cannot be taken back. Three sizes; pill rounds it fully. */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  box-sizing: border-box;
+  height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-1);
+  font: inherit;
+  font-size: var(--type-ui);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease-standard),
+    box-shadow var(--dur-fast) var(--ease-standard),
+    color var(--dur-fast) var(--ease-standard),
+    scale var(--dur-instant) var(--ease-standard);
+}
+/* `scale`, not `transform`: a surface may position its button with a
+   transform (a floating pill), and the press must not undo it. */
+.btn:active:not(:disabled) {
+  scale: 0.97;
+}
+.btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.btn--sm {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 6px;
+  font-size: var(--type-caption);
+}
+.btn--lg {
+  height: 40px;
+  padding: 0 20px;
+  border-radius: 14px;
+  font-size: var(--type-reading);
+}
+.btn--pill {
+  border-radius: 999px;
+}
+.btn--primary {
+  background: var(--action);
+  color: var(--on-action);
+  box-shadow: var(--shadow-1);
+}
+.btn--primary:hover:not(:disabled) {
+  background: var(--action-hover);
+}
+.btn--secondary {
+  background: var(--surface-raised);
+  color: var(--text-1);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--tint) 16%, transparent),
+    var(--shadow-1);
+}
+.btn--secondary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--wash) 7%, var(--surface-raised));
+}
+.btn--quiet {
+  color: var(--text-3);
+}
+.btn--quiet:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--wash) 9%, transparent);
+  color: var(--text-1);
+}
+.btn--link {
+  color: var(--mark);
+}
+.btn--link:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--mark) 8%, transparent);
+}
+.btn--danger {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.btn--danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--danger) 20%, transparent);
+}
+
+/* ── Icon button: a glyph alone, its name in aria-label ──────────────────
+   Four sizes. round for the composer's own keys; action for the send key's
+   charcoal; on-media for the lightbox, white over a picture. */
+.icon-btn {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  box-sizing: border-box;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-4);
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease-standard),
+    color var(--dur-fast) var(--ease-standard),
+    opacity var(--dur-fast) var(--ease-standard);
+}
+.icon-btn:hover:not(:disabled),
+.icon-btn.is-on {
+  background: color-mix(in srgb, var(--wash) 10%, transparent);
+  color: var(--text-1);
+}
+.icon-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.icon-btn svg {
+  display: block;
+}
+.icon-btn--xs {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+}
+.icon-btn--sm {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+}
+.icon-btn--lg {
+  width: 32px;
+  height: 32px;
+}
+.icon-btn--round {
+  border-radius: 999px;
+}
+.icon-btn--on-media {
+  background: color-mix(in srgb, var(--on-media) 12%, transparent);
+  color: var(--on-media);
+}
+.icon-btn--on-media:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--on-media) 22%, transparent);
+  color: var(--on-media);
+}
+.icon-btn--on-media:focus-visible {
+  outline-color: color-mix(in srgb, var(--on-media) 60%, transparent);
+}
+
+/* ── Chip: a short word on a soft ground ───────────────────────────────── */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  box-sizing: border-box;
+  height: 20px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface-sunken);
+  color: var(--text-3);
+  font: inherit;
+  font-size: var(--type-micro);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+button.chip {
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease-standard),
+    color var(--dur-fast) var(--ease-standard);
+}
+button.chip:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--wash) 14%, var(--surface-sunken));
+  color: var(--text-1);
+}
+button.chip:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.chip--mark {
+  background: color-mix(in srgb, var(--mark) 10%, transparent);
+  color: var(--mark);
+}
+.chip--ok {
+  background: var(--success-soft);
+  color: var(--success);
+}
+.chip--warn {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+.chip--danger {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+/* ── Field: a line to type in ─────────────────────────────────────────── */
+.field {
+  box-sizing: border-box;
+  height: 32px;
+  min-width: 0;
+  margin: 0;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--surface-raised);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tint) 16%, transparent);
+  color: var(--text-1);
+  font: inherit;
+  font-size: var(--type-ui);
+  outline: none;
+  transition: box-shadow var(--dur-fast) var(--ease-standard);
+}
+.field::placeholder {
+  color: var(--text-5);
+}
+.field:focus {
+  box-shadow: inset 0 0 0 1.5px var(--mark);
+}
+.field:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.field--sm {
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: var(--type-caption);
+}
+
+/* ── Toggle: a switch; royal when on ──────────────────────────────────── */
+.toggle {
+  position: relative;
+  flex: none;
+  width: 40px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--control-off);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-standard);
+}
+.toggle[aria-checked="true"] {
+  background: var(--mark);
+}
+.toggle:disabled,
+.toggle.is-disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.toggle__knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-1);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+.toggle[aria-checked="true"] .toggle__knob {
+  transform: translateX(18px);
+}
+
+/* ── Menu: a floating list; its rows ──────────────────────────────────────
+   The surface is solid enough to read; a row is highlighted under the
+   pointer and on keyboard focus (the row's highlight is its focus mark). */
+.menu {
+  box-sizing: border-box;
+  padding: 4px;
+  border: 1px solid color-mix(in srgb, var(--tint) 10%, transparent);
+  border-radius: 14px;
+  background: var(--card-solid);
+  box-shadow: var(--shadow-3);
+  backdrop-filter: var(--blur-thin);
+  color: var(--text-1);
+}
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-1);
+  font: inherit;
+  font-size: var(--type-ui);
+  line-height: var(--leading-tight);
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.menu-item:hover,
+.menu-item:focus-visible,
+.menu-item.is-active,
+.menu-item[aria-expanded="true"] {
+  background: color-mix(in srgb, var(--wash) 9%, transparent);
+  outline: none;
+}
+.menu-item:disabled {
+  color: var(--text-5);
+  background: transparent;
+  cursor: default;
+}
+.menu-item.is-selected {
+  font-weight: 600;
+}
+.menu-item.is-danger {
+  color: var(--danger);
+}
+.menu-sep {
+  height: 1px;
+  margin: 4px 6px;
+  border: 0;
+  background: color-mix(in srgb, var(--tint) 10%, transparent);
+}
+
+/* ── Tip: what a control does, or the whole of a cut-off line ────────────
+   A small charcoal label by day, pale at night. A tip with a sentence
+   wraps (text); a label does not. */
+.tip {
+  box-sizing: border-box;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--tip);
+  color: var(--on-tip);
+  box-shadow: var(--shadow-3);
+  font-size: var(--type-caption);
+  font-weight: 500;
+  line-height: var(--leading-tight);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.tip--text {
+  font-weight: 400;
+  line-height: var(--leading-ui);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* A shortcut's keys inside a tip, on its charcoal. */
+.tip .keycap {
+  background: color-mix(in srgb, var(--on-tip) 14%, transparent);
+  color: var(--on-tip);
+}
+.tip__sub {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--type-micro);
+  font-weight: 400;
+  color: color-mix(in srgb, var(--on-tip) 70%, transparent);
+}
+/* A tip that carries its keys: the words and the keys share one centre
+   line (an inline key sat at the Latin x-height, and the Chinese words rode
+   above it); a second line runs under both. */
+.tip:has(> .keycaps) {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  align-items: center;
+  justify-items: start;
+  column-gap: 8px;
+  width: max-content;
+}
+.tip:has(> .keycaps) > .tip__sub {
+  grid-column: 1 / -1;
+}
+
+/* ── Dialog: a card over a scrim ──────────────────────────────────────────
+   In at slow, out at base with the scrim (slice 3's table). */
+.scrim {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--backdrop);
+  backdrop-filter: var(--blur-regular);
+  -webkit-backdrop-filter: var(--blur-regular);
+  animation: scrim-in var(--dur-slow) var(--ease-out) both;
+}
+.scrim.is-out {
+  animation: none;
+  opacity: 0;
+  transition: opacity var(--dur-base) var(--ease-in);
+}
+.dialog {
+  box-sizing: border-box;
+  max-width: calc(100vw - 56px);
+  max-height: calc(100vh - 96px);
+  border: 1px solid var(--hairline);
+  border-radius: 20px;
+  background: var(--panel-solid);
+  box-shadow: var(--shadow-4);
+  animation: dialog-in var(--dur-slow) var(--ease-out) both;
+}
+.dialog:focus {
+  outline: none;
+}
+.scrim.is-out .dialog {
+  animation: none;
+  opacity: 0;
+  transform: translateY(8px) scale(0.985);
+  transition:
+    opacity var(--dur-base) var(--ease-in),
+    transform var(--dur-base) var(--ease-in);
+}
+@keyframes scrim-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn,
+  .icon-btn,
+  button.chip,
+  .field,
+  .toggle,
+  .toggle__knob {
+    transition: none;
+  }
+  .btn:active:not(:disabled) {
+    scale: none;
+  }
+  .scrim,
+  .dialog {
+    animation: none;
+  }
+  .scrim.is-out,
+  .scrim.is-out .dialog {
+    transition: none;
+  }
+}

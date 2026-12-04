@@ -5,6 +5,7 @@ import { renderBanzhuanText } from "../../lib/banzhuan-text.js";
 import { replyProse } from "../../lib/reply-copy.js";
 import { type Segment, segmentSpeech } from "../../lib/segment-speech.js";
 import { Tooltip } from "../Tooltip/Tooltip.js";
+import { IconButton } from "../ui/index.js";
 import { BubbleTime } from "./BubbleTime.js";
 
 /** How long the copy button says "copied" (or "failed") before it reads
@@ -40,10 +41,10 @@ function CopyReply(props: { readonly text: string }): JSX.Element {
     // at the right), so an in-flow pill centred on it ran past the
     // scroller's clip and was cut in half (owner 2026-09-29).
     <Tooltip label={label} placement="bottom" portal>
-      <button
-        type="button"
+      <IconButton
+        size="sm"
         className={`message-copy${copied ? " is-copied" : ""}`}
-        aria-label={label}
+        label={label}
         onClick={() => {
           const write = navigator.clipboard?.writeText(props.text);
           if (write === undefined) {
@@ -75,7 +76,7 @@ function CopyReply(props: { readonly text: string }): JSX.Element {
             </>
           )}
         </svg>
-      </button>
+      </IconButton>
     </Tooltip>
   );
 }
@@ -128,7 +129,7 @@ export const SegmentBody = memo(function SegmentBody(props: {
             app's evidence-card language without rewarding the content itself
             (still no highlighting, no copy affordance). */}
         <div className="code-card__head">
-          <span className="code-card__lang">
+          <span className="chip code-card__lang">
             {props.seg.lang ?? t("workspace.codeChip")}
           </span>
         </div>

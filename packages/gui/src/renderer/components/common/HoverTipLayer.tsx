@@ -59,7 +59,7 @@ export function HoverTipLayer(): JSX.Element | null {
   return createPortal(
     <div
       ref={ref}
-      className={`hover-tip${below ? " is-below" : ""}`}
+      className={`tip tip--text hover-tip${below ? " is-below" : ""}`}
       role="tooltip"
       style={style}
     >

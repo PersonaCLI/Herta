@@ -251,7 +251,7 @@ export function Sidebar(props: SidebarProps): JSX.Element {
         <div className="sidebar-search-inner">
           <input
             ref={searchInputRef}
-            className="sidebar-search"
+            className="field sidebar-search"
             type="text"
             placeholder={t("session.searchPlaceholder")}
             aria-label={t("session.filterAria")}

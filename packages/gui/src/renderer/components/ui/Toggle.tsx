@@ -11,9 +11,9 @@ export interface ToggleProps {
 }
 
 /**
- * iOS-style switch. A `<button role="switch">` so Space/Enter activate it
- * natively; the knob slides and the track tints via `aria-checked` in CSS.
- * Reusable across Settings sections.
+ * The app's switch (ADR 0089, slice 5). A `<button role="switch">` so
+ * Space/Enter activate it natively; the knob slides and the track turns
+ * royal via `aria-checked` in CSS.
  */
 export function Toggle({
   checked,
@@ -27,11 +27,11 @@ export function Toggle({
       role="switch"
       aria-checked={checked}
       aria-label={ariaLabel}
-      className={`settings-toggle${disabled ? " is-disabled" : ""}`}
+      className={`toggle${disabled ? " is-disabled" : ""}`}
       disabled={disabled}
       onClick={() => onChange(!checked)}
     >
-      <span className="settings-toggle-knob" aria-hidden="true" />
+      <span className="toggle__knob" aria-hidden="true" />
     </button>
   );
 }

@@ -10,6 +10,7 @@ import {
 import { useSessionSelector } from "../../../hooks/useSessionSelector.js";
 import type { MessageKey } from "../../../i18n/keys.js";
 import { useLocale, useT } from "../../../i18n/LocaleProvider.js";
+import { hoverTipProps } from "../../common/hover-tip.js";
 import { DiffBody } from "../../Workspace/DiffBody.js";
 import { useFileViewerOpen } from "../file-viewer-context.js";
 import {
@@ -51,7 +52,7 @@ export function CommitView({
         <header className="commit-view__head">
           <p className="commit-view__subject">{commit.subject}</p>
           <p className="commit-view__meta">
-            <span className="commit-view__sha" title={commit.sha}>
+            <span className="commit-view__sha" {...hoverTipProps(commit.sha)}>
               {commit.shortSha}
             </span>
             <span className="commit-view__sep" aria-hidden="true">
@@ -150,6 +151,11 @@ function CommitFileSection({
     repoPathInsideWorkspace(file.path, prefix);
   const title =
     file.oldPath !== undefined ? `${file.oldPath} → ${file.path}` : file.path;
+  // A rename's tip says more than the row (both paths): always. A plain
+  // path's tip only repeats it, so only while it is cut off.
+  const pathTip = hoverTipProps(title, {
+    whenClipped: file.oldPath === undefined,
+  });
   const counts =
     file.added === null && file.deleted === null
       ? t("viewer.commit.binary")
@@ -157,21 +163,24 @@ function CommitFileSection({
   return (
     <section className={`commit-view__file is-${file.status}`}>
       <header className="commit-view__file-head">
-        <span className="commit-view__mark" title={t(STATUS_KEY[file.status])}>
+        <span
+          className="commit-view__mark"
+          {...hoverTipProps(t(STATUS_KEY[file.status]))}
+        >
           {MARK[file.status]}
         </span>
         {clickable ? (
           <button
             type="button"
             className="commit-view__path"
-            title={title}
+            {...pathTip}
             aria-label={`${t("activity.file.openAria")} ${live}`}
             onClick={() => openFile(live)}
           >
             {file.path}
           </button>
         ) : (
-          <span className="commit-view__path" title={title}>
+          <span className="commit-view__path" {...pathTip}>
             {file.path}
           </span>
         )}

@@ -114,7 +114,7 @@ export function SessionMenu(props: SessionMenuProps): JSX.Element {
   return createPortal(
     <div
       ref={ref}
-      className={`card-menu-tooltip card-menu-tooltip--floating session-menu${
+      className={`menu card-menu-tooltip card-menu-tooltip--floating session-menu${
         props.leaving ? " is-leaving" : ""
       }`}
       style={place}
@@ -159,7 +159,7 @@ export function SessionMenu(props: SessionMenuProps): JSX.Element {
         <button
           type="button"
           role="menuitem"
-          className="card-menu-item"
+          className="menu-item"
           onClick={() => pick(props.onRename)}
         >
           {t("session.rename")}
@@ -169,7 +169,7 @@ export function SessionMenu(props: SessionMenuProps): JSX.Element {
         <button
           type="button"
           role="menuitem"
-          className="card-menu-item"
+          className="menu-item"
           onClick={() => pick(props.onExport)}
         >
           {t("session.export")}

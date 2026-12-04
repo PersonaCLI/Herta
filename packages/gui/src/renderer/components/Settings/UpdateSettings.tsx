@@ -3,9 +3,9 @@ import { NETDISK_URL } from "../../../shared/links.js";
 import { useHertaBridge } from "../../context/HertaBridgeContext.js";
 import { useT } from "../../i18n/LocaleProvider.js";
 import type { UpdateState } from "../../ipc/bridge-types.js";
+import { Button, Toggle } from "../ui/index.js";
 import { SettingRow } from "./SettingRow.js";
 import { useRememberedSetting } from "./settings-snapshot.js";
-import { Toggle } from "./Toggle.js";
 
 const IDLE_STATE: UpdateState = { phase: "idle" };
 
@@ -115,16 +115,15 @@ export function UpdateSettings(): JSX.Element {
         control={
           supported ? (
             state.phase === "ready" ? (
-              <button
-                type="button"
-                className="settings-btn settings-btn--primary"
+              <Button
+                variant="primary"
+                className="settings-btn"
                 onClick={() => void bridge.restartAndInstall?.()}
               >
                 {t("update.restartNow")}
-              </button>
+              </Button>
             ) : (
-              <button
-                type="button"
+              <Button
                 className="settings-btn"
                 disabled={
                   state.phase === "checking" || state.phase === "downloading"
@@ -132,7 +131,7 @@ export function UpdateSettings(): JSX.Element {
                 onClick={() => void bridge.checkForUpdate?.()}
               >
                 {t("update.checkNow")}
-              </button>
+              </Button>
             )
           ) : (
             <span className="settings-note">{t("update.unsupported")}</span>

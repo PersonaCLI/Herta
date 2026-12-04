@@ -18,8 +18,10 @@ export interface HoverTipState {
   };
 }
 
-/** Dwell before the tip appears — the OS's own feel, minus its look. */
-export const HOVER_TIP_DELAY_MS = 350;
+/** Dwell before a tip appears — the OS's own feel, minus its look. One
+ *  dwell for every tip in the app: `Tooltip` reads it, and the CSS
+ *  hover-reveal's `transition-delay` matches it (ADR 0089, slice 5). */
+export const HOVER_TIP_DELAY_MS = 400;
 
 let current: HoverTipState | null = null;
 /** The one pending dwell — there is one pointer. */

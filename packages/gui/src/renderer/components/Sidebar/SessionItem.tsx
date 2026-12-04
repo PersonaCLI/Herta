@@ -17,6 +17,7 @@ import { quotedMessagePreview } from "../../lib/quote-format.js";
 import { isRepeatClick } from "../../lib/repeat-click.js";
 import { afterMotion, DUR } from "../../styles/motion.js";
 import { TitleText } from "../TitleText.js";
+import { IconButton } from "../ui/index.js";
 import { TrashIcon } from "./icons.js";
 import { PreviewText } from "./PreviewText.js";
 import {
@@ -624,7 +625,7 @@ export function SessionItem(props: SessionItemProps): JSX.Element {
       {tipAt !== null &&
         createPortal(
           <span
-            className="session-title-tip"
+            className="tip tip--text session-title-tip"
             style={{ top: tipAt.top, left: tipAt.left }}
             aria-hidden="true"
           >
@@ -734,7 +735,10 @@ export function SessionItem(props: SessionItemProps): JSX.Element {
             "empty-looking" slot always measures the same. */}
         <span className="session-item__action-slot" data-testid="action-slot">
           {editing ? null : pendingApproval ? (
-            <span key="badge-approval" className="session-item__badge">
+            <span
+              key="badge-approval"
+              className="chip chip--mark session-item__badge"
+            >
               {t("session.pendingApproval")}
             </span>
           ) : noticePresence.mounted ? (
@@ -742,7 +746,7 @@ export function SessionItem(props: SessionItemProps): JSX.Element {
             <span
               key="badge-notice"
               role="status"
-              className={`session-item__badge session-item__badge--notice${
+              className={`chip chip--mark session-item__badge session-item__badge--notice${
                 lastNotice.current === "exported" ? "" : " is-error"
               }${notice === null ? " is-leaving" : ""}`}
             >
@@ -752,7 +756,7 @@ export function SessionItem(props: SessionItemProps): JSX.Element {
             <button
               key="badge-openfailed"
               type="button"
-              className="session-item__badge session-item__badge--dismiss"
+              className="chip chip--danger session-item__badge session-item__badge--dismiss"
               onClick={(e) => {
                 e.stopPropagation(); // dismissing must not re-open the corrupt session
                 dismissOpenFailed();
@@ -768,7 +772,7 @@ export function SessionItem(props: SessionItemProps): JSX.Element {
             // badge stays mounted through its 140ms melt-away on disarm.
             <span
               key="badge-switcharm"
-              className={`session-item__badge session-item__badge--warn${
+              className={`chip chip--warn session-item__badge session-item__badge--warn${
                 arm.open ? " is-open" : ""
               }`}
             >
@@ -799,12 +803,12 @@ export function SessionItem(props: SessionItemProps): JSX.Element {
               </span>
             </button>
           ) : (
-            <button
+            <IconButton
               key="trash"
-              type="button"
               data-testid="session-delete"
+              size="sm"
               className="session-item__trash"
-              aria-label={t("session.deleteAria")}
+              label={t("session.deleteAria")}
               onClick={(e) => {
                 e.stopPropagation();
                 setConfirming(true);
@@ -812,7 +816,7 @@ export function SessionItem(props: SessionItemProps): JSX.Element {
               onKeyDown={(e) => e.stopPropagation()}
             >
               <TrashIcon />
-            </button>
+            </IconButton>
           )}
         </span>
       </span>

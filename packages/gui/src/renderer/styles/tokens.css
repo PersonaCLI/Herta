@@ -107,6 +107,11 @@
   --action-hover: var(--charcoal-deep);
   --on-action: #fff;
 
+  /* A tip: a small charcoal label by day; the action role turns it pale at
+     night with dark words, as it does the buttons. */
+  --tip: var(--action);
+  --on-tip: var(--on-action);
+
   /* Royal, for marks only. */
   --mark: var(--royal-700);
   --mark-2: var(--royal-600);

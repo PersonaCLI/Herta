@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { TFn } from "../../i18n/LocaleProvider.js";
+import { Button } from "../ui/index.js";
 import { useUnpinConversation } from "./ConversationPin.js";
 import { DIFF_COLLAPSE_THRESHOLD, summarizeDiff } from "./diff-summary.js";
 
@@ -75,8 +76,9 @@ export function CollapsibleBody(props: CollapsibleBodyProps): JSX.Element {
           <pre className={props.preClassName}>{summary.preText}</pre>
         )
       )}
-      <button
-        type="button"
+      <Button
+        variant="quiet"
+        size="sm"
         className="diff-disclosure"
         aria-expanded={expanded}
         onClick={() => {
@@ -94,7 +96,7 @@ export function CollapsibleBody(props: CollapsibleBodyProps): JSX.Element {
               add: summary.addCount,
               del: summary.delCount,
             })}`}
-      </button>
+      </Button>
       {expanded && (
         <pre
           className={props.preClassName}

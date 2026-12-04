@@ -18,6 +18,7 @@ import {
   hoverTipProps,
   showHoverTip,
 } from "../common/hover-tip.js";
+import { IconButton } from "../ui/index.js";
 
 /** Only the device card remains — the voice card was retired when the tide
  *  wave moved above the composer (glass-wave merge, 2026-07-05). */
@@ -71,10 +72,10 @@ function CopyPathButton(props: { readonly path: string }): JSX.Element {
     );
   };
   return (
-    <button
-      type="button"
+    <IconButton
+      size="xs"
       className={`card-menu-copy${outcome === "copied" ? " is-copied" : ""}`}
-      aria-label={label}
+      label={label}
       {...hoverTipProps(label)}
       onClick={(e) => {
         const button = e.currentTarget;
@@ -107,7 +108,7 @@ function CopyPathButton(props: { readonly path: string }): JSX.Element {
           </>
         )}
       </svg>
-    </button>
+    </IconButton>
   );
 }
 
@@ -265,22 +266,21 @@ export function CardMenu(props: CardMenuProps): JSX.Element {
     props.cardKind === "device" && props.onSetWorkspace !== undefined;
   return (
     <div className="card-menu" ref={rootRef}>
-      <button
+      <IconButton
         ref={buttonRef}
-        type="button"
         className="card-menu-button"
-        aria-label={t("card.deviceInfoAria")}
+        label={t("card.deviceInfoAria")}
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
       >
         <span aria-hidden="true">⋯</span>
-      </button>
+      </IconButton>
       {mounted &&
         createPortal(
           isWorkspaceMenu ? (
             <div
               ref={menuRef}
-              className={`card-menu-tooltip card-menu-tooltip--floating${open ? "" : " is-leaving"}`}
+              className={`menu card-menu-tooltip card-menu-tooltip--floating${open ? "" : " is-leaving"}`}
               style={floatStyle}
               role="menu"
               onKeyDown={onMenuKey}
@@ -378,7 +378,7 @@ export function CardMenu(props: CardMenuProps): JSX.Element {
           ) : (
             <div
               ref={menuRef}
-              className={`card-menu-tooltip card-menu-tooltip--floating${open ? "" : " is-leaving"}`}
+              className={`tip tip--text card-menu-tooltip card-menu-tooltip--floating${open ? "" : " is-leaving"}`}
               style={floatStyle}
               role="tooltip"
             >

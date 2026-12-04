@@ -11,11 +11,11 @@ import { applyVoiceVolume, stopAllVoice } from "../../voice/play-voice.js";
 import { useVoiceMuted } from "../../voice/useVoiceMuted.js";
 import { useVoiceVolume } from "../../voice/useVoiceVolume.js";
 import { setVoiceMuted, setVoiceVolume } from "../../voice/voice-prefs.js";
+import { Button, Toggle } from "../ui/index.js";
 import { KeyRow } from "./KeyRow.js";
 import { Select } from "./Select.js";
 import { SettingRow } from "./SettingRow.js";
 import { useRememberedSetting } from "./settings-snapshot.js";
-import { Toggle } from "./Toggle.js";
 
 const mb = (bytes: number): string => String(Math.round(bytes / 1e6));
 
@@ -118,7 +118,11 @@ function HelpTip(p: {
       >
         ?
       </button>
-      <span role="tooltip" id={p.id} className="settings-help-tip">
+      <span
+        role="tooltip"
+        id={p.id}
+        className="tip tip--text settings-help-tip"
+      >
         {p.text}
       </span>
     </span>
@@ -304,21 +308,19 @@ export function VoiceSettings(): JSX.Element {
             total: mb(model.totalBytes),
           }),
           control: (
-            <button
-              type="button"
+            <Button
               className="settings-btn"
               onClick={() => void bridge.cancelVoiceModelDownload?.()}
             >
               {t("voice.modelCancel")}
-            </button>
+            </Button>
           ),
         };
       case "ready":
         return {
           description: t("voice.modelReady", { size }),
           control: (
-            <button
-              type="button"
+            <Button
               className="settings-btn"
               onClick={() => {
                 stopAllVoice();
@@ -326,7 +328,7 @@ export function VoiceSettings(): JSX.Element {
               }}
             >
               {t("voice.modelRemove")}
-            </button>
+            </Button>
           ),
         };
       case "failed":
@@ -336,14 +338,14 @@ export function VoiceSettings(): JSX.Element {
               ? t(failureKey(model.error))
               : t("voice.modelFailed.disk"),
           control: (
-            <button
-              type="button"
-              className="settings-btn settings-btn--primary"
+            <Button
+              variant="primary"
+              className="settings-btn"
               disabled={!runtime}
               onClick={() => void bridge.downloadVoiceModel?.()}
             >
               {t("voice.modelRetry")}
-            </button>
+            </Button>
           ),
         };
       default:
@@ -353,14 +355,14 @@ export function VoiceSettings(): JSX.Element {
           : {
               description: t("voice.modelAbsent", { size }),
               control: (
-                <button
-                  type="button"
-                  className="settings-btn settings-btn--primary"
+                <Button
+                  variant="primary"
+                  className="settings-btn"
                   disabled={!runtime}
                   onClick={() => void bridge.downloadVoiceModel?.()}
                 >
                   {t("voice.modelDownload")}
-                </button>
+                </Button>
               ),
             };
     }

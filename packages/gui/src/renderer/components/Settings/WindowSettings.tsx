@@ -3,11 +3,11 @@ import { useHertaBridge } from "../../context/HertaBridgeContext.js";
 import { useT } from "../../i18n/LocaleProvider.js";
 import type { AttentionSettings, ThemePref } from "../../ipc/bridge-types.js";
 import { applyThemePref, themePref } from "../../lib/theme.js";
+import { Toggle } from "../ui/index.js";
 import { AvatarPicker } from "./AvatarPicker.js";
 import { Select } from "./Select.js";
 import { SettingRow } from "./SettingRow.js";
 import { useRememberedSetting } from "./settings-snapshot.js";
-import { Toggle } from "./Toggle.js";
 
 /**
  * Settings → Window: appearance (night-mode slice 2) + the close-to-tray

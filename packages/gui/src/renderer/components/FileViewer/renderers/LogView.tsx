@@ -6,6 +6,7 @@ import { useSessionSelector } from "../../../hooks/useSessionSelector.js";
 import { useLocale, useT } from "../../../i18n/LocaleProvider.js";
 import { hoverTipProps } from "../../common/hover-tip.js";
 import { Select } from "../../Settings/Select.js";
+import { Button } from "../../ui/index.js";
 import { useFileViewerOpen } from "../file-viewer-context.js";
 import { formatCommitDate } from "./commit-patch.js";
 
@@ -170,6 +171,7 @@ export function LogView(): JSX.Element {
             {showPicker ? (
               <span className="log-view__pick">
                 <Select<string>
+                  size="sm"
                   value={pickerValue}
                   ariaLabel={t("viewer.log.branch")}
                   options={options}
@@ -185,7 +187,7 @@ export function LogView(): JSX.Element {
             )}
             <input
               type="search"
-              className="log-view__search"
+              className="field field--sm log-view__search"
               value={typed}
               placeholder={t("viewer.log.search")}
               aria-label={t("viewer.log.search")}
@@ -300,14 +302,15 @@ export function LogView(): JSX.Element {
           })}
         </ol>
         {hasMore && (
-          <button
-            type="button"
+          <Button
+            size="sm"
+            pill
             className="log-view__more"
             disabled={load.kind === "loading"}
             onClick={() => fetchPage(entries.length)}
           >
             {t("viewer.log.more")}
-          </button>
+          </Button>
         )}
         {!hasMore && entries.length > 0 && load.kind === "idle" && (
           <p className="file-viewer__notice log-view__end">

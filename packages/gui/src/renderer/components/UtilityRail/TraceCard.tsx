@@ -10,6 +10,7 @@ import { renderBanzhuanText } from "../../lib/banzhuan-text.js";
 import { runShortcut } from "../../lib/shortcut-registry.js";
 import { hoverTipProps } from "../common/hover-tip.js";
 import { SpeakerAvatar } from "../common/SpeakerAvatar.js";
+import { Button } from "../ui/index.js";
 import { VERB_KEY } from "../Workspace/step-display.js";
 import {
   type TraceNote,
@@ -266,21 +267,22 @@ export function TraceCard(): JSX.Element | null {
       {trace.live && open && (
         <div className="trace-card__actions">
           {canSteer && (
-            <button
-              type="button"
+            <Button
+              variant="primary"
+              size="sm"
               className="trace-card__action"
               onClick={startSteer}
             >
               {t("run.steer")}
-            </button>
+            </Button>
           )}
-          <button
-            type="button"
+          <Button
+            size="sm"
             className="trace-card__action"
             onClick={() => runShortcut("stopRun")}
           >
             {t("run.stop")}
-          </button>
+          </Button>
         </div>
       )}
     </section>

@@ -1,5 +1,6 @@
 import type { WorkingDiff } from "@herta/app-server";
 import { useT } from "../../../i18n/LocaleProvider.js";
+import { hoverTipProps } from "../../common/hover-tip.js";
 import { DiffBody } from "../../Workspace/DiffBody.js";
 import { useFileViewerOpen } from "../file-viewer-context.js";
 import { splitPatchByFile } from "./commit-patch.js";
@@ -55,14 +56,17 @@ export function DiffView({
               <button
                 type="button"
                 className="commit-view__path"
-                title={diff.path}
+                {...hoverTipProps(diff.path, { whenClipped: true })}
                 aria-label={`${t("activity.file.openAria")} ${diff.path}`}
                 onClick={() => openFile(diff.path)}
               >
                 {diff.path}
               </button>
             ) : (
-              <span className="commit-view__path" title={diff.path}>
+              <span
+                className="commit-view__path"
+                {...hoverTipProps(diff.path, { whenClipped: true })}
+              >
                 {diff.path}
               </span>
             )}

@@ -17,13 +17,12 @@ import { describe, expect, it } from "vitest";
  * ceiling is lowered.
  *
  * What is left, on purpose:
- * - sizes: an icon's glyph set by font-size (the top bar's and the
- *   lightbox's buttons, the card menu's ⋯, two legacy glyphs), a slide's
- *   own type, a Flow picture's halftone glyphs, its 18 px site mark and
- *   its serif row numerals;
+ * - sizes: an icon's glyph set by font-size (the lightbox's zoom glyphs,
+ *   two legacy glyphs), a slide's own type, a Flow picture's halftone
+ *   glyphs, its 18 px site mark and its serif row numerals;
  * - line heights in pixels: a row whose line box is its height — the
- *   activity and run rows' 18 px labels and links, the trace card's
- *   action, the repository card's gone tag, a slide thumbnail's number,
+ *   activity and run rows' 18 px labels and links, the repository card's
+ *   gone tag, a slide thumbnail's number,
  *   the held message, the grid's rows that `GridView.ROW_H` virtualizes,
  *   and the connect button and its morph clone, which must land on the
  *   same pixel;
@@ -40,8 +39,8 @@ import { describe, expect, it } from "vitest";
  *   margins, and offsets written inside calc().
  */
 const CEILING = {
-  size: 12,
-  leading: 14,
+  size: 10,
+  leading: 12,
   family: 3,
   weight: 3,
   radius: 5,

@@ -8,6 +8,7 @@ import {
 } from "react";
 import type { TFn } from "../../i18n/LocaleProvider.js";
 import { Tooltip } from "../Tooltip/Tooltip.js";
+import { IconButton } from "../ui/index.js";
 import {
   AttachProgressBar,
   AttachProgressFinish,
@@ -399,10 +400,10 @@ export const ActivityStep = memo(function ActivityStep(
                 align="center"
                 portal
               >
-                <button
-                  type="button"
+                <IconButton
+                  size="xs"
                   className="activity-step__remove"
-                  aria-label={props.removeLabel}
+                  label={props.removeLabel ?? ""}
                   onClick={props.onRemove}
                 >
                   <svg
@@ -417,7 +418,7 @@ export const ActivityStep = memo(function ActivityStep(
                   >
                     <path d="M3 3l6 6M9 3l-6 6" />
                   </svg>
-                </button>
+                </IconButton>
               </Tooltip>
             )}
           </div>

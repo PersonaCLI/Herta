@@ -4,6 +4,7 @@ import { useHertaBridge } from "../../context/HertaBridgeContext.js";
 import type { MessageKey } from "../../i18n/keys.js";
 import { useT } from "../../i18n/LocaleProvider.js";
 import { REASON_KEY } from "../Approval/risk-label.js";
+import { Button } from "../ui/index.js";
 import { useFileViewerOpen } from "./file-viewer-context.js";
 
 const STATE_KEY: Record<ServerEntryView["state"], MessageKey> = {
@@ -134,8 +135,8 @@ export function PageNewTab({
               />
               <span className="page-server__name">{e.name}</span>
               {e.logPath !== undefined && openFile !== null && (
-                <button
-                  type="button"
+                <Button
+                  size="sm"
                   className="page-server__btn"
                   onClick={() =>
                     openFile(e.logPath as string, {
@@ -144,10 +145,10 @@ export function PageNewTab({
                   }
                 >
                   {t("page.servers.log")}
-                </button>
+                </Button>
               )}
-              <button
-                type="button"
+              <Button
+                size="sm"
                 className="page-server__btn"
                 disabled={pending}
                 onClick={() => void (running ? stop(e.name) : run(e.name))}
@@ -179,7 +180,7 @@ export function PageNewTab({
                   </svg>
                 )}
                 {t(running ? "page.servers.stop" : "page.servers.start")}
-              </button>
+              </Button>
             </div>
             <div className="page-server__cmd">{e.command}</div>
             <div className="page-server__meta">
@@ -201,20 +202,21 @@ export function PageNewTab({
                 </p>
                 <code className="page-server__cmd">{ask.command}</code>
                 <div className="page-server__ask-actions">
-                  <button
-                    type="button"
+                  <Button
+                    size="sm"
                     className="page-server__btn"
                     onClick={() => setAsk(null)}
                   >
                     {t("page.servers.cancel")}
-                  </button>
-                  <button
-                    type="button"
-                    className="page-server__btn is-primary"
+                  </Button>
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    className="page-server__btn"
                     onClick={() => void run(e.name, ask.shown)}
                   >
                     {t("page.servers.confirmRun")}
-                  </button>
+                  </Button>
                 </div>
               </fieldset>
             )}

@@ -50,6 +50,8 @@ export interface SelectProps<V extends string> {
    *  to eleven models (owner 2026-12-03); as `CardMenu` does since
    *  2026-09-17. */
   readonly floating?: boolean;
+  /** A compact 28 px trigger, for a toolbar (the log view's branch). */
+  readonly size?: "sm";
 }
 
 /** Gap between the trigger and a floating menu, and the least room kept
@@ -219,7 +221,7 @@ export function Select<V extends string>(props: SelectProps<V>): JSX.Element {
     <div className="settings-select-wrap" ref={rootRef}>
       <button
         type="button"
-        className={`settings-select-trigger${open ? " is-open" : ""}`}
+        className={`field${props.size === "sm" ? " field--sm" : ""} settings-select-trigger${open ? " is-open" : ""}`}
         aria-label={props.ariaLabel}
         aria-haspopup="listbox"
         aria-expanded={open}
@@ -245,7 +247,7 @@ export function Select<V extends string>(props: SelectProps<V>): JSX.Element {
         wrap(
           <div
             ref={listRef}
-            className={`settings-select-menu${menu.open ? " is-open" : ""}${
+            className={`menu settings-select-menu${menu.open ? " is-open" : ""}${
               floating ? " is-floating" : ""
             }${floating && opensUp ? " opens-up" : ""}`}
             style={floating ? floatStyle : undefined}
@@ -272,7 +274,10 @@ export function Select<V extends string>(props: SelectProps<V>): JSX.Element {
             {props.options.map((o) => (
               <Fragment key={o.value}>
                 {o.startsGroup === true && (
-                  <div className="settings-select__sep" aria-hidden="true" />
+                  <div
+                    className="menu-sep settings-select__sep"
+                    aria-hidden="true"
+                  />
                 )}
                 <button
                   type="button"
@@ -280,7 +285,7 @@ export function Select<V extends string>(props: SelectProps<V>): JSX.Element {
                   aria-selected={o.value === props.value}
                   aria-disabled={o.disabled === true ? true : undefined}
                   disabled={o.disabled === true}
-                  className={`settings-select__option${
+                  className={`menu-item settings-select__option${
                     o.value === props.value ? " is-selected" : ""
                   }`}
                   onClick={() => {

@@ -8,6 +8,7 @@
 import type { useT } from "../../i18n/LocaleProvider.js";
 import { type ComposerQuote, chipLabel } from "../../lib/quote-format.js";
 import type { SessionStore } from "../../store/session-store.js";
+import { IconButton } from "../ui/index.js";
 
 export function ComposerQuotes(props: {
   readonly steerOn: boolean;
@@ -24,10 +25,10 @@ export function ComposerQuotes(props: {
           <span className="composer-quote__label">
             {t("composer.steer.tag")}
           </span>
-          <button
-            type="button"
+          <IconButton
+            size="xs"
             className="composer-quote__remove"
-            aria-label={t("composer.steer.off")}
+            label={t("composer.steer.off")}
             onClick={() => sessionStore.setComposerSteer(false)}
           >
             <svg
@@ -40,7 +41,7 @@ export function ComposerQuotes(props: {
             >
               <path d="M2.5 2.5l5 5M7.5 2.5l-5 5" />
             </svg>
-          </button>
+          </IconButton>
         </li>
       )}
       {composerQuotes.map((q) => (
@@ -63,10 +64,10 @@ export function ComposerQuotes(props: {
               q.text.split("\n").find((l) => l.trim().length > 0) ??
               ""}
           </span>
-          <button
-            type="button"
+          <IconButton
+            size="xs"
             className="composer-quote__remove"
-            aria-label={`${t("composer.quote.remove")} ${chipLabel(q, lang)}`}
+            label={`${t("composer.quote.remove")} ${chipLabel(q, lang)}`}
             onClick={() => sessionStore.removeComposerQuote(q.id)}
           >
             <svg
@@ -79,7 +80,7 @@ export function ComposerQuotes(props: {
             >
               <path d="M2.5 2.5l5 5M7.5 2.5l-5 5" />
             </svg>
-          </button>
+          </IconButton>
         </li>
       ))}
     </ul>

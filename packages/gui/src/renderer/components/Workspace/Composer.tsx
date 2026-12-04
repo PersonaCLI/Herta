@@ -64,6 +64,7 @@ export {
   composerLines,
 } from "./useComposerLines.js";
 
+import { Button } from "../ui/index.js";
 import { useLightbox } from "./ImageLightbox.js";
 import { SendArrowIcon } from "./SendArrowIcon.js";
 import { useStagedImages } from "./useStagedImages.js";
@@ -957,14 +958,15 @@ export function Composer(): JSX.Element {
           {/* 撤销改动 (ADR 0074 §4): the rewound turn's edits can still be
               taken back — until the next send, which clears this notice. */}
           {rewindUndo !== null && !noticeExiting && (
-            <button
-              type="button"
+            <Button
+              variant="quiet"
+              size="sm"
               className="composer-notice__action"
               disabled={rewindUndo === "busy"}
               onClick={() => void undoWithdrawn()}
             >
               {t("workspace.undoEdits")}
-            </button>
+            </Button>
           )}
         </div>
       )}
@@ -1478,9 +1480,12 @@ export function Composer(): JSX.Element {
           placement="top"
           align="end"
         >
+          {/* The icon button's classes on a plain <button>: the composer
+              re-renders on every keystroke, and a component here would add
+              a render to each (render-ratchet.test.tsx). */}
           <button
             type="button"
-            className="composer-attach"
+            className="icon-btn icon-btn--lg icon-btn--round composer-attach"
             aria-label={t("composer.attach")}
             disabled={busy}
             onClick={onPickAttachments}

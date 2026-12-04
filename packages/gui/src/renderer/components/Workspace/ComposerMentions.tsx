@@ -37,7 +37,7 @@ export function ComposerMentions(props: {
   return (
     <div
       id="composer-mentions"
-      className="composer-mentions"
+      className="menu composer-mentions"
       role="listbox"
       aria-label={t("composer.mentions.aria")}
     >
@@ -60,7 +60,7 @@ export function ComposerMentions(props: {
               // the highlight, so an option is never tabbed to.
               tabIndex={-1}
               aria-selected={active}
-              className={`composer-mentions__item${item.kind === "brick" ? " is-brick" : ""}${active ? " is-active" : ""}`}
+              className={`menu-item composer-mentions__item${item.kind === "brick" ? " is-brick" : ""}${active ? " is-active" : ""}`}
               // mousedown, not click: the textarea keeps the caret.
               onMouseDown={(e) => {
                 e.preventDefault();

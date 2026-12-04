@@ -1770,7 +1770,8 @@ describe("Conversation", () => {
     expect(input.value).toBe("看看这张图");
     const thumbs = container.querySelectorAll(".composer-staged__thumb");
     expect(thumbs).toHaveLength(1);
-    expect(thumbs[0]?.getAttribute("title")).toBe("shot.png");
+    // The picture is named by its alt text (its tip is the app's own).
+    expect(thumbs[0]?.getAttribute("alt")).toBe("shot.png");
     vi.useRealTimers();
   });
 

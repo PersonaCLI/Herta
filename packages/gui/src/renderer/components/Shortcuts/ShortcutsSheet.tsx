@@ -86,7 +86,7 @@ export function ShortcutsSheet(props: {
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: the backdrop only catches a press outside the card — the pointer's way out; Escape (above) is the keyboard's
     <div
-      className="shortcuts-backdrop"
+      className="scrim shortcuts-backdrop"
       data-testid="shortcuts-sheet"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) props.onClose();
@@ -94,7 +94,7 @@ export function ShortcutsSheet(props: {
     >
       <div
         ref={cardRef}
-        className="shortcuts-card"
+        className="dialog shortcuts-card"
         role="dialog"
         aria-modal="true"
         aria-labelledby="shortcuts-title"

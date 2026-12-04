@@ -4,6 +4,7 @@ import type {
   DeepSeekKeyStatus,
   SetKeyResult,
 } from "../../ipc/bridge-types.js";
+import { Button, Field } from "../ui/index.js";
 
 export interface KeyRowProps {
   readonly title: string;
@@ -135,9 +136,10 @@ export function KeyRow(p: KeyRowProps): JSX.Element {
         </p>
         <p className="settings-row-desc">{p.description}</p>
         <div className="settings-key-inline">
-          <input
+          <Field
             type="password"
-            className="settings-key-input is-compact"
+            size="sm"
+            className="settings-key-input"
             placeholder={status?.set ? t("deepseek.replaceKey") : p.placeholder}
             aria-label={p.ariaLabel}
             autoComplete="off"
@@ -156,14 +158,15 @@ export function KeyRow(p: KeyRowProps): JSX.Element {
               }
             }}
           />
-          <button
-            type="button"
-            className="settings-key-save is-compact"
+          <Button
+            variant="primary"
+            size="sm"
+            className="settings-key-save"
             disabled={draft.trim().length === 0 || busy}
             onClick={onSave}
           >
             {saving ? t("deepseek.verifying") : t("deepseek.save")}
-          </button>
+          </Button>
         </div>
         {rejected && (
           <p className="settings-note is-error is-inline">{p.rejectedNote}</p>
@@ -178,14 +181,15 @@ export function KeyRow(p: KeyRowProps): JSX.Element {
       <div className="settings-row-control settings-key-control">
         {state}
         {status?.set && (
-          <button
-            type="button"
+          <Button
+            variant="danger"
+            size="sm"
             className="settings-key-delete is-inline"
             disabled={busy}
             onClick={onDelete}
           >
             {deleting ? t("deepseek.deleting") : t("voice.keyDelete")}
-          </button>
+          </Button>
         )}
       </div>
     </div>

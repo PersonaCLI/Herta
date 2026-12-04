@@ -22,6 +22,7 @@ import { ShortcutsSheet } from "./components/Shortcuts/ShortcutsSheet.js";
 import { Sidebar } from "./components/Sidebar/Sidebar.js";
 import { TopBar } from "./components/TopBar/TopBar.js";
 import { UtilityRail } from "./components/UtilityRail/UtilityRail.js";
+import { Button } from "./components/ui/index.js";
 import {
   ErrorWindowControls,
   WindowControls,
@@ -92,13 +93,13 @@ function WorkbenchCrashScreen({
         <code>{error.message}</code>
       </p>
       <p>{t("app.crashBody")}</p>
-      <button
-        type="button"
+      <Button
+        pill
         className="app-error-reload"
         onClick={() => window.location.reload()}
       >
         {t("app.crashReload")}
-      </button>
+      </Button>
     </ErrorScreen>
   );
 }

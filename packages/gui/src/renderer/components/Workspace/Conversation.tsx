@@ -3,6 +3,7 @@ import { useHertaBridge } from "../../context/HertaBridgeContext.js";
 import { useActiveSession } from "../../hooks/useActiveSession.js";
 import { useReducedMotion } from "../../hooks/useReducedMotion.js";
 import { useT } from "../../i18n/LocaleProvider.js";
+import { Button } from "../ui/index.js";
 import { ConversationPinProvider } from "./ConversationPin.js";
 import { GalaxyTravelRow } from "./GalaxyTravelRow.js";
 import { liveEndView } from "./live-end.js";
@@ -319,13 +320,14 @@ export const Conversation = memo(function Conversation(): JSX.Element {
               exist main-side. In-flow (scrolls with the history it extends);
               the viewport is anchored across the prepend (see loadEarlier). */}
             {recordStart > 0 && (
-              <button
-                type="button"
+              <Button
+                size="sm"
+                pill
                 className="load-earlier"
                 onClick={loadEarlier}
               >
                 {t("workspace.loadEarlier")}
-              </button>
+              </Button>
             )}
             {/* Rows are keyed by record index, which COLLIDES across sessions —
             the panel stays mounted through a switch, so React would reuse row
@@ -339,13 +341,14 @@ export const Conversation = memo(function Conversation(): JSX.Element {
               live end, and the conversation goes on main-side. The mirror of
               load-earlier; the chip below goes straight to the latest. */}
             {!recordLive && (
-              <button
-                type="button"
+              <Button
+                size="sm"
+                pill
                 className="load-earlier load-later"
                 onClick={loadLater}
               >
                 {t("workspace.loadLater")}
-              </button>
+              </Button>
             )}
             {pendingUser !== null && (
               <UserBubble
@@ -505,8 +508,9 @@ export const Conversation = memo(function Conversation(): JSX.Element {
           scrollerRef={scroll.scrollRef}
         />
         {jumpChip.mounted && (
-          <button
-            type="button"
+          <Button
+            size="sm"
+            pill
             className={`jump-to-latest${jumpChip.open ? " is-open" : ""}`}
             onClick={recordLive ? scroll.jumpToLatest : backToLatest}
           >
@@ -516,7 +520,7 @@ export const Conversation = memo(function Conversation(): JSX.Element {
             {t(
               recordLive ? "workspace.jumpToLatest" : "workspace.backToLatest",
             )}
-          </button>
+          </Button>
         )}
       </div>
     </ConversationPinProvider>

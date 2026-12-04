@@ -1,6 +1,8 @@
-/* Colour tokens first (ADR 0089): the primitives and the roles every
-   colour below is built from. */
+/* Tokens first (ADR 0089): the primitives and the roles every value below
+   is built from; then the components (slice 5), which the surfaces below
+   place and never restyle. */
 @import "./tokens.css";
+@import "./components.css";
 
 :root{
   /* Colour (ADR 0089): every colour name below is an alias of a role in
@@ -429,10 +431,6 @@ button,
 .sidebar-settings:hover {
   background: var(--wash-2);
 }
-.sidebar-settings:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 1px;
-}
 .sidebar-settings-svg {
   width: 20px;
   height: 20px;
@@ -716,19 +714,6 @@ button,
   position: absolute;
   left: 50%;
   bottom: 12px;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 14px;
-  border: 1px solid var(--ink-a10);
-  border-radius: 999px;
-  background: var(--pill-bg);
-  color: var(--muted-strong);
-  font: inherit;
-  font-size: var(--type-caption);
-  cursor: pointer;
-  box-shadow: var(--shadow-3);
-  backdrop-filter: var(--blur-thin);
   z-index: 3;
   opacity: 0;
   transform: translate(-50%, 8px);
@@ -742,14 +727,6 @@ button,
   transform: translate(-50%, 0);
   pointer-events: auto;
 }
-.jump-to-latest:hover {
-  background: var(--pill-bg-strong);
-  color: var(--ink);
-}
-.jump-to-latest:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 1px;
-}
 .jump-to-latest__arrow {
   font-size: var(--type-caption);
   line-height: 1;
@@ -758,32 +735,14 @@ button,
    the flow when older blocks exist main-side; in-flow (scrolls with the
    history it extends), quiet until hovered. */
 .load-earlier {
-  display: block;
+  display: flex;
   margin: 2px auto 20px;
-  padding: 4px 14px;
-  border: 1px solid var(--hairline);
-  border-radius: 999px;
-  background: var(--glass-a60);
-  color: var(--muted);
-  font: inherit;
-  font-size: var(--type-caption);
-  cursor: pointer;
-  transition:
-    background var(--dur-fast) var(--ease-standard),
-    color var(--dur-fast) var(--ease-standard);
+  width: fit-content;
 }
 /* Its mirror at the BOTTOM of a window that stands away from the live end
    (a far jump): the room goes above it instead. */
 .load-earlier.load-later {
   margin: 20px auto 2px;
-}
-.load-earlier:hover {
-  background: var(--pill-bg);
-  color: var(--ink);
-}
-.load-earlier:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 1px;
 }
 /* ── Topic guide rail (2026-07-12) ────────────────────────────────────────
    A slim column of horizontal ticks on the conversation's left edge, one
@@ -898,8 +857,6 @@ button,
   background: var(--ink);
 }
 .topic-rail__tick:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 1px;
   border-radius: 6px;
 }
 /* The hovered topic's label: title + anchoring user message, floating beside
@@ -1125,12 +1082,7 @@ button,
    Chromium on a Mac skips it — so "SF Mono" / Menlo come next, then Cascadia
    Mono / Consolas on Windows, then a sans for Chinese. */
 .code-card__lang {
-  padding: 1px 8px;
-  border-radius: 999px;
-  background: var(--wash-2);
-  color: var(--muted-slate);
   font-family: var(--font-mono);
-  font-size: var(--type-micro);
   letter-spacing: 0.04em;
 }
 .code-block {
@@ -1203,26 +1155,7 @@ button,
   white-space: nowrap;
 }
 .message-rewind {
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
   margin: -2px 0;
-  padding: 0;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--muted-3);
-  cursor: pointer;
-  transition: background var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard);
-}
-.message-rewind:hover {
-  background: var(--wash-3);
-  color: var(--ink-2);
-}
-.message-rewind:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 1px;
 }
 /* No rewinding a turn that is still running (2026-07-30). This was a withheld
    prop, which made the turn's status an input to every row's render — one
@@ -1250,26 +1183,7 @@ button,
 /* Copy a reply (ADR 0072 §3) — Herta's action row, dressed as the user
    bubble's rewind. Stays usable while a turn runs: copying disturbs nothing. */
 .message-copy {
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
   margin: -2px 0;
-  padding: 0;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--muted-3);
-  cursor: pointer;
-  transition: background var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard);
-}
-.message-copy:hover {
-  background: var(--wash-3);
-  color: var(--ink-2);
-}
-.message-copy:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 1px;
 }
 .message-copy.is-copied {
   color: var(--accent);
@@ -1368,7 +1282,6 @@ button,
    on cards often now. Inset: the scrolling list clips anything outside a
    card's box. */
 .session-item:focus-visible {
-  outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
 }
 /* Session separation (adopted D1, 2026-06-13, replacing the O1 outlines):
@@ -1540,11 +1453,6 @@ button,
   position: absolute;
   z-index: 8;
   min-width: 172px;
-  padding: 4px;
-  border: 1px solid var(--ink-a10);
-  border-radius: 10px;
-  background: var(--card-solid);
-  box-shadow: var(--shadow-3);
   animation: mentions-in var(--dur-base) var(--ease-out) both;
 }
 .composer-chip-menu--sub {
@@ -1556,44 +1464,10 @@ button,
 .composer-chip-menu__sub-wrap {
   position: relative;
 }
-.composer-chip-menu__item {
-  display: flex;
-  align-items: center;
-  width: 100%;
-  padding: 6px 10px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  font: inherit;
-  font-size: var(--type-ui);
-  line-height: var(--leading-tight);
-  text-align: left;
-  white-space: nowrap;
-  color: var(--ink);
-  cursor: pointer;
-}
-.composer-chip-menu__item:hover,
-.composer-chip-menu__item:focus-visible,
-.composer-chip-menu__item[aria-expanded="true"] {
-  background: var(--ink-a06);
-}
-/* Walked with the arrows (ADR 0082 §10): the row's tint is the focus sign,
-   as the hover's is, not the browser's ring. */
-.composer-chip-menu__item:focus-visible {
-  outline: none;
-}
-.composer-chip-menu__item.is-danger {
-  color: var(--danger);
-}
 .composer-chip-menu__chevron {
   margin-left: auto;
   padding-left: 14px;
   color: var(--muted-slate);
-}
-.composer-chip-menu__sep {
-  height: 1px;
-  margin: 4px 6px;
-  background: var(--ink-a10);
 }
 /* The same chip in a sent bubble — a real element there, so it pads. */
 .message-chip {
@@ -1668,32 +1542,14 @@ button.message-chip:hover {
 .activity-step__remove {
   flex: none;
   align-self: flex-start;
-  width: 20px;
-  height: 20px;
   /* `* { box-sizing: border-box }` is set globally, so the UA's default
      button padding (1px 6px) is subtracted from the 20px box rather than
      added to it: the content box collapses to 8px wide and the glyph centres
      on THAT, sitting visibly off-centre in the hover square (owner
      2026-08-10). Zero the padding and the border-box IS the content box. */
-  padding: 0;
   /* Buttons inherit a text line-height that adds phantom leading around an
      inline SVG child; `display: block` on the icon plus 0 here removes it. */
-  line-height: 0;
-  border: 0;
-  border-radius: 6px;
-  display: grid;
-  place-items: center;
-  background: transparent;
-  color: var(--muted-4);
-  cursor: pointer;
   opacity: 0;
-  transition:
-    opacity var(--dur-fast) var(--ease-standard),
-    color var(--dur-fast) var(--ease-standard),
-    background var(--dur-fast) var(--ease-standard);
-}
-.activity-step__remove svg {
-  display: block;
 }
 .activity-step:hover .activity-step__remove,
 .activity-step__remove:focus-visible {
@@ -1701,7 +1557,6 @@ button.message-chip:hover {
 }
 .activity-step__remove:hover {
   color: var(--danger);
-  background: var(--ink-a06);
 }
 /* The ✕ shares a row with the BODY, not with the whole text column (owner
    2026-08-10). The first cut shrank `.activity-step__text` instead, which
@@ -1794,20 +1649,7 @@ button.message-chip:hover {
    first child, and non-positioned in-flow content slips beneath it. */
 .composer-attach {
   position: relative;
-  width: 32px;
-  height: 32px;
   flex-shrink: 0;
-  border: 0;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  background: transparent;
-  color: var(--muted-3);
-  cursor: pointer;
-  transition:
-    color var(--dur-fast) var(--ease-standard),
-    background var(--dur-fast) var(--ease-standard),
-    opacity var(--dur-fast) var(--ease-standard);
 }
 .composer-attach svg {
   width: 16px;
@@ -1817,14 +1659,6 @@ button.message-chip:hover {
   stroke-width: 1.4;
   stroke-linecap: round;
   stroke-linejoin: round;
-}
-.composer-attach:hover:not(:disabled) {
-  color: var(--ink);
-  background: var(--ink-a06);
-}
-.composer-attach:disabled {
-  opacity: 0.4;
-  cursor: default;
 }
 /* Drop target. Only the border and a faint wash change — the composer is a
    text field first, and a full-surface overlay during a drag would hide the
@@ -2171,33 +2005,12 @@ button.agent-preview {
   right: 20px;
   z-index: 5;
 }
-.card-menu-button {
-  background: transparent;
-  border: 0;
-  color: var(--speech-menu);
-  cursor: pointer;
-  font-size: 18px;
-  line-height: 1;
-  padding: 4px 8px;
-  border-radius: 6px;
-}
-.card-menu-button:hover {
-  background: var(--ink-a06);
-}
 .card-menu-tooltip {
   position: absolute;
   top: 100%;
   right: 0;
   margin-top: 4px;
   max-width: 280px;
-  padding: 10px 12px;
-  background: var(--card-solid);
-  border: 1px solid var(--ink-a07);
-  border-radius: 10px;
-  box-shadow: var(--shadow-3);
-  font-size: var(--type-caption);
-  line-height: var(--leading-ui);
-  color: var(--ink-3);
   z-index: 10;
   transform-origin: top right;
   animation: cardMenuIn var(--dur-base) var(--ease-out) both;
@@ -2293,33 +2106,10 @@ button.agent-preview {
   color: var(--accent-blue);
   text-decoration-color: currentColor;
 }
-.card-menu-path.is-action:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
 .card-menu-copy {
   position: absolute;
   top: 6px;
   right: 8px;
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--muted-3);
-  cursor: pointer;
-  transition: background var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard);
-}
-.card-menu-copy:hover {
-  background: var(--ink-a06);
-  color: var(--ink-2);
-}
-.card-menu-copy:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 1px;
 }
 .card-menu-copy.is-copied {
   color: var(--accent);
@@ -2364,10 +2154,7 @@ button.agent-preview {
   width: auto;
   min-width: 168px;
   transform-origin: top left;
-}
-.session-menu .card-menu-item:focus-visible {
-  outline: none;
-  background: var(--ink-a06);
+  padding: 4px;
 }
 .card-menu-error {
   padding: 6px 12px 8px;
@@ -2466,32 +2253,9 @@ button.agent-preview {
   color: var(--ink-inverse);
 }
 .window-controls__btn:focus-visible {
-  outline: 2px solid var(--banzhuan-led);
   outline-offset: -2px;
 }
 
-/* Control-button styling. Shared by the TopBar buttons (the controls moved
-   out of the sidebar into the full-width top bar on 2026-06-01); the class
-   name is retained for low-churn reuse. */
-.sidebar-header-icon {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--ink-2);
-  opacity: 0.78;
-  font-size: 16px;
-  line-height: 1;
-  cursor: pointer;
-}
-.sidebar-header-icon:hover {
-  background: var(--ink-a05);
-  opacity: 1;
-}
 .sidebar-header-icon + .sidebar-header-icon {
   margin-left: 8px;
 }
@@ -2519,12 +2283,6 @@ button.agent-preview {
   .sidebar-header-icon-svg {
     transition: none;
   }
-}
-.sidebar-header-icon.is-active {
-  /* Stronger tint than :hover (0.05) so an open/toggled state reads as
-     distinct from a passing hover. */
-  background: var(--ink-a10);
-  opacity: 1;
 }
 
 /* ── TopBar control strip (2026-06-01 topbar-controls-layout) ── */
@@ -2602,16 +2360,6 @@ button.agent-preview {
   width: 100%;
   box-sizing: border-box;
   margin: 0;
-  padding: 8px 12px;
-  font-size: var(--type-ui);
-  color: var(--ink-2);
-  background: var(--glass-a60);
-  border: 1px solid var(--input-border);
-  border-radius: 10px;
-  outline: none;
-}
-.sidebar-search:focus {
-  border-color: var(--input-border-focus);
 }
 .sidebar-empty {
   padding: 6px 12px;
@@ -2689,15 +2437,6 @@ button.agent-preview {
 /* Workbench crash fallback's reload action (audit 2026-07-13 T2.2). */
 .app-error-reload {
   margin-top: 0.75rem;
-  padding: 0.45rem 1.4rem;
-  border: 1px solid var(--ink-a14);
-  border-radius: 999px;
-  background: var(--panel);
-  font: inherit;
-  cursor: pointer;
-}
-.app-error-reload:hover {
-  background: var(--soft-gray);
 }
 /* Per-row render-crash fallback (audit 2026-07-13 T2.2): one broken block
    costs a muted line, not the conversation. */
@@ -3150,25 +2889,6 @@ button.agent-preview {
 .composer-notice__action {
   pointer-events: auto;
   margin-left: 10px;
-  padding: 1px 8px;
-  border: 0;
-  border-radius: 6px;
-  background: var(--ink-a06);
-  font: inherit;
-  font-size: var(--type-caption);
-  color: var(--ink-2);
-  cursor: pointer;
-}
-.composer-notice__action:hover {
-  background: var(--ink-a09);
-}
-.composer-notice__action:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 1px;
-}
-.composer-notice__action:disabled {
-  cursor: default;
-  opacity: 0.6;
 }
 /* @-file mentions (ADR 0072 §2): the workspace's matching files, floating
    above the composer like the rewind notice — absolute, so the input row
@@ -3182,11 +2902,6 @@ button.agent-preview {
   overflow: hidden;
   margin: 0 0 10px;
   padding: 4px 0 4px 4px;
-  border: 1px solid var(--ink-a10);
-  border-radius: 14px;
-  background: var(--card-solid);
-  box-shadow: var(--shadow-3);
-  backdrop-filter: var(--blur-thin);
   z-index: 7;
   animation: mentions-in var(--dur-base) var(--ease-out) both;
 }
@@ -3248,21 +2963,7 @@ button.agent-preview {
   align-items: baseline;
   gap: 8px;
   width: 100%;
-  padding: 6px 10px;
-  border: 0;
-  border-radius: 10px;
-  background: transparent;
-  font: inherit;
-  font-size: var(--type-ui);
-  line-height: var(--leading-tight);
-  text-align: left;
-  color: var(--ink);
-  cursor: pointer;
-  white-space: nowrap;
   overflow: hidden;
-}
-.composer-mentions__item.is-active {
-  background: var(--ink-a06);
 }
 .composer-mentions__name {
   flex: none;
@@ -3745,22 +3446,7 @@ button.agent-preview {
 .approval-panel__actions { display: flex; gap: 8px; margin-top: 4px; }
 .approval-btn {
   flex: 1;
-  padding: 8px 10px;
-  border-radius: 10px;
-  font-size: var(--type-ui);
-  cursor: pointer;
-  border: 1px solid transparent;
 }
-.approval-btn--allow { background: var(--btn-ink); color: var(--ink-inverse); }
-.approval-btn--allow:hover { background: var(--btn-ink-hover); }
-.approval-btn--always { background: var(--ink-a05); color: var(--ink-2); }
-.approval-btn--always:hover { background: var(--ink-a09); }
-.approval-btn--deny {
-  background: transparent;
-  color: var(--muted-slate);
-  border-color: var(--hairline-strong);
-}
-.approval-btn--deny:hover { background: var(--ink-a04); }
 
 /* ── Sidebar two-line card: title row + message preview ───────────── */
 .session-item__title {
@@ -3816,18 +3502,7 @@ button.agent-preview {
   position: fixed;
   z-index: 60; /* the popover layer — above the sidebar, below nothing it meets */
   transform: translateY(-50%);
-  max-width: 340px;
-  padding: 8px 12px;
-  border-radius: 10px;
-  background: var(--card-solid);
-  color: var(--ink);
-  border: 1px solid var(--hairline-strong);
-  box-shadow: var(--shadow-3);
-  font-size: var(--type-caption);
-  font-weight: 600;
-  line-height: var(--leading-ui);
-  overflow-wrap: anywhere; /* a spaceless CJK title wraps instead of overflowing */
-  pointer-events: none;
+  max-width: 340px; /* a spaceless CJK title wraps instead of overflowing */
   animation: title-tip-in var(--dur-base) var(--ease-out);
 }
 @keyframes title-tip-in {
@@ -3845,11 +3520,6 @@ button.agent-preview {
 }
 .session-item__badge {
   flex: none;
-  padding: 1px 8px;
-  border-radius: 999px;
-  font-size: var(--type-micro);
-  background: var(--wash-2);
-  color: var(--mark);
   /* Entrance settle for the plain badge (待批准) — it used to pop in with
      no motion (user 2026-07-11). Enter-only: its exit coincides with the
      approval panel's own dismissal, where attention already is. The
@@ -3871,8 +3541,6 @@ button.agent-preview {
    and disarming drops is-open so it melts away while still mounted —
    the exit fade rides the back half, mirroring the pill's timing. */
 .session-item__badge--warn {
-  background: var(--warning-soft);
-  color: var(--warning);
   animation: none;
   max-width: 0;
   padding-inline: 0;
@@ -4019,12 +3687,6 @@ button.agent-preview {
   opacity: 0;
 }
 button.session-item__badge--dismiss {
-  border: 0;
-  font: inherit;
-  font-size: var(--type-micro);
-  cursor: pointer;
-  background: var(--danger-soft);
-  color: var(--danger);
   opacity: 0;
   transition: opacity var(--dur-fast) var(--ease-standard);
 }
@@ -4049,12 +3711,6 @@ button.session-item__badge--dismiss {
 }
 .session-item__trash {
   flex: none;
-  border: 0;
-  background: transparent;
-  padding: 2px;
-  display: grid;
-  place-items: center;
-  cursor: pointer;
   opacity: 0;
   transition: opacity var(--dur-fast) var(--ease-standard);
 }
@@ -4243,15 +3899,7 @@ button.session-item__badge--dismiss {
 .collapsible-body { display: flex; flex-direction: column; gap: 4px; }
 .diff-disclosure {
   align-self: flex-start;
-  padding: 2px 8px;
-  border: none;
-  border-radius: 6px;
-  background: var(--wash-2);
-  color: var(--muted-slate);
-  font-size: var(--type-caption);
-  cursor: pointer;
 }
-.diff-disclosure:hover { background: var(--wash-3); }
 
 /* ── Navigation guard while an approval gate is pending ───────────── */
 /* The session card is a <div role="button"> (a <button> can't nest the
@@ -4267,10 +3915,6 @@ button.session-item__badge--dismiss {
 .session-item[aria-disabled="true"]:not(.is-active):hover {
   background: transparent;
 }
-.sidebar-header-icon:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
 
 /* ── Hover tooltip (styled white pill; replaces native title) ─────── */
 .tooltip-wrap {
@@ -4282,28 +3926,10 @@ button.session-item__badge--dismiss {
 }
 .tooltip {
   position: absolute;
-  background: var(--surface-pop);
-  color: var(--ink-3);
-  font-size: var(--type-caption);
-  line-height: var(--leading-tight);
-  padding: 4px 8px;
-  border-radius: 10px;
-  border: 1px solid var(--hairline);
-  box-shadow: var(--shadow-3);
-  white-space: nowrap;
-  pointer-events: none;
   z-index: 50;
   opacity: 0;
   visibility: hidden;
   transition: opacity var(--dur-fast) var(--ease-in), visibility 0s var(--dur-fast);
-}
-/* Muted second line (e.g. the attach hint's supported-formats note). Its own
-   block line under the label; both lines keep the pill's nowrap. */
-.tooltip-sub {
-  display: block;
-  margin-top: 2px;
-  font-size: var(--type-micro);
-  color: var(--muted-3);
 }
 .tooltip-bottom .tooltip {
   top: 100%;
@@ -4478,30 +4104,8 @@ button.session-item__badge--dismiss {
 .activity-undo {
   flex: none;
   margin-left: auto;
-  padding: 1px 8px;
-  border: 0;
-  border-radius: 6px;
-  background: var(--ink-a05);
-  font: inherit;
   font-size: var(--type-micro);
   line-height: 18px;
-  color: var(--muted-slate);
-  cursor: pointer;
-  transition:
-    background var(--dur-fast) var(--ease-standard),
-    color var(--dur-fast) var(--ease-standard);
-}
-.activity-undo:hover {
-  background: var(--ink-a09);
-  color: var(--ink-2);
-}
-.activity-undo:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 1px;
-}
-.activity-undo:disabled {
-  cursor: default;
-  opacity: 0.6;
 }
 .activity-undo.is-done {
   padding: 1px 0;
@@ -4541,10 +4145,6 @@ button.session-item__badge--dismiss {
 .run-row__record:hover {
   color: var(--ink-2);
 }
-.run-row__record:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 1px;
-}
 /* 停止运行 on the row only while the rail — and the card that carries it —
    is out of sight: a narrow window, or the viewer docked over the rail. */
 .run-row__steer,
@@ -4552,25 +4152,6 @@ button.session-item__badge--dismiss {
   display: none;
   flex: none;
   margin-left: auto;
-  padding: 1px 8px;
-  border: 0;
-  border-radius: 6px;
-  background: var(--ink-a05);
-  font: inherit;
-  font-size: var(--type-micro);
-  line-height: 18px;
-  color: var(--muted-slate);
-  cursor: pointer;
-}
-.run-row__steer:hover,
-.run-row__stop:hover {
-  background: var(--ink-a09);
-  color: var(--ink-2);
-}
-.run-row__steer:focus-visible,
-.run-row__stop:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 1px;
 }
 .run-row__stop + .activity-line__duration {
   margin-left: 0;
@@ -5034,28 +4615,6 @@ button.session-item__badge--dismiss {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
-}
-.trace-card__action {
-  padding: 2px 10px;
-  border: 0;
-  border-radius: 6px;
-  background: var(--ink-a05);
-  font: inherit;
-  font-size: var(--type-caption);
-  line-height: 20px;
-  color: var(--muted-slate);
-  cursor: pointer;
-  transition:
-    background var(--dur-fast) var(--ease-standard),
-    color var(--dur-fast) var(--ease-standard);
-}
-.trace-card__action:hover {
-  background: var(--ink-a09);
-  color: var(--ink-2);
-}
-.trace-card__action:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 1px;
 }
 .trace-card__note {
   flex: none;
@@ -6307,40 +5866,14 @@ button.repo-card__path,
 }
 .file-viewer__tab-x {
   flex: none;
-  display: grid;
-  place-items: center;
-  width: 18px;
-  height: 18px;
   /* Chromium's default button padding (1px 6px) is INSIDE the 18px box,
      so the 9px glyph sat 6px in, off-centre (owner 2026-09-03). */
-  padding: 0;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--muted-slate);
-  cursor: pointer;
   opacity: 0;
-  transition: opacity var(--dur-fast) var(--ease-standard), background-color var(--dur-fast) var(--ease-standard);
 }
 .file-viewer__tab:hover .file-viewer__tab-x,
 .file-viewer__tab.is-active .file-viewer__tab-x,
 .file-viewer__tab-x:focus-visible { opacity: 1; }
-.file-viewer__tab-x:hover { background: var(--ink-a13); color: var(--slate-deep); }
 .file-viewer__actions { display: flex; gap: 2px; flex: none; }
-.file-viewer__action {
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  padding: 0;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--muted-slate);
-  cursor: pointer;
-  transition: background-color var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard);
-}
-.file-viewer__action:hover { background: var(--ink-a13); color: var(--slate-deep); }
 
 .file-viewer__body {
   flex: 1;
@@ -6680,8 +6213,6 @@ button.commit-view__path:hover {
   margin-bottom: 6px;
 }
 .log-view__pick .settings-select-trigger {
-  font-size: var(--type-caption);
-  padding: 4px 8px 4px 8px;
   max-width: 200px;
 }
 .log-view__pick .settings-select__value {
@@ -6700,22 +6231,6 @@ button.commit-view__path:hover {
 .log-view__search {
   flex: 1;
   min-width: 0;
-  padding: 4px 8px;
-  border: 1px solid var(--hairline);
-  border-radius: 10px;
-  background: var(--glass-a44);
-  font: inherit;
-  font-size: var(--type-caption);
-  color: var(--slate-deep);
-  transition: border-color var(--dur-fast) var(--ease-standard), background-color var(--dur-fast) var(--ease-standard);
-}
-.log-view__search::placeholder {
-  color: var(--muted-4);
-}
-.log-view__search:focus {
-  outline: none;
-  border-color: var(--accent);
-  background: var(--glass-a82);
 }
 .log-view__search::-webkit-search-cancel-button {
   cursor: pointer;
@@ -6787,28 +6302,9 @@ button.commit-view__path:hover {
   white-space: nowrap;
 }
 .log-view__more {
-  display: block;
+  display: flex;
   margin: 10px auto 0;
-  padding: 4px 14px;
-  border: 1px solid var(--hairline);
-  border-radius: 999px;
-  background: var(--glass-a44);
-  font: inherit;
-  font-size: var(--type-caption);
-  color: var(--muted-2);
-  cursor: pointer;
-  transition: background-color var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard), transform var(--dur-base) var(--ease-standard);
-}
-.log-view__more:hover:not(:disabled) {
-  background: var(--ink-a13);
-  color: var(--ink);
-}
-.log-view__more:active:not(:disabled) {
-  transform: translateY(1px);
-}
-.log-view__more:disabled {
-  opacity: .6;
-  cursor: default;
+  width: fit-content;
 }
 .log-view__end {
   text-align: center;
@@ -6816,10 +6312,6 @@ button.commit-view__path:hover {
 @media (prefers-reduced-motion: reduce) {
   .log-view__row.is-entering { animation: none; }
   .log-view__more { transition: none; }
-}
-.file-viewer__action.is-on {
-  background: var(--ink-a13);
-  color: var(--slate-deep);
 }
 /* The picker while it is on (ADR 0083 §4, the owner's pick B): the accent. */
 .file-viewer__action.is-picking,
@@ -7244,7 +6736,6 @@ button.commit-view__path:hover {
   padding: 6px 12px;
   border-top: 1px solid var(--hairline);
 }
-.file-viewer__slides-bar .file-viewer__action:disabled { opacity: 0.35; cursor: default; }
 .file-viewer__slides-count {
   font-size: var(--type-caption);
   color: var(--muted-slate);
@@ -7417,22 +6908,8 @@ button.commit-view__path:hover {
 
 /* ── Settings modal (SPEC 2026-06-23 settings-modal) ────────────────────── */
 .settings-backdrop {
-  position: fixed;
-  inset: 0;
   z-index: 60;
   pointer-events: auto;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--backdrop);
-  backdrop-filter: var(--blur-regular);
-  -webkit-backdrop-filter: var(--blur-regular);
-  animation: settings-backdrop-in var(--dur-slow) var(--ease-out) both;
-}
-.settings-backdrop.is-out {
-  animation: none;
-  opacity: 0;
-  transition: opacity var(--dur-base) var(--ease-in);
 }
 .settings-card {
   display: flex;
@@ -7440,22 +6917,8 @@ button.commit-view__path:hover {
      the Coprocessor pane wrapped one line further in EN than zh — the pane
      height (and so the card) depended on the locale. */
   width: 700px;
-  max-width: calc(100vw - 56px);
-  max-height: calc(100vh - 96px);
   overflow: hidden;
-  background: var(--panel-solid);
-  border: 1px solid var(--hairline);
-  border-radius: 20px;
-  box-shadow: var(--shadow-4);
-  animation: settings-card-in var(--dur-slow) var(--ease-out) both;
 }
-.settings-backdrop.is-out .settings-card {
-  animation: none;
-  opacity: 0;
-  transform: translateY(8px) scale(.985);
-  transition: opacity var(--dur-base) var(--ease-in), transform var(--dur-base) var(--ease-in);
-}
-.settings-card:focus { outline: none; }
 .settings-nav {
   width: 152px;
   flex: none;
@@ -7524,14 +6987,6 @@ button.commit-view__path:hover {
   transition: background var(--dur-fast) var(--ease-standard);
 }
 .settings-nav-foot:hover { background: var(--ink-a06); }
-.settings-nav-foot:focus-visible {
-  outline: 2px solid var(--banzhuan-led);
-  outline-offset: 1px;
-}
-.settings-nav-item:focus-visible {
-  outline: 2px solid var(--banzhuan-led);
-  outline-offset: 1px;
-}
 .settings-content {
   flex: 1;
   min-width: 0;
@@ -7617,21 +7072,6 @@ button.commit-view__path:hover {
   position: absolute;
   right: 13px;
   top: 13px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border: none;
-  border-radius: 10px;
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-}
-.settings-close:hover { background: var(--ink-a05); color: var(--ink); }
-.settings-close:focus-visible {
-  outline: 2px solid var(--banzhuan-led);
-  outline-offset: 1px;
 }
 .settings-section-title {
   margin: 2px 0 16px;
@@ -7699,8 +7139,8 @@ button.commit-view__path:hover {
   border-color: var(--speaker-trailblazer);
 }
 .avatar-picker__option:has(input:focus-visible) {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 1px;
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 .avatar-picker__option input {
   position: absolute;
@@ -7762,10 +7202,6 @@ button.commit-view__path:hover {
   border: none;
   background: var(--surface-pop);
   box-shadow: var(--shadow-1);
-}
-.settings-slider:focus-visible {
-  outline: 2px solid var(--banzhuan-led);
-  outline-offset: 2px;
 }
 .settings-slider:disabled {
   cursor: default;
@@ -8042,24 +7478,13 @@ button.commit-view__path:hover {
   margin-top: 8px;
   max-width: 420px;
 }
-.settings-key-input.is-compact {
-  height: 30px;
-  font-size: var(--type-caption);
-  border-radius: 10px;
-}
-.settings-key-save.is-compact {
-  height: 30px;
-  padding: 0 12px;
-  font-size: var(--type-caption);
-  border-radius: 10px;
-}
 .settings-key-control {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
   gap: 6px;
 }
-.settings-key-delete.is-inline { margin: 0; font-size: var(--type-caption); }
+.settings-key-delete.is-inline { margin: 0;  }
 .settings-note.is-inline { margin-top: 8px; }
 /* The "?" help circle after a row title (owner 2026-09-08: the two MiniMax
    keys' roles wanted a word in place). Hover and keyboard focus open the
@@ -8097,27 +7522,13 @@ button.commit-view__path:hover {
   color: var(--ink);
   border-color: var(--ink-a35);
 }
-.settings-help-btn:focus-visible {
-  outline: 2px solid var(--banzhuan-led);
-  outline-offset: 2px;
-}
 .settings-help-tip {
   display: none;
   position: absolute;
   left: -10px;
   bottom: calc(100% + 9px);
   width: 330px;
-  padding: 10px 12px;
-  font-size: var(--type-caption);
-  font-weight: 400;
-  line-height: var(--leading-ui);
-  color: var(--ink);
-  background: var(--surface-pop);
-  border: 1px solid var(--ink-a14);
-  border-radius: 10px;
-  box-shadow: var(--shadow-3);
   z-index: 5;
-  white-space: normal;
 }
 .settings-help:hover .settings-help-tip,
 .settings-help:focus-within .settings-help-tip,
@@ -8136,17 +7547,6 @@ button.commit-view__path:hover {
   z-index: 1000;
   /* Fits its text, up to the layer's max-width (HoverTipLayer). */
   width: max-content;
-  padding: 8px 10px;
-  font-size: var(--type-caption);
-  line-height: var(--leading-ui);
-  color: var(--ink);
-  background: var(--surface-pop);
-  border: 1px solid var(--ink-a14);
-  border-radius: 10px;
-  box-shadow: var(--shadow-3);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  pointer-events: none;
   animation: hover-tip-in var(--dur-base) var(--ease-out) both;
 }
 @keyframes hover-tip-in {
@@ -8164,72 +7564,16 @@ button.commit-view__path:hover {
 .settings-key-input {
   flex: 1 1 auto;
   min-width: 0;
-  height: 34px;
-  padding: 0 12px;
-  font-size: var(--type-ui);
-  font-family: inherit;
-  color: var(--ink);
-  background: var(--ink-a03);
-  border: 1px solid var(--ink-a14);
-  border-radius: 10px;
-  outline: none;
-  transition: border-color var(--dur-fast) var(--ease-standard), background var(--dur-fast) var(--ease-standard);
 }
-.settings-key-input:focus {
-  border-color: var(--banzhuan-led);
-  background: var(--surface-pop);
-}
-.settings-key-input:disabled { opacity: .55; cursor: not-allowed; }
 .settings-key-save {
   flex: none;
-  height: 34px;
-  padding: 0 16px;
-  font-size: var(--type-ui);
-  font-weight: 500;
-  color: var(--ink-inverse);
-  background: var(--banzhuan-led);
-  border: none;
-  border-radius: 10px;
-  cursor: pointer;
-  transition: opacity var(--dur-fast) var(--ease-standard), filter var(--dur-fast) var(--ease-standard);
-}
-.settings-key-save:hover:not(:disabled) { filter: brightness(1.05); }
-.settings-key-save:disabled { opacity: .5; cursor: not-allowed; }
-.settings-key-save:focus-visible {
-  outline: 2px solid var(--banzhuan-led);
-  outline-offset: 2px;
 }
 /* Generic settings action button (2026-07-10, first used by the Update
    pane): the key-save look, reusable. `--primary` is the filled call-to-
    action (restart-and-install); the base is a quiet outline button. */
 .settings-btn {
   flex: none;
-  height: 34px;
-  padding: 0 16px;
-  font-size: var(--type-ui);
-  font-weight: 500;
-  color: var(--ink, var(--ink));
-  background: var(--glass-a60);
-  border: 1px solid var(--ink-a14);
-  border-radius: 10px;
-  cursor: pointer;
-  transition: opacity var(--dur-fast) var(--ease-standard), filter var(--dur-fast) var(--ease-standard);
 }
-.settings-btn:hover:not(:disabled) { filter: brightness(0.98); }
-.settings-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-.settings-btn:focus-visible {
-  outline: 2px solid var(--banzhuan-led);
-  outline-offset: 2px;
-}
-.settings-btn--primary {
-  color: var(--ink-inverse);
-  background: var(--banzhuan-led);
-  border: none;
-}
-.settings-btn--primary:hover:not(:disabled) { filter: brightness(1.05); }
-/* An armed destructive press (Clear browser data, ADR 0083 §8): the second
-   press does it. The key-delete link's red, in both themes. */
-.settings-btn--danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 40%, transparent); }
 /* A button whose label changes in place keeps one width: every label sits
    in the same cell, the others hidden (owner 2026-10-24). */
 .settings-btn__stack { display: inline-grid; }
@@ -8237,25 +7581,12 @@ button.commit-view__path:hover {
 .settings-btn__stack > .is-off { visibility: hidden; }
 .settings-key-delete {
   margin: 12px 0 0;
-  padding: 0;
-  font-size: var(--type-caption);
-  font-family: inherit;
-  color: var(--danger);
-  background: none;
-  border: none;
-  cursor: pointer;
+  align-self: center;
 }
-.settings-key-delete:hover:not(:disabled) { text-decoration: underline; }
-.settings-key-delete:disabled { opacity: .5; cursor: not-allowed; }
 /* ── No-key onboarding card (KeyPrompt) ─────────────────────────────── */
 .keyprompt-card {
   width: 380px;
-  max-width: calc(100vw - 48px);
   padding: 24px 24px 20px;
-  background: var(--panel);
-  border-radius: 20px;
-  box-shadow: var(--shadow-4);
-  animation: settings-card-in var(--dur-slow) var(--ease-out) both;
 }
 .keyprompt-title {
   margin: 0 0 8px;
@@ -8283,41 +7614,8 @@ button.commit-view__path:hover {
   gap: 8px;
   margin-top: 16px;
 }
-.keyprompt-cancel {
-  height: 34px;
-  padding: 0 14px;
-  font-size: var(--type-ui);
-  font-family: inherit;
-  color: var(--muted);
-  background: none;
-  border: 1px solid var(--ink-a14);
-  border-radius: 10px;
-  cursor: pointer;
-}
-.keyprompt-cancel:hover { background: var(--ink-a04); }
 @media (prefers-reduced-motion: reduce) {
-  .keyprompt-card { animation: none; }
-}
-.settings-toggle {
-  position: relative;
-  flex: none;
-  width: 42px;
-  height: 24px;
-  padding: 0;
-  border: none;
-  border-radius: 999px;
-  background: var(--track);
-  cursor: pointer;
-  transition: background var(--dur-fast) var(--ease-standard);
-}
-.settings-toggle[aria-checked="true"] { background: var(--banzhuan-led); }
-/* The setting cannot apply on this install (ADR 0042: real-time voice with
-   no model bundle). Same dimming as .settings-slider-wrap.is-disabled, so
-   the two inert controls read alike. */
-.settings-toggle.is-disabled {
-  opacity: 0.45;
-  cursor: default;
-}
+  }
 /* The voice model's download progress (ADR 0061): a hairline under the
    model row, LED-filled like the volume slider's track. It exists only
    while a download runs — the settings pane's motion rule (2026-07-27):
@@ -8343,38 +7641,9 @@ button.commit-view__path:hover {
   border: none;
   background: none;
   font: inherit;
-  color: var(--banzhuan-led);
+  color: var(--mark);
   text-decoration: underline;
   cursor: pointer;
-}
-.settings-note-action:focus-visible {
-  outline: 2px solid var(--banzhuan-led);
-  outline-offset: 2px;
-}
-.settings-toggle:focus-visible {
-  outline: 2px solid var(--banzhuan-led);
-  outline-offset: 2px;
-}
-.settings-toggle-knob {
-  position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: var(--surface-pop);
-  box-shadow: var(--shadow-1);
-  /* transform, not `left` (2026-07-11): same 18px travel (21px − 3px base),
-     but compositor-only — animating `left` relayouts per frame. */
-  transition: transform var(--dur-fast) var(--ease-out);
-}
-.settings-toggle[aria-checked="true"] .settings-toggle-knob {
-  transform: translateX(18px);
-}
-@keyframes settings-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
-@keyframes settings-card-in {
-  from { opacity: 0; transform: translateY(10px) scale(.985); }
-  to { opacity: 1; transform: none; }
 }
 /* ── Language section ───────────────────────────────────────────────── */
 /* Custom Select (2026-07-12): the native <select> popup was OS chrome —
@@ -8391,28 +7660,7 @@ button.commit-view__path:hover {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 4px 8px 4px 10px;
-  font: inherit;
-  font-size: var(--type-ui);
-  line-height: var(--leading-tight);
-  border-radius: 10px;
-  border: 1px solid var(--hairline);
-  background: var(--glass-a55);
-  color: inherit;
   cursor: pointer;
-  transition:
-    border-color var(--dur-fast) var(--ease-standard),
-    background-color var(--dur-fast) var(--ease-standard);
-}
-.settings-select-trigger:hover,
-.settings-select-trigger.is-open {
-  border-color: var(--accent);
-  background: var(--glass-a82);
-}
-.settings-select-trigger:focus-visible {
-  outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
 }
 .settings-select__chevron {
   width: 11px;
@@ -8428,12 +7676,6 @@ button.commit-view__path:hover {
   top: calc(100% + 6px);
   right: 0;
   min-width: 100%;
-  padding: 4px;
-  border: 1px solid var(--ink-a10);
-  border-radius: 10px;
-  background: var(--card-solid);
-  box-shadow: var(--shadow-3);
-  backdrop-filter: var(--blur-thin);
   z-index: 30;
   opacity: 0;
   transform: translateY(-4px) scale(0.98);
@@ -8473,44 +7715,8 @@ button.commit-view__path:hover {
   transform: translateY(0) scale(1);
 }
 .settings-select__option {
-  display: flex;
-  align-items: center;
   justify-content: space-between;
   gap: 14px;
-  width: 100%;
-  padding: 6px 8px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  font: inherit;
-  font-size: var(--type-ui);
-  line-height: var(--leading-tight);
-  color: inherit;
-  text-align: left;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.settings-select__option:hover,
-.settings-select__option:focus-visible {
-  background: var(--wash-2);
-  outline: none;
-}
-.settings-select__option.is-selected {
-  font-weight: 600;
-}
-/* A choice shown but not pickable — a provider with no key (ADR 0088 §21):
-   the hint after its name says why. */
-.settings-select__option:disabled {
-  cursor: not-allowed;
-  color: var(--muted);
-}
-.settings-select__option:disabled:hover { background: transparent; }
-/* A hairline between one provider's models and the next's (Settings →
-   模型's one menu per role). */
-.settings-select__sep {
-  height: 1px;
-  margin: 4px 6px;
-  background: var(--ink-a09);
 }
 .settings-select__option-hint {
   margin-left: auto;
@@ -8525,13 +7731,7 @@ button.commit-view__path:hover {
   color: var(--accent);
 }
 @media (prefers-reduced-motion: reduce) {
-  .settings-backdrop,
-  .settings-card { animation: none; }
-  .settings-backdrop.is-out,
-  .settings-backdrop.is-out .settings-card { transition: none; }
-  .settings-toggle,
-  .settings-toggle-knob { transition: none; }
-  .settings-select-menu,
+        .settings-select-menu,
   .settings-select__chevron { transition: none; }
 }
 
@@ -8695,53 +7895,14 @@ button.commit-view__path:hover {
   align-items: center;
   gap: 2px;
 }
-.composer-held__action {
-  height: 28px;
-  padding: 0 10px;
-  border-radius: 10px;
-  border: 1px solid transparent;
-  background: transparent;
-  font: inherit;
-  font-size: var(--type-caption);
-  color: var(--muted-2);
-  cursor: pointer;
-  transition:
-    background-color var(--dur-fast) var(--ease-standard),
-    border-color var(--dur-fast) var(--ease-standard),
-    color var(--dur-fast) var(--ease-standard);
-}
-.composer-held__action:hover {
-  background: var(--ink-a09);
-  color: var(--ink);
-}
-.composer-held__action:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 1px;
-}
 /* The interject is the one that changes the running work: it reads as
    the primary of the three — a quiet pill, the others plain text. */
 .composer-held__action--steer {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
   margin-right: 4px;
-  padding: 0 12px 0 8px;
-  border-color: var(--ink-a14);
-  background: var(--glass-a55);
-  color: var(--ink);
-}
-.composer-held__action--steer:hover {
-  border-color: var(--ink-a22);
 }
 .composer-held__action--steer svg {
   width: 11px;
   height: 11px;
-}
-.composer-held__action--discard {
-  width: 28px;
-  padding: 0;
-  display: grid;
-  place-items: center;
 }
 .composer-held__action--discard svg {
   width: 10px;
@@ -8832,7 +7993,6 @@ button.commit-view__path:hover {
   cursor: zoom-in;
 }
 .composer-staged__open:focus-visible {
-  outline: 2px solid var(--focus);
   outline-offset: -2px;
 }
 .composer-staged__thumb {
@@ -8942,10 +8102,6 @@ button.commit-view__path:hover {
   border-radius: 10px;
   cursor: zoom-in;
 }
-.message-images__open:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 1px;
-}
 
 /* ── Image lightbox (ADR 0048 §4a, the Codex reference) ──────────────────
    A thumbnail opens the whole picture in an in-app overlay: dark ground,
@@ -9035,28 +8191,9 @@ button.commit-view__path:hover {
      app's own close button (seen live 2026-08-27). */
   top: 52px;
   right: 18px;
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  background: color-mix(in srgb, var(--on-media) 12%, transparent);
-  color: var(--on-media);
-  cursor: pointer;
-  transition: background var(--dur-fast) var(--ease-standard);
   /* The mount focuses this button (keyboard users land in the dialog); the
      UA default ring read as a highlighted control. Keep a ring for the
      keyboard, styled, and none for pointer opens. */
-  outline: none;
-}
-.lightbox-close:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--on-media) 55%, transparent);
-  outline-offset: 2px;
-}
-.lightbox-close:hover {
-  background: color-mix(in srgb, var(--on-media) 22%, transparent);
 }
 .lightbox-close svg {
   width: 12px;
@@ -9254,19 +8391,8 @@ button.commit-view__path:hover {
 }
 .composer-quote__remove {
   flex: none;
-  display: grid;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  padding: 0;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--muted-slate);
-  cursor: pointer;
 }
 .composer-quote__remove svg { width: 9px; height: 9px; }
-.composer-quote__remove:hover { background: var(--ink-a13); color: var(--slate-deep); }
 
 /* A quote in the sent bubble (ADR 0078 §7): its label opens the file at
    those lines; the first lines of the source under it. */
@@ -9327,15 +8453,6 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   color: var(--ink-2);
   user-select: none;
 }
-/* After a tooltip's label (§8). */
-.tooltip .keycaps {
-  margin-left: 8px;
-  vertical-align: middle;
-}
-.tooltip.has-keys {
-  padding-top: 4px;
-  padding-bottom: 4px;
-}
 /* The sidebar's Settings row names itself: its key sits at the right and
    shows on hover and keyboard focus, as a menu item's would. */
 .sidebar-settings__keys {
@@ -9350,15 +8467,10 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
 /* The approval's keys, BEFORE the label (§6). The digits fade in when they
    arm; Esc on Deny is there from the start (Escape always worked). */
 .approval-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
   /* With a keycap before it, a label split mid-word (任务内同 / 意): each
      button takes its label's width on one line, the row's spare width is
      shared out, and when four do not fit the ROW wraps, not the label. */
   flex: 1 1 auto;
-  white-space: nowrap;
 }
 .approval-panel__actions {
   flex-wrap: wrap;
@@ -9378,32 +8490,13 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
 }
 /* The cheat sheet (§7): over Settings and the lightbox, two columns. */
 .shortcuts-backdrop {
-  position: fixed;
-  inset: 0;
   z-index: 66;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--backdrop);
-  backdrop-filter: var(--blur-regular);
-  -webkit-backdrop-filter: var(--blur-regular);
-  animation: settings-backdrop-in var(--dur-slow) var(--ease-out) both;
 }
 .shortcuts-card {
   width: 560px;
-  max-width: calc(100vw - 56px);
-  max-height: calc(100vh - 96px);
   overflow-y: auto;
   box-sizing: border-box;
   padding: 20px 20px 14px;
-  background: var(--panel-solid);
-  border: 1px solid var(--hairline);
-  border-radius: 20px;
-  box-shadow: var(--shadow-4);
-  animation: settings-card-in var(--dur-slow) var(--ease-out) both;
-}
-.shortcuts-card:focus {
-  outline: none;
 }
 .shortcuts-card__head {
   display: flex;
@@ -9475,11 +8568,6 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   padding: 6px 10px 6px 12px;
   border-bottom: 1px solid var(--hairline);
 }
-.page-view__bar .file-viewer__action:disabled {
-  opacity: 0.35;
-  cursor: default;
-  background: transparent;
-}
 .page-view__address {
   flex: 1;
   min-width: 0;
@@ -9487,17 +8575,7 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
 }
 .page-view__url {
   width: 100%;
-  height: 28px;
-  padding: 0 10px;
-  border: 1px solid var(--input-border);
-  border-radius: 10px;
-  background: var(--surface-pop);
-  font: inherit;
-  font-size: var(--type-caption);
-  color: var(--slate-deep);
-  outline: none;
 }
-.page-view__url:focus { border-color: var(--input-border-focus); }
 /* Inset from the panel's edges: the native page would otherwise cover the
    divider (a 9px strip on the panel's left edge) and take its drag; rounded
    to match the view's own corners (main sets the same radius). */
@@ -9596,26 +8674,6 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   min-width: 0;
   font-weight: 500;
   color: var(--ink);
-}
-.page-server__btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 10px;
-  border: 1px solid var(--input-border);
-  border-radius: 6px;
-  background: transparent;
-  font: inherit;
-  font-size: var(--type-caption);
-  color: var(--ink);
-  cursor: pointer;
-}
-.page-server__btn:hover:not(:disabled) { background: var(--ink-a06); }
-.page-server__btn:disabled { opacity: 0.5; cursor: default; }
-.page-server__btn.is-primary {
-  border-color: transparent;
-  background: var(--accent);
-  color: var(--ink-inverse);
 }
 .page-server__cmd {
   display: block;
@@ -9851,10 +8909,6 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   transform: scale(0.985);
   transition-duration: var(--dur-instant);
 }
-.flow-post:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
 @keyframes flow-in {
   from {
     opacity: 0;
@@ -9981,11 +9035,6 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
 }
 .flow-chip {
   justify-self: start;
-  border-radius: 999px;
-  padding: 2px 8px;
-  font-size: var(--type-micro);
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 11%, transparent);
 }
 /* The lead: the day's front page. */
 .flow-lead {
@@ -10156,19 +9205,6 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   font-size: var(--type-ui);
   line-height: var(--leading-reading);
   color: var(--muted-strong);
-}
-.flow-state button {
-  border: 0;
-  border-radius: 10px;
-  padding: 8px 16px;
-  font: inherit;
-  font-weight: 600;
-  color: var(--ink-inverse);
-  background: var(--btn-ink);
-  cursor: pointer;
-}
-.flow-state button:hover {
-  background: var(--btn-ink-hover);
 }
 /* An issue being gathered (owner 2026-10-30: "looks like a draft"): the
    signal sending, the step in words, a bar across the five stages, the
@@ -10431,19 +9467,6 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   background: var(--shell);
   backdrop-filter: var(--blur-thin);
 }
-.flow-open-bar button {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  border: 0;
-  border-radius: 10px;
-  padding: 6px 12px 6px 8px;
-  font: inherit;
-  font-size: var(--type-ui);
-  color: var(--ink);
-  background: var(--soft-gray);
-  cursor: pointer;
-}
 .flow-open-card {
   width: min(680px, calc(100% - 48px));
   margin: 6px auto 40px;
@@ -10585,21 +9608,6 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   flex-wrap: wrap;
   gap: 8px;
   padding-top: 4px;
-}
-.flow-open-acts button {
-  border: 1px solid var(--hairline-strong);
-  border-radius: 10px;
-  padding: 8px 14px;
-  font: inherit;
-  font-size: var(--type-ui);
-  color: var(--ink);
-  background: transparent;
-  cursor: pointer;
-}
-.flow-open-acts button.is-primary {
-  border-color: transparent;
-  color: var(--ink-inverse);
-  background: var(--btn-ink);
 }
 .flow-button {
   position: relative;

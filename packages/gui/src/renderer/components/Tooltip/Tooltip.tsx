@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { ShortcutId } from "../../../shared/shortcuts.js";
+import { HOVER_TIP_DELAY_MS } from "../common/hover-tip.js";
 import { KeyCaps } from "../common/KeyCaps.js";
 
 export interface TooltipProps {
@@ -33,9 +34,10 @@ export interface TooltipProps {
   readonly children: ReactNode;
 }
 
-/** Matches the CSS hover-reveal delay so the portal path feels identical to
- *  the in-flow one (which gets it from `transition-delay`). */
-const HOVER_DELAY_MS = 400;
+/** The app's one dwell before a tip (hover-tip.ts), which the CSS
+ *  hover-reveal's `transition-delay` matches, so the portal path feels
+ *  identical to the in-flow one. */
+const HOVER_DELAY_MS = HOVER_TIP_DELAY_MS;
 /** Below the trigger unless the viewport bottom is closer than this. */
 const FLIP_THRESHOLD_PX = 56;
 const GAP_PX = 6;
@@ -154,13 +156,13 @@ export function Tooltip(props: TooltipProps): JSX.Element {
       {props.children}
       {props.portal !== true && (
         <span
-          className={`tooltip${props.keys !== undefined ? " has-keys" : ""}`}
+          className={`tip tooltip${props.keys !== undefined ? " has-keys" : ""}`}
           role="tooltip"
         >
           {props.label}
           {props.keys !== undefined && <KeyCaps id={props.keys} />}
           {props.sub !== undefined && (
-            <span className="tooltip-sub">{props.sub}</span>
+            <span className="tip__sub">{props.sub}</span>
           )}
         </span>
       )}
@@ -169,7 +171,7 @@ export function Tooltip(props: TooltipProps): JSX.Element {
         !suppressed &&
         createPortal(
           <span
-            className={`tooltip tooltip--portal${props.keys !== undefined ? " has-keys" : ""}`}
+            className={`tip tooltip tooltip--portal${props.keys !== undefined ? " has-keys" : ""}`}
             role="tooltip"
             style={{
               left: `${fixedAt.left}px`,
@@ -182,7 +184,7 @@ export function Tooltip(props: TooltipProps): JSX.Element {
             {props.label}
             {props.keys !== undefined && <KeyCaps id={props.keys} />}
             {props.sub !== undefined && (
-              <span className="tooltip-sub">{props.sub}</span>
+              <span className="tip__sub">{props.sub}</span>
             )}
           </span>,
           document.body,

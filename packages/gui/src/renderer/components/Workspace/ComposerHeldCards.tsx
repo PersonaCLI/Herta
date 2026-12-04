@@ -8,6 +8,8 @@ import type { RefObject } from "react";
 import type { useT } from "../../i18n/LocaleProvider.js";
 import { quotedMessagePreview } from "../../lib/quote-format.js";
 import type { SessionStore } from "../../store/session-store.js";
+import { hoverTipProps } from "../common/hover-tip.js";
+import { Button, IconButton } from "../ui/index.js";
 
 /** 继续: the interrupted run can be continued. */
 export function ComposerResumeCard(props: {
@@ -37,8 +39,8 @@ export function ComposerResumeCard(props: {
       </span>
       <span className="composer-held__text">{t("composer.resume.text")}</span>
       <span className="composer-held__actions">
-        <button
-          type="button"
+        <Button
+          size="sm"
           className="composer-held__action composer-held__action--steer"
           onClick={() => void sessionStore.continueInterrupted()}
         >
@@ -54,7 +56,7 @@ export function ComposerResumeCard(props: {
             <path d="M3 2l5.5 3.5L3 9z" />
           </svg>
           {t("composer.resume.action")}
-        </button>
+        </Button>
       </span>
     </section>
   );
@@ -88,7 +90,7 @@ export function ComposerHeldCard(props: {
       ref={heldCardRef}
       className={`composer-held${suppressed ? " is-suppressed" : ""}`}
       aria-label={t("composer.hold.aria")}
-      title={t("composer.hold.label")}
+      {...hoverTipProps(t("composer.hold.label"))}
       data-testid="composer-held"
     >
       <span className="composer-held__icon" aria-hidden="true">
@@ -108,8 +110,8 @@ export function ComposerHeldCard(props: {
       <span className="composer-held__text">{quotedMessagePreview(held)}</span>
       <span className="composer-held__actions">
         {canSteer && (
-          <button
-            type="button"
+          <Button
+            size="sm"
             className="composer-held__action composer-held__action--steer"
             onClick={onSteer}
           >
@@ -125,20 +127,21 @@ export function ComposerHeldCard(props: {
               <path d="M1.5 5.5h8M6 2l3.5 3.5L6 9" />
             </svg>
             {t("composer.hold.steer")}
-          </button>
+          </Button>
         )}
-        <button
-          type="button"
+        <Button
+          variant="quiet"
+          size="sm"
           className="composer-held__action"
           onClick={onEditHeld}
         >
           {t("composer.hold.edit")}
-        </button>
-        <button
-          type="button"
+        </Button>
+        <IconButton
+          size="sm"
           className="composer-held__action composer-held__action--discard"
-          aria-label={t("composer.hold.discard")}
-          title={t("composer.hold.discard")}
+          label={t("composer.hold.discard")}
+          {...hoverTipProps(t("composer.hold.discard"))}
           onClick={() => sessionStore.clearHeld()}
         >
           <svg
@@ -151,7 +154,7 @@ export function ComposerHeldCard(props: {
           >
             <path d="M2.5 2.5l5 5M7.5 2.5l-5 5" />
           </svg>
-        </button>
+        </IconButton>
       </span>
     </section>
   );

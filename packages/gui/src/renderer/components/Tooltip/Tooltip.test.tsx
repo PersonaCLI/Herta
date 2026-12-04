@@ -84,7 +84,7 @@ describe("Tooltip", () => {
         <button type="button">T</button>
       </Tooltip>,
     );
-    expect(container.querySelector(".tooltip-sub")?.textContent).toBe(
+    expect(container.querySelector(".tip__sub")?.textContent).toBe(
       "Text files",
     );
     rerender(
@@ -92,7 +92,7 @@ describe("Tooltip", () => {
         <button type="button">T</button>
       </Tooltip>,
     );
-    expect(container.querySelector(".tooltip-sub")).toBeNull();
+    expect(container.querySelector(".tip__sub")).toBeNull();
   });
 
   describe("portal mode", () => {

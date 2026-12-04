@@ -31,6 +31,7 @@ import {
   picksIn,
   withoutChip,
 } from "../../lib/file-mention.js";
+import { overlayOpenAbove } from "../../lib/overlay-stack.js";
 import {
   composeQuotedMessage,
   joinHeld,
@@ -95,6 +96,13 @@ function shouldHint(
  * the user is doing there.
  */
 function caretIsFree(form: HTMLElement | null): boolean {
+  // Flow, a dialog, a menu or the lightbox over the composer owns the keys,
+  // wherever the focus sits (ADR 0089 slice 6, owner 2026-12-04): a reply
+  // that ended while a Flow post was read put the caret in the hidden
+  // composer, where an input method took the Escape meant to go back and
+  // the keys typed went into a draft unseen. The approval card is the
+  // exception, as below.
+  if (overlayOpenAbove(Number.NEGATIVE_INFINITY, ["approval"])) return false;
   const active = document.activeElement;
   if (
     active === null ||

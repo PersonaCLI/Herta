@@ -1002,11 +1002,6 @@ export const zh = {
   "flow.stage.detailN": "正在阅读原文 {i}/{n}",
   "flow.stage.word": "黑塔正在撰写短评…",
   "flow.stage.wordN": "黑塔正在撰写短评 {i}/{n}",
-  "flow.step.queries": "检索词",
-  "flow.step.search": "检索",
-  "flow.step.cards": "筛选",
-  "flow.step.detail": "阅读原文",
-  "flow.step.word": "短评",
   "flow.failed.title": "本期未能生成",
   "flow.failed.no_key":
     "尚未配置 DeepSeek 密钥。在设置中填写后，信息流将自动更新。",

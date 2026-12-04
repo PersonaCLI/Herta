@@ -13,6 +13,7 @@ import {
 } from "../../context/HertaBridgeContext.js";
 import { renderWithLocale } from "../../i18n/test-util.js";
 import { createMockHertaBridge } from "../../ipc/mock-bridge.js";
+import { OVERLAY_Z, popOverlay, pushOverlay } from "../../lib/overlay-stack.js";
 import type { SessionStore } from "../../store/session-store.js";
 import { isVoicePlaying, playVoiceClip } from "../../voice/play-voice.js";
 import {
@@ -409,6 +410,41 @@ describe("Composer", () => {
     expect(input.disabled).toBe(true); // disabling blurred it
     act(() => {
       mock.emitTurn({ kind: "finished", turnId: "t1" });
+    });
+    expect(document.activeElement).toBe(input);
+  });
+
+  it("the turn-end refocus leaves the caret alone while Flow or a dialog is over the composer (ADR 0089 slice 6)", () => {
+    const { mock } = renderComposer();
+    const input = screen.getByPlaceholderText(
+      "Message Herta…",
+    ) as HTMLTextAreaElement;
+    act(() => {
+      mock.emitReset({
+        sessionId: "s",
+        workspaceRoot: "/r",
+        record: [],
+        overlay: null,
+        backendWorkspace: "/r",
+        backendWorkspaceIsDefault: true,
+      });
+      mock.emitTurn({ kind: "started", turnId: "t1" });
+    });
+    pushOverlay("flow", OVERLAY_Z.flow);
+    try {
+      act(() => {
+        mock.emitTurn({ kind: "finished", turnId: "t1" });
+      });
+      expect(document.activeElement).not.toBe(input);
+    } finally {
+      popOverlay("flow");
+    }
+    // With nothing over it, the next turn's end takes the caret back.
+    act(() => {
+      mock.emitTurn({ kind: "started", turnId: "t2" });
+    });
+    act(() => {
+      mock.emitTurn({ kind: "finished", turnId: "t2" });
     });
     expect(document.activeElement).toBe(input);
   });

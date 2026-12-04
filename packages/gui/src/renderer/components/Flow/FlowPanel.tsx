@@ -16,6 +16,8 @@ import type {
 import stationIcon from "../../assets/herta-station-icon.png";
 import stationIconNight from "../../assets/herta-station-icon-night.png";
 import { useHertaBridge } from "../../context/HertaBridgeContext.js";
+import { useChildrenGlide } from "../../hooks/useChildrenGlide.js";
+import { useReducedMotion } from "../../hooks/useReducedMotion.js";
 import { useSessionSelector } from "../../hooks/useSessionSelector.js";
 import { useLocale, useT } from "../../i18n/LocaleProvider.js";
 import { OVERLAY_Z, useModalOverlay } from "../../lib/overlay-stack.js";
@@ -65,6 +67,14 @@ export function FlowPanel(props: {
   const isTop = useModalOverlay("flow", props.open, OVERLAY_Z.flow);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [mounted, setMounted] = useState(props.open);
+  // A landing issue arrives in place (ADR 0089 slice 6, owner 2026-12-04):
+  // its posts rise in where the progress card was and the days below glide
+  // down, where the list used to swap in one frame.
+  const colRef = useRef<HTMLDivElement | null>(null);
+  useChildrenGlide(colRef, useReducedMotion(), {
+    enter: true,
+    active: mounted,
+  });
   const [opened, setOpened] = useState<{
     post: FlowDayPost;
     from: DOMRect | null;
@@ -199,7 +209,7 @@ export function FlowPanel(props: {
       }}
     >
       <div className="flow-scroll" ref={scrollRef}>
-        <div className="flow-col">
+        <div className="flow-col" ref={colRef}>
           <header className="flow-mast">
             <StationIcon />
             <b className="flow-mast-name">{t("flow.masthead")}</b>
@@ -226,6 +236,7 @@ export function FlowPanel(props: {
           <FlowStateCard
             state={props.state}
             hasToday={days[0]?.localDate === today}
+            hasIssues={days.length > 0}
             onRefresh={props.onRefresh}
             onTurnOn={props.onTurnOn}
           />
@@ -251,6 +262,9 @@ export function FlowPanel(props: {
           onClosed={() => {
             setOpened(null);
             setClosing(false);
+            // The list is back: the keyboard returns to the panel, not to
+            // the page under it (ADR 0089 slice 6).
+            panelRef.current?.focus({ preventScroll: true });
           }}
           onOpenSource={() => openSource(opened.post.url)}
           {...(props.onAsk !== undefined
@@ -265,6 +279,9 @@ export function FlowPanel(props: {
 function FlowStateCard(props: {
   readonly state: FlowStateView;
   readonly hasToday: boolean;
+  /** Any issue in the list: while one is there to read, a gathering shows
+   *  no placeholder posts over it (owner 2026-12-04). */
+  readonly hasIssues: boolean;
   readonly onRefresh: () => void;
   readonly onTurnOn: () => void;
 }): JSX.Element | null {
@@ -281,7 +298,9 @@ function FlowStateCard(props: {
       </div>
     );
   if (s.gathering !== null)
-    return <FlowGathering gathering={s.gathering} skeleton={!props.hasToday} />;
+    return (
+      <FlowGathering gathering={s.gathering} skeleton={!props.hasIssues} />
+    );
   if (s.failed !== null && !props.hasToday)
     return (
       <div className="flow-state">
@@ -301,9 +320,11 @@ const STAGES = ["queries", "search", "cards", "detail", "word"] as const;
 
 /**
  * An issue being gathered (owner 2026-10-30: it "looks like a draft"): the
- * signal, the step in words, a bar across the five stages, the stages as a
- * tracker, and — before the day has an issue — placeholder posts where the
- * posts will land.
+ * signal, the step in words and a bar across the five stages — one line of
+ * progress since ADR 0089 slice 6 (owner 2026-12-04: the five-step tracker
+ * under the bar said the stage a third time) — and, when there is no issue
+ * to read yet, placeholder posts where the posts will land: with an earlier
+ * issue in the list they pushed it below the fold.
  */
 function FlowGathering(props: {
   readonly gathering: NonNullable<FlowStateView["gathering"]>;
@@ -345,17 +366,6 @@ function FlowGathering(props: {
         >
           <i style={{ width: `${done}%` }} />
         </div>
-        <ol className="flow-gather-steps">
-          {STAGES.map((stage, k) => (
-            <li
-              key={stage}
-              className={k < at ? "is-done" : k === at ? "is-now" : undefined}
-            >
-              <span className="flow-gather-dot" aria-hidden="true" />
-              {t(`flow.step.${stage}` as "flow.step.queries")}
-            </li>
-          ))}
-        </ol>
       </div>
       {props.skeleton && (
         <div className="flow-skeleton" aria-hidden="true">
@@ -652,25 +662,23 @@ function FlowOpened(props: {
     card.style.transition = "";
     card.style.transform = "";
   }, [props.from]);
+  // The opened post takes the keyboard (ADR 0089 slice 6, owner
+  // 2026-12-04): the list it covers hides, and a focus left there fell to
+  // the page, where the composer's turn-end refocus took it and an input
+  // method ate the Escape meant to go back. In the post, the keys scroll the
+  // article and Escape goes back.
+  useEffect(() => {
+    rootRef.current?.focus({ preventScroll: true });
+  }, []);
   return (
-    <div className="flow-open" data-testid="flow-open" ref={rootRef}>
+    <div
+      className="flow-open"
+      data-testid="flow-open"
+      ref={rootRef}
+      tabIndex={-1}
+    >
       <div className="flow-open-bar">
-        <Button variant="quiet" onClick={props.onBack}>
-          <svg
-            viewBox="0 0 16 16"
-            width="14"
-            height="14"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M10 3.5 5.5 8l4.5 4.5" />
-          </svg>
-          {t("flow.back")}
-        </Button>
+        <FlowBack onBack={props.onBack} />
       </div>
       <div className="flow-open-card" ref={cardRef}>
         <FlowPicture post={p} />
@@ -693,6 +701,9 @@ function FlowOpened(props: {
           <FlowArticle text={p.detail} />
           {p.word !== null && <HerWord text={p.word} animate={false} />}
           <div className="flow-open-acts">
+            {/* The end of the article goes back too (owner 2026-12-04): a
+                post read to its end needs no scroll up to leave. */}
+            <FlowBack onBack={props.onBack} />
             {props.onAsk !== undefined && (
               <Button variant="primary" onClick={props.onAsk}>
                 {t("flow.ask")}
@@ -703,6 +714,31 @@ function FlowOpened(props: {
         </div>
       </div>
     </div>
+  );
+}
+
+/** 返回: an arrow and the word. Its arrow's stroke stands 18 px inside the
+ *  button (the quiet button's 14 px and the arrow's own 4), which the CSS
+ *  takes off so the arrow sits on the article's edge line. */
+function FlowBack(props: { readonly onBack: () => void }): JSX.Element {
+  const t = useT();
+  return (
+    <Button variant="quiet" className="flow-back" onClick={props.onBack}>
+      <svg
+        viewBox="0 0 16 16"
+        width="14"
+        height="14"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M10 3.5 5.5 8l4.5 4.5" />
+      </svg>
+      {t("flow.back")}
+    </Button>
   );
 }
 

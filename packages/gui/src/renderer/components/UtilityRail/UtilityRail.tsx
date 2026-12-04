@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
+import { useChildrenGlide } from "../../hooks/useChildrenGlide.js";
 import { useReducedMotion } from "../../hooks/useReducedMotion.js";
 import { CARD_SLIDE_MS } from "./card-motion.js";
 import { DeviceCard } from "./DeviceCard.js";
 import { RepoCard } from "./RepoCard.js";
 import { useRailCardHidden } from "./rail-cards.js";
 import { TraceCard } from "./TraceCard.js";
-import { useRailGlide } from "./useRailGlide.js";
 
 /** The device card through a hide and a return (owner 2026-12-04): it
  *  slides out, and unmounts only after the slide — so its scene stops
@@ -44,7 +44,7 @@ export function UtilityRail(): JSX.Element {
   const repoHidden = useRailCardHidden("repo");
   const device = useDevicePresence(deviceHidden);
   const railRef = useRef<HTMLElement>(null);
-  useRailGlide(railRef, useReducedMotion());
+  useChildrenGlide(railRef, useReducedMotion());
   return (
     <aside ref={railRef} className="utility-rail" data-testid="utility-rail">
       {device.mounted && (

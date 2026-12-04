@@ -79,26 +79,28 @@ describe("FlowPanel", () => {
     expect(onTurnOn).toHaveBeenCalledTimes(1);
   });
 
-  it("gathering: the stage, i of n, the bar and the tracker; placeholders until the day has posts", () => {
+  it("gathering: one line of progress — the stage, i of n, the bar; placeholders only with nothing to read (ADR 0089 slice 6)", () => {
     const { getByText, getByRole, container } = show({
       state: { ...ON, gathering: { stage: "search", i: 3, n: 8 } },
     });
     expect(getByText("Searching 3/8")).toBeTruthy();
     // Search is the second of five stages, three of eight done: 1.375 / 5.
     expect(getByRole("progressbar").getAttribute("aria-valuenow")).toBe("28");
-    expect(
-      [...container.querySelectorAll(".flow-gather-steps li")].map(
-        (li) => li.className,
-      ),
-    ).toEqual(["is-done", "is-now", "", "", ""]);
+    // No tracker under the bar: the line says the stage once.
+    expect(container.querySelector(".flow-gather-steps")).toBeNull();
     expect(container.querySelector(".flow-skeleton")).not.toBeNull();
 
-    // With today's issue already in, a second gathering shows no placeholders.
+    // An earlier issue to read — yesterday's — and none today: still no
+    // placeholders over it.
+    const yesterday = new Date();
+    yesterday.setDate(yesterday.getDate() - 1);
+    const earlier = { ...issue, localDate: localDay(yesterday) };
     const again = show({
       state: { ...ON, gathering: { stage: "word", i: 1, n: 5 } },
-      issues: [issue],
+      issues: [earlier],
     });
     expect(again.container.querySelector(".flow-skeleton")).toBeNull();
+    expect(again.container.querySelector(".flow-gather")).not.toBeNull();
   });
 
   it("a day's posts: the masthead's number, the tab, the post and her word", () => {
@@ -157,6 +159,21 @@ describe("FlowPanel", () => {
     expect(onClose).not.toHaveBeenCalled();
     fireEvent.keyDown(window, { key: "Escape" });
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("an opened post takes the keyboard, its end has its own Back, and going back hands the keyboard to the panel (ADR 0089 slice 6)", async () => {
+    const { getByText, getAllByRole, queryByTestId, getByTestId, container } =
+      show({ state: ON, issues: [issue] });
+    fireEvent.click(getByText("Node.js 24 is out"));
+    const post = getByTestId("flow-open");
+    expect(document.activeElement).toBe(post);
+    // One Back over the article, one at its end.
+    const backs = getAllByRole("button", { name: "Back" });
+    expect(backs).toHaveLength(2);
+    expect(backs[1]?.closest(".flow-open-acts")).not.toBeNull();
+    fireEvent.click(backs[1] as HTMLElement);
+    await waitFor(() => expect(queryByTestId("flow-open")).toBeNull());
+    expect(document.activeElement).toBe(container.querySelector(".flow-panel"));
   });
 
   it("Ask Herta hands the opened post over (§9)", () => {

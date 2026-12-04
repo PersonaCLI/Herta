@@ -2011,7 +2011,7 @@ button.agent-preview {
    2026-12-04: "do not suddenly appear or disappear"): the rail card
    family's slide — 640 ms on the signature curve, the fade leading in and
    trailing out — then the card unmounts (UtilityRail.tsx), and the cards
-   below glide up (useRailGlide.ts). A first mount, the rail arriving, does
+   below glide up (useChildrenGlide.ts). A first mount, the rail arriving, does
    not slide: only a return does (is-returning). */
 .device-card {
   transition:
@@ -9488,69 +9488,6 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
     transform: translateX(100%);
   }
 }
-.flow-gather-steps {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.flow-gather-steps li {
-  position: relative;
-  display: grid;
-  justify-items: center;
-  gap: 6px;
-  font-size: var(--type-caption);
-  color: var(--muted);
-  text-align: center;
-}
-/* The line between one step's dot and the next. */
-.flow-gather-steps li + li::before {
-  content: "";
-  position: absolute;
-  top: 5px;
-  right: 50%;
-  width: 100%;
-  height: 1.5px;
-  background: var(--hairline-strong);
-}
-.flow-gather-steps li.is-done + li::before,
-.flow-gather-steps li.is-done + li.is-now::before {
-  background: var(--banzhuan-led);
-}
-.flow-gather-dot {
-  position: relative;
-  z-index: 1;
-  width: 12px;
-  height: 12px;
-  border: 1.5px solid var(--hairline-strong);
-  border-radius: 50%;
-  background: var(--card-solid);
-  transition:
-    background var(--dur-slow) var(--ease-standard),
-    border-color var(--dur-slow) var(--ease-standard);
-}
-.flow-gather-steps li.is-done {
-  color: var(--muted-strong);
-}
-.flow-gather-steps li.is-done .flow-gather-dot {
-  border-color: var(--banzhuan-led);
-  background: var(--banzhuan-led);
-}
-.flow-gather-steps li.is-now {
-  font-weight: 600;
-  color: var(--ink);
-}
-.flow-gather-steps li.is-now .flow-gather-dot {
-  border-color: var(--banzhuan-led);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--banzhuan-led) 18%, transparent);
-  animation: flow-now var(--loop-shimmer) ease-in-out infinite;
-}
-@keyframes flow-now {
-  50% {
-    box-shadow: 0 0 0 7px color-mix(in srgb, var(--banzhuan-led) 6%, transparent);
-  }
-}
 /* Placeholder posts: a lead and two rows, shimmering. */
 .flow-skeleton {
   display: grid;
@@ -9615,12 +9552,22 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   }
 }
 .flow-open {
+  /* The article's width, read by its card and by the bar above it; and how
+     far 返回's arrow stroke stands inside its button (the quiet button's
+     14 px and the arrow's own 4, measured), taken off where the arrow must
+     sit on an edge line. */
+  --flow-open-w: 680px;
+  --flow-back-inset: 18px;
   position: absolute;
   inset: 0;
   z-index: 2;
   overflow-y: auto;
   background: var(--shell);
   animation: flow-fade var(--dur-base) var(--ease-out) both;
+}
+/* It takes the keyboard when it opens; the focus is not a ring here. */
+.flow-open:focus {
+  outline: none;
 }
 @keyframes flow-fade {
   from {
@@ -9639,17 +9586,25 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
     opacity: 0;
   }
 }
+/* 返回 stands on the article's edge line (ADR 0089 slice 6, owner
+   2026-12-04: "the Back button is far away", then "the back arrow does not
+   align to the page's edge line"): measured in the built app it sat at the
+   panel's left edge, 141 px from the article at 1462 wide, 370 at 1920, 695
+   at 2560. The bar keeps the panel's width, so the article scrolls under
+   all of it; its padding is the card's left edge less the arrow's inset
+   in its button (--flow-back-inset, FlowBack). */
 .flow-open-bar {
   position: sticky;
   top: 0;
   z-index: 2;
   display: flex;
-  padding: 10px 16px;
+  padding: 10px
+    calc(max(24px, (100% - var(--flow-open-w)) / 2) - var(--flow-back-inset));
   background: var(--shell);
   backdrop-filter: var(--blur-thin);
 }
 .flow-open-card {
-  width: min(680px, calc(100% - 48px));
+  width: min(var(--flow-open-w), calc(100% - 48px));
   margin: 6px auto 40px;
   overflow: hidden;
   border-radius: 20px;
@@ -9790,6 +9745,11 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   gap: 8px;
   padding-top: 4px;
 }
+/* The end's 返回: its arrow on the text's edge line, as the top one's is on
+   the card's. */
+.flow-open-acts .flow-back {
+  margin-inline-start: calc(-1 * var(--flow-back-inset));
+}
 .flow-button {
   position: relative;
 }
@@ -9888,7 +9848,6 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   .flow-gather-signal::before,
   .flow-gather-signal::after,
   .flow-gather-bar i::after,
-  .flow-gather-steps li.is-now .flow-gather-dot,
   .flow-skel-pic,
   .flow-skel-thumb,
   .flow-skel-line {

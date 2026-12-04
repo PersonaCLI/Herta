@@ -1014,11 +1014,6 @@ export const en = {
   "flow.stage.detailN": "Reading the sources {i}/{n}",
   "flow.stage.word": "Herta is writing her notes…",
   "flow.stage.wordN": "Herta is writing her notes {i}/{n}",
-  "flow.step.queries": "Queries",
-  "flow.step.search": "Search",
-  "flow.step.cards": "Select",
-  "flow.step.detail": "Read",
-  "flow.step.word": "Notes",
   "flow.failed.title": "This issue could not be prepared",
   "flow.failed.no_key":
     "No DeepSeek key is set. Once one is added in Settings, Flow updates on its own.",

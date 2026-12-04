@@ -24,7 +24,8 @@ import { DUR, EASE, LOOP } from "./motion";
  * - lengths the owner or a user tuned, each with its reason beside it: the
  *   galaxy row's late-weighted entrance, the approval diff's slow linear
  *   close, the piece mask's 280 ms fade, the session-switch entrance and
- *   its attach twin (350 ms, easeOutQuint), the rail cards' 640 ms slide;
+ *   its attach twin (350 ms, easeOutQuint), the rail cards' 640 ms slide
+ *   (the device card's hide and return ride it, owner 2026-12-04);
  * - staggers and small offsets (`calc(var(--i) * 70ms)`, a 30 ms lag), the
  *   tooltip's hover intent, Flow's slow picture drift, and the
  *   reduced-motion fallbacks.
@@ -37,7 +38,7 @@ import { DUR, EASE, LOOP } from "./motion";
  * a curve written as a string. Not counted: `tokens.css`, `motion.ts`, tests,
  * a document's own renderers and the device's 3D scene.
  */
-const CSS_CEILING = 127;
+const CSS_CEILING = 129;
 const CODE_CEILING = 7;
 
 const TIME = /(?<![\w.#-])(?:\d+\.?\d*|\.\d+)m?s\b/g;

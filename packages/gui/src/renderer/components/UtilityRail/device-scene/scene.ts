@@ -89,8 +89,9 @@ export const FLAT_BOX_CSS = { width: 216, height: 270 } as const;
 const DEVICE_HEIGHT_PX = (FLAT_BOX_CSS.height * 934) / 1403;
 /** The rail card's content box at the resting rail width (338 × 330 less
  *  its border): the canvas's own size, which the bundled frost picture
- *  is rendered for (§2.13). The narrow layout's 298 × 298 card stretches
- *  it a little under the blur. */
+ *  is rendered for (§2.13). A card that is shorter (a short window: the
+ *  card gives way, down to 220 px) or narrower (the narrow layout's 298 ×
+ *  298) covers it, cropping, so the device keeps the size it is drawn at. */
 export const CARD_BOX_CSS = { width: 336, height: 328 } as const;
 /** Idle governor (after DeviceGlow / AuraVisual, which breathe at 30): the
  *  loop TICKS at 20 Hz while breathing — every third vsync; its fastest

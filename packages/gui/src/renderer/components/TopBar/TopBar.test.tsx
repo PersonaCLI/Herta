@@ -1,6 +1,7 @@
+import type { RepoContextSnapshot } from "@herta/app-server";
 import { act, fireEvent, screen } from "@testing-library/react";
 import { createRef } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { HertaBridgeProvider } from "../../context/HertaBridgeContext.js";
 import { renderWithLocale } from "../../i18n/test-util.js";
 import {
@@ -8,6 +9,11 @@ import {
   type MockHertaBridge,
 } from "../../ipc/mock-bridge.js";
 import { useShortcut } from "../../lib/shortcut-registry.js";
+import {
+  isRailCardHidden,
+  reloadRailCardsForTest,
+  setRailCardHidden,
+} from "../UtilityRail/rail-cards.js";
 import { TopBar } from "./TopBar.js";
 
 function renderTopBar(
@@ -467,5 +473,82 @@ describe("TopBar — Flow's radio (owner 2026-10-31)", () => {
       ready: false,
       dot: false,
     });
+  });
+});
+
+describe("TopBar hidden rail cards (owner 2026-12-04)", () => {
+  const REPO: RepoContextSnapshot = {
+    root: "E:/repo",
+    prefix: "",
+    gitDir: "E:/repo/.git",
+    branch: "main",
+    detached: false,
+    headShort: "a1b2c3d",
+    upstream: "origin/main",
+    ahead: 0,
+    behind: 0,
+    upstreamGone: false,
+    defaultBranch: "main",
+    inProgress: null,
+    conflicted: [],
+    dirty: [],
+    dirtyTotal: 0,
+    recentSubjects: [],
+    recentCommits: [],
+  } as unknown as RepoContextSnapshot;
+
+  afterEach(() => {
+    window.localStorage.removeItem("herta.railCards.hidden");
+    reloadRailCardsForTest();
+  });
+
+  function inSession(): ReturnType<typeof renderTopBar> {
+    const mock = renderTopBar();
+    act(() => {
+      mock.emitReset({
+        sessionId: "s-1",
+        workspaceRoot: "/r",
+        record: [],
+        overlay: null,
+        title: null,
+        backendWorkspace: "/r",
+        backendWorkspaceIsDefault: true,
+      });
+    });
+    return mock;
+  }
+
+  it("shows no card icon while the cards are shown", () => {
+    inSession();
+    expect(screen.queryByLabelText("Show the device card")).toBeNull();
+    expect(screen.queryByLabelText("Show the repository card")).toBeNull();
+  });
+
+  it("shows the device icon only while its card is hidden, and a click brings the card back", () => {
+    inSession();
+    act(() => setRailCardHidden("device", true));
+    const icon = screen.getByLabelText("Show the device card");
+    fireEvent.click(icon);
+    expect(isRailCardHidden("device")).toBe(false);
+    expect(screen.queryByLabelText("Show the device card")).toBeNull();
+  });
+
+  it("shows the repository icon only while its card is hidden AND the workspace is a repository", () => {
+    const mock = inSession();
+    act(() => setRailCardHidden("repo", true));
+    // No repository: there is no card to bring back.
+    expect(screen.queryByLabelText("Show the repository card")).toBeNull();
+    act(() => {
+      mock.emitRepo({ kind: "repo", workspace: "/r", repo: REPO });
+    });
+    fireEvent.click(screen.getByLabelText("Show the repository card"));
+    expect(isRailCardHidden("repo")).toBe(false);
+    expect(screen.queryByLabelText("Show the repository card")).toBeNull();
+  });
+
+  it("shows no card icon on the connect screen (no session)", () => {
+    renderTopBar();
+    act(() => setRailCardHidden("device", true));
+    expect(screen.queryByLabelText("Show the device card")).toBeNull();
   });
 });

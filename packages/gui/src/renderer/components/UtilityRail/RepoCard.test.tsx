@@ -9,6 +9,11 @@ import { FileViewerPanel } from "../FileViewer/FileViewerPanel.js";
 import { FileViewerProvider } from "../FileViewer/file-viewer-context.js";
 import { CARD_ROW_LEAVE_MS } from "./card-motion.js";
 import { dirtyMark, RepoCard } from "./RepoCard.js";
+import {
+  reloadRailCardsForTest,
+  setRailCardHidden,
+  useRailCardHidden,
+} from "./rail-cards.js";
 import { REPO_FOCUS_REFRESH_MIN_MS } from "./useRepoCard.js";
 
 afterEach(() => {
@@ -647,5 +652,49 @@ describe("RepoCard — a gone upstream (ADR 0058 §7)", () => {
       true,
       true,
     ]);
+  });
+});
+
+describe("RepoCard hidden from its menu (owner 2026-12-04)", () => {
+  function Hideable(): JSX.Element | null {
+    return <RepoCard hidden={useRailCardHidden("repo")} />;
+  }
+
+  afterEach(() => {
+    vi.useRealTimers();
+    window.localStorage.removeItem("herta.railCards.hidden");
+    reloadRailCardsForTest();
+  });
+
+  it("slides out, unmounts after the slide, stops its focus refresh, and slides back in when shown", () => {
+    vi.useFakeTimers();
+    const mock = createMockHertaBridge();
+    const { container } = renderWithLocale(
+      <HertaBridgeProvider bridge={mock.bridge}>
+        <Hideable />
+      </HertaBridgeProvider>,
+      { locale: "zh" },
+    );
+    act(() => {
+      mock.emitReset(SNAPSHOT);
+      mock.emitRepo({ kind: "repo", workspace: "/repo", repo: REPO });
+    });
+    expect(container.querySelector(".repo-card.is-open")).not.toBeNull();
+    act(() => setRailCardHidden("repo", true));
+    // Sliding out: still drawn, no longer open.
+    const card = container.querySelector(".repo-card");
+    expect(card?.classList.contains("is-open")).toBe(false);
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(container.querySelector(".repo-card")).toBeNull();
+    const before = mock.calls.refreshRepo;
+    act(() => {
+      vi.advanceTimersByTime(REPO_FOCUS_REFRESH_MIN_MS + 10);
+      window.dispatchEvent(new Event("focus"));
+    });
+    expect(mock.calls.refreshRepo).toBe(before);
+    act(() => setRailCardHidden("repo", false));
+    expect(container.querySelector(".repo-card.is-open")).not.toBeNull();
   });
 });

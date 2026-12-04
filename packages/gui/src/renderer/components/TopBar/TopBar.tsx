@@ -10,12 +10,18 @@ import { isRepeatClick } from "../../lib/repeat-click.js";
 import { runShortcut, useShortcut } from "../../lib/shortcut-registry.js";
 import { TitleText } from "../TitleText.js";
 import { Tooltip } from "../Tooltip/Tooltip.js";
+import {
+  setRailCardHidden,
+  useRailCardHidden,
+} from "../UtilityRail/rail-cards.js";
 import { IconButton } from "../ui/index.js";
 import {
+  DeviceIcon,
   FlowRadioIcon,
   GlobeIcon,
   NewSessionIcon,
   PanelToggleIcon,
+  RepoIcon,
   SearchIcon,
 } from "./icons.js";
 
@@ -148,6 +154,13 @@ export function TopBar(props: TopBarProps): JSX.Element {
     }),
     shallowEqualObjects,
   );
+  // A rail card the Trailblazer hid stands here as an icon, and only then:
+  // a click brings the card back and the icon leaves (owner 2026-12-04).
+  // The repository's only while the workspace is one — there is a card to
+  // bring back.
+  const isRepo = useSessionSelector((s) => s.repo !== null);
+  const deviceHidden = useRailCardHidden("device") && sessionId !== null;
+  const repoHidden = useRailCardHidden("repo") && sessionId !== null && isRepo;
   return (
     <div className="topbar" data-testid="topbar">
       <Tooltip
@@ -224,8 +237,32 @@ export function TopBar(props: TopBarProps): JSX.Element {
           here, so the bar runs to the window's edge (`.app.is-mac .topbar`).
           A session's page: shown only with one open, on the desktop. */}
       {(props.flow !== undefined ||
+        deviceHidden ||
+        repoHidden ||
         (sessionId !== null && bridge.pageShow !== undefined)) && (
         <span className="topbar-spacer" />
+      )}
+      {deviceHidden && (
+        <Tooltip label={t("topbar.showDevice")} align="end">
+          <IconButton
+            className="sidebar-header-icon rail-card-icon"
+            label={t("topbar.showDevice")}
+            onClick={() => setRailCardHidden("device", false)}
+          >
+            <DeviceIcon />
+          </IconButton>
+        </Tooltip>
+      )}
+      {repoHidden && (
+        <Tooltip label={t("topbar.showRepo")} align="end">
+          <IconButton
+            className="sidebar-header-icon rail-card-icon"
+            label={t("topbar.showRepo")}
+            onClick={() => setRailCardHidden("repo", false)}
+          >
+            <RepoIcon />
+          </IconButton>
+        </Tooltip>
       )}
       {sessionId !== null && bridge.pageShow !== undefined && (
         <Tooltip

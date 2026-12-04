@@ -58,6 +58,33 @@ export function GlobeIcon(): JSX.Element {
   );
 }
 
+/** The device card, hidden (owner 2026-12-04): the device's block and its
+ *  ring. */
+export function DeviceIcon(): JSX.Element {
+  return (
+    <IconSvg dataIcon="device">
+      <g>
+        <rect x="7" y="3.5" width="10" height="17" rx="2.25" />
+        <circle cx="12" cy="8.5" r="1.75" />
+      </g>
+    </IconSvg>
+  );
+}
+
+/** The repository card, hidden (owner 2026-12-04): a branch. */
+export function RepoIcon(): JSX.Element {
+  return (
+    <IconSvg dataIcon="repo">
+      <g>
+        <circle cx="7" cy="5.5" r="2" />
+        <circle cx="7" cy="18.5" r="2" />
+        <circle cx="17" cy="8.5" r="2" />
+        <path d="M7 7.5v9M17 10.5c0 3.5-3 4.5-10 5" />
+      </g>
+    </IconSvg>
+  );
+}
+
 export function NewSessionIcon(): JSX.Element {
   return (
     <IconSvg dataIcon="new-session">

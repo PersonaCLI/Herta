@@ -24,7 +24,7 @@ const OWN: Record<string, number> = {
   // Rows, tabs and list entries: a button that is a line of a list.
   "activity-line": 1,
   "activity-step__fold-head": 1,
-  "card-menu-item": 3, // the card menu's full-bleed rows (owner 2026-09-21)
+  "card-menu-item": 4, // the card menu's full-bleed rows (owner 2026-09-21), the hide row with them
   "card-menu-path": 1,
   "commit-view__path": 2,
   "file-viewer__sheet-tab": 1,

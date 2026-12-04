@@ -398,3 +398,43 @@ describe("CardMenu", () => {
     });
   });
 });
+
+describe("CardMenu hides its card (owner 2026-12-04)", () => {
+  it("the device card's workspace menu ends with the hide row", () => {
+    const onHide = vi.fn();
+    renderWithLocale(
+      <CardMenu
+        cardKind="device"
+        activeWorkspace="/home/u/project"
+        isDefault={false}
+        onSetWorkspace={() => {}}
+        onResetWorkspace={() => {}}
+        onHide={onHide}
+      />,
+    );
+    fireEvent.click(screen.getByLabelText("device card info"));
+    const rows = screen.getAllByRole("button").map((b) => b.textContent);
+    expect(rows[rows.length - 1]).toBe("Hide card");
+    fireEvent.click(screen.getByRole("button", { name: "Hide card" }));
+    expect(onHide).toHaveBeenCalledTimes(1);
+  });
+
+  it("the repository card's menu is its hide row, under its own name", () => {
+    const onHide = vi.fn();
+    renderWithLocale(<CardMenu cardKind="repo" onHide={onHide} />);
+    fireEvent.click(screen.getByLabelText("Repository card menu"));
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Hide card" }));
+    expect(onHide).toHaveBeenCalledTimes(1);
+  });
+
+  it("a device card with no workspace actions says what it is, then offers the hide row", () => {
+    renderWithLocale(<CardMenu cardKind="device" onHide={() => {}} />);
+    fireEvent.click(screen.getByLabelText("device card info"));
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+    expect(screen.getByText(/differential coprocessor/)).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Hide card" }),
+    ).toBeInTheDocument();
+  });
+});

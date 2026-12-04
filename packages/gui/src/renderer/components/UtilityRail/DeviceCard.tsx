@@ -34,6 +34,7 @@ import {
 } from "./device-scene/device-scene-prefs.js";
 import { readFrost, writeFrost } from "./device-scene/frost-store.js";
 import { useIdleMount } from "./device-scene/use-idle-mount.js";
+import { setRailCardHidden } from "./rail-cards.js";
 import { useDragToLift } from "./useDragToLift.js";
 
 const STATE_KEY: Record<BanzhuanDeviceState, MessageKey> = {
@@ -70,7 +71,16 @@ const DEFAULT_FROST: Record<ResolvedTheme, string> = {
   dark: frostNight,
 };
 
-export function DeviceCard(): JSX.Element {
+export function DeviceCard(
+  props: {
+    /** Hidden from its ⋯ menu (owner 2026-12-04): sliding out before it
+     *  unmounts — the rail's card slide. */
+    readonly hiding?: boolean;
+    /** Mounted again after being hidden: it slides in, where a first mount
+     *  (the rail arriving) does not. */
+    readonly returning?: boolean;
+  } = {},
+): JSX.Element {
   const t = useT();
   const state = useDeviceState();
   // Select only the three snapshot fields this card reads, shallow-compared, so
@@ -290,7 +300,9 @@ export function DeviceCard(): JSX.Element {
   };
   return (
     <section
-      className={`device-card${frostShown ? " has-frost" : ""}`}
+      className={`device-card${frostShown ? " has-frost" : ""}${
+        props.hiding === true ? " is-hiding" : ""
+      }${props.returning === true ? " is-returning" : ""}`}
       data-state={state}
       data-scene={sceneState === "flat" ? undefined : sceneState}
       aria-label={t("device.ariaLabel", { state: t(STATE_KEY[state]) })}
@@ -339,6 +351,7 @@ export function DeviceCard(): JSX.Element {
         review={reviewSupported && review !== null ? review : undefined}
         onSetAutoReview={handleSetAutoReview}
         onOpen={refreshMenu}
+        onHide={() => setRailCardHidden("device", true)}
       />
       <button
         type="button"

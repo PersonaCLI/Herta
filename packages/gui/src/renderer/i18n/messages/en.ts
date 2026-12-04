@@ -83,6 +83,8 @@ export const en = {
   "topbar.newSession": "New session",
   "topbar.resolveApprovalFirst": "Resolve the pending approval first",
   "topbar.settings": "Settings",
+  "topbar.showDevice": "Show the device card",
+  "topbar.showRepo": "Show the repository card",
   "session.untitled": "Untitled",
   "session.searchPlaceholder": "Search sessions",
   "session.filterAria": "Filter sessions by title",
@@ -907,6 +909,10 @@ export const en = {
   "card.autoReviewEnable": "Turn on auto-review",
   "card.autoReviewDisable": "Turn off auto-review",
   "card.deviceInfoAria": "device card info",
+  // The device and repository cards can be hidden from their ⋯ menus;
+  // the top bar's icon brings one back (owner 2026-12-04).
+  "card.hide": "Hide card",
+  "card.repoMenuAria": "Repository card menu",
   "card.deviceInfo":
     "The device card represents Brick (the differential coprocessor) — " +
     "Herta's coding execution backend. The ring color and breathing " +

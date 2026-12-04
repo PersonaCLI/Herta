@@ -78,6 +78,8 @@ export const zh = {
   "topbar.newSession": "新建会话",
   "topbar.resolveApprovalFirst": "先处理待批准请求",
   "topbar.settings": "设置",
+  "topbar.showDevice": "显示设备卡片",
+  "topbar.showRepo": "显示仓库卡片",
   "session.untitled": "未命名",
   "session.searchPlaceholder": "搜索会话",
   "session.filterAria": "按标题筛选会话",
@@ -900,6 +902,10 @@ export const zh = {
   "card.autoReviewEnable": "开启自动审核",
   "card.autoReviewDisable": "关闭自动审核",
   "card.deviceInfoAria": "设备卡片信息",
+  // The device and repository cards can be hidden from their ⋯ menus;
+  // the top bar's icon brings one back (owner 2026-12-04).
+  "card.hide": "隐藏卡片",
+  "card.repoMenuAria": "仓库卡片菜单",
   "card.deviceInfo":
     "设备卡片代表板砖（差分协处理器）——黑塔的编码执行后端。光环颜色与呼吸节奏反映后端当前状态（空闲、读取、写入、运行、等待批准等）。",
   "time.justNow": "刚刚",

@@ -20,9 +20,10 @@ import {
 } from "../common/hover-tip.js";
 import { IconButton } from "../ui/index.js";
 
-/** Only the device card remains — the voice card was retired when the tide
- *  wave moved above the composer (glass-wave merge, 2026-07-05). */
-export type CardKind = "device";
+/** The device card and, since the cards can be hidden (owner 2026-12-04),
+ *  the repository card. The voice card was retired when the tide wave moved
+ *  above the composer (glass-wave merge, 2026-07-05). */
+export type CardKind = "device" | "repo";
 
 /** Render a filesystem path with a `<wbr>` break opportunity after each
  *  separator, so a long path wraps at folder boundaries instead of
@@ -138,6 +139,9 @@ export interface CardMenuProps {
    *  it, so a choice made on a card mid-commission shows up without a
    *  remount. */
   readonly onOpen?: () => void;
+  /** Hide this card (owner 2026-12-04): the menu's last row. Its icon then
+   *  stands in the top bar until a click brings the card back. */
+  readonly onHide?: () => void;
 }
 
 export function CardMenu(props: CardMenuProps): JSX.Element {
@@ -264,12 +268,37 @@ export function CardMenu(props: CardMenuProps): JSX.Element {
   // them it stays a static info tooltip.
   const isWorkspaceMenu =
     props.cardKind === "device" && props.onSetWorkspace !== undefined;
+  // The hide row, last in whichever menu the card has.
+  const hideItem =
+    props.onHide !== undefined ? (
+      <button
+        type="button"
+        className="card-menu-item"
+        onClick={() => {
+          setOpen(false);
+          props.onHide?.();
+        }}
+      >
+        {t("card.hide")}
+      </button>
+    ) : null;
   return (
-    <div className="card-menu" ref={rootRef}>
+    <div
+      className={`card-menu${props.cardKind === "repo" ? " card-menu--inline" : ""}`}
+      ref={rootRef}
+    >
       <IconButton
         ref={buttonRef}
+        // 24 px in both cards, its centre 25 px from the card's right edge,
+        // so the device card's ⋯ and the repository card's stand in one
+        // column (owner 2026-12-04).
+        size="sm"
         className="card-menu-button"
-        label={t("card.deviceInfoAria")}
+        label={t(
+          props.cardKind === "repo"
+            ? "card.repoMenuAria"
+            : "card.deviceInfoAria",
+        )}
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
       >
@@ -374,6 +403,30 @@ export function CardMenu(props: CardMenuProps): JSX.Element {
                   {props.errorText}
                 </div>
               )}
+              {hideItem !== null && (
+                <>
+                  <div className="card-menu-divider" />
+                  {hideItem}
+                </>
+              )}
+            </div>
+          ) : hideItem !== null ? (
+            // A card with no workspace actions (the repository card, the
+            // demo's device card): what the card is, then the hide row.
+            <div
+              ref={menuRef}
+              className={`menu card-menu-tooltip card-menu-tooltip--floating${open ? "" : " is-leaving"}`}
+              style={floatStyle}
+              role="menu"
+              onKeyDown={onMenuKey}
+            >
+              {props.cardKind === "device" && (
+                <>
+                  <p className="card-menu-info">{t("card.deviceInfo")}</p>
+                  <div className="card-menu-divider" />
+                </>
+              )}
+              {hideItem}
             </div>
           ) : (
             <div

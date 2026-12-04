@@ -18,7 +18,9 @@ import { hoverTipProps } from "../common/hover-tip.js";
 import { useFileViewerOpen } from "../FileViewer/file-viewer-context.js";
 import { SwapText } from "../Workspace/SwapText.js";
 import { useScrollEdges } from "../Workspace/useScrollEdges.js";
+import { CardMenu } from "./CardMenu.js";
 import { cardRowMotion, rowPhaseClass } from "./card-motion.js";
+import { setRailCardHidden } from "./rail-cards.js";
 import { useRepoCard } from "./useRepoCard.js";
 
 /**
@@ -41,9 +43,12 @@ import { useRepoCard } from "./useRepoCard.js";
  * as commit tabs (ADR 0059); the unpushed ones carry a mark (§5.6); the
  * list's own label opens the full history (ADR 0059 §6).
  */
-export function RepoCard(): JSX.Element | null {
+export function RepoCard(props: {
+  /** Hidden from its ⋯ menu (owner 2026-12-04): slides out, then unmounts. */
+  readonly hidden?: boolean;
+}): JSX.Element | null {
   const t = useT();
-  const { repo, open, settled } = useRepoCard();
+  const { repo, open, settled } = useRepoCard(props.hidden === true);
   const openFile = useFileViewerOpen();
   const { bridge } = useHertaBridge();
   // Rows move on CHANGE, not on the card's own arrival: until the first
@@ -114,6 +119,12 @@ export function RepoCard(): JSX.Element | null {
         <span className="plan-card__count repo-card__count">
           <SwapText text={count} reduced={reduced} />
         </span>
+        {/* Hide the card (owner 2026-12-04): its icon then stands in the
+            top bar until a click brings it back. */}
+        <CardMenu
+          cardKind="repo"
+          onHide={() => setRailCardHidden("repo", true)}
+        />
       </header>
       <div className="repo-card__branch">
         <span

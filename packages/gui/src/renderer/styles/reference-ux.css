@@ -945,8 +945,14 @@ button,
    viewer-open slides, and an unpinned rail shrank with it — the device
    card re-centred its 216px PNG inside a 90px card (2026-09-02). Fixed
    tracks ignore item size, so the pin never widens the track; while the
-   rail overflows its collapsed track it is translated off + faded. */
-.utility-rail{grid-column:2;display:flex;flex-direction:column;gap:20px;min-width:0;width:var(--rail-w)}.device-card{position:relative;border-radius:20px;background:var(--speech-card-bg);border:1px solid var(--speech-border);box-shadow:0 18px 48px var(--speech-shadow),inset 0 1px 0 var(--glass-a82);backdrop-filter:var(--blur-regular);overflow:hidden;height:330px;display:grid;place-items:center}.device-card:before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,var(--glass-a72),var(--glass-a44));pointer-events:none}
+   rail overflows its collapsed track it is translated off + faded.
+   On a short window the device card gives way first (owner 2026-12-04):
+   330px at rest, shrinking before the cards below it do (flex-shrink
+   1000 against their 1), so the repository and trace cards keep their
+   rows whole at 1366x768. It stops at 220px: the scene draws the device
+   180px tall at any card size (scene.ts frameCamera), with 20px kept
+   above and below. */
+.utility-rail{grid-column:2;display:flex;flex-direction:column;gap:20px;min-width:0;width:var(--rail-w)}.device-card{position:relative;border-radius:20px;background:var(--speech-card-bg);border:1px solid var(--speech-border);box-shadow:0 18px 48px var(--speech-shadow),inset 0 1px 0 var(--glass-a82);backdrop-filter:var(--blur-regular);overflow:hidden;flex:0 1000 330px;min-height:220px;display:grid;place-items:center}.device-card:before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,var(--glass-a72),var(--glass-a44));pointer-events:none}
 .agent-preview{position:relative;width:216px;height:270px;z-index:2}.agent-layer{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;user-select:none;pointer-events:none}.agent-shadow{z-index:1;opacity:.85}.agent-device-img{z-index:2}.agent-spill{position:absolute;z-index:3;left:44.56%;top:33.17%;width:41.9%;height:37.1%;transform:translate(-50%,-45%);opacity:.68;pointer-events:none;mix-blend-mode:screen;filter:blur(5px);background:radial-gradient(ellipse 20% 20% at 50% 38%,rgba(230,255,255,.64) 0%,rgba(126,236,255,.48) 42%,rgba(85,156,255,.20) 70%,rgba(85,156,255,0) 100%),radial-gradient(ellipse 42% 42% at 50% 38%,rgba(98,156,255,.54) 0%,rgba(72,133,255,.38) 38%,rgba(80,140,255,.18) 66%,rgba(80,140,255,0) 86%),radial-gradient(ellipse 54% 62% at 50% 44%,rgba(125,190,255,.34) 0%,rgba(95,150,255,.22) 46%,rgba(95,150,255,.08) 72%,rgba(95,150,255,0) 90%);animation:spillBreathe var(--agent-breathe-duration) ease-in-out infinite}.agent-ring{position:absolute;z-index:4;left:44.56%;top:33.17%;width:8.91%;height:7.49%;transform:translate(-50%,-50%);opacity:var(--agent-ring-opacity);animation:ringBreathe var(--agent-breathe-duration) ease-in-out infinite}.agent-ring svg{width:100%;height:100%;display:block;overflow:visible}@keyframes ringBreathe{0%,100%{opacity:.93;transform:translate(-50%,-50%) scale(.997);filter:brightness(.98) saturate(1.03)}50%{opacity:1;transform:translate(-50%,-50%) scale(1.012);filter:brightness(1.10) saturate(1.12)}}@keyframes spillBreathe{0%,100%{opacity:.50;transform:translate(-50%,-45%) scale(.992)}50%{opacity:.66;transform:translate(-50%,-45%) scale(1.012)}}.disclaimer{height:34px;display:flex;align-items:center;justify-content:center;font-size:var(--type-caption);color:var(--muted-2);border-top:1px solid var(--ink-a04);background:var(--strip-bg)}
 /* Morph-flight frost suspension (perf 2026-07-13): the device card's
    backdrop-filter re-samples its backdrop EVERY FRAME while the card is
@@ -959,7 +965,7 @@ button,
 .app:has(.workspace.is-morphing) .device-card {
   backdrop-filter: none;
 }
-@media(max-width:1200px){.app{grid-template-columns:230px 1fr}.sidebar{--sidebar-content-w:176px}.workspace-body{--rail-w:300px;grid-template-columns:minmax(0,1fr) var(--rail-w) 0px;gap:0;--body-pad-top:18px;--body-pad-right:18px;--body-pad-bottom:18px;--body-pad-left:18px}.workspace{margin-right:20px}.workspace-body.viewer-docked{grid-template-columns:minmax(0,1fr) 0px min(var(--viewer-w,420px), calc(100% - 440px))}.assistant-turn{margin-left:0}.status-row{width:90%}.device-card{height:300px}.composer{height:calc(104px + var(--composer-grow,0px))}}
+@media(max-width:1200px){.app{grid-template-columns:230px 1fr}.sidebar{--sidebar-content-w:176px}.workspace-body{--rail-w:300px;grid-template-columns:minmax(0,1fr) var(--rail-w) 0px;gap:0;--body-pad-top:18px;--body-pad-right:18px;--body-pad-bottom:18px;--body-pad-left:18px}.workspace{margin-right:20px}.workspace-body.viewer-docked{grid-template-columns:minmax(0,1fr) 0px min(var(--viewer-w,420px), calc(100% - 440px))}.assistant-turn{margin-left:0}.status-row{width:90%}.device-card{flex-basis:300px}.composer{height:calc(104px + var(--composer-grow,0px))}}
 @media(max-width:900px){.utility-rail{display:none}.workspace-body{grid-template-columns:minmax(0,1fr) 0px 0px}.workspace{margin-right:0}.app{grid-template-columns:210px 1fr}.sidebar{--sidebar-content-w:156px}}
 /* Slice 3 additions — Conversation message rows and bubbles */
 .message-row {
@@ -1922,7 +1928,10 @@ button.message-chip:hover {
   height: 100%;
   z-index: 1;
   pointer-events: none;
-  object-fit: fill;
+  /* cover, not fill: a card shorter or narrower than the box the frost
+     was rendered for (a short window, the narrow layout) crops it and
+     keeps the device its live size, as the scene's camera does. */
+  object-fit: cover;
   transform: scale(1.06);
   filter: blur(8px);
   opacity: 1;
@@ -1998,12 +2007,64 @@ button.agent-preview {
   cursor: grabbing;
 }
 
-/* Slice 3 additions — CardMenu */
+/* The device card hidden from its ⋯ menu and brought back (owner
+   2026-12-04: "do not suddenly appear or disappear"): the rail card
+   family's slide — 640 ms on the signature curve, the fade leading in and
+   trailing out — then the card unmounts (UtilityRail.tsx), and the cards
+   below glide up (useRailGlide.ts). A first mount, the rail arriving, does
+   not slide: only a return does (is-returning). */
+.device-card {
+  transition:
+    transform 640ms var(--ease-signature),
+    opacity var(--dur-slower) var(--ease-standard);
+}
+.device-card.is-hiding {
+  transform: translateX(115%);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    transform 640ms var(--ease-signature),
+    opacity var(--dur-slow) var(--ease-standard);
+}
+@starting-style {
+  .device-card.is-returning {
+    transform: translateX(115%);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .device-card,
+  .device-card.is-hiding {
+    transition: none;
+  }
+}
+/* Slice 3 additions — CardMenu. The ⋯ is 24 px with its centre 25 px from
+   the card's right edge in both cards that have one, so the device card's
+   and the repository card's stand in one column (owner 2026-12-04): here,
+   12 px in from the device card's padding box (and its 1 px border). */
 .card-menu {
   position: absolute;
-  top: 18px;
-  right: 20px;
+  top: 12px;
+  right: 12px;
   z-index: 5;
+}
+/* The repository card's ⋯ sits in its head, after the count (owner
+   2026-12-04: the menu that hides the card): 4 px into the card's 16 px
+   padding, so its centre lands on the device card's; the 4 px above and
+   below keep the head its text's height. */
+.card-menu.card-menu--inline {
+  position: static;
+  align-self: center;
+  margin: -4px -4px -4px 0;
+}
+/* What the device card is, above the hide row in a menu that has no
+   workspace actions (the website's demo). */
+.card-menu-info {
+  margin: 0;
+  padding: 8px 12px;
+  font-size: var(--type-caption);
+  line-height: var(--leading-ui);
+  color: var(--text-3);
 }
 .card-menu-tooltip {
   position: absolute;
@@ -2324,6 +2385,13 @@ button.agent-preview {
    them was an empty 86px gap (platform review 2026-09-23). */
 .app.is-mac.is-fullscreen .topbar {
   padding-left: 20px;
+}
+/* A hidden rail card's icon (owner 2026-12-04) leaves with the rail: the
+   narrow layout shows no rail, so there is no card for it to bring back. */
+@media (max-width: 900px) {
+  .rail-card-icon {
+    display: none;
+  }
 }
 .topbar .sidebar-header-icon {
   -webkit-app-region: no-drag;

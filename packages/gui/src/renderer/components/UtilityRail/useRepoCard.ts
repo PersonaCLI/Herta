@@ -38,8 +38,12 @@ export interface RepoCardState {
  * probe again — the user came back from a terminal or an editor, and that
  * is when a commit made outside the app should already be on the card.
  */
-export function useRepoCard(): RepoCardState {
+export function useRepoCard(hidden = false): RepoCardState {
   const repo = useSessionSelector((s) => s.repo);
+  // Hidden from its ⋯ menu (owner 2026-12-04) is one more way to be closed:
+  // the card slides out as when the workspace stops being a repository, is
+  // dropped after the slide, and stops asking for focus refreshes.
+  const wanted = hidden ? null : repo;
   const sessionId = useSessionSelector((s) => s.sessionId);
   const { bridge } = useHertaBridge();
   const [shown, setShown] = useSessionScoped<RepoContextSnapshot | null>(null);
@@ -47,14 +51,14 @@ export function useRepoCard(): RepoCardState {
   const unmount = useSessionScopedTimer();
 
   useEffect(() => {
-    if (repo !== null) {
+    if (wanted !== null) {
       unmount.clear();
-      setShown(repo);
+      setShown(wanted);
       return;
     }
     setSettled(false);
     unmount.arm(() => setShown(null), CARD_SLIDE_MS + REPO_UNMOUNT_SLACK_MS);
-  }, [repo, unmount, setShown, setSettled]);
+  }, [wanted, unmount, setShown, setSettled]);
 
   // Settled follows what is ON SCREEN (`shown`), one commit behind it: the
   // render that first draws the rows sees `settled` false and lands them
@@ -65,7 +69,7 @@ export function useRepoCard(): RepoCardState {
 
   useEffect(() => {
     const refresh = bridge.refreshRepo;
-    if (refresh === undefined || sessionId === null) return;
+    if (refresh === undefined || sessionId === null || hidden) return;
     let last = 0;
     const onFocus = (): void => {
       const now = Date.now();
@@ -75,7 +79,7 @@ export function useRepoCard(): RepoCardState {
     };
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
-  }, [bridge, sessionId]);
+  }, [bridge, sessionId, hidden]);
 
-  return { repo: shown, open: repo !== null, settled };
+  return { repo: shown, open: wanted !== null, settled };
 }

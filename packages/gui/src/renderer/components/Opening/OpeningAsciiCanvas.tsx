@@ -145,12 +145,14 @@ function createOpeningHost(
     completed = true;
     events.onComplete(dissolveMs);
   };
-  // Until the canvas has a frame of its own, the stage is the first frame's
-  // opaque veil. The overlay behind it is only 88 % opaque (it frosts the
-  // app on purpose once the veil thins), and an empty canvas let the blue
-  // app through: the worker's first paint comes ~0.1–0.2 s after the mount
-  // (owner 2026-09-25). The veil at playback 0 is this colour, fully opaque.
-  stage.style.background = dark ? "rgb(11, 12, 18)" : "rgb(255, 255, 255)";
+  // At night, until the canvas has a frame of its own, the stage is the
+  // first frame's opaque veil: the overlay behind it is translucent (it
+  // frosts the app once the veil thins), and an empty canvas let the app's
+  // gradient through before the worker's first paint, ~0.1–0.2 s after the
+  // mount (owner 2026-09-25). By day there is no veil (ADR 0089 slice 6, the
+  // opening): the opening plays on that frosted gradient from the start, so
+  // the stage stays clear.
+  stage.style.background = dark ? "rgb(11, 12, 18)" : "";
   const markFirstFrame = (frame: OpeningFirstFrame): void => {
     if (firstFrame || disposed) return;
     firstFrame = true;

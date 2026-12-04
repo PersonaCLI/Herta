@@ -47,11 +47,17 @@ export type OpeningContext =
   | CanvasRenderingContext2D
   | OffscreenCanvasRenderingContext2D;
 
-/** The veil at `alpha`. It matches the shell surface it dissolves into
- *  (dark: --shell's 11,12,18, tokens.css night-1; light: white), so the
- *  fade-out is seamless in both themes. */
+/** The veil at `alpha` — at night only. There it is the night shell
+ *  (11,12,18, tokens.css night-1), the colour the window and the boot
+ *  splash paint before it, so the opening opens on what was already there.
+ *  By day there is none (ADR 0089 slice 6, the opening; owner 2026-12-04):
+ *  a white veil flashed brighter than the window for ~0.3 s before the
+ *  first glyph, and the figure now develops on the app's own frosted
+ *  background — the overlay over the body's gradient, the same tones as the
+ *  connect screen it dissolves into. The fill stays a draw (transparent), so
+ *  the cover still creates the canvas's GPU context in the load's shadow. */
 function veilFill(dark: boolean, alpha: number): string {
-  return dark ? `rgba(11, 12, 18, ${alpha})` : `rgba(255, 255, 255, ${alpha})`;
+  return dark ? `rgba(11, 12, 18, ${alpha})` : "rgba(0, 0, 0, 0)";
 }
 
 /**
@@ -261,7 +267,11 @@ export function createOpeningPlayer(
 
       const scale = Math.min(viewW / data.width, viewH / data.height);
       const offsetX = (viewW - data.width * scale) / 2;
-      const offsetY = (viewH - data.height * scale) / 2;
+      // The figure stands on the window's bottom edge (ADR 0089 slice 6,
+      // the opening): the segments' ground runs to their last row, so a
+      // window taller than 16:9 puts its spare height above her, as sky,
+      // and never leaves a blank band under the ground.
+      const offsetY = viewH - data.height * scale;
 
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";

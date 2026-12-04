@@ -58,6 +58,10 @@ function stamp(): void {
   // localStorage just means the old light-flash on dark launches.
   try {
     localStorage.setItem("herta-theme-resolved", r);
+    // The preference too, so a theme that follows the system is resolved
+    // at load against the OS as it is then (index.html), not as it was
+    // when the app last ran.
+    localStorage.setItem("herta-theme-pref", currentPref);
   } catch {
     /* storage unavailable — hint skipped */
   }

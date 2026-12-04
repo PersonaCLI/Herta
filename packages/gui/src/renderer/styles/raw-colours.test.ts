@@ -26,7 +26,7 @@ import { describe, expect, it } from "vitest";
  * the device's 3D scene (`device-scene`), which are content, not interface.
  */
 const CSS_CEILING = 51;
-const CODE_CEILING = 37;
+const CODE_CEILING = 36;
 
 const HEX = /#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})\b/g;
 const FN = /\b(?:rgba?|hsla?)\(/g;

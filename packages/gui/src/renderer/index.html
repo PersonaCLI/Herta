@@ -34,14 +34,24 @@
          NO hint (very first launch, 2026-07-14): the default preference is
          "system", so resolve prefers-color-scheme directly — a dark-OS first
          launch must not flash the light splash. */
+      /* The preference rides beside it (ADR 0089 slice 6, the opening): a
+         theme that follows the system is resolved HERE, at load — the OS
+         may have changed its scheme while the app was closed, and a stale
+         resolved hint played the whole opening in the other theme's veil,
+         a grey wash, until the canvas finished. */
       var hint = null;
+      var pref = null;
+      var osDark = false;
       try {
         hint = localStorage.getItem("herta-theme-resolved");
+        pref = localStorage.getItem("herta-theme-pref");
+        osDark =
+          !!window.matchMedia &&
+          window.matchMedia("(prefers-color-scheme: dark)").matches;
         if (
-          hint === "dark" ||
-          (hint === null &&
-            window.matchMedia &&
-            window.matchMedia("(prefers-color-scheme: dark)").matches)
+          pref === "dark" ||
+          (pref === "system" && osDark) ||
+          (pref === null && (hint === "dark" || (hint === null && osDark)))
         ) {
           document.documentElement.dataset.theme = "dark";
         }

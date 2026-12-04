@@ -73,6 +73,9 @@
   /* ── Component surfaces ────────────────────────────────────────────── */
   --sidebar-bg: var(--surface-sidebar);
   --pill-bg: color-mix(in srgb, var(--surface-raised) 92%, transparent);        /* floating pills (jump chip) */
+  /* The connect label's resting tone, shared by the rising clone and the
+     settled button (night: 72 %, in the night block). */
+  --connect-dim: var(--glass-a55);
   --pill-bg-strong: color-mix(in srgb, var(--surface-raised) 99%, transparent);
   --bubble-user: color-mix(in srgb, var(--surface-own) 94%, transparent);
   --bubble-herta: color-mix(in srgb, var(--surface-raised) 88%, transparent);
@@ -145,6 +148,9 @@
   /* The tide's prism: blue-grey into royal, no hue beyond the palette. */
   --aura-prism-a: var(--slate-400);
   --aura-prism-b: var(--royal-300);
+  /* The connect label's resting tone on the light night button: at 55 %
+     it read 3.5:1; at 72 %, 6.0:1 (ADR 0089 slice 6, the opening). */
+  --connect-dim: var(--glass-a72);
 }
 :root{
   /* Light defaults — mirrored by LIGHT_AURA_PALETTE in aura-gl.ts. */
@@ -2827,7 +2833,7 @@ button.agent-preview {
   place-items: center;
   line-height: 20px;
   transform: translateZ(0);
-  background: var(--glass-a55);
+  background: var(--connect-dim);
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
@@ -3284,7 +3290,11 @@ button.agent-preview {
      Theme-aware since the night-mode bugfix (2026-07-13): the ASCII canvas
      picks light-ink glyphs + a dark veil when <html data-theme="dark"> —
      stamped BEFORE React by the index.html localStorage hint — so var(--shell)
-     is safe to flip here again. */
+     is safe to flip here again.
+     By day the canvas draws no veil over it (ADR 0089 slice 6, the opening;
+     owner 2026-12-04): this frost over the body's gradient IS the day
+     opening's background — the app's own, the same tones as the connect
+     screen — where a white veil had flashed above the window's colour. */
   background: var(--shell);
   backdrop-filter: var(--blur-thick);
 }
@@ -6989,11 +6999,11 @@ button.commit-view__path:hover {
      "resumed from a recorded position" artifact (user 2026-06-17). */
   background: linear-gradient(
     100deg,
-    var(--glass-a55) 0%,
-    var(--glass-a55) 42%,
+    var(--connect-dim) 0%,
+    var(--connect-dim) 42%,
     var(--highlight) 50%,
-    var(--glass-a55) 58%,
-    var(--glass-a55) 100%
+    var(--connect-dim) 58%,
+    var(--connect-dim) 100%
   );
   background-size: 300% 100%;
   background-repeat: no-repeat;

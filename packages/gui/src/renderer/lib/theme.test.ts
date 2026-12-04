@@ -59,6 +59,19 @@ describe("theme controller", () => {
     expect(localStorage.getItem("herta-theme-resolved")).toBe("light");
   });
 
+  it("mirrors the PREFERENCE too: a theme that follows the system is resolved at load, against the OS as it is then (ADR 0089 slice 6, the opening)", () => {
+    const mm = fakeMatchMedia(true);
+    try {
+      applyThemePref("system");
+      expect(localStorage.getItem("herta-theme-pref")).toBe("system");
+      expect(localStorage.getItem("herta-theme-resolved")).toBe("dark");
+      applyThemePref("light");
+      expect(localStorage.getItem("herta-theme-pref")).toBe("light");
+    } finally {
+      mm.restore();
+    }
+  });
+
   it("system resolves via prefers-color-scheme and follows a live OS flip", () => {
     const mm = fakeMatchMedia(true);
     applyThemePref("system");

@@ -448,14 +448,27 @@ describe("OpeningAsciiCanvas on the draw worker (M-opening-3)", () => {
     expect(worker.posted).toEqual([PREPARE]);
   });
 
-  it("keeps the stage the first frame's opaque veil until the worker's first frame (owner 2026-09-25: blue frames)", () => {
-    const { worker, container } = setUp();
+  it("keeps the stage clear by day: the opening plays on the app's own background, never a white flash (ADR 0089 slice 6, the opening)", () => {
+    const { container } = setUp();
     const stage = container.querySelector(
       ".opening-ascii-stage",
     ) as HTMLElement;
-    expect(stage.style.background).toBe("rgb(255, 255, 255)");
-    worker.say({ type: "first-frame", atEpochMs: 1 });
     expect(stage.style.background).toBe("");
+  });
+
+  it("keeps the night stage the first frame's opaque veil until the worker's first frame (owner 2026-09-25: blue frames)", () => {
+    document.documentElement.dataset.theme = "dark";
+    try {
+      const { worker, container } = setUp();
+      const stage = container.querySelector(
+        ".opening-ascii-stage",
+      ) as HTMLElement;
+      expect(stage.style.background).toBe("rgb(11, 12, 18)");
+      worker.say({ type: "first-frame", atEpochMs: 1 });
+      expect(stage.style.background).toBe("");
+    } finally {
+      delete document.documentElement.dataset.theme;
+    }
   });
 
   it("passes on the worker's first frame (with its time) and dissolve, once each", () => {

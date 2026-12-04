@@ -145,7 +145,6 @@ export function WindowSettings(): JSX.Element {
 
   return (
     <>
-      <p className="settings-intro">{t("window.intro")}</p>
       <SettingRow
         title={t("window.theme")}
         description={t("window.themeDesc")}

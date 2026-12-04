@@ -79,7 +79,7 @@ describe("DreamSettings", () => {
       );
       const line = lines[provider] ?? /never/;
       await waitFor(() => expect(view.getByText(line)).toBeTruthy());
-      const toggle = view.getByLabelText("Dream for less");
+      const toggle = view.getByLabelText("Economy mode");
       expect(toggle.getAttribute("aria-checked")).toBe("false");
       fireEvent.click(toggle);
       expect(mock.calls.setDreamConfig.at(-1)).toEqual({ cheaper: true });
@@ -95,7 +95,7 @@ describe("DreamSettings", () => {
       </HertaBridgeProvider>,
     );
     await waitFor(() => expect(old.calls.getDreamConfig).toBe(1));
-    expect(view.queryByLabelText("Dream for less")).toBeNull();
+    expect(view.queryByLabelText("Economy mode")).toBeNull();
   });
 
   it("reflects the persisted value, writes on toggle, shows the restart note", async () => {

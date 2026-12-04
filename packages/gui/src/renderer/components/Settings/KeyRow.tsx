@@ -33,13 +33,23 @@ export interface KeyRowProps {
     | undefined;
   readonly onStatus: (status: DeepSeekKeyStatus) => void;
   readonly onUnverified: (unverified: boolean) => void;
+  /** The field, Save and delete held still from outside: DeepSeek's while a
+   *  turn is in flight (changing the key mid-turn would 401 it). */
+  readonly locked?: boolean;
+  /** The status could not be read: said in place of 检查中…. */
+  readonly statusFailed?: boolean;
+  /** Notes of the caller's own, after the row's: DeepSeek's 请先结束当前回合
+   *  and its unverified save. */
+  readonly notes?: ReactNode;
 }
 
 /**
- * One optional key as one card row: the masked status, the form under the
- * description, the delete link, and the notes a save can leave. The voice
- * pane's two MiniMax keys (ADR 0062 §1.8) and the keys pane's Claude, GPT
- * and Gemini keys (ADR 0088 §20) are each one of these.
+ * One key as one card row: its name and the masked status with the delete
+ * on one line, the description, the field and Save across the row, and the
+ * notes a save can leave. The keys pane's four keys — DeepSeek's among them
+ * since ADR 0089 slice 6 (owner 2026-12-04: one width and one size for all
+ * four) — and the voice pane's two MiniMax keys (ADR 0062 §1.8) are each
+ * one of these.
  */
 export function KeyRow(p: KeyRowProps): JSX.Element {
   const t = useT();
@@ -48,12 +58,12 @@ export function KeyRow(p: KeyRowProps): JSX.Element {
   const [deleting, setDeleting] = useState(false);
   const [failed, setFailed] = useState(false);
   const [rejected, setRejected] = useState(false);
-  const busy = saving || deleting;
+  const busy = saving || deleting || p.locked === true;
   const status = p.status;
 
   const onSave = (): void => {
     const key = draft.trim();
-    if (p.save === undefined || key.length === 0 || saving) return;
+    if (p.save === undefined || key.length === 0 || busy) return;
     setSaving(true);
     setFailed(false);
     setRejected(false);
@@ -74,7 +84,7 @@ export function KeyRow(p: KeyRowProps): JSX.Element {
   };
 
   const onDelete = (): void => {
-    if (p.clear === undefined || deleting) return;
+    if (p.clear === undefined || busy) return;
     setDeleting(true);
     setFailed(false);
     void p
@@ -88,15 +98,18 @@ export function KeyRow(p: KeyRowProps): JSX.Element {
   };
 
   // One card row like every other setting (owner 2026-09-08: a card with a
-  // form hanging under it read as two things). The field lives INSIDE the
-  // row, under the description; the masked status and the delete link sit
-  // in the control column; a note a save leaves stays inside the row too,
-  // so the card group never breaks. The row is a `.settings-row` itself so
-  // it fuses with its neighbours.
+  // form hanging under it read as two things). The status and the delete
+  // stand at the end of the name's line, so the field and Save run the
+  // row's width whatever the status says — one width in every row and
+  // every state (owner 2026-12-04). A note a save leaves stays inside the
+  // row, so the card group never breaks. The row is a `.settings-row`
+  // itself so it fuses with its neighbours.
   const state =
     status === null ? (
       <span className="settings-key-state is-muted">
-        {t("deepseek.checking")}
+        {p.statusFailed === true
+          ? t("deepseek.statusFailed")
+          : t("deepseek.checking")}
       </span>
     ) : status.set && p.refusal !== undefined ? (
       <span className="settings-key-state is-rejected">
@@ -118,22 +131,38 @@ export function KeyRow(p: KeyRowProps): JSX.Element {
   return (
     <div className="settings-row settings-row--key">
       <div className="settings-row-text">
-        <p
-          className={`settings-row-title${
-            p.avatar !== undefined ? " has-avatar" : ""
-          }`}
-        >
-          {p.avatar !== undefined && (
-            <img
-              className="settings-row-avatar"
-              src={p.avatar}
-              alt=""
-              draggable={false}
-            />
-          )}
-          {p.title}
-          {p.help}
-        </p>
+        <div className="settings-key-head">
+          <p
+            className={`settings-row-title${
+              p.avatar !== undefined ? " has-avatar" : ""
+            }`}
+          >
+            {p.avatar !== undefined && (
+              <img
+                className="settings-row-avatar"
+                src={p.avatar}
+                alt=""
+                draggable={false}
+              />
+            )}
+            {p.title}
+            {p.help}
+          </p>
+          <div className="settings-key-control">
+            {state}
+            {status?.set && (
+              <Button
+                variant="danger"
+                size="sm"
+                className="settings-key-delete"
+                disabled={busy}
+                onClick={onDelete}
+              >
+                {deleting ? t("deepseek.deleting") : t("voice.keyDelete")}
+              </Button>
+            )}
+          </div>
+        </div>
         <p className="settings-row-desc">{p.description}</p>
         <div className="settings-key-inline">
           <Field
@@ -177,20 +206,7 @@ export function KeyRow(p: KeyRowProps): JSX.Element {
         {status?.set && !status.encrypted && (
           <p className="settings-note is-inline">{t("deepseek.unencrypted")}</p>
         )}
-      </div>
-      <div className="settings-row-control settings-key-control">
-        {state}
-        {status?.set && (
-          <Button
-            variant="danger"
-            size="sm"
-            className="settings-key-delete is-inline"
-            disabled={busy}
-            onClick={onDelete}
-          >
-            {deleting ? t("deepseek.deleting") : t("voice.keyDelete")}
-          </Button>
-        )}
+        {p.notes}
       </div>
     </div>
   );

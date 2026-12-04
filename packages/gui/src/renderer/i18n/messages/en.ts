@@ -10,7 +10,7 @@ export const en = {
   "nav.window": "Window",
   "nav.update": "Updates",
   "update.intro":
-    "Station firmware, received and installed. New versions download in the background and install automatically on exit.",
+    "New versions download in the background and install automatically on exit.",
   "update.betaLead": "Beta: ",
   "update.betaNotice":
     "still under test — releases may include breaking changes, and past sessions or settings may not fully survive an update.",
@@ -33,7 +33,6 @@ export const en = {
   "nav.group.general": "General",
   "nav.group.herta": "Herta",
   "nav.group.engine": "Engine",
-  "window.intro": "How the window looks and behaves.",
   "window.theme": "Appearance",
   "window.themeDesc": "Light or dark; System follows the operating system.",
   "window.avatar": "Avatar",
@@ -72,8 +71,7 @@ export const en = {
   "settings.loadFailed":
     "Could not load this setting — reopen Settings to retry",
   "language.rowLabel": "Display language",
-  "language.intro":
-    "The interface and the conversation each have their own language.",
+  "language.intro": "The language of buttons, menus and notices.",
   "language.interactionRowLabel": "Interaction language",
   "language.interactionDesc":
     "The language Herta speaks in. Applies to new sessions; English sessions have no voice yet.",
@@ -197,13 +195,13 @@ export const en = {
   "dream.enableDesc": "Dreaming uses your {provider} API quota.",
   // "Dream for less" (ADR 0088 amendment item 30): what it does for the
   // provider the next pass runs on. Applies from the next pass.
-  "dream.cheaper": "Dream for less",
+  "dream.cheaper": "Economy mode",
   "dream.cheaperDescDeepseek":
     "Dreams only in DeepSeek's off-peak hours (outside 01:00–04:00 and 06:00–10:00 UTC on weekdays), at half the price.",
   "dream.cheaperDescGemini":
-    "Each call goes on Gemini's flex tier: half the price, a few minutes per call, tried again later when Gemini is busy.",
+    "Each call uses Gemini's flex tier: half the price, a few minutes per call, retried later when Gemini is busy.",
   "dream.cheaperDescOpenai":
-    "Each call goes in GPT's background mode (done within 2 hours) at 30% off; on this tier OpenAI keeps the request's data for a while.",
+    "Each call uses GPT's background mode (done within 2 hours) at 30% off; in this mode OpenAI keeps the request's data for a while.",
   // A refusal or a suspension ended a pass (ADR 0088 amendment item 28).
   "dream.stoodDownRefusal":
     "{provider} declined a dream request, so that pass stopped. Dreaming is back on DeepSeek Pro until you pick a model again in Models.",
@@ -221,7 +219,7 @@ export const en = {
   // Linux desktop without a keyring the key is a plaintext, owner-only file,
   // and deepseek.unencrypted says so under this line.
   "deepseek.intro":
-    "The API key is stored on this device, encrypted by the OS keychain when one is available. Get one at platform.deepseek.com.",
+    "The API key is stored on this device, encrypted by the OS keychain when one is available.",
   "deepseek.checking": "Checking…",
   "deepseek.statusFailed": "Could not check the key status",
   "deepseek.connected": "Connected",
@@ -230,7 +228,6 @@ export const en = {
   "deepseek.keyAria": "DeepSeek API key",
   "deepseek.save": "Save",
   "deepseek.verifying": "Verifying…",
-  "deepseek.deleteKey": "Delete key",
   "deepseek.deleting": "Deleting…",
   "deepseek.rejected": "DeepSeek rejected that key — check it and try again.",
   "deepseek.busy": "Finish the current turn first",
@@ -240,8 +237,9 @@ export const en = {
     "Stored unencrypted — this device has no secure keychain available.",
   // Settings → API keys (ADR 0088 §20).
   "keys.others":
-    "Optional providers: once a key is saved, Brick can run on their models (Settings → Models). These keys stay on this device too.",
+    "Optional providers: once a key is saved, their models can be chosen in Settings → Models. These keys stay on this device too.",
   "keys.provider.deepseek": "DeepSeek",
+  "keys.desc.deepseek": "Get one at platform.deepseek.com.",
   "keys.provider.anthropic": "Claude",
   "keys.provider.openai": "GPT",
   "keys.provider.gemini": "Gemini",
@@ -256,8 +254,7 @@ export const en = {
   "models.herta": "Herta",
   "models.hertaDesc": "The model used when talking with Herta.",
   "models.prediction": "Composer prediction",
-  "models.predictionDesc":
-    "The model the message box guesses your next line with.",
+  "models.predictionDesc": "The model that predicts your next message.",
   "models.banzhuan": "Brick",
   "models.banzhuanDesc": "The model Brick runs tasks with.",
   "models.dream": "Dream",
@@ -319,7 +316,7 @@ export const en = {
   "banzhuan.legend.delegated": "on the task you gave it",
   "banzhuan.legend.waitingApproval": "held on your approval",
   "banzhuan.legend.succeeded": "finished clean — a green light",
-  "banzhuan.legend.failed": "it failed; the record says why",
+  "banzhuan.legend.failed": "it failed; open the run to see which step",
   // The Coprocessor pane is written in Herta's own hand (owner 2026-09-29:
   // "the banzhuan section copy should be like The Herta's writing") — her
   // written register, not UI chrome: the intro, the row descriptions and the
@@ -337,7 +334,7 @@ export const en = {
     "It runs on bash, and there is none here, so it takes no coding work. Install bash (on Windows, Git for Windows includes one), then restart. Chat is unaffected.",
   "banzhuan.pdfPictures": "Transcribe PDF pictures",
   "banzhuan.pdfPicturesDesc":
-    "When a PDF is attached, a model transcribes its pictures into text, at most 40 calls per document. When off, the pictures are still stored, and it can still look at them. Applies immediately.",
+    "When you attach a PDF, a model first writes its pictures out as text, at most 40 calls a document. Off works too: the pictures stay, and it looks at them itself when it needs to. Applies at once.",
   "approval.title": "Permission request",
   "approval.allow": "Allow",
   "approval.alwaysAllow": "Allow for this task",
@@ -597,8 +594,9 @@ export const en = {
   "activity.page.region": "region",
   "activity.page.openShot": "Enlarge the screenshot of",
   "banzhuan.browserData": "Browser data",
+  // The Coprocessor pane's row, so in Herta's hand (owner 2026-12-04).
   "banzhuan.browserDataDesc":
-    "Sign-ins, cookies and cache in the browser tab. Clearing them signs you and 板砖 out of those sites.",
+    "Sign-ins, cookies and cache in the browser tab. Clear them and you and the Brick both sign in to those sites again.",
   "banzhuan.browserData.clear": "Clear",
   "banzhuan.browserData.confirm": "Confirm clear",
   "banzhuan.browserData.done": "Cleared",

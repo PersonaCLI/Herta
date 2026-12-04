@@ -200,12 +200,10 @@ const WindowIcon = (): JSX.Element => (
  * → 引擎 (the keys, the models, the coding backend; ADR 0088 §21). Every open lands on the first item of
  * the first group.
  *
- * `rows`: the pane's option rows scroll inside a fixed-height pane (its
- * `.settings-rows` list; see `.settings-content.has-rows` in the CSS). Said
- * here, not derived in CSS with `:has(> .settings-rows)`: that rule made
- * every send in the conversation restyle ~400 elements, Settings closed and
- * all — 10–28 ms at 4× CPU, just before the send's first frame (measured
- * 2026-09-24). A test holds this flag to what each pane renders.
+ * Every pane is one height and scrolls as a whole when it is taller (ADR
+ * 0089 slice 6, owner 2026-12-04): there is no per-pane layout flag. The
+ * `rows` flag and its `.has-rows` class, which let a pane's option rows
+ * scroll in a box of their own, are gone.
  */
 const GROUPS = [
   {
@@ -216,21 +214,18 @@ const GROUPS = [
         labelKey: "nav.language" satisfies MessageKey,
         Icon: LanguageIcon,
         Pane: LanguageSettings,
-        rows: false,
       },
       {
         key: "window",
         labelKey: "nav.window" satisfies MessageKey,
         Icon: WindowIcon,
         Pane: WindowSettings,
-        rows: false,
       },
       {
         key: "update",
         labelKey: "nav.update" satisfies MessageKey,
         Icon: UpdateIcon,
         Pane: UpdateSettings,
-        rows: false,
       },
     ],
   },
@@ -242,21 +237,18 @@ const GROUPS = [
         labelKey: "nav.voice" satisfies MessageKey,
         Icon: VolumeIcon,
         Pane: VoiceSettings,
-        rows: true,
       },
       {
         key: "dream",
         labelKey: "nav.dream" satisfies MessageKey,
         Icon: MoonIcon,
         Pane: DreamSettings,
-        rows: false,
       },
       {
         key: "flow",
         labelKey: "nav.flow" satisfies MessageKey,
         Icon: FlowIcon,
         Pane: FlowSettings,
-        rows: true,
       },
     ],
   },
@@ -268,21 +260,18 @@ const GROUPS = [
         labelKey: "nav.keys" satisfies MessageKey,
         Icon: KeyIcon,
         Pane: KeysSettings,
-        rows: true,
       },
       {
         key: "models",
         labelKey: "nav.models" satisfies MessageKey,
         Icon: ModelIcon,
         Pane: ModelSettings,
-        rows: false,
       },
       {
         key: "banzhuan",
         labelKey: "nav.coprocessor" satisfies MessageKey,
         Icon: ChipIcon,
         Pane: BanzhuanSettings,
-        rows: true,
       },
     ],
   },
@@ -514,7 +503,7 @@ export function SettingsModal({
             <KeyCaps id="showShortcuts" decorative />
           </button>
         </nav>
-        <div className={`settings-content${active.rows ? " has-rows" : ""}`}>
+        <div className="settings-content">
           <IconButton
             className="settings-close"
             label={t("settings.closeAria")}

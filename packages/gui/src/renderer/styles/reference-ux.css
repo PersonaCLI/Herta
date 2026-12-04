@@ -7095,8 +7095,19 @@ button.commit-view__path:hover {
      re-running the lab.
      RE-MEASURED 2026-08-17 (ADR 0040 added the 工具契约 row above the demo
      card, live app, CDP, card width 700): zh Coprocessor 591px, EN 630px,
-     every other pane ≤ 506. Floor raised to the new EN tallest. */
-  min-height: 630px;
+     every other pane ≤ 506. Floor raised to the new EN tallest.
+     RE-MEASURED 2026-12-04 (ADR 0089 slice 6, built app, each pane's own
+     height with the floor taken off): EN Coprocessor 719, EN Flow 694, API
+     keys 655, zh Coprocessor 661; the shortest is zh Language at 237. At
+     630 those three panes scrolled their rows in a box at every window size
+     and the Coprocessor's Browser data row never showed. The floor is the
+     tallest again, and it is the ceiling too, both capped by the window
+     (the dialog's 96 px less the card's border): from a 902 px window up
+     no pane scrolls; on a shorter one a taller pane scrolls as a whole —
+     never its rows in a box of their own while the device picture keeps
+     its size (owner 2026-12-04). */
+  min-height: min(720px, calc(100vh - 98px));
+  max-height: min(720px, calc(100vh - 98px));
   padding: 20px 24px;
   position: relative;
   overflow-y: auto;
@@ -7120,46 +7131,7 @@ button.commit-view__path:hover {
   background: var(--ink-a22);
   background-clip: padding-box;
 }
-/* A pane whose option rows scroll (owner 2026-09-06: the Coprocessor pane
-   had grown past the floor with its third row, so the card resized on
-   every switch into it). The pane becomes a column; every child keeps its
-   size except .settings-rows, which gives way and scrolls — with the same
-   slim pill bar as the pane, never the OS bar. Flex items do not collapse
-   margins, so the intro→rows gap is carried by the intro alone. On a
-   short window the floor shrinks with the card and the rows give way
-   first, down to about one row; past that the pane itself scrolls.
-   `.has-rows` is set by SettingsModal from the section's `rows` flag. It
-   was `:has(> .settings-rows)`, and that selector cost every send in the
-   conversation a ~400-element restyle while Settings was not even open
-   (10–28 ms at 4× CPU, 2026-09-24). */
-.settings-content.has-rows {
-  display: flex;
-  flex-direction: column;
-  /* Floor AND ceiling: the pane is exactly the floor (its stretched height
-     was otherwise its own content's, and the rows never had to give way). */
-  min-height: min(630px, calc(100vh - 98px));
-  max-height: min(630px, calc(100vh - 98px));
-}
-.settings-content.has-rows > * { flex: none; }
-.settings-content > .settings-rows {
-  flex: 0 1 auto;
-  min-height: 84px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
 .settings-rows > .settings-row:first-child { margin-top: 0; }
-.settings-rows::-webkit-scrollbar { width: 10px; }
-.settings-rows::-webkit-scrollbar-track { background: transparent; }
-.settings-rows::-webkit-scrollbar-thumb {
-  background: var(--ink-a13);
-  border-radius: 999px;
-  border: 3px solid transparent;
-  background-clip: padding-box;
-}
-.settings-rows::-webkit-scrollbar-thumb:hover {
-  background: var(--ink-a22);
-  background-clip: padding-box;
-}
 .settings-close {
   position: absolute;
   right: 13px;
@@ -7521,19 +7493,8 @@ button.commit-view__path:hover {
   border-radius: 50%;
   flex: none;
 }
-/* ── DeepSeek key section ───────────────────────────────────────────── */
+/* ── Key rows ───────────────────────────────────────────────────────── */
 .settings-key-host { color: var(--ink); }
-.settings-key-status {
-  margin: 0 0 12px;
-  /* DeepSeek's title row (ADR 0088 item 21, amended 2026-12-03): its
-     avatar and name, the status at the trailing edge as on the other
-     providers' rows. */
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.settings-key-status .settings-key-title { margin: 0; }
-.settings-key-status .settings-key-state { margin-left: auto; }
 .settings-key-state {
   display: inline-flex;
   align-items: center;
@@ -7549,40 +7510,46 @@ button.commit-view__path:hover {
   border-radius: 50%;
   background: var(--success);
 }
-.settings-key-form {
-  display: flex;
-  gap: 8px;
-  align-items: stretch;
-}
 /* A key as one card row (the voice pane's two MiniMax keys, owner
-   2026-09-08 — "a card with a form hanging under it is ugly"): the field
-   sits inside the row under the description, compact; the masked status
-   and the delete link stack in the control column; a note a save leaves
-   stays inside the row, so the card group never breaks around it. */
+   2026-09-08 — "a card with a form hanging under it is ugly"; the keys
+   pane's four, DeepSeek's among them, owner 2026-12-04): the name with the
+   masked status and the delete at the end of its line, the description,
+   then the field and Save across the row, so every field is one width
+   whatever its status says; a note a save leaves stays inside the row, so
+   the card group never breaks around it. */
 /* The text column takes the row's width in a key row (its content would
    otherwise size it, and a short description left the second key's field
    a hundred pixels narrower than the first's — measured 387 vs 286). */
 .settings-row--key .settings-row-text { flex: 1 1 auto; }
+.settings-key-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  /* The delete button's height, so a row reads the same with a key and
+     without one. */
+  min-height: 28px;
+  margin-bottom: 2px;
+}
+.settings-key-head .settings-row-title { margin: 0; }
+.settings-key-control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  flex: none;
+}
 .settings-key-inline {
   display: flex;
   gap: 8px;
   align-items: stretch;
   margin-top: 8px;
-  max-width: 420px;
 }
-.settings-key-control {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 6px;
-}
-.settings-key-delete.is-inline { margin: 0;  }
 .settings-note.is-inline { margin-top: 8px; }
 /* The "?" help circle after a row title (owner 2026-09-08: the two MiniMax
    keys' roles wanted a word in place). Hover and keyboard focus open the
    tip through CSS; a click pins it (`.is-open`). The tip floats ABOVE the
-   circle inside the scrolling rows box — the rows above the first key row
-   give it room, and the box's overflow clip is why it does not float
+   circle inside the scrolling pane — the rows above the first key row
+   give it room, and the pane's overflow clip is why it does not float
    below, where the next rows would hide it. */
 .settings-help {
   position: relative;
@@ -7671,10 +7638,6 @@ button.commit-view__path:hover {
 .settings-btn__stack { display: inline-grid; }
 .settings-btn__stack > span { grid-area: 1 / 1; text-align: center; }
 .settings-btn__stack > .is-off { visibility: hidden; }
-.settings-key-delete {
-  margin: 12px 0 0;
-  align-self: center;
-}
 /* ── No-key onboarding card (KeyPrompt) ─────────────────────────────── */
 .keyprompt-card {
   width: 380px;

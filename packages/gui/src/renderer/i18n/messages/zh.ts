@@ -7,8 +7,7 @@ export const zh = {
   "nav.language": "语言",
   "nav.window": "窗口",
   "nav.update": "更新",
-  "update.intro":
-    "空间站固件的接收与安装。新版本会在后台下载，退出时自动安装。",
+  "update.intro": "新版本在后台下载，退出时自动安装。",
   "update.betaLead": "Beta 测试版：",
   "update.betaNotice":
     "目前仍处于测试阶段，版本之间可能出现破坏性改动，更新后历史会话或设置未必能完整保留。",
@@ -31,7 +30,6 @@ export const zh = {
   "nav.group.general": "通用",
   "nav.group.herta": "黑塔",
   "nav.group.engine": "引擎",
-  "window.intro": "窗口的外观与行为。",
   "window.theme": "外观",
   "window.themeDesc": "界面的明暗主题；「跟随系统」随操作系统切换。",
   "window.avatar": "头像",
@@ -68,7 +66,7 @@ export const zh = {
   "settings.dialogAria": "设置",
   "settings.loadFailed": "设置读取失败——重新打开设置以重试",
   "language.rowLabel": "界面语言",
-  "language.intro": "界面与对话的语言分别设置。",
+  "language.intro": "按钮、菜单与提示所用的语言。",
   "language.interactionRowLabel": "对话语言",
   "language.interactionDesc":
     "黑塔交谈所用的语言，仅对新会话生效；英文会话暂无语音。",
@@ -179,13 +177,13 @@ export const zh = {
   "dream.enableDesc": "入梦会消耗 {provider} API 额度。",
   // "Dream for less" (ADR 0088 amendment item 30): what it does for the
   // provider the next pass runs on. Applies from the next pass.
-  "dream.cheaper": "省钱入梦",
+  "dream.cheaper": "经济模式",
   "dream.cheaperDescDeepseek":
-    "只在 DeepSeek 的闲时入梦（工作日 UTC 01:00–04:00、06:00–10:00 以外），费用减半。",
+    "只在 DeepSeek 的低峰时段入梦（工作日 UTC 01:00–04:00、06:00–10:00 以外），费用减半。",
   "dream.cheaperDescGemini":
-    "每次调用走 Gemini 的 flex 档，费用减半，一次要等几分钟；忙时被拒会稍后再试。",
+    "每次调用使用 Gemini 的 flex 档位：费用减半，每次需等待数分钟；繁忙时被拒绝会稍后重试。",
   "dream.cheaperDescOpenai":
-    "每次调用走 GPT 的后台模式（2 小时内完成），省三成；这一档 OpenAI 会暂存请求数据一段时间。",
+    "每次调用使用 GPT 的后台模式（2 小时内完成），费用降低三成；此模式下 OpenAI 会暂存请求数据一段时间。",
   // A refusal or a suspension ended a pass (ADR 0088 amendment item 28).
   "dream.stoodDownRefusal":
     "{provider} 拒绝了一次入梦请求，这一轮已停下。入梦改回 DeepSeek Pro，直到你在「模型」里重新选择。",
@@ -199,8 +197,7 @@ export const zh = {
   // does not.
   "common.couldntSave": "保存失败，请重试。",
   "common.restartToApply": "重启后生效",
-  "deepseek.intro":
-    "API 密钥存储在本机；系统密钥链可用时，由其加密保存。可在 platform.deepseek.com 获取。",
+  "deepseek.intro": "API 密钥存储在本机；系统密钥链可用时，由其加密保存。",
   "deepseek.checking": "检查中…",
   "deepseek.statusFailed": "密钥状态读取失败",
   "deepseek.connected": "已连接",
@@ -209,7 +206,6 @@ export const zh = {
   "deepseek.keyAria": "DeepSeek API 密钥",
   "deepseek.save": "保存",
   "deepseek.verifying": "验证中…",
-  "deepseek.deleteKey": "删除密钥",
   "deepseek.deleting": "删除中…",
   "deepseek.rejected": "DeepSeek 拒绝了该密钥——请检查后重试。",
   "deepseek.busy": "请先结束当前回合",
@@ -219,8 +215,9 @@ export const zh = {
   // Settings → API 密钥 (ADR 0088 §20): Claude's, GPT's and Gemini's keys
   // under DeepSeek's. Optional; each opens its provider's models to 板砖.
   "keys.others":
-    "以下服务商可选：保存密钥后，可在「模型」中让板砖使用它们的模型。密钥同样只存放在本机。",
+    "以下服务商可选：保存密钥后，可在「模型」中选用它们的模型。密钥同样只存放在本机。",
   "keys.provider.deepseek": "DeepSeek",
+  "keys.desc.deepseek": "在 platform.deepseek.com 获取。",
   "keys.provider.anthropic": "Claude",
   "keys.provider.openai": "GPT",
   "keys.provider.gemini": "Gemini",
@@ -234,15 +231,15 @@ export const zh = {
   // next delegation; one row a role, one menu of its models; a model whose
   // provider has no key is shown and not pickable.
   "models.intro":
-    "黑塔的模型从下一条消息起生效，输入预测的从下一次预测起生效，板砖的从下一次委托起生效，入梦的从下一轮入梦起生效。",
+    "黑塔的模型从下一条消息起生效，输入预测的从下一次预测起生效，板砖的从下一次委派起生效，入梦的从下一轮入梦起生效。",
   "models.herta": "大黑塔",
   "models.hertaDesc": "与黑塔交流时使用的模型。",
   "models.prediction": "输入预测",
-  "models.predictionDesc": "输入框猜你下一句时使用的模型。",
+  "models.predictionDesc": "输入框预测你下一句时使用的模型。",
   "models.banzhuan": "板砖",
   "models.banzhuanDesc": "板砖执行任务时使用的模型。",
   "models.dream": "入梦",
-  "models.dreamDesc": "入梦时写下记忆、再审定它的模型。",
+  "models.dreamDesc": "入梦时撰写并审定记忆的模型。",
   "models.aria": "{role}模型",
   "models.needsKey": "需要密钥",
   // The two-level picker and 其他… (ADR 0088 amendment 2026-12-04).
@@ -295,7 +292,7 @@ export const zh = {
   "banzhuan.legend.delegated": "在办你交代的事。",
   "banzhuan.legend.waitingApproval": "卡在你的批准上。",
   "banzhuan.legend.succeeded": "干净收工，亮绿灯。",
-  "banzhuan.legend.failed": "出了错；原因在记录里。",
+  "banzhuan.legend.failed": "出了错；错在哪一步，点开那次运行便知。",
   "banzhuan.intro":
     "差分协处理器，我叫它板砖：代码上的粗活，归它。委派须写全 @板砖，少了 @，它不会动。正面那圈光，是它此刻的状态：",
   "banzhuan.thinking": "思考强度",
@@ -310,10 +307,11 @@ export const zh = {
   "banzhuan.noBashDesc":
     "它靠 bash 干活，这台机器上没有，编码的活接不了。装一个 bash（Windows 上装 Git for Windows 即可，自带），然后重启。聊天不受影响。",
   // 3D device card (ADR 0057). Same register as the rows above: what it is,
-  // the one trade-off, apply semantics.
+  // the one trade-off, apply semantics. In her hand since the owner's
+  // approval of 2026-12-04, as the browser-data line is.
   "banzhuan.pdfPictures": "转写 PDF 图片",
   "banzhuan.pdfPicturesDesc":
-    "附加 PDF 时，调用模型将图片信息转写为文本，每份文档至多 40 次。关闭后图片照常保存，它仍能查看原图。立即生效。",
+    "附上 PDF 时，先让模型把图里的东西写成文字，一份至多 40 次。关了也行：图照样留着，它要看会自己看。立即生效。",
   "approval.title": "请求权限",
   "approval.allow": "同意",
   "approval.alwaysAllow": "任务内同意",
@@ -570,8 +568,9 @@ export const zh = {
   "activity.page.region": "局部",
   "activity.page.openShot": "放大截图",
   "banzhuan.browserData": "浏览器数据",
+  // The Coprocessor pane's row, so in Herta's hand (owner 2026-12-04).
   "banzhuan.browserDataDesc":
-    "浏览器标签页中的登录状态、Cookie 和缓存。清除后，你和板砖在这些网站上的登录都将失效。",
+    "浏览器标签页里的登录、Cookie 和缓存。清掉之后，你和板砖在那些网站上都得重新登录。",
   "banzhuan.browserData.clear": "清除",
   "banzhuan.browserData.confirm": "确认清除",
   "banzhuan.browserData.done": "已清除",

@@ -31,22 +31,36 @@ describe("KeysSettings — Settings → API keys (ADR 0088 §20)", () => {
     await waitFor(() => expect(getAllByText("No key set")).toHaveLength(4));
   });
 
-  it("each provider's key has a title row with its avatar before its name — DeepSeek's too, its status at the trailing edge (ADR 0088 item 21, amended 2026-12-03)", async () => {
+  it("all four keys are one row: its avatar and name, the status at the end of that line, the field and Save under the description — DeepSeek's too (ADR 0089 slice 6, owner 2026-12-04)", async () => {
     const mock = createMockHertaBridge();
-    const { getByLabelText, container } = renderPane(mock);
-    const deepseek = container.querySelector(
-      ".settings-key-status .settings-row-title",
+    const { getByLabelText } = renderPane(mock);
+    const deepseekRow = rowOf(getByLabelText("DeepSeek API key"));
+    const deepseek = deepseekRow.querySelector(
+      ".settings-key-head .settings-row-title",
     );
     expect(deepseek?.textContent).toBe("DeepSeek");
     expect(deepseek?.querySelector("img")?.getAttribute("src")).toContain(
       "llm-avatar-deepseek",
     );
+    expect(deepseekRow.querySelector(".settings-row-desc")?.textContent).toBe(
+      "Get one at platform.deepseek.com.",
+    );
     await waitFor(() =>
       expect(
-        container.querySelector(".settings-key-status .settings-key-state")
+        deepseekRow.querySelector(".settings-key-head .settings-key-state")
           ?.textContent,
       ).toBe("No key set"),
     );
+    // One size: every field and every Save is the compact one.
+    for (const name of ["DeepSeek", "Claude", "GPT", "Gemini"]) {
+      const row = rowOf(getByLabelText(`${name} API key`));
+      expect(row.querySelector(".settings-key-input")?.className).toContain(
+        "field--sm",
+      );
+      expect(row.querySelector(".settings-key-save")?.className).toContain(
+        "btn--sm",
+      );
+    }
     for (const [name, id] of [
       ["Claude", "anthropic"],
       ["GPT", "openai"],

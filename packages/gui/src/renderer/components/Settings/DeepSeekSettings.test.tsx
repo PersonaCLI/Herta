@@ -64,7 +64,7 @@ describe("DeepSeekSettings", () => {
     });
     const { getByText, queryByText } = renderPane(mock);
     await waitFor(() => expect(queryByText(/Connected/)).toBeTruthy());
-    fireEvent.click(getByText("Delete key"));
+    fireEvent.click(getByText("Delete"));
     await waitFor(() => expect(mock.calls.clearDeepSeekKey).toBe(1));
     await waitFor(() => expect(queryByText("No key set")).toBeTruthy());
   });
@@ -83,7 +83,7 @@ describe("DeepSeekSettings", () => {
     });
     const { getByText, queryByText } = renderPane(mock);
     await waitFor(() => expect(queryByText(/Connected/)).toBeTruthy());
-    const del = getByText("Delete key");
+    const del = getByText("Delete");
     fireEvent.click(del);
     // The button now reads "Deleting…" and is disabled — a second click no-ops.
     await waitFor(() => expect(queryByText("Deleting…")).toBeTruthy());
@@ -103,7 +103,7 @@ describe("DeepSeekSettings", () => {
       expect(queryByText("Finish the current turn first")).toBeTruthy(),
     );
     expect((getByText("Save") as HTMLButtonElement).disabled).toBe(true);
-    expect((getByText("Delete key") as HTMLButtonElement).disabled).toBe(true);
+    expect((getByText("Delete") as HTMLButtonElement).disabled).toBe(true);
     expect(
       (getByLabelText("DeepSeek API key") as HTMLInputElement).disabled,
     ).toBe(true);

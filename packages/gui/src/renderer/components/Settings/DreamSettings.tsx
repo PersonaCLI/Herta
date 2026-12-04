@@ -35,7 +35,7 @@ export function DreamSettings(): JSX.Element {
   // Whose quota the next pass uses, and a stand-down in force (ADR 0088
   // amendment items 23, 28): main says both on a read.
   const [provider, setProvider] = useState<ProviderId>("deepseek");
-  // "Dream for less" (item 30): null until main says, so a bridge from
+  // Economy mode, once "Dream for less" (item 30): null until main says, so a bridge from
   // before it shows no row.
   const [cheaper, setCheaper] = useState<boolean | null>(null);
   const [cheaperFailed, setCheaperFailed] = useState(false);

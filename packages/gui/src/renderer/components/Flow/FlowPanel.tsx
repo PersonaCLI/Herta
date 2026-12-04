@@ -77,7 +77,11 @@ export function FlowPanel(props: {
   });
   const [opened, setOpened] = useState<{
     post: FlowDayPost;
-    from: DOMRect | null;
+    /** The post's card in the list, read where it is at each end of the
+     *  morph: a rectangle kept from the opening went stale when the window
+     *  was resized while the post was read, and the way back shrank toward
+     *  where the card had been (owner 2026-12-04). */
+    source: HTMLElement | null;
   } | null>(null);
   // Going back plays out before the post unmounts: it shrinks into its card
   // while the list returns (owner 2026-10-30: back "suddenly changed").
@@ -247,7 +251,7 @@ export function FlowPanel(props: {
               name={dayName(d.localDate)}
               date={dateText(d.localDate)}
               typing={typing}
-              onOpen={(post, from) => setOpened({ post, from })}
+              onOpen={(post, source) => setOpened({ post, source })}
             />
           ))}
           {days.length > 0 && <p className="flow-end">{t("flow.end")}</p>}
@@ -256,7 +260,7 @@ export function FlowPanel(props: {
       {opened !== null && (
         <FlowOpened
           post={opened.post}
-          from={opened.from}
+          source={opened.source}
           closing={closing}
           onBack={() => setClosing(true)}
           onClosed={() => {
@@ -397,7 +401,7 @@ function FlowDaySection(props: {
   readonly name: string;
   readonly date: string;
   readonly typing: string | null;
-  readonly onOpen: (post: FlowDayPost, from: DOMRect | null) => void;
+  readonly onOpen: (post: FlowDayPost, source: HTMLElement | null) => void;
 }): JSX.Element {
   const t = useT();
   const [lead, ...rest] = props.day.posts;
@@ -450,12 +454,11 @@ function FlowPost(props: {
   readonly lead: boolean;
   readonly typeWord: boolean;
   readonly when: string;
-  readonly onOpen: (post: FlowDayPost, from: DOMRect | null) => void;
+  readonly onOpen: (post: FlowDayPost, source: HTMLElement | null) => void;
 }): JSX.Element {
   const ref = useRef<HTMLDivElement | null>(null);
   const p = props.post;
-  const open = (): void =>
-    props.onOpen(p, ref.current?.getBoundingClientRect() ?? null);
+  const open = (): void => props.onOpen(p, ref.current);
   const meta = (
     <div className="flow-post-meta">
       <SiteMark site={p.site} />
@@ -598,10 +601,15 @@ function HerWord(props: {
 }
 
 /** A post opened in place: it grows from its card (§3) into the full view,
- *  and on the way back shrinks into it again while the page fades. */
+ *  and on the way back shrinks into it again while the page fades. The card
+ *  is read where it is at each end — the list under the post is hidden, not
+ *  removed, so a window resized while the post was read moves it, and the
+ *  way back follows (owner 2026-12-04: "the fade-out will shift to right
+ *  bottom direction"). A card no longer in the list closes at once, as
+ *  reduced motion does. */
 function FlowOpened(props: {
   readonly post: FlowDayPost;
-  readonly from: DOMRect | null;
+  readonly source: HTMLElement | null;
   readonly closing: boolean;
   readonly onBack: () => void;
   readonly onClosed: () => void;
@@ -620,7 +628,10 @@ function FlowOpened(props: {
     if (!props.closing) return;
     const root = rootRef.current;
     const card = cardRef.current;
-    const from = props.from;
+    const from =
+      props.source?.isConnected === true
+        ? props.source.getBoundingClientRect()
+        : null;
     const reduced =
       typeof matchMedia === "function" &&
       matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -646,10 +657,10 @@ function FlowOpened(props: {
     card.style.opacity = "0.4";
     const id = window.setTimeout(onClosed, afterMotion(DUR.slow));
     return () => window.clearTimeout(id);
-  }, [props.closing, props.from]);
+  }, [props.closing, props.source]);
   useLayoutEffect(() => {
     const card = cardRef.current;
-    const from = props.from;
+    const from = props.source?.getBoundingClientRect() ?? null;
     const reduced =
       typeof matchMedia === "function" &&
       matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -661,7 +672,7 @@ function FlowOpened(props: {
     void card.offsetWidth;
     card.style.transition = "";
     card.style.transform = "";
-  }, [props.from]);
+  }, [props.source]);
   // The opened post takes the keyboard (ADR 0089 slice 6, owner
   // 2026-12-04): the list it covers hides, and a focus left there fell to
   // the page, where the composer's turn-end refocus took it and an input

@@ -176,6 +176,45 @@ describe("FlowPanel", () => {
     expect(document.activeElement).toBe(container.querySelector(".flow-panel"));
   });
 
+  it("the way back shrinks toward the card where it is now, not where it was when the post opened (a resize in between, owner 2026-12-04)", () => {
+    const { getByText, getByTestId, container } = show({
+      state: ON,
+      issues: [issue],
+    });
+    const source = container.querySelector(".flow-post") as HTMLElement;
+    const rectAt = (left: number, top: number, width: number, height: number) =>
+      ({
+        left,
+        top,
+        width,
+        height,
+        right: left + width,
+        bottom: top + height,
+        x: left,
+        y: top,
+        toJSON: () => ({}),
+      }) as DOMRect;
+    let where = rectAt(500, 200, 560, 400);
+    Object.defineProperty(source, "getBoundingClientRect", {
+      configurable: true,
+      value: () => where,
+    });
+    fireEvent.click(getByText("Node.js 24 is out"));
+    const card = getByTestId("flow-open").querySelector(
+      ".flow-open-card",
+    ) as HTMLElement;
+    Object.defineProperty(card, "getBoundingClientRect", {
+      configurable: true,
+      value: () => rectAt(300, 60, 680, 900),
+    });
+    // The window shrinks while the post is read: the card moved left and up.
+    where = rectAt(200, 150, 560, 400);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(card.style.transform).toBe(
+      `translate(${200 - 300}px, ${150 - 60}px) scale(${560 / 680})`,
+    );
+  });
+
   it("Ask Herta hands the opened post over (§9)", () => {
     const onAsk = vi.fn();
     const { getByText } = show({ state: ON, issues: [issue], onAsk });

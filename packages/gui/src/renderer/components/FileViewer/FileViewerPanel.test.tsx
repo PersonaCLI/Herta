@@ -698,10 +698,10 @@ describe("FileViewerPanel (ADR 0050)", () => {
     const band = screen
       .getByTestId("file-viewer")
       .querySelector(".file-viewer__anchor") as HTMLElement;
-    // Lines 2-3 at the jsdom fallback line height (19.2px): one line down,
+    // Lines 2-3 at the jsdom fallback line height (18.6px): one line down,
     // two lines tall.
-    expect(Number.parseFloat(band.style.top)).toBeCloseTo(19.2, 1);
-    expect(Number.parseFloat(band.style.height)).toBeCloseTo(38.4, 1);
+    expect(Number.parseFloat(band.style.top)).toBeCloseTo(18.6, 1);
+    expect(Number.parseFloat(band.style.height)).toBeCloseTo(37.2, 1);
   });
 
   it("Escape closes; a session SWITCH closes too (the transient-state boundary)", async () => {

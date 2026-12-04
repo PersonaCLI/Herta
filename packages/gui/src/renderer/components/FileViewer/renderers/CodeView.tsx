@@ -40,8 +40,8 @@ import { viewerHighlighter } from "./highlighter.js";
 export const MAX_RENDER_LINES = 8_000;
 
 /** Fallback line height when the computed style is unreadable (jsdom) —
- *  the CSS pins 12px × 1.6. */
-const FALLBACK_LINE_H = 19.2;
+ *  the CSS pins 12px × 1.55 (--type-caption, --leading-code). */
+const FALLBACK_LINE_H = 18.6;
 
 /** Main-thread budget of one turn of the progressive adoption — the time
  *  spent sanitizing before the turn yields; the chunk's layout follows in

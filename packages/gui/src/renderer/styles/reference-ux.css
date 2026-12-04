@@ -212,9 +212,17 @@ body{
   display:grid;
   place-items:center;
   color:var(--ink);
-  font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  font-family:var(--font-ui);
   background:var(--app-bg);
   overflow:hidden;
+}
+/* A control takes the interface's font, not the browser's own control font
+   (which left a button's Chinese to whatever the machine falls back to). */
+button,
+input,
+select,
+textarea{
+  font-family:inherit;
 }
 body:before{
   content:"";
@@ -337,14 +345,14 @@ button,
      The collapse pins children to THIS width (see below) so text never
      re-wraps while the column animates. */
   --sidebar-content-w: 222px;
-  margin:0 0 18px 18px;
+  margin:0 0 20px 20px;
   /* Asymmetric bottom: the top keeps its breathing room, but the bottom is
      tighter so the pinned Settings footer sits near the card edge instead of
      floating well above it (user 2026-06-20). */
-  padding:26px 18px 13px;
+  padding:24px 20px 12px;
   background:var(--sidebar-bg);
   border:1px solid var(--ink-a06);
-  border-radius:16px;
+  border-radius:20px;
   box-shadow: 0 8px 24px color-mix(in srgb, var(--shade) 8%, transparent);
   min-width: 0;
   /* Flex column: a fixed search header, the scrolling session list
@@ -406,14 +414,14 @@ button,
   flex: none;
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 12px;
   margin-top: 4px;
   padding: 10px 12px;
   border: none;
   border-radius: 10px;
   background: transparent;
   color: var(--ink-2);
-  font-size: 15px;
+  font-size: var(--type-reading);
   text-align: left;
   cursor: pointer;
   transition: background var(--dur-fast) var(--ease-standard);
@@ -480,12 +488,12 @@ button,
   box-shadow: none;
 }
 .side-top,.side-brand,.input-icons,.nav-row,.project-row,.profile-row{display:flex;align-items:center}
-.side-top{justify-content:space-between;margin-bottom:58px}
+.side-top{justify-content:space-between;margin-bottom:64px}
 .side-tools{display:flex;gap:20px}
 .icon{width:22px;height:22px;color:var(--ink-2);opacity:.78}
-.side-brand{gap:12px;margin-bottom:24px;font-size:15px}
-.spark{width:19px;height:19px;border:1px solid var(--ink-a15);border-radius:999px;display:grid;place-items:center;font-size:11px;color:var(--text-2);background:var(--glass-a44)}
-.section{margin:24px 0 0}.section-title{margin:0 0 10px;font-size:12px;color:var(--muted-2)}.chat-item{height:34px;display:flex;align-items:center;padding:0 12px;border-radius:8px;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.chat-item.active{background:var(--ink-a06)}
+.side-brand{gap:12px;margin-bottom:24px;font-size:var(--type-reading)}
+.spark{width:19px;height:19px;border:1px solid var(--ink-a15);border-radius:999px;display:grid;place-items:center;font-size:var(--type-micro);color:var(--text-2);background:var(--glass-a44)}
+.section{margin:24px 0 0}.section-title{margin:0 0 10px;font-size:var(--type-caption);color:var(--muted-2)}.chat-item{height:34px;display:flex;align-items:center;padding:0 12px;border-radius:10px;font-size:var(--type-reading);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.chat-item.active{background:var(--ink-a06)}
 .workspace{
   /* Positioning context for the morph overlay. Seamless: no card chrome —
      the shell is the canvas (2026-06-12 seamless-workbench). */
@@ -717,7 +725,7 @@ button,
   background: var(--pill-bg);
   color: var(--muted-strong);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--type-caption);
   cursor: pointer;
   box-shadow: var(--shadow-3);
   backdrop-filter: var(--blur-thin);
@@ -743,7 +751,7 @@ button,
   outline-offset: 1px;
 }
 .jump-to-latest__arrow {
-  font-size: 12px;
+  font-size: var(--type-caption);
   line-height: 1;
 }
 /* Load-earlier paging row (long sessions, 2026-07-12): sits at the TOP of
@@ -751,14 +759,14 @@ button,
    history it extends), quiet until hovered. */
 .load-earlier {
   display: block;
-  margin: 2px auto 18px;
-  padding: 5px 14px;
+  margin: 2px auto 20px;
+  padding: 4px 14px;
   border: 1px solid var(--hairline);
   border-radius: 999px;
   background: var(--glass-a60);
   color: var(--muted);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--type-caption);
   cursor: pointer;
   transition:
     background var(--dur-fast) var(--ease-standard),
@@ -767,7 +775,7 @@ button,
 /* Its mirror at the BOTTOM of a window that stands away from the live end
    (a far jump): the room goes above it instead. */
 .load-earlier.load-later {
-  margin: 18px auto 2px;
+  margin: 20px auto 2px;
 }
 .load-earlier:hover {
   background: var(--pill-bg);
@@ -892,7 +900,7 @@ button,
 .topic-rail__tick:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
-  border-radius: 4px;
+  border-radius: 6px;
 }
 /* The hovered topic's label: title + anchoring user message, floating beside
    the rail at the hovered tick's height (`top` is inline, transitioned so
@@ -911,9 +919,9 @@ button,
   position: absolute;
   left: 52px;
   max-width: 250px;
-  padding: 7px 11px;
+  padding: 8px 12px;
   border: 1px solid var(--ink-a14);
-  border-radius: 9px;
+  border-radius: 10px;
   background: var(--surface-pop);
   box-shadow: var(--shadow-3);
   pointer-events: none;
@@ -930,7 +938,7 @@ button,
 }
 .topic-rail__card-title {
   margin: 0 0 2px;
-  font-size: 12px;
+  font-size: var(--type-caption);
   font-weight: 600;
   color: var(--ink);
   overflow: hidden;
@@ -939,7 +947,7 @@ button,
 }
 .topic-rail__card-preview {
   margin: 0;
-  font-size: 11.5px;
+  font-size: var(--type-caption);
   color: var(--muted-3);
   overflow: hidden;
   white-space: nowrap;
@@ -972,17 +980,17 @@ button,
   }
 }
 .avatar-glow{width:45px;height:45px;border-radius:50%;display:grid;place-items:center;background:var(--glass-a55);border:1px solid var(--ink-a07);box-shadow:var(--shadow-2);color:var(--ink);font-size:18px}.avatar-glow::before{content:"♡";transform:translateY(-1px)}
-.user-turn{display:flex;justify-content:flex-end;gap:14px;margin:0 0 26px}.user-bubble{max-width:430px;padding:15px 18px 13px;border-radius:18px;background:var(--bubble-user);box-shadow:inset 0 1px 0 var(--glass-a62);font-size:15px;line-height:1.42}.time{display:block;margin-top:7px;font-size:12px;color:var(--muted-3);text-align:right}.user-avatar{width:42px;height:42px;border-radius:999px;display:grid;place-items:center;background:var(--glass-a50);border:1px solid var(--ink-a06);color:var(--ink);align-self:center}.assistant-turn{display:grid;grid-template-columns:50px minmax(280px,440px);gap:18px;margin:22px 0 34px 34px}.assistant-card{padding:20px 24px 16px;border-radius:18px;border:1px solid var(--ink-a10);background:var(--glass-a62);box-shadow:var(--shadow-2),inset 0 1px 0 var(--glass-a72);font-size:16px;line-height:1.62}.assistant-card p{margin:0 0 6px}.assistant-card .time{text-align:left;margin-top:10px}.second-user{margin-top:8px;margin-right:0}.second-assistant{margin-top:14px;margin-left:34px}
-.status-row{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:14px;width:78%;margin:6px auto 26px;color:var(--muted-2);font-size:15px;letter-spacing:.16em}.status-row:before,.status-row:after{content:"";height:1px;background:var(--ink-a11)}.status-core{display:flex;gap:12px;align-items:center;white-space:nowrap}.transfer-icon{width:24px;height:24px;object-fit:contain;opacity:.68;filter:grayscale(1) brightness(.82);letter-spacing:0}.transfer-text{letter-spacing:.16em}
-.composer{height:calc(78px + var(--composer-grow,0px));margin-bottom:0;border-radius:18px;border:1px solid var(--hairline);background:var(--composer-bg);box-shadow:0 2px 8px color-mix(in srgb,var(--shade) 10%,transparent),inset 0 1px 0 var(--glass-a78);padding:0 18px 0 22px;display:flex;align-items:center;justify-content:space-between}.placeholder{font-size:16px;color:var(--muted-4)}.send{width:42px;height:42px;border:0;border-radius:50%;display:grid;place-items:center;background:var(--control-off);color:white;font-size:22px;line-height:1;cursor:default}
+.user-turn{display:flex;justify-content:flex-end;gap:14px;margin:0 0 24px}.user-bubble{max-width:430px;padding:16px 20px 12px;border-radius:20px;background:var(--bubble-user);box-shadow:inset 0 1px 0 var(--glass-a62);font-size:var(--type-reading);line-height:var(--leading-reading)}.time{display:block;margin-top:8px;font-size:var(--type-caption);color:var(--muted-3);text-align:right}.user-avatar{width:42px;height:42px;border-radius:999px;display:grid;place-items:center;background:var(--glass-a50);border:1px solid var(--ink-a06);color:var(--ink);align-self:center}.assistant-turn{display:grid;grid-template-columns:50px minmax(280px,440px);gap:20px;margin:24px 0 32px 32px}.assistant-card{padding:20px 24px 16px;border-radius:20px;border:1px solid var(--ink-a10);background:var(--glass-a62);box-shadow:var(--shadow-2),inset 0 1px 0 var(--glass-a72);font-size:var(--type-reading);line-height:var(--leading-reading)}.assistant-card p{margin:0 0 6px}.assistant-card .time{text-align:left;margin-top:10px}.second-user{margin-top:8px;margin-right:0}.second-assistant{margin-top:14px;margin-left:32px}
+.status-row{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:14px;width:78%;margin:6px auto 24px;color:var(--muted-2);font-size:var(--type-reading);letter-spacing:.16em}.status-row:before,.status-row:after{content:"";height:1px;background:var(--ink-a11)}.status-core{display:flex;gap:12px;align-items:center;white-space:nowrap}.transfer-icon{width:24px;height:24px;object-fit:contain;opacity:.68;filter:grayscale(1) brightness(.82);letter-spacing:0}.transfer-text{letter-spacing:.16em}
+.composer{height:calc(78px + var(--composer-grow,0px));margin-bottom:0;border-radius:20px;border:1px solid var(--hairline);background:var(--composer-bg);box-shadow:0 2px 8px color-mix(in srgb,var(--shade) 10%,transparent),inset 0 1px 0 var(--glass-a78);padding:0 20px 0 24px;display:flex;align-items:center;justify-content:space-between}.placeholder{font-size:var(--type-reading);color:var(--muted-4)}.send{width:42px;height:42px;border:0;border-radius:50%;display:grid;place-items:center;background:var(--control-off);color:white;font-size:22px;line-height:1;cursor:default}
 /* The rail's box is PINNED at the resting track width (--rail-w on
    .workspace-body): its track animates to 0 for the disconnect and
    viewer-open slides, and an unpinned rail shrank with it — the device
    card re-centred its 216px PNG inside a 90px card (2026-09-02). Fixed
    tracks ignore item size, so the pin never widens the track; while the
    rail overflows its collapsed track it is translated off + faded. */
-.utility-rail{grid-column:2;display:flex;flex-direction:column;gap:20px;min-width:0;width:var(--rail-w)}.device-card{position:relative;border-radius:18px;background:var(--speech-card-bg);border:1px solid var(--speech-border);box-shadow:0 18px 48px var(--speech-shadow),inset 0 1px 0 var(--glass-a82);backdrop-filter:var(--blur-regular);overflow:hidden;height:330px;display:grid;place-items:center}.device-card:before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,var(--glass-a72),var(--glass-a44));pointer-events:none}
-.agent-preview{position:relative;width:216px;height:270px;z-index:2}.agent-layer{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;user-select:none;pointer-events:none}.agent-shadow{z-index:1;opacity:.85}.agent-device-img{z-index:2}.agent-spill{position:absolute;z-index:3;left:44.56%;top:33.17%;width:41.9%;height:37.1%;transform:translate(-50%,-45%);opacity:.68;pointer-events:none;mix-blend-mode:screen;filter:blur(5px);background:radial-gradient(ellipse 20% 20% at 50% 38%,rgba(230,255,255,.64) 0%,rgba(126,236,255,.48) 42%,rgba(85,156,255,.20) 70%,rgba(85,156,255,0) 100%),radial-gradient(ellipse 42% 42% at 50% 38%,rgba(98,156,255,.54) 0%,rgba(72,133,255,.38) 38%,rgba(80,140,255,.18) 66%,rgba(80,140,255,0) 86%),radial-gradient(ellipse 54% 62% at 50% 44%,rgba(125,190,255,.34) 0%,rgba(95,150,255,.22) 46%,rgba(95,150,255,.08) 72%,rgba(95,150,255,0) 90%);animation:spillBreathe var(--agent-breathe-duration) ease-in-out infinite}.agent-ring{position:absolute;z-index:4;left:44.56%;top:33.17%;width:8.91%;height:7.49%;transform:translate(-50%,-50%);opacity:var(--agent-ring-opacity);animation:ringBreathe var(--agent-breathe-duration) ease-in-out infinite}.agent-ring svg{width:100%;height:100%;display:block;overflow:visible}@keyframes ringBreathe{0%,100%{opacity:.93;transform:translate(-50%,-50%) scale(.997);filter:brightness(.98) saturate(1.03)}50%{opacity:1;transform:translate(-50%,-50%) scale(1.012);filter:brightness(1.10) saturate(1.12)}}@keyframes spillBreathe{0%,100%{opacity:.50;transform:translate(-50%,-45%) scale(.992)}50%{opacity:.66;transform:translate(-50%,-45%) scale(1.012)}}.disclaimer{height:34px;display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--muted-2);border-top:1px solid var(--ink-a04);background:var(--strip-bg)}
+.utility-rail{grid-column:2;display:flex;flex-direction:column;gap:20px;min-width:0;width:var(--rail-w)}.device-card{position:relative;border-radius:20px;background:var(--speech-card-bg);border:1px solid var(--speech-border);box-shadow:0 18px 48px var(--speech-shadow),inset 0 1px 0 var(--glass-a82);backdrop-filter:var(--blur-regular);overflow:hidden;height:330px;display:grid;place-items:center}.device-card:before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,var(--glass-a72),var(--glass-a44));pointer-events:none}
+.agent-preview{position:relative;width:216px;height:270px;z-index:2}.agent-layer{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;user-select:none;pointer-events:none}.agent-shadow{z-index:1;opacity:.85}.agent-device-img{z-index:2}.agent-spill{position:absolute;z-index:3;left:44.56%;top:33.17%;width:41.9%;height:37.1%;transform:translate(-50%,-45%);opacity:.68;pointer-events:none;mix-blend-mode:screen;filter:blur(5px);background:radial-gradient(ellipse 20% 20% at 50% 38%,rgba(230,255,255,.64) 0%,rgba(126,236,255,.48) 42%,rgba(85,156,255,.20) 70%,rgba(85,156,255,0) 100%),radial-gradient(ellipse 42% 42% at 50% 38%,rgba(98,156,255,.54) 0%,rgba(72,133,255,.38) 38%,rgba(80,140,255,.18) 66%,rgba(80,140,255,0) 86%),radial-gradient(ellipse 54% 62% at 50% 44%,rgba(125,190,255,.34) 0%,rgba(95,150,255,.22) 46%,rgba(95,150,255,.08) 72%,rgba(95,150,255,0) 90%);animation:spillBreathe var(--agent-breathe-duration) ease-in-out infinite}.agent-ring{position:absolute;z-index:4;left:44.56%;top:33.17%;width:8.91%;height:7.49%;transform:translate(-50%,-50%);opacity:var(--agent-ring-opacity);animation:ringBreathe var(--agent-breathe-duration) ease-in-out infinite}.agent-ring svg{width:100%;height:100%;display:block;overflow:visible}@keyframes ringBreathe{0%,100%{opacity:.93;transform:translate(-50%,-50%) scale(.997);filter:brightness(.98) saturate(1.03)}50%{opacity:1;transform:translate(-50%,-50%) scale(1.012);filter:brightness(1.10) saturate(1.12)}}@keyframes spillBreathe{0%,100%{opacity:.50;transform:translate(-50%,-45%) scale(.992)}50%{opacity:.66;transform:translate(-50%,-45%) scale(1.012)}}.disclaimer{height:34px;display:flex;align-items:center;justify-content:center;font-size:var(--type-caption);color:var(--muted-2);border-top:1px solid var(--ink-a04);background:var(--strip-bg)}
 /* Morph-flight frost suspension (perf 2026-07-13): the device card's
    backdrop-filter re-samples its backdrop EVERY FRAME while the card is
    MOVING — and the rail slides exactly during the connect/reconnect
@@ -994,7 +1002,7 @@ button,
 .app:has(.workspace.is-morphing) .device-card {
   backdrop-filter: none;
 }
-@media(max-width:1200px){.app{grid-template-columns:230px 1fr}.sidebar{--sidebar-content-w:176px}.workspace-body{--rail-w:300px;grid-template-columns:minmax(0,1fr) var(--rail-w) 0px;gap:0;--body-pad-top:18px;--body-pad-right:18px;--body-pad-bottom:18px;--body-pad-left:18px}.workspace{margin-right:18px}.workspace-body.viewer-docked{grid-template-columns:minmax(0,1fr) 0px min(var(--viewer-w,420px), calc(100% - 440px))}.assistant-turn{margin-left:0}.status-row{width:90%}.device-card{height:300px}.composer{height:calc(104px + var(--composer-grow,0px))}}
+@media(max-width:1200px){.app{grid-template-columns:230px 1fr}.sidebar{--sidebar-content-w:176px}.workspace-body{--rail-w:300px;grid-template-columns:minmax(0,1fr) var(--rail-w) 0px;gap:0;--body-pad-top:18px;--body-pad-right:18px;--body-pad-bottom:18px;--body-pad-left:18px}.workspace{margin-right:20px}.workspace-body.viewer-docked{grid-template-columns:minmax(0,1fr) 0px min(var(--viewer-w,420px), calc(100% - 440px))}.assistant-turn{margin-left:0}.status-row{width:90%}.device-card{height:300px}.composer{height:calc(104px + var(--composer-grow,0px))}}
 @media(max-width:900px){.utility-rail{display:none}.workspace-body{grid-template-columns:minmax(0,1fr) 0px 0px}.workspace{margin-right:0}.app{grid-template-columns:210px 1fr}.sidebar{--sidebar-content-w:156px}}
 /* Slice 3 additions — Conversation message rows and bubbles */
 .message-row {
@@ -1002,7 +1010,7 @@ button,
   display: flex;
   align-items: flex-start;
   gap: 14px;
-  margin: 0 0 26px;
+  margin: 0 0 24px;
 }
 /* Long-session layout cost (user 2026-07-12: toggling the sidebar on a
    240-block session lagged visibly vs short ones — the 200ms grid-column
@@ -1042,7 +1050,7 @@ button,
      the avatar gutter of the lifted UX_v5 stylesheet, kept after the avatars
      went (bubbles.test.tsx pins that there are none), which left her bubbles
      indented 26px past the 差分协处理器 line right under them. */
-  margin: 22px 0 34px var(--record-left, 8px);
+  margin: 24px 0 32px var(--record-left, 8px);
 }
 /* Bubble STACK (slice 5): one multi-paragraph utterance renders as several
    stacked bubbles over ONE record block. Non-final bubbles of a stack sit
@@ -1053,9 +1061,9 @@ button,
 }
 .message-bubble {
   /* common bubble shell */
-  border-radius: 18px;
-  font-size: 15px;
-  line-height: 1.42;
+  border-radius: 20px;
+  font-size: var(--type-reading);
+  line-height: var(--leading-reading);
 }
 /* .user-bubble already defined in minified block above; supplement here */
 .herta-bubble {
@@ -1071,12 +1079,12 @@ button,
      tops out at ~630px (user feedback 2026-07-06). */
   max-width: 630px;
   padding: 20px 24px 16px;
-  border-radius: 18px;
+  border-radius: 20px;
   border: 1px solid var(--bubble-border);
   background: var(--bubble-herta);
   box-shadow: var(--shadow-2), inset 0 1px 0 var(--glass-a72);
-  font-size: 16px;
-  line-height: 1.62;
+  font-size: var(--type-reading);
+  line-height: var(--leading-reading);
 }
 .message-text {
   margin: 0;
@@ -1096,7 +1104,7 @@ button,
   /* Wider than a speech bubble (code wants line length), still bounded.
      FIXED (not %) for the same wrap-stability reason as .herta-bubble. */
   max-width: 720px;
-  border-radius: 16px;
+  border-radius: 14px;
   border: 1px solid var(--ink-a09);
   background: var(--glass-a55);
   box-shadow:
@@ -1108,22 +1116,21 @@ button,
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 7px 14px;
+  padding: 8px 14px;
   border-bottom: 1px solid var(--ink-a05);
   background: var(--strip-bg);
 }
-/* Every monospace stack in this file reads the same way (platform review
-   2026-09-23): `ui-monospace` is Safari's alone — Chromium on a Mac skips it —
-   so "SF Mono" / Menlo come next; the Cascadia Mono stacks named neither and
-   left a Mac to Chromium's generic monospace. Windows and Linux have neither
-   font and land where they always did: Cascadia / Consolas, or the generic. */
+/* Every monospace rule names one stack, --font-mono (tokens.css), in the
+   platform review's order (2026-09-23): `ui-monospace` is Safari's alone —
+   Chromium on a Mac skips it — so "SF Mono" / Menlo come next, then Cascadia
+   Mono / Consolas on Windows, then a sans for Chinese. */
 .code-card__lang {
   padding: 1px 8px;
   border-radius: 999px;
   background: var(--wash-2);
   color: var(--muted-slate);
-  font-family: ui-monospace, "SF Mono", Menlo, "Cascadia Mono", Consolas, monospace;
-  font-size: 11px;
+  font-family: var(--font-mono);
+  font-size: var(--type-micro);
   letter-spacing: 0.04em;
 }
 .code-block {
@@ -1132,9 +1139,9 @@ button,
   border: 0;
   background: transparent;
   color: var(--ink-2);
-  font-family: ui-monospace, "SF Mono", Menlo, "Cascadia Mono", Consolas, monospace;
-  font-size: 13px;
-  line-height: 1.55;
+  font-family: var(--font-mono);
+  font-size: var(--type-ui);
+  line-height: var(--leading-code);
   white-space: pre;
   overflow-x: auto;
 }
@@ -1160,11 +1167,11 @@ button,
 /* Inline `code` spans: monospace, backticks left visible (the streamed and
    committed characters are identical — only the styling changes). */
 .message-text .inline-code {
-  font-family: ui-monospace, "SF Mono", Menlo, "Cascadia Mono", Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 0.92em;
   background: var(--ink-a05);
-  border-radius: 4px;
-  padding: 0 3px;
+  border-radius: 6px;
+  padding: 0 4px;
 }
 /* Hover-revealed action row — Codex/Claude-style: [rewind] … timestamp. It sits
    just below the bubble in the inter-message gap and stays hidden until the
@@ -1179,7 +1186,7 @@ button,
   display: flex;
   align-items: center;
   gap: 6px;
-  padding-top: 5px;
+  padding-top: 4px;
   opacity: 0;
   pointer-events: none; /* hidden row never intercepts gap clicks/scroll */
   transition: opacity var(--dur-fast) var(--ease-standard);
@@ -1191,7 +1198,7 @@ button,
   left: 0;
 }
 .message-actions__time {
-  font-size: 12px;
+  font-size: var(--type-caption);
   color: var(--muted-3);
   white-space: nowrap;
 }
@@ -1203,7 +1210,7 @@ button,
   margin: -2px 0;
   padding: 0;
   border: none;
-  border-radius: 7px;
+  border-radius: 6px;
   background: transparent;
   color: var(--muted-3);
   cursor: pointer;
@@ -1250,7 +1257,7 @@ button,
   margin: -2px 0;
   padding: 0;
   border: none;
-  border-radius: 7px;
+  border-radius: 6px;
   background: transparent;
   color: var(--muted-3);
   cursor: pointer;
@@ -1305,7 +1312,7 @@ button,
 .system-label,
 .backend-label {
   display: block;
-  font-size: 11px;
+  font-size: var(--type-micro);
   font-weight: 600;
   letter-spacing: 0.04em;
   color: var(--muted);
@@ -1315,12 +1322,12 @@ button,
 .system-body,
 .backend-body {
   margin: 0;
-  font-size: 13px;
-  line-height: 1.5;
+  font-size: var(--type-ui);
+  line-height: var(--leading-code);
   color: var(--muted-strong);
   white-space: pre-wrap;
   word-break: break-all;
-  font-family: ui-monospace, "SF Mono", Menlo, "Cascadia Code", "Source Code Pro", Consolas, "DejaVu Sans Mono", monospace;
+  font-family: var(--font-mono);
 }
 
 /* Slice 3 additions — SessionItem (sidebar list items) */
@@ -1329,12 +1336,12 @@ button,
   flex-direction: column;
   align-items: stretch;
   width: 100%;
-  padding: 9px 12px;
+  padding: 8px 12px;
   border: 0;
   border-radius: 10px;
   background: transparent;
   font: inherit;
-  font-size: 15px;
+  font-size: var(--type-reading);
   color: inherit;
   text-align: left;
   cursor: pointer;
@@ -1371,7 +1378,7 @@ button,
    stay untouched. */
 .session-group > .session-item + .session-item {
   position: relative;
-  margin-top: 5px;
+  margin-top: 4px;
 }
 .session-group > .session-item + .session-item::before {
   content: "";
@@ -1395,7 +1402,7 @@ button,
 .session-group-label {
   padding: 0 12px;
   margin-bottom: 4px;
-  font-size: 12px;
+  font-size: var(--type-caption);
   color: var(--label-soft);
 }
 
@@ -1411,7 +1418,7 @@ button,
   border: 0;
   background: transparent;
   font: inherit;
-  font-size: 15px;
+  font-size: var(--type-reading);
   color: transparent;
   caret-color: var(--ink);
   line-height: var(--composer-line, 22.5px);
@@ -1445,7 +1452,7 @@ button,
   visibility: hidden;
   pointer-events: none;
   font: inherit;
-  font-size: 15px;
+  font-size: var(--type-reading);
   line-height: var(--composer-line, 22.5px);
   white-space: pre-wrap;
   word-break: break-word;
@@ -1484,7 +1491,7 @@ button,
   inset: 0;
   margin: 0;
   font: inherit;
-  font-size: 15px;
+  font-size: var(--type-reading);
   line-height: var(--composer-line, 22.5px);
   color: var(--ink);
   white-space: pre-wrap;
@@ -1513,7 +1520,7 @@ button,
 .composer-chip {
   background: var(--wash-2);
   color: var(--mention-ink);
-  border-radius: 5px;
+  border-radius: 6px;
   box-shadow: 0 0 0 2px var(--wash-2);
 }
 .composer-chip__at {
@@ -1555,11 +1562,11 @@ button,
   width: 100%;
   padding: 6px 10px;
   border: 0;
-  border-radius: 7px;
+  border-radius: 6px;
   background: transparent;
   font: inherit;
-  font-size: 13px;
-  line-height: 1.4;
+  font-size: var(--type-ui);
+  line-height: var(--leading-tight);
   text-align: left;
   white-space: nowrap;
   color: var(--ink);
@@ -1592,7 +1599,7 @@ button,
 .message-chip {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   margin: 0 1px;
   padding: 0 6px 0 4px;
   border: 0;
@@ -1600,7 +1607,7 @@ button,
   background: var(--wash-2);
   color: var(--mention-ink);
   font: inherit;
-  line-height: 1.45;
+  line-height: var(--leading-ui);
   vertical-align: baseline;
   cursor: default;
 }
@@ -1645,13 +1652,13 @@ button.message-chip:hover {
   position: absolute;
   right: 14px;
   bottom: 2px;
-  font-family: var(--mono, ui-monospace, "SF Mono", Menlo, monospace);
-  font-size: 10.5px;
+  font-family: var(--font-mono);
+  font-size: var(--type-micro);
   line-height: 1;
   color: var(--muted-4);
   border: 1px solid var(--ink-a13);
-  border-radius: 5px;
-  padding: 2px 5px;
+  border-radius: 6px;
+  padding: 2px 4px;
   pointer-events: none;
 }
 /* Attachment take-back (ADR 0033). Hidden until the row is hovered or the
@@ -1673,7 +1680,7 @@ button.message-chip:hover {
      inline SVG child; `display: block` on the icon plus 0 here removes it. */
   line-height: 0;
   border: 0;
-  border-radius: 5px;
+  border-radius: 6px;
   display: grid;
   place-items: center;
   background: transparent;
@@ -1732,7 +1739,7 @@ button.message-chip:hover {
   flex: none;
   margin-left: auto;
   padding-left: 10px;
-  font-size: 11px;
+  font-size: var(--type-micro);
   line-height: 18px;
   color: var(--muted-4);
   font-variant-numeric: tabular-nums;
@@ -1740,8 +1747,8 @@ button.message-chip:hover {
 }
 .activity-step__progress {
   height: 2px;
-  margin-top: 3px;
-  border-radius: 2px;
+  margin-top: 4px;
+  border-radius: 999px;
   background: var(--ink-a06);
   overflow: hidden;
 }
@@ -1761,7 +1768,7 @@ button.message-chip:hover {
   from {
     opacity: 1;
     height: 2px;
-    margin-top: 3px;
+    margin-top: 4px;
   }
   to {
     opacity: 0;
@@ -2188,8 +2195,8 @@ button.agent-preview {
   border: 1px solid var(--ink-a07);
   border-radius: 10px;
   box-shadow: var(--shadow-3);
-  font-size: 12px;
-  line-height: 1.5;
+  font-size: var(--type-caption);
+  line-height: var(--leading-ui);
   color: var(--ink-3);
   z-index: 10;
   transform-origin: top right;
@@ -2251,7 +2258,7 @@ button.agent-preview {
 }
 .card-menu-label {
   display: block;
-  font-size: 11px;
+  font-size: var(--type-micro);
   color: var(--muted-3);
 }
 .card-menu-path {
@@ -2259,10 +2266,9 @@ button.agent-preview {
   /* Clears the copy icon pinned in the block's top-right corner. */
   width: calc(100% - 22px);
   margin-top: 2px;
-  font-family: ui-monospace, "SF Mono", Menlo, "Cascadia Code",
-    "Source Code Pro", Consolas, "DejaVu Sans Mono", monospace;
-  font-size: 11px;
-  line-height: 1.5;
+  font-family: var(--font-mono);
+  font-size: var(--type-micro);
+  line-height: var(--leading-code);
   color: var(--ink-3);
   /* Wrap at the <wbr> separators emitted by breakablePath; fall back to
      breaking an over-long single segment rather than overflowing. */
@@ -2277,7 +2283,7 @@ button.agent-preview {
   background: transparent;
   text-align: left;
   cursor: pointer;
-  border-radius: 3px;
+  border-radius: 6px;
   text-decoration: underline;
   text-decoration-color: var(--ink-a22);
   text-underline-offset: 2px;
@@ -2301,7 +2307,7 @@ button.agent-preview {
   height: 22px;
   padding: 0;
   border: none;
-  border-radius: 7px;
+  border-radius: 6px;
   background: transparent;
   color: var(--muted-3);
   cursor: pointer;
@@ -2331,13 +2337,13 @@ button.agent-preview {
 .card-menu-item {
   display: block;
   width: 100%;
-  padding: 9px 12px;
+  padding: 8px 12px;
   border: 0;
   background: transparent;
   cursor: pointer;
   text-align: left;
   font: inherit;
-  font-size: 12px;
+  font-size: var(--type-caption);
   color: var(--ink-3);
 }
 .card-menu-item:hover {
@@ -2365,8 +2371,8 @@ button.agent-preview {
 }
 .card-menu-error {
   padding: 6px 12px 8px;
-  font-size: 11px;
-  line-height: 1.4;
+  font-size: var(--type-micro);
+  line-height: var(--leading-ui);
   color: var(--danger);
 }
 /* Automatic review row (ADR 0075, which replaced workspace trust): the
@@ -2378,7 +2384,7 @@ button.agent-preview {
   gap: 4px;
 }
 .card-menu-review-state {
-  font-size: 11px;
+  font-size: var(--type-micro);
   color: var(--muted-slate);
 }
 .card-menu-review-toggle {
@@ -2530,7 +2536,7 @@ button.agent-preview {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 0 18px;
+  padding: 0 20px;
   /* Keep this SECOND drag rect clear of the custom caption buttons (its
      border box spanned the full width and re-covered the corner the
      buttons' no-drag had punched out — the 2nd dead-buttons bug,
@@ -2540,26 +2546,26 @@ button.agent-preview {
 }
 /* macOS keeps its native traffic lights, and with titleBarStyle "hidden" the
    OS draws them INSIDE this window's top-left — over whatever we put there.
-   The 18px gutter above put the sidebar-toggle straight under the red/yellow
+   The gutter above (18px then) put the sidebar-toggle straight under the red/yellow
    buttons (user report, against the native screencapture of run 31188467986).
-   86px = the lights' own extent plus that same 18px gutter: they were measured
+   88px = the lights' own extent plus that same 20px gutter: they were measured
    off that capture at x=9..68, in CSS pixels (1024x768 image on a 1x display),
    not taken from the ~75px other apps reserve. Windows/Linux are untouched —
    they have no lights, and the right-hand 140px above is what reserves room
    for OUR caption buttons. The class only exists in the desktop app; the
    website mounts this same stylesheet and must keep the bar flush left. */
 .app.is-mac .topbar {
-  padding-left: 86px;
+  padding-left: 88px;
   /* No caption buttons of ours on macOS (its lights are on the left), so
      the bar runs to the edge: the browser's button at the right end sits at
-     the same 18px gutter as the left (ADR 0083, owner 2026-10-23). */
+     the same 20px gutter as the left (ADR 0083, owner 2026-10-23). */
   margin-right: 0;
 }
 /* …except in full screen, where macOS hides the lights (they come back with
    the menu bar, in a strip ABOVE the window's content), and the room kept for
    them was an empty 86px gap (platform review 2026-09-23). */
 .app.is-mac.is-fullscreen .topbar {
-  padding-left: 18px;
+  padding-left: 20px;
 }
 .topbar .sidebar-header-icon {
   -webkit-app-region: no-drag;
@@ -2571,7 +2577,7 @@ button.agent-preview {
 .topbar-title {
   margin: 0 0 0 6px;
   min-width: 0;
-  font-size: 15px;
+  font-size: var(--type-reading);
   font-weight: 600;
   letter-spacing: -0.01em;
   color: var(--ink);
@@ -2597,11 +2603,11 @@ button.agent-preview {
   box-sizing: border-box;
   margin: 0;
   padding: 8px 12px;
-  font-size: 14px;
+  font-size: var(--type-ui);
   color: var(--ink-2);
   background: var(--glass-a60);
   border: 1px solid var(--input-border);
-  border-radius: 8px;
+  border-radius: 10px;
   outline: none;
 }
 .sidebar-search:focus {
@@ -2609,7 +2615,7 @@ button.agent-preview {
 }
 .sidebar-empty {
   padding: 6px 12px;
-  font-size: 13px;
+  font-size: var(--type-ui);
   color: var(--muted-2);
 }
 .sidebar-search-wrap {
@@ -2665,7 +2671,7 @@ button.agent-preview {
 .app-error-panel {
   max-width: 30rem;
   padding: 1.5rem 1.75rem;
-  border-radius: 9px;
+  border-radius: 10px;
   background: var(--panel);
   border: 1px solid var(--ink-a07);
   box-shadow: 0 20px 60px color-mix(in srgb, var(--shade) 8%, transparent), inset 0 1px 0 var(--glass-a82);
@@ -2674,10 +2680,10 @@ button.agent-preview {
 }
 .app-error-panel h2 { margin: 0 0 0.5rem; }
 .app-error-panel code {
-  font-family: ui-monospace, "SF Mono", Menlo, "Cascadia Code", "Source Code Pro", Consolas, "DejaVu Sans Mono", monospace;
+  font-family: var(--font-mono);
   background: var(--soft-gray);
   padding: 0.1em 0.35em;
-  border-radius: 4px;
+  border-radius: 6px;
   font-size: 0.9em;
 }
 /* Workbench crash fallback's reload action (audit 2026-07-13 T2.2). */
@@ -2701,7 +2707,7 @@ button.agent-preview {
   padding: 0.3rem 0.9rem;
   border-radius: 999px;
   background: var(--soft-gray);
-  font-size: 0.82rem;
+  font-size: var(--type-ui);
   font-style: italic;
   opacity: 0.75;
 }
@@ -2871,7 +2877,7 @@ button.agent-preview {
 }
 
 /* ── Disconnect morph: the composer rises + morphs into the connect button.
-   The clone starts styled like the .composer (frosted, 18px radius) and CARRIES
+   The clone starts styled like the .composer (frosted, 20px radius) and CARRIES
    the composer's content (placeholder + send), so the rise reads as the
    composer itself becoming the button. The `.is-target` toggle transitions its
    shape/colour to the ink .connect-station button over MORPH_MS (800ms) while
@@ -2893,7 +2899,7 @@ button.agent-preview {
   place-items: center;
   opacity: 0;
   /* Composer start look. */
-  border-radius: 18px;
+  border-radius: 20px;
   border: 1px solid var(--hairline);
   background: var(--composer-bg);
   color: transparent;
@@ -2929,7 +2935,7 @@ button.agent-preview {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 18px 0 22px;
+  padding: 0 20px 0 24px;
   opacity: 1;
   transition: opacity 360ms var(--ease-standard);
 }
@@ -2937,8 +2943,8 @@ button.agent-preview {
   opacity: 0;
 }
 .connect-morph-clone-placeholder {
-  font-size: 15px;
-  line-height: 1.5;
+  font-size: var(--type-reading);
+  line-height: var(--leading-ui);
   color: var(--muted-4);
 }
 /* Mirror .composer-send: a ~30px dark circle with a white ↑ arrow. (Slightly
@@ -2959,7 +2965,7 @@ button.agent-preview {
    as the shape settles into the button. */
 .connect-morph-clone-label {
   grid-area: stack;
-  font-size: 15px;
+  font-size: var(--type-reading);
   font-weight: 500;
   letter-spacing: 0.5px;
   /* Uniformly dimmed while rising — FLAT 0.55 white with NO bright highlight,
@@ -3037,7 +3043,7 @@ button.agent-preview {
   white-space: nowrap;
 }
 .reconnect-morph-clone-label {
-  font-size: 15px;
+  font-size: var(--type-reading);
   font-weight: 500;
   letter-spacing: 0.5px;
 }
@@ -3116,16 +3122,16 @@ button.agent-preview {
   transform: translateX(-50%);
   max-width: calc(100% - 24px);
   margin-bottom: 12px;
-  padding: 8px 18px;
-  border-radius: 13px;
+  padding: 8px 20px;
+  border-radius: 14px;
   /* Frosted glass: low white opacity so the conversation tints through, with a
      strong blur + saturate keeping the short text legible. */
   background: var(--glass-a34);
   border: 1px solid var(--glass-a50);
   box-shadow: var(--shadow-3);
   backdrop-filter: var(--blur-thick);
-  font-size: 13px;
-  line-height: 1.45;
+  font-size: var(--type-ui);
+  line-height: var(--leading-ui);
   color: var(--muted-slate);
   white-space: nowrap;
   text-align: center;
@@ -3149,7 +3155,7 @@ button.agent-preview {
   border-radius: 6px;
   background: var(--ink-a06);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--type-caption);
   color: var(--ink-2);
   cursor: pointer;
 }
@@ -3175,9 +3181,9 @@ button.agent-preview {
   width: min(520px, calc(100% - 24px));
   overflow: hidden;
   margin: 0 0 10px;
-  padding: 5px 0 5px 5px;
+  padding: 4px 0 4px 4px;
   border: 1px solid var(--ink-a10);
-  border-radius: 12px;
+  border-radius: 14px;
   background: var(--card-solid);
   box-shadow: var(--shadow-3);
   backdrop-filter: var(--blur-thin);
@@ -3191,7 +3197,7 @@ button.agent-preview {
 .composer-mentions__scroll {
   max-height: 286px;
   overflow-y: auto;
-  padding-right: 5px;
+  padding-right: 4px;
   --fade-top: 0px;
   --fade-bottom: 0px;
   -webkit-mask-image: linear-gradient(
@@ -3240,15 +3246,15 @@ button.agent-preview {
 .composer-mentions__item {
   display: flex;
   align-items: baseline;
-  gap: 9px;
+  gap: 8px;
   width: 100%;
   padding: 6px 10px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 10px;
   background: transparent;
   font: inherit;
-  font-size: 13px;
-  line-height: 1.4;
+  font-size: var(--type-ui);
+  line-height: var(--leading-tight);
   text-align: left;
   color: var(--ink);
   cursor: pointer;
@@ -3271,7 +3277,7 @@ button.agent-preview {
   direction: rtl;
   text-align: left;
   color: var(--muted-slate);
-  font-size: 12px;
+  font-size: var(--type-caption);
 }
 /* The delegation token's row (owner 2026-10-08): first while the query can
    still become it, in the chip's ink, with what it does beside it. */
@@ -3283,13 +3289,13 @@ button.agent-preview {
   overflow: hidden;
   text-overflow: ellipsis;
   color: var(--muted-slate);
-  font-size: 12px;
+  font-size: var(--type-caption);
 }
 /* What the rows below it are: the list names its files. */
 .composer-mentions__section {
-  padding: 7px 10px 3px;
-  font-size: 11px;
-  line-height: 1.3;
+  padding: 8px 10px 4px;
+  font-size: var(--type-micro);
+  line-height: var(--leading-tight);
   color: var(--muted-3);
 }
 @keyframes mentions-in {
@@ -3517,7 +3523,7 @@ button.agent-preview {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 16px 18px;
+  padding: 16px 20px;
   border-radius: 14px;
   background: var(--card-solid);
   box-shadow: var(--shadow-4);
@@ -3545,9 +3551,9 @@ button.agent-preview {
   align-items: center;
   justify-content: space-between;
 }
-.approval-panel__title { font-weight: 600; font-size: 14px; color: var(--ink-strong); }
+.approval-panel__title { font-weight: 600; font-size: var(--type-reading); color: var(--ink-strong); }
 .approval-panel__risk {
-  font-size: 12px;
+  font-size: var(--type-caption);
   padding: 2px 8px;
   border-radius: 999px;
   background: var(--wash-3);
@@ -3566,18 +3572,18 @@ button.agent-preview {
   flex-direction: column;
   gap: 8px;
 }
-.approval-panel__summary { margin: 0; font-size: 13px; color: var(--slate-deep); }
+.approval-panel__summary { margin: 0; font-size: var(--type-ui); color: var(--slate-deep); }
 /* The other ask classes of a chained shell line (2026-08-17) — a dim line
    under the top label, same register as the project-rule note below. */
-.approval-panel__also { margin: 0; font-size: 12px; color: var(--muted-slate); }
+.approval-panel__also { margin: 0; font-size: var(--type-caption); color: var(--muted-slate); }
 /* Consequence note (ADR 0049 §5): what this command does to work that cannot
    be recovered. One quiet warning line — informational, the tier enforces.
    Same amber register as the armed-switch warning badge. */
-.approval-panel__consequence { margin: 0; font-size: 12px; color: var(--warning); }
+.approval-panel__consequence { margin: 0; font-size: var(--type-caption); color: var(--warning); }
 .approval-panel__command {
   margin: 0;
   padding: 8px 10px;
-  border-radius: 8px;
+  border-radius: 10px;
   /* Fixed dark console well in BOTH themes (2026-07-23 sweep). The old
      `var(--ink-strong)` background was authored against light theme (where
      ink-strong is #0f172a); in dark theme ink-strong flips near-white and
@@ -3587,7 +3593,7 @@ button.agent-preview {
   background: var(--terminal);
   border: 1px solid var(--ink-a09);
   color: var(--terminal-ink);
-  font-size: 12px;
+  font-size: var(--type-caption);
   white-space: pre-wrap;
   word-break: break-all;
   /* Large write previews must scroll inside the panel — unbounded they push
@@ -3675,7 +3681,7 @@ button.agent-preview {
   min-height: 0;
   box-sizing: border-box;
   overflow: hidden;
-  border-radius: 8px;
+  border-radius: 10px;
   background: var(--terminal);
   border: 1px solid var(--ink-a09);
   visibility: hidden;
@@ -3723,8 +3729,8 @@ button.agent-preview {
 }
 .approval-panel__files {
   margin: 0;
-  padding-left: 18px;
-  font-size: 12px;
+  padding-left: 20px;
+  font-size: var(--type-caption);
   color: var(--muted-slate);
 }
 /* ADR 0030: dim caption naming the exact project rule the 「本项目允许」
@@ -3732,7 +3738,7 @@ button.agent-preview {
    stays short (owner 2026-08-04). */
 .approval-panel__rule {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--type-caption);
   color: var(--muted-slate);
   word-break: break-all;
 }
@@ -3740,8 +3746,8 @@ button.agent-preview {
 .approval-btn {
   flex: 1;
   padding: 8px 10px;
-  border-radius: 8px;
-  font-size: 13px;
+  border-radius: 10px;
+  font-size: var(--type-ui);
   cursor: pointer;
   border: 1px solid transparent;
 }
@@ -3811,15 +3817,15 @@ button.agent-preview {
   z-index: 60; /* the popover layer — above the sidebar, below nothing it meets */
   transform: translateY(-50%);
   max-width: 340px;
-  padding: 7px 12px;
+  padding: 8px 12px;
   border-radius: 10px;
   background: var(--card-solid);
   color: var(--ink);
   border: 1px solid var(--hairline-strong);
   box-shadow: var(--shadow-3);
-  font-size: 12.5px;
+  font-size: var(--type-caption);
   font-weight: 600;
-  line-height: 1.5;
+  line-height: var(--leading-ui);
   overflow-wrap: anywhere; /* a spaceless CJK title wraps instead of overflowing */
   pointer-events: none;
   animation: title-tip-in var(--dur-base) var(--ease-out);
@@ -3839,9 +3845,9 @@ button.agent-preview {
 }
 .session-item__badge {
   flex: none;
-  padding: 1px 7px;
+  padding: 1px 8px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: var(--type-micro);
   background: var(--wash-2);
   color: var(--mark);
   /* Entrance settle for the plain badge (待批准) — it used to pop in with
@@ -3889,7 +3895,7 @@ button.agent-preview {
   /* Comfortably wider than the rendered badge (the zh/en warning text +
      padding stays well under this) so the end-state never clips. */
   max-width: 240px;
-  padding-inline: 7px;
+  padding-inline: 8px;
   opacity: 1;
   transition:
     max-width var(--dur-fast) var(--ease-out),
@@ -3943,7 +3949,7 @@ button.agent-preview {
 }
 .session-item__live-bar {
   width: 2px;
-  border-radius: 1px;
+  border-radius: 999px;
   background: var(--accent-blue);
   animation: session-live-wave var(--loop-pulse) ease-in-out infinite;
 }
@@ -4015,7 +4021,7 @@ button.agent-preview {
 button.session-item__badge--dismiss {
   border: 0;
   font: inherit;
-  font-size: 11px;
+  font-size: var(--type-micro);
   cursor: pointer;
   background: var(--danger-soft);
   color: var(--danger);
@@ -4090,7 +4096,7 @@ button.session-item__badge--dismiss {
   border: 0;
   border-radius: 999px;
   padding: 2px 0;
-  font-size: 12px;
+  font-size: var(--type-caption);
   font-weight: 600;
   color: var(--danger);
   background: var(--danger-soft);
@@ -4209,9 +4215,9 @@ button.session-item__badge--dismiss {
 }
 .session-item__preview {
   min-height: 0; /* required so the 0fr row can fully collapse */
-  margin-top: 3px;
-  font-size: 13px;
-  line-height: 1.45;
+  margin-top: 4px;
+  font-size: var(--type-ui);
+  line-height: var(--leading-ui);
   color: var(--label-soft-2);
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -4242,7 +4248,7 @@ button.session-item__badge--dismiss {
   border-radius: 6px;
   background: var(--wash-2);
   color: var(--muted-slate);
-  font-size: 12px;
+  font-size: var(--type-caption);
   cursor: pointer;
 }
 .diff-disclosure:hover { background: var(--wash-3); }
@@ -4278,10 +4284,10 @@ button.session-item__badge--dismiss {
   position: absolute;
   background: var(--surface-pop);
   color: var(--ink-3);
-  font-size: 12px;
-  line-height: 1.4;
-  padding: 5px 9px;
-  border-radius: 8px;
+  font-size: var(--type-caption);
+  line-height: var(--leading-tight);
+  padding: 4px 8px;
+  border-radius: 10px;
   border: 1px solid var(--hairline);
   box-shadow: var(--shadow-3);
   white-space: nowrap;
@@ -4296,7 +4302,7 @@ button.session-item__badge--dismiss {
 .tooltip-sub {
   display: block;
   margin-top: 2px;
-  font-size: 11px;
+  font-size: var(--type-micro);
   color: var(--muted-3);
 }
 .tooltip-bottom .tooltip {
@@ -4382,16 +4388,17 @@ button.session-item__badge--dismiss {
      overflow-x (hence 8px left), and the group's content-visibility
      imposes paint containment clipping at ITS padding box (top/bottom).
      At 2px vertical padding the LED sat 6px from the group edge (measured
-     2026-07-12) — 1px of blur tail shaved; 3px gives the full reach.
+     2026-07-12) — 1px of blur tail shaved; 3px gave the full reach, and
+     4px (the scale's step) keeps it with a pixel to spare.
      The left clearance IS the record's left edge (--record-left): the
      bubbles align to it, so it can't be retuned here alone. */
-  padding: 3px 0 3px var(--record-left, 8px);
+  padding: 4px 0 4px var(--record-left, 8px);
   background: transparent;
   border: 0;
   cursor: pointer;
   font: inherit;
   text-align: left;
-  font-size: 12px;
+  font-size: var(--type-caption);
   color: var(--muted-4);
 }
 .activity-line-group.is-pending .activity-line {
@@ -4461,7 +4468,7 @@ button.session-item__badge--dismiss {
      longer needs to span the row (and no longer swallows the gap). */
   margin-left: auto;
   padding-left: 8px;
-  font-size: 11px;
+  font-size: var(--type-micro);
   color: var(--muted-faint);
 }
 /* 撤销 (ADR 0074 §4): a quiet text chip on the latest turn's finished card,
@@ -4476,7 +4483,7 @@ button.session-item__badge--dismiss {
   border-radius: 6px;
   background: var(--ink-a05);
   font: inherit;
-  font-size: 11px;
+  font-size: var(--type-micro);
   line-height: 18px;
   color: var(--muted-slate);
   cursor: pointer;
@@ -4512,7 +4519,7 @@ button.session-item__badge--dismiss {
 .run-row__live {
   display: inline-flex;
   align-items: baseline;
-  gap: 5px;
+  gap: 4px;
 }
 /* 完整记录 ›: the run's every row, in a viewer tab — a quiet link right
    after the line it opens, on every run however old (the rail's card has
@@ -4522,10 +4529,10 @@ button.session-item__badge--dismiss {
   margin-left: 10px;
   padding: 1px 2px;
   border: 0;
-  border-radius: 4px;
+  border-radius: 6px;
   background: transparent;
   font: inherit;
-  font-size: 11.5px;
+  font-size: var(--type-micro);
   line-height: 18px;
   color: var(--muted-4);
   cursor: pointer;
@@ -4550,7 +4557,7 @@ button.session-item__badge--dismiss {
   border-radius: 6px;
   background: var(--ink-a05);
   font: inherit;
-  font-size: 11px;
+  font-size: var(--type-micro);
   line-height: 18px;
   color: var(--muted-slate);
   cursor: pointer;
@@ -4586,7 +4593,7 @@ button.session-item__badge--dismiss {
    takes the interface's type. */
 .composer-steer-tag .composer-quote__label {
   font-family: inherit;
-  font-size: 12px;
+  font-size: var(--type-caption);
 }
 
 /* A speaker's avatar on a steer row (ADR 0085 amendment 2026-11-04): 18 px,
@@ -4649,7 +4656,7 @@ button.session-item__badge--dismiss {
 /* ── The rail card family (plan card 2026-07-26; the name outlived it, ADR
    0073) ────────────────────────────────────────────────────────────────
    The chrome the trace and repository cards ride. A sibling of the device
-   card, not a new kind of object: same 18px radius, same frosted --speech-*
+   card, not a new kind of object: same 20px radius, same frosted --speech-*
    surface, so they read as one instrument — the machine, and what it is
    working through.
 
@@ -4665,7 +4672,7 @@ button.session-item__badge--dismiss {
   flex-direction: column;
   gap: 10px;
   padding: 14px 16px 12px;
-  border-radius: 18px;
+  border-radius: 20px;
   background: var(--speech-card-bg);
   border: 1px solid var(--speech-border);
   box-shadow:
@@ -4736,13 +4743,13 @@ button.session-item__badge--dismiss {
   gap: 8px;
 }
 .plan-card__title {
-  font-size: 12.5px;
+  font-size: var(--type-ui);
   color: var(--muted-2);
   letter-spacing: .04em;
 }
 .plan-card__count {
   margin-left: auto;
-  font-size: 12.5px;
+  font-size: var(--type-caption);
   color: var(--muted-4);
   font-variant-numeric: tabular-nums;
 }
@@ -4752,7 +4759,7 @@ button.session-item__badge--dismiss {
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 8px;
   /* The rail has vertical room, so a long plan SCROLLS rather than hiding
      its tail behind a "+n more" the way the cramped inline strip must. */
   min-height: 0;
@@ -4807,10 +4814,10 @@ button.session-item__badge--dismiss {
 .plan-card__row {
   display: flex;
   align-items: flex-start;
-  gap: 9px;
+  gap: 8px;
   min-width: 0;
-  font-size: 12.5px;
-  line-height: 1.45;
+  font-size: var(--type-caption);
+  line-height: var(--leading-ui);
   /* A row changing status EASES: two rows settling in one update recolour
      over a beat instead of flickering at once. */
   transition: color var(--dur-base) var(--ease-standard);
@@ -4823,7 +4830,7 @@ button.session-item__badge--dismiss {
   flex: none;
   width: 8px;
   height: 8px;
-  /* Optical centre of the first text line (12.5px × 1.45 ≈ 18px). */
+  /* Optical centre of the first text line (12px × 1.5 = 18px). */
   margin-top: 5px;
   display: inline-flex;
   align-items: center;
@@ -4859,8 +4866,8 @@ button.session-item__badge--dismiss {
    reaches this size and then stays. */
 .trace-card .plan-card__list {
   max-height: min(320px, 42vh);
-  gap: 11px;
-  --card-row-gap: 11px;
+  gap: 12px;
+  --card-row-gap: 12px;
   /* Room for the hairline under a node while the node after it opens or
      closes from zero height: without it the line overhangs the list and a
      scrollbar blinks in (lab 2026-09-30). The negative margin gives the
@@ -4871,8 +4878,8 @@ button.session-item__badge--dismiss {
      hairline and so reaches 4.5px past the list's edge: the list scrolls,
      so it clips on both axes, and the avatar lost its left side (owner
      2026-11-08). The negative margin keeps every row where it was. */
-  padding-left: 5px;
-  margin-left: -5px;
+  padding-left: 6px;
+  margin-left: -6px;
 }
 .trace-node {
   position: relative;
@@ -4903,7 +4910,7 @@ button.session-item__badge--dismiss {
   box-sizing: border-box;
   width: 9px;
   height: 9px;
-  /* Optical centre of the first line (12.5px × 1.45 ≈ 18px). */
+  /* Optical centre of the first line (12px × 1.5 = 18px). */
   margin-top: 5px;
   border-radius: 50%;
   border: 1.5px solid transparent;
@@ -4968,10 +4975,10 @@ button.session-item__badge--dismiss {
 .trace-node__line {
   display: flex;
   align-items: baseline;
-  gap: 7px;
+  gap: 8px;
   min-width: 0;
-  font-size: 12.5px;
-  line-height: 1.45;
+  font-size: var(--type-caption);
+  line-height: var(--leading-ui);
   color: var(--muted-2);
   transition: color var(--dur-base) var(--ease-standard);
 }
@@ -4984,7 +4991,7 @@ button.session-item__badge--dismiss {
 }
 .trace-node__phase::after {
   content: "·";
-  margin-left: 7px;
+  margin-left: 8px;
   color: var(--muted-faint);
 }
 /* One line per node, ellipsized — a command line can be arbitrarily long and
@@ -5004,8 +5011,8 @@ button.session-item__badge--dismiss {
   align-items: center;
   gap: 5.5px;
   min-width: 0;
-  font-size: 12.5px;
-  line-height: 1.45;
+  font-size: var(--type-caption);
+  line-height: var(--leading-ui);
   color: var(--ink);
 }
 .trace-card__steer .speaker-avatar {
@@ -5034,7 +5041,7 @@ button.session-item__badge--dismiss {
   border-radius: 6px;
   background: var(--ink-a05);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--type-caption);
   line-height: 20px;
   color: var(--muted-slate);
   cursor: pointer;
@@ -5054,7 +5061,7 @@ button.session-item__badge--dismiss {
   flex: none;
   margin-left: auto;
   padding-left: 6px;
-  font-size: 11.5px;
+  font-size: var(--type-caption);
   color: var(--muted-4);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -5068,9 +5075,9 @@ button.session-item__badge--dismiss {
   align-items: center;
   min-width: 0;
   margin-top: 4px;
-  font-family: ui-monospace, "SF Mono", Menlo, "Cascadia Mono", Consolas, monospace;
-  font-size: 11px;
-  line-height: 1.5;
+  font-family: var(--font-mono);
+  font-size: var(--type-micro);
+  line-height: var(--leading-code);
   color: var(--muted-2);
   white-space: pre;
   overflow: hidden;
@@ -5143,7 +5150,7 @@ button.session-item__badge--dismiss {
   align-items: baseline;
   gap: 8px;
   min-width: 0;
-  font-size: 13.5px;
+  font-size: var(--type-ui);
   color: var(--ink);
 }
 .repo-card__branch-name {
@@ -5158,7 +5165,7 @@ button.session-item__badge--dismiss {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 11.5px;
+  font-size: var(--type-caption);
   color: var(--muted-4);
 }
 .repo-card__upstream.is-gone {
@@ -5169,17 +5176,17 @@ button.session-item__badge--dismiss {
    row's muted ink, beside the struck name — a fact, not an alarm. */
 .repo-card__gone {
   flex: none;
-  font-size: 10.5px;
+  font-size: var(--type-micro);
   color: var(--muted-4);
   border: 1px solid var(--muted-faint);
-  border-radius: 3px;
+  border-radius: 6px;
   padding: 0 4px;
   line-height: 15px;
 }
 .repo-card__delta {
   flex: none;
   margin-left: auto;
-  font-size: 12px;
+  font-size: var(--type-caption);
   color: var(--muted-2);
   font-variant-numeric: tabular-nums;
   letter-spacing: .02em;
@@ -5189,7 +5196,7 @@ button.session-item__badge--dismiss {
    command card says what a commit would do (ADR 0049 §5). */
 .repo-card__flag {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--type-caption);
   color: var(--ink);
 }
 .repo-card .plan-card__list {
@@ -5202,8 +5209,8 @@ button.session-item__badge--dismiss {
   margin-top: 0;
   width: auto;
   min-width: 10px;
-  font-family: ui-monospace, "SF Mono", Menlo, "Cascadia Mono", Consolas, monospace;
-  font-size: 10.5px;
+  font-family: var(--font-mono);
+  font-size: var(--type-micro);
   font-weight: 600;
   color: var(--muted-4);
 }
@@ -5244,7 +5251,7 @@ button.repo-card__path:hover {
 .repo-card__scope,
 .repo-card__commit {
   margin: 0;
-  font-size: 11.5px;
+  font-size: var(--type-caption);
   color: var(--muted-4);
   white-space: nowrap;
   overflow: hidden;
@@ -5265,7 +5272,7 @@ button.repo-card__path:hover {
   display: flex;
   align-items: baseline;
   gap: 8px;
-  font-size: 11px;
+  font-size: var(--type-micro);
   letter-spacing: .02em;
   color: var(--muted-4);
 }
@@ -5306,14 +5313,14 @@ button.repo-card__path:hover {
   letter-spacing: 0;
 }
 .repo-card__subject {
-  font-size: 12px;
+  font-size: var(--type-caption);
   color: var(--muted-2);
 }
 /* Not on the upstream yet (ADR 0058 §5.6): the header's ↑n says how many,
    the mark says which. The LED tint, so it reads with the count above. */
 .repo-card__unpushed {
   flex: none;
-  font-size: 11px;
+  font-size: var(--type-micro);
   line-height: 1;
   color: var(--banzhuan-led);
   opacity: .85;
@@ -5393,7 +5400,7 @@ button.repo-card__path,
     opacity: 0;
     transform: translateY(-4px);
     height: 0;
-    margin-top: calc(-1 * var(--card-row-gap, 7px));
+    margin-top: calc(-1 * var(--card-row-gap, 8px));
   }
   60% {
     height: auto;
@@ -5421,7 +5428,7 @@ button.repo-card__path,
     opacity: 0;
     transform: translateY(-3px);
     height: 0;
-    margin-top: calc(-1 * var(--card-row-gap, 7px));
+    margin-top: calc(-1 * var(--card-row-gap, 8px));
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -5455,7 +5462,7 @@ button.repo-card__path,
   color: var(--muted-strong);
 }
 .activity-step.is-continuation {
-  padding-left: 22px;
+  padding-left: 24px;
   color: var(--muted);
 }
 .activity-step__icon {
@@ -5470,13 +5477,12 @@ button.repo-card__path,
 }
 .activity-step__body {
   margin: 0;
-  font-size: 12px;
-  line-height: 1.5;
+  font-size: var(--type-caption);
+  line-height: var(--leading-code);
   color: var(--muted-strong);
   white-space: pre-wrap;
   word-break: break-word;
-  font-family: ui-monospace, "SF Mono", Menlo, "Cascadia Code",
-    "Source Code Pro", Consolas, "DejaVu Sans Mono", monospace;
+  font-family: var(--font-mono);
 }
 /* Failure rows (tool-fail digest, incl. tool_crashed containment results,
    2026-07-23): the same amber the armed-switch warning badge uses, so a
@@ -5555,7 +5561,7 @@ button.repo-card__path,
   align-items: flex-start;
   gap: 8px;
   text-align: left;
-  font-size: 12px;
+  font-size: var(--type-caption);
   color: inherit;
   cursor: pointer;
   border-radius: 6px;
@@ -5570,7 +5576,7 @@ button.repo-card__path,
 }
 .activity-step__fold-head .diff-stat {
   flex: none;
-  line-height: 1.5;
+  line-height: var(--leading-code);
 }
 .activity-step__fold-chevron {
   flex: none;
@@ -5611,13 +5617,12 @@ button.repo-card__path,
 .diff-body {
   margin: 6px 0 2px;
   border: 1px solid var(--hairline);
-  border-radius: 8px;
+  border-radius: 10px;
   overflow: hidden;
   background: color-mix(in srgb, var(--muted-faint) 6%, transparent);
-  font-family: ui-monospace, "SF Mono", Menlo, "Cascadia Code",
-    "Source Code Pro", Consolas, "DejaVu Sans Mono", monospace;
-  font-size: 11.5px;
-  line-height: 1.55;
+  font-family: var(--font-mono);
+  font-size: var(--type-caption);
+  line-height: var(--leading-code);
 }
 .diff-body__line {
   display: flex;
@@ -5684,7 +5689,7 @@ button.repo-card__path,
   border: none;
   border-radius: 0;
   background: none;
-  font-size: 12px;
+  font-size: var(--type-caption);
 }
 .diff-body--on-dark .diff-body__text {
   color: var(--terminal-ink-2);
@@ -5738,7 +5743,7 @@ button.repo-card__path,
   background: none;
   padding: 0;
   margin-top: 2px;
-  font-size: 11px;
+  font-size: var(--type-micro);
   color: var(--muted-4);
   cursor: pointer;
   text-decoration: underline dotted;
@@ -5749,15 +5754,14 @@ button.repo-card__path,
 .activity-step__detail {
   margin: 4px 0 2px;
   padding: 6px 8px;
-  font-size: 11px;
-  line-height: 1.5;
+  font-size: var(--type-micro);
+  line-height: var(--leading-code);
   color: var(--muted-3);
   background: color-mix(in srgb, var(--muted-faint) 12%, transparent);
   border-radius: 6px;
   white-space: pre-wrap;
   word-break: break-word;
-  font-family: ui-monospace, "SF Mono", Menlo, "Cascadia Code",
-    "Source Code Pro", Consolas, "DejaVu Sans Mono", monospace;
+  font-family: var(--font-mono);
 }
 
 /* ── SwapText: in-place line swap (2026-06-12 seamless-workbench §6.2) ── */
@@ -6147,7 +6151,7 @@ button.repo-card__path,
   flex-direction: column;
   overflow: hidden;
   background: var(--glass-a72);
-  border-radius: 18px;
+  border-radius: 20px;
   box-shadow:
     var(--shadow-2),
     inset 0 1px 0 var(--glass-a72);
@@ -6238,7 +6242,7 @@ button.repo-card__path,
   top: 0;
   bottom: 0;
   width: 2px;
-  border-radius: 2px;
+  border-radius: 999px;
   background: transparent;
   transition: background-color var(--dur-fast) var(--ease-standard);
 }
@@ -6248,7 +6252,7 @@ button.repo-card__path,
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 9px 12px 9px 16px;
+  padding: 8px 12px 8px 16px;
   border-bottom: 1px solid var(--hairline);
   flex: none;
   min-width: 0;
@@ -6269,7 +6273,7 @@ button.repo-card__path,
      however narrow the panel is. */
   min-width: min(74px, calc(100% / 6 - 4px));
   max-width: 180px;
-  border-radius: 8px;
+  border-radius: 10px;
   padding: 0 2px 0 0;
   transition: background-color var(--dur-fast) var(--ease-standard);
 }
@@ -6289,8 +6293,8 @@ button.repo-card__path,
   max-width: 149px;
   border: 0;
   background: transparent;
-  padding: 4px 2px 4px 9px;
-  font-size: 12px;
+  padding: 4px 2px 4px 8px;
+  font-size: var(--type-caption);
   color: var(--muted-slate);
   white-space: nowrap;
   overflow: hidden;
@@ -6311,7 +6315,7 @@ button.repo-card__path,
      so the 9px glyph sat 6px in, off-centre (owner 2026-09-03). */
   padding: 0;
   border: 0;
-  border-radius: 5px;
+  border-radius: 6px;
   background: transparent;
   color: var(--muted-slate);
   cursor: pointer;
@@ -6330,7 +6334,7 @@ button.repo-card__path,
   height: 26px;
   padding: 0;
   border: 0;
-  border-radius: 7px;
+  border-radius: 6px;
   background: transparent;
   color: var(--muted-slate);
   cursor: pointer;
@@ -6348,9 +6352,9 @@ button.repo-card__path,
   flex: 1;
   min-height: 0;
   overflow: auto;
-  font-family: ui-monospace, "SF Mono", Menlo, "Cascadia Mono", Consolas, monospace;
-  font-size: 12px;
-  line-height: 1.6;
+  font-family: var(--font-mono);
+  font-size: var(--type-caption);
+  line-height: var(--leading-code);
 }
 /* House scrollbars, both axes (owner 2026-08-31: the panel showed the OS
    defaults) — the conversation's pill thumb, plus a transparent corner so
@@ -6396,7 +6400,7 @@ button.repo-card__path,
 }
 .file-viewer__gutter {
   margin: 0;
-  padding: 10px 8px 18px 14px;
+  padding: 10px 8px 20px 14px;
   text-align: right;
   color: var(--muted-slate);
   opacity: 0.55;
@@ -6405,7 +6409,7 @@ button.repo-card__path,
 }
 .file-viewer__text {
   margin: 0;
-  padding: 10px 18px 18px 10px;
+  padding: 10px 20px 20px 10px;
   white-space: pre;
   color: var(--slate-deep);
   flex: 1;
@@ -6422,7 +6426,7 @@ button.repo-card__path,
 .file-viewer__notice {
   margin: 0;
   padding: 10px 16px 14px;
-  font-size: 12px;
+  font-size: var(--type-caption);
   color: var(--muted-slate);
 }
 
@@ -6469,7 +6473,7 @@ button.repo-card__path,
   align-items: center;
   gap: 8px;
   min-width: 0;
-  font-size: 13px;
+  font-size: var(--type-ui);
   color: var(--ink);
 }
 .run-record__led {
@@ -6494,8 +6498,8 @@ button.repo-card__path,
   display: flex;
   align-items: center;
   gap: 10px;
-  padding-left: 15px;
-  font-size: 12px;
+  padding-left: 16px;
+  font-size: var(--type-caption);
   color: var(--muted-4);
   font-variant-numeric: tabular-nums;
 }
@@ -6512,7 +6516,7 @@ button.repo-card__path,
 }
 .run-record__phase-name {
   margin: 0 0 6px;
-  font-size: 12px;
+  font-size: var(--type-caption);
   font-weight: 500;
   letter-spacing: 0.04em;
   color: var(--muted-2);
@@ -6528,7 +6532,7 @@ button.repo-card__path,
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  font-size: 12.5px;
+  font-size: var(--type-caption);
   line-height: 18px;
   color: var(--ink);
 }
@@ -6540,11 +6544,11 @@ button.repo-card__path,
 .run-record__facts-body {
   margin: 0;
   padding: 10px 12px;
-  border-radius: 8px;
+  border-radius: 10px;
   background: var(--ink-a05);
-  font-family: ui-monospace, "SF Mono", Menlo, "Cascadia Mono", Consolas, monospace;
-  font-size: 12px;
-  line-height: 1.6;
+  font-family: var(--font-mono);
+  font-size: var(--type-caption);
+  line-height: var(--leading-code);
   color: var(--ink-2);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -6555,8 +6559,8 @@ button.repo-card__path,
    the mark, the path, the counts, the hunks in the record's own diff
    rendering. Review, not action — nothing here touches the repository. */
 .commit-view {
-  padding: 14px 18px 24px;
-  font-size: 12.5px;
+  padding: 14px 20px 24px;
+  font-size: var(--type-ui);
   color: var(--slate-deep);
 }
 .commit-view__head {
@@ -6564,9 +6568,9 @@ button.repo-card__path,
 }
 .commit-view__subject {
   margin: 0 0 4px;
-  font-size: 14px;
+  font-size: var(--type-reading);
   font-weight: 600;
-  line-height: 1.4;
+  line-height: var(--leading-tight);
   color: var(--ink);
   overflow-wrap: anywhere;
 }
@@ -6575,11 +6579,11 @@ button.repo-card__path,
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  font-size: 11.5px;
+  font-size: var(--type-caption);
   color: var(--muted-4);
 }
 .commit-view__sha {
-  font-family: ui-monospace, "SF Mono", Menlo, "Cascadia Mono", Consolas, monospace;
+  font-family: var(--font-mono);
   color: var(--muted-2);
 }
 .commit-view__message {
@@ -6587,8 +6591,8 @@ button.repo-card__path,
   padding: 8px 10px;
   border-left: 2px solid var(--hairline);
   font: inherit;
-  font-size: 12px;
-  line-height: 1.55;
+  font-size: var(--type-caption);
+  line-height: var(--leading-ui);
   white-space: pre-wrap;
   word-break: break-word;
   color: var(--muted-2);
@@ -6597,7 +6601,7 @@ button.repo-card__path,
   margin: 10px 0 0;
   display: flex;
   gap: 8px;
-  font-size: 11.5px;
+  font-size: var(--type-caption);
   color: var(--muted-4);
   font-variant-numeric: tabular-nums;
 }
@@ -6613,8 +6617,8 @@ button.repo-card__path,
   gap: 8px;
   min-width: 0;
   padding: 4px 0;
-  font-family: ui-monospace, "SF Mono", Menlo, "Cascadia Mono", Consolas, monospace;
-  font-size: 11.5px;
+  font-family: var(--font-mono);
+  font-size: var(--type-caption);
 }
 .commit-view__mark {
   flex: none;
@@ -6676,8 +6680,8 @@ button.commit-view__path:hover {
   margin-bottom: 6px;
 }
 .log-view__pick .settings-select-trigger {
-  font-size: 12px;
-  padding: 4px 8px 4px 9px;
+  font-size: var(--type-caption);
+  padding: 4px 8px 4px 8px;
   max-width: 200px;
 }
 .log-view__pick .settings-select__value {
@@ -6696,12 +6700,12 @@ button.commit-view__path:hover {
 .log-view__search {
   flex: 1;
   min-width: 0;
-  padding: 4px 9px;
+  padding: 4px 8px;
   border: 1px solid var(--hairline);
-  border-radius: 8px;
+  border-radius: 10px;
   background: var(--glass-a44);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--type-caption);
   color: var(--slate-deep);
   transition: border-color var(--dur-fast) var(--ease-standard), background-color var(--dur-fast) var(--ease-standard);
 }
@@ -6739,7 +6743,7 @@ button.commit-view__path:hover {
   width: 100%;
   padding: 6px 8px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 10px;
   background: none;
   font: inherit;
   text-align: left;
@@ -6757,8 +6761,8 @@ button.commit-view__path:hover {
   transition-duration: var(--dur-instant);
 }
 .log-view__sha {
-  font-family: ui-monospace, "SF Mono", Menlo, "Cascadia Mono", Consolas, monospace;
-  font-size: 11.5px;
+  font-family: var(--font-mono);
+  font-size: var(--type-caption);
   color: var(--muted-4);
 }
 .log-view__subject {
@@ -6766,10 +6770,10 @@ button.commit-view__path:hover {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12.5px;
+  font-size: var(--type-ui);
 }
 .log-view__unpushed {
-  font-size: 11px;
+  font-size: var(--type-micro);
   color: var(--banzhuan-led);
 }
 .log-view__row:not(.is-unpushed) .log-view__unpushed {
@@ -6777,20 +6781,20 @@ button.commit-view__path:hover {
 }
 .log-view__who {
   display: inline-flex;
-  gap: 5px;
-  font-size: 11px;
+  gap: 4px;
+  font-size: var(--type-micro);
   color: var(--muted-4);
   white-space: nowrap;
 }
 .log-view__more {
   display: block;
   margin: 10px auto 0;
-  padding: 5px 14px;
+  padding: 4px 14px;
   border: 1px solid var(--hairline);
   border-radius: 999px;
   background: var(--glass-a44);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--type-caption);
   color: var(--muted-2);
   cursor: pointer;
   transition: background-color var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard), transform var(--dur-base) var(--ease-standard);
@@ -6861,13 +6865,13 @@ button.commit-view__path:hover {
 .file-viewer .hljs-selector-id { color: var(--code-type); }
 .file-viewer .hljs-deletion { color: var(--code-deletion); }
 .file-viewer .hljs-emphasis { font-style: italic; }
-.file-viewer .hljs-strong { font-weight: 700; }
+.file-viewer .hljs-strong { font-weight: 600; }
 
 /* Markdown as the page: the record's reading measure, house type. */
 .file-viewer__doc {
-  padding: 18px 22px 28px;
-  font-size: 13.5px;
-  line-height: 1.65;
+  padding: 20px 24px 32px;
+  font-size: var(--type-ui);
+  line-height: var(--leading-reading);
   color: var(--ink-3);
   overflow-wrap: anywhere;
 }
@@ -6879,9 +6883,9 @@ button.commit-view__path:hover {
 .file-viewer__doc h5,
 .file-viewer__doc h6 {
   margin: 1.5em 0 0.5em;
-  line-height: 1.3;
+  line-height: var(--leading-tight);
   color: var(--ink-2);
-  font-weight: 650;
+  font-weight: 600;
 }
 .file-viewer__doc h1 { font-size: 1.55em; padding-bottom: 0.3em; border-bottom: 1px solid var(--hairline); }
 .file-viewer__doc h2 { font-size: 1.3em; padding-bottom: 0.25em; border-bottom: 1px solid var(--hairline); }
@@ -6902,10 +6906,10 @@ button.commit-view__path:hover {
 .file-viewer__doc input[type="checkbox"] { margin: 0 0.4em 0 -1.3em; vertical-align: -1px; }
 .file-viewer__doc a { color: var(--accent-blue); text-decoration: underline; text-decoration-color: var(--ink-a22); text-underline-offset: 2px; cursor: default; }
 .file-viewer__doc code {
-  font-family: ui-monospace, "SF Mono", Menlo, "Cascadia Mono", Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 0.9em;
   background: var(--ink-a06);
-  border-radius: 4px;
+  border-radius: 6px;
   padding: 0.1em 0.35em;
 }
 .file-viewer__doc pre {
@@ -6914,8 +6918,8 @@ button.commit-view__path:hover {
   background: var(--ink-a05);
   box-shadow: inset 0 0 0 1px var(--hairline);
   overflow: auto;
-  font-size: 12px;
-  line-height: 1.55;
+  font-size: var(--type-caption);
+  line-height: var(--leading-code);
 }
 .file-viewer__doc pre code { background: transparent; padding: 0; font-size: inherit; }
 .file-viewer__doc blockquote {
@@ -6924,10 +6928,10 @@ button.commit-view__path:hover {
   color: var(--muted-slate);
 }
 .file-viewer__doc hr { border: 0; border-top: 1px solid var(--hairline); margin: 1.4em 0; }
-.file-viewer__doc img { max-width: 100%; height: auto; border-radius: 8px; }
+.file-viewer__doc img { max-width: 100%; height: auto; border-radius: 10px; }
 .file-viewer__doc table { border-collapse: collapse; font-size: 0.93em; display: block; max-width: 100%; overflow: auto; }
 .file-viewer__doc th,
-.file-viewer__doc td { padding: 5px 10px; border: 1px solid var(--hairline-strong); text-align: left; vertical-align: top; }
+.file-viewer__doc td { padding: 4px 10px; border: 1px solid var(--hairline-strong); text-align: left; vertical-align: top; }
 .file-viewer__doc th { background: var(--ink-a05); font-weight: 600; color: var(--ink-2); }
 .file-viewer__doc tr:nth-child(even) td { background: var(--ink-a03); }
 .file-viewer__diagram {
@@ -6942,7 +6946,7 @@ button.commit-view__path:hover {
 .file-viewer__diagram svg { max-width: 100%; height: auto; }
 .file-viewer__diagram-failed {
   margin: 0 0 0.4em;
-  font-size: 12px;
+  font-size: var(--type-caption);
   color: var(--muted-slate);
 }
 
@@ -6965,7 +6969,7 @@ button.commit-view__path:hover {
 .file-viewer__image {
   max-width: 100%;
   height: auto;
-  border-radius: 8px;
+  border-radius: 10px;
   box-shadow: 0 8px 24px color-mix(in srgb, var(--shade) 12%, transparent);
   background:
     linear-gradient(45deg, var(--ink-a05) 25%, transparent 25%, transparent 75%, var(--ink-a05) 75%),
@@ -7023,7 +7027,7 @@ button.commit-view__path:hover {
 /* The grid (spreadsheets, CSV): sticky letters and numbers, virtualized
    rows on a fixed height (GridView.ROW_H). */
 .file-viewer__grid {
-  font-size: 12px;
+  font-size: var(--type-caption);
   font-variant-numeric: tabular-nums;
   color: var(--slate-deep);
 }
@@ -7104,9 +7108,9 @@ button.commit-view__path:hover {
 }
 .file-viewer__sheet-tab {
   border: 0;
-  border-radius: 7px;
-  padding: 3px 10px;
-  font-size: 12px;
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: var(--type-caption);
   background: transparent;
   color: var(--muted-slate);
   cursor: pointer;
@@ -7153,7 +7157,7 @@ button.commit-view__path:hover {
 .file-viewer__thumb-n {
   flex: none;
   width: 14px;
-  font-size: 11px;
+  font-size: var(--type-micro);
   line-height: 14px;
   color: var(--muted-slate);
   text-align: right;
@@ -7188,7 +7192,7 @@ button.commit-view__path:hover {
   left: 0;
   top: 0;
   transform-origin: 0 0;
-  font-family: Calibri, "Segoe UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", Inter, sans-serif;
+  font-family: Calibri, "Segoe UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif;
   color: var(--paper-ink);
 }
 .file-viewer__shape {
@@ -7242,7 +7246,7 @@ button.commit-view__path:hover {
 }
 .file-viewer__slides-bar .file-viewer__action:disabled { opacity: 0.35; cursor: default; }
 .file-viewer__slides-count {
-  font-size: 12px;
+  font-size: var(--type-caption);
   color: var(--muted-slate);
   font-variant-numeric: tabular-nums;
   min-width: 54px;
@@ -7255,7 +7259,7 @@ button.commit-view__path:hover {
    underline; hover firms the underline and raises a soft glass pill. */
 .file-open-name {
   cursor: pointer;
-  border-radius: 5px;
+  border-radius: 6px;
   padding: 0 2px;
   margin: 0 -2px;
   text-decoration: underline dotted;
@@ -7331,10 +7335,10 @@ button.commit-view__path:hover {
   background: var(--action);
   color: var(--on-action);
   /* Buttons do NOT inherit font-family: the UA's Arial gives the label's
-     CJK run different ascent/descent than the clone's Inter context — a
+     CJK run different ascent/descent than the clone's body font — a
      1px vertical baseline hop at hand-off even with identical centering. */
   font-family: inherit;
-  font-size: 15px;
+  font-size: var(--type-reading);
   cursor: pointer;
   box-shadow: var(--shadow-3);
   transition:
@@ -7389,7 +7393,7 @@ button.commit-view__path:hover {
 .connect-station-error {
   margin: 14px 0 0;
   text-align: center;
-  font-size: 12.5px;
+  font-size: var(--type-caption);
   color: var(--danger);
 }
 @keyframes connectShimmer {
@@ -7441,7 +7445,7 @@ button.commit-view__path:hover {
   overflow: hidden;
   background: var(--panel-solid);
   border: 1px solid var(--hairline);
-  border-radius: 18px;
+  border-radius: 20px;
   box-shadow: var(--shadow-4);
   animation: settings-card-in var(--dur-slow) var(--ease-out) both;
 }
@@ -7460,8 +7464,8 @@ button.commit-view__path:hover {
   background: var(--nav-bg);
 }
 .settings-nav-eyebrow {
-  margin: 4px 8px 9px;
-  font-size: 10.5px;
+  margin: 4px 8px 8px;
+  font-size: var(--type-micro);
   letter-spacing: .05em;
   text-transform: uppercase;
   color: var(--muted);
@@ -7469,8 +7473,8 @@ button.commit-view__path:hover {
 /* Grouped nav (user feedback 2026-07-06 — the flat list read as random):
    small dim group labels split the sections into 通用 / 黑塔 / 引擎. */
 .settings-nav-group-label {
-  margin: 14px 8px 5px;
-  font-size: 10.5px;
+  margin: 14px 8px 4px;
+  font-size: var(--type-micro);
   letter-spacing: 0.05em;
   text-transform: uppercase;
   color: var(--muted);
@@ -7482,14 +7486,14 @@ button.commit-view__path:hover {
 .settings-nav-item {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   width: 100%;
   margin: 2px 0;
   padding: 8px 10px;
   border: none;
-  border-radius: 9px;
+  border-radius: 10px;
   background: transparent;
-  font-size: 13.5px;
+  font-size: var(--type-ui);
   color: var(--muted-strong);
   text-align: left;
   cursor: pointer;
@@ -7508,12 +7512,12 @@ button.commit-view__path:hover {
   justify-content: space-between;
   gap: 8px;
   width: 100%;
-  padding: 7px 10px;
+  padding: 8px 10px;
   border: none;
-  border-radius: 9px;
+  border-radius: 10px;
   background: transparent;
   font: inherit;
-  font-size: 12px;
+  font-size: var(--type-caption);
   color: var(--muted);
   text-align: left;
   cursor: pointer;
@@ -7546,7 +7550,7 @@ button.commit-view__path:hover {
      card, live app, CDP, card width 700): zh Coprocessor 591px, EN 630px,
      every other pane ≤ 506. Floor raised to the new EN tallest. */
   min-height: 630px;
-  padding: 20px 22px;
+  padding: 20px 24px;
   position: relative;
   overflow-y: auto;
 }
@@ -7619,7 +7623,7 @@ button.commit-view__path:hover {
   width: 28px;
   height: 28px;
   border: none;
-  border-radius: 8px;
+  border-radius: 10px;
   background: transparent;
   color: var(--muted);
   cursor: pointer;
@@ -7631,14 +7635,14 @@ button.commit-view__path:hover {
 }
 .settings-section-title {
   margin: 2px 0 16px;
-  font-size: 16px;
+  font-size: var(--type-heading);
   font-weight: 500;
   color: var(--ink);
 }
 .settings-intro {
-  margin: 0 0 18px;
-  font-size: 13px;
-  line-height: 1.55;
+  margin: 0 0 20px;
+  font-size: var(--type-ui);
+  line-height: var(--leading-ui);
   color: var(--muted);
 }
 .settings-intro strong { font-weight: 500; color: var(--ink); }
@@ -7652,10 +7656,10 @@ button.commit-view__path:hover {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 18px;
-  padding: 12px 15px;
+  gap: 20px;
+  padding: 12px 16px;
   border: 1px solid var(--ink-a09);
-  border-radius: 12px;
+  border-radius: 14px;
   background: var(--glass-a50);
   margin-top: 10px;
 }
@@ -7671,8 +7675,8 @@ button.commit-view__path:hover {
   box-shadow: inset 0 1px 0 var(--ink-a06);
 }
 .settings-row-text { min-width: 0; }
-.settings-row-title { margin: 0 0 3px; font-size: 14px; color: var(--ink); }
-.settings-row-desc { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.5; }
+.settings-row-title { margin: 0 0 4px; font-size: var(--type-reading); color: var(--ink); }
+.settings-row-desc { margin: 0; font-size: var(--type-ui); color: var(--muted); line-height: var(--leading-ui); }
 .settings-row-control { flex: none; }
 /* The Trailblazer's two avatars (ADR 0085 amendment 2026-11-05): the pick
    wears their gold ring, and a radio input covers each picture. */
@@ -7768,14 +7772,14 @@ button.commit-view__path:hover {
 }
 .settings-slider-value {
   min-width: 38px;
-  font-size: 12.5px;
+  font-size: var(--type-caption);
   color: var(--muted);
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
 .settings-note {
   margin: 12px 0 0;
-  font-size: 12.5px;
+  font-size: var(--type-caption);
   color: var(--muted);
 }
 .settings-note.is-error { color: var(--danger); }
@@ -7786,13 +7790,13 @@ button.commit-view__path:hover {
   margin-top: 24px;
   padding-top: 14px;
   border-top: 1px solid var(--hairline);
-  line-height: 1.55;
+  line-height: var(--leading-ui);
 }
 /* Model-choice sub-section on the DeepSeek panel (2026-08-17): a second
    topic under the same engine, so it gets the same rule-and-gap set-off as
    the attribution above rather than running on from the key controls. */
 .settings-models-intro {
-  margin-top: 22px;
+  margin-top: 24px;
   padding-top: 14px;
   border-top: 1px solid var(--hairline);
 }
@@ -7830,9 +7834,9 @@ button.commit-view__path:hover {
 .settings-row-avatar { width: 20px; height: 20px; }
 /* ── 差分协处理器 (板砖) lifecycle section ─────────────────────────── */
 .settings-intro code {
-  font-family: var(--mono, ui-monospace, "SF Mono", Menlo, monospace);
-  font-size: 12px;
-  padding: 1px 5px;
+  font-family: var(--font-mono);
+  font-size: var(--type-caption);
+  padding: 1px 4px;
   border-radius: 6px;
   background: var(--wash-2);
   color: var(--accent-deep);
@@ -7955,32 +7959,32 @@ button.commit-view__path:hover {
 }
 .settings-bz-caption-name {
   display: block;
-  font-size: 14px;
+  font-size: var(--type-ui);
   font-weight: 500;
   color: var(--ink);
 }
 .settings-bz-caption-meaning {
   display: block;
   margin-top: 2px;
-  font-size: 12.5px;
+  font-size: var(--type-caption);
   color: var(--muted);
 }
 .settings-bz-legend {
   display: grid;
   /* 3 columns → the five states fit in two rows (3 + 2). */
   grid-template-columns: repeat(3, 1fr);
-  gap: 7px 14px;
+  gap: 8px 14px;
   /* 14 → 11 with the demo's bottom margin 14 → 10 and the caption 42 → 40
      (2026-09-06): the three-row pane fits the 630 floor in zh exactly, so
      its rows scroll only where the prose runs longer (EN). */
-  padding-top: 11px;
+  padding-top: 12px;
   border-top: 1px solid var(--hairline);
 }
 .settings-bz-legend-item {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 12.5px;
+  font-size: var(--type-caption);
   color: var(--muted-strong);
 }
 .settings-bz-dot {
@@ -8005,8 +8009,8 @@ button.commit-view__path:hover {
 .settings-key-state {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  font-size: 13px;
+  gap: 8px;
+  font-size: var(--type-ui);
 }
 .settings-key-state.is-muted { color: var(--muted); }
 .settings-key-state.is-connected { color: var(--success); }
@@ -8040,14 +8044,14 @@ button.commit-view__path:hover {
 }
 .settings-key-input.is-compact {
   height: 30px;
-  font-size: 12.5px;
-  border-radius: 8px;
+  font-size: var(--type-caption);
+  border-radius: 10px;
 }
 .settings-key-save.is-compact {
   height: 30px;
-  padding: 0 13px;
-  font-size: 12.5px;
-  border-radius: 8px;
+  padding: 0 12px;
+  font-size: var(--type-caption);
+  border-radius: 10px;
 }
 .settings-key-control {
   display: flex;
@@ -8055,7 +8059,7 @@ button.commit-view__path:hover {
   align-items: flex-end;
   gap: 6px;
 }
-.settings-key-delete.is-inline { margin: 0; font-size: 12px; }
+.settings-key-delete.is-inline { margin: 0; font-size: var(--type-caption); }
 .settings-note.is-inline { margin-top: 8px; }
 /* The "?" help circle after a row title (owner 2026-09-08: the two MiniMax
    keys' roles wanted a word in place). Hover and keyboard focus open the
@@ -8077,7 +8081,7 @@ button.commit-view__path:hover {
   align-items: center;
   justify-content: center;
   font-family: inherit;
-  font-size: 10.5px;
+  font-size: var(--type-micro);
   font-weight: 600;
   line-height: 1;
   color: var(--muted);
@@ -8104,9 +8108,9 @@ button.commit-view__path:hover {
   bottom: calc(100% + 9px);
   width: 330px;
   padding: 10px 12px;
-  font-size: 12.5px;
+  font-size: var(--type-caption);
   font-weight: 400;
-  line-height: 1.55;
+  line-height: var(--leading-ui);
   color: var(--ink);
   background: var(--surface-pop);
   border: 1px solid var(--ink-a14);
@@ -8132,13 +8136,13 @@ button.commit-view__path:hover {
   z-index: 1000;
   /* Fits its text, up to the layer's max-width (HoverTipLayer). */
   width: max-content;
-  padding: 7px 10px;
-  font-size: 12.5px;
-  line-height: 1.5;
+  padding: 8px 10px;
+  font-size: var(--type-caption);
+  line-height: var(--leading-ui);
   color: var(--ink);
   background: var(--surface-pop);
   border: 1px solid var(--ink-a14);
-  border-radius: 9px;
+  border-radius: 10px;
   box-shadow: var(--shadow-3);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -8161,13 +8165,13 @@ button.commit-view__path:hover {
   flex: 1 1 auto;
   min-width: 0;
   height: 34px;
-  padding: 0 11px;
-  font-size: 13px;
+  padding: 0 12px;
+  font-size: var(--type-ui);
   font-family: inherit;
   color: var(--ink);
   background: var(--ink-a03);
   border: 1px solid var(--ink-a14);
-  border-radius: 9px;
+  border-radius: 10px;
   outline: none;
   transition: border-color var(--dur-fast) var(--ease-standard), background var(--dur-fast) var(--ease-standard);
 }
@@ -8180,12 +8184,12 @@ button.commit-view__path:hover {
   flex: none;
   height: 34px;
   padding: 0 16px;
-  font-size: 13px;
+  font-size: var(--type-ui);
   font-weight: 500;
   color: var(--ink-inverse);
   background: var(--banzhuan-led);
   border: none;
-  border-radius: 9px;
+  border-radius: 10px;
   cursor: pointer;
   transition: opacity var(--dur-fast) var(--ease-standard), filter var(--dur-fast) var(--ease-standard);
 }
@@ -8202,12 +8206,12 @@ button.commit-view__path:hover {
   flex: none;
   height: 34px;
   padding: 0 16px;
-  font-size: 13px;
+  font-size: var(--type-ui);
   font-weight: 500;
   color: var(--ink, var(--ink));
   background: var(--glass-a60);
   border: 1px solid var(--ink-a14);
-  border-radius: 9px;
+  border-radius: 10px;
   cursor: pointer;
   transition: opacity var(--dur-fast) var(--ease-standard), filter var(--dur-fast) var(--ease-standard);
 }
@@ -8234,7 +8238,7 @@ button.commit-view__path:hover {
 .settings-key-delete {
   margin: 12px 0 0;
   padding: 0;
-  font-size: 12.5px;
+  font-size: var(--type-caption);
   font-family: inherit;
   color: var(--danger);
   background: none;
@@ -8249,27 +8253,27 @@ button.commit-view__path:hover {
   max-width: calc(100vw - 48px);
   padding: 24px 24px 20px;
   background: var(--panel);
-  border-radius: 18px;
+  border-radius: 20px;
   box-shadow: var(--shadow-4);
   animation: settings-card-in var(--dur-slow) var(--ease-out) both;
 }
 .keyprompt-title {
   margin: 0 0 8px;
-  font-size: 16px;
+  font-size: var(--type-heading);
   font-weight: 500;
   color: var(--ink);
 }
 .keyprompt-body {
   margin: 0 0 16px;
-  font-size: 13px;
-  line-height: 1.55;
+  font-size: var(--type-ui);
+  line-height: var(--leading-ui);
   color: var(--muted);
 }
 /* Where to get a key (audit BL19). Sits between the body and the input,
    quieter than the body — it is a pointer, not part of the ask. */
 .keyprompt-where {
   margin: -8px 0 16px;
-  font-size: 12.5px;
+  font-size: var(--type-caption);
   color: var(--muted);
   opacity: 0.85;
 }
@@ -8282,12 +8286,12 @@ button.commit-view__path:hover {
 .keyprompt-cancel {
   height: 34px;
   padding: 0 14px;
-  font-size: 13px;
+  font-size: var(--type-ui);
   font-family: inherit;
   color: var(--muted);
   background: none;
   border: 1px solid var(--ink-a14);
-  border-radius: 9px;
+  border-radius: 10px;
   cursor: pointer;
 }
 .keyprompt-cancel:hover { background: var(--ink-a04); }
@@ -8321,7 +8325,7 @@ button.commit-view__path:hover {
 .settings-progress {
   height: 3px;
   margin: -6px 0 10px;
-  border-radius: 2px;
+  border-radius: 999px;
   background: var(--track);
   overflow: hidden;
 }
@@ -8386,12 +8390,12 @@ button.commit-view__path:hover {
 .settings-select-trigger {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 5px 9px 5px 10px;
+  gap: 8px;
+  padding: 4px 8px 4px 10px;
   font: inherit;
-  font-size: 13px;
-  line-height: 1.4;
-  border-radius: 8px;
+  font-size: var(--type-ui);
+  line-height: var(--leading-tight);
+  border-radius: 10px;
   border: 1px solid var(--hairline);
   background: var(--glass-a55);
   color: inherit;
@@ -8474,13 +8478,13 @@ button.commit-view__path:hover {
   justify-content: space-between;
   gap: 14px;
   width: 100%;
-  padding: 6px 9px;
+  padding: 6px 8px;
   border: 0;
-  border-radius: 7px;
+  border-radius: 6px;
   background: transparent;
   font: inherit;
-  font-size: 13px;
-  line-height: 1.4;
+  font-size: var(--type-ui);
+  line-height: var(--leading-tight);
   color: inherit;
   text-align: left;
   white-space: nowrap;
@@ -8510,7 +8514,7 @@ button.commit-view__path:hover {
 }
 .settings-select__option-hint {
   margin-left: auto;
-  font-size: 11.5px;
+  font-size: var(--type-caption);
   font-weight: 400;
   color: var(--muted);
 }
@@ -8633,8 +8637,8 @@ button.commit-view__path:hover {
      inset 12px a side so it reads as the next card down, its bottom 14px
      under the composer's top edge (≈ a quarter of its 60px). */
   margin: 0 12px -14px;
-  padding: 8px 10px 22px 16px;
-  border-radius: 18px;
+  padding: 8px 10px 24px 16px;
+  border-radius: 20px;
   border: 1px solid var(--hairline);
   /* The composer's glass, dimmed a step: the card behind is the same
      material, one layer further from the light. */
@@ -8677,7 +8681,7 @@ button.commit-view__path:hover {
 .composer-held__text {
   flex: 1;
   min-width: 0;
-  font-size: 14px;
+  font-size: var(--type-reading);
   line-height: 28px;
   color: var(--ink-2);
   overflow: hidden;
@@ -8694,11 +8698,11 @@ button.commit-view__path:hover {
 .composer-held__action {
   height: 28px;
   padding: 0 10px;
-  border-radius: 9px;
+  border-radius: 10px;
   border: 1px solid transparent;
   background: transparent;
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--type-caption);
   color: var(--muted-2);
   cursor: pointer;
   transition:
@@ -8721,7 +8725,7 @@ button.commit-view__path:hover {
   align-items: center;
   gap: 6px;
   margin-right: 4px;
-  padding: 0 11px 0 9px;
+  padding: 0 12px 0 8px;
   border-color: var(--ink-a14);
   background: var(--glass-a55);
   color: var(--ink);
@@ -8969,7 +8973,7 @@ button.commit-view__path:hover {
   inset: 0;
   overflow: auto;
   display: flex;
-  padding: 44px;
+  padding: 48px;
 }
 /* Drag-to-pan (owner 2026-08-28) — the grab cursor appears only while the
    picture actually overflows, so it never promises a drag that does
@@ -9090,7 +9094,7 @@ button.commit-view__path:hover {
 .lightbox-zoom__label {
   min-width: 46px;
   text-align: center;
-  font-size: 12px;
+  font-size: var(--type-caption);
   color: color-mix(in srgb, var(--on-media) 85%, transparent);
   font-variant-numeric: tabular-nums;
 }
@@ -9141,12 +9145,12 @@ button.commit-view__path:hover {
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 3px 4px 3px 10px;
+  padding: 4px 4px 4px 10px;
   border-radius: 999px;
   background: var(--surface-pop);
   border: 1px solid var(--hairline);
   box-shadow: var(--shadow-3);
-  font-size: 12px;
+  font-size: var(--type-caption);
   color: var(--ink-3);
   white-space: nowrap;
   z-index: 3;
@@ -9221,11 +9225,11 @@ button.commit-view__path:hover {
   flex: none;
   max-width: 340px;
   height: 24px;
-  padding: 0 3px 0 8px;
-  border-radius: 8px;
+  padding: 0 4px 0 8px;
+  border-radius: 10px;
   background: color-mix(in srgb, var(--accent-blue) 9%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-blue) 22%, transparent);
-  font-size: 12px;
+  font-size: var(--type-caption);
   color: var(--ink-3);
 }
 .composer-quote__icon {
@@ -9236,8 +9240,8 @@ button.commit-view__path:hover {
 }
 .composer-quote__label {
   flex: none;
-  font-family: ui-monospace, "SF Mono", Menlo, "Cascadia Mono", Consolas, monospace;
-  font-size: 11.5px;
+  font-family: var(--font-mono);
+  font-size: var(--type-caption);
   color: var(--accent-deep);
   white-space: nowrap;
 }
@@ -9256,7 +9260,7 @@ button.commit-view__path:hover {
   height: 18px;
   padding: 0;
   border: 0;
-  border-radius: 5px;
+  border-radius: 6px;
   background: transparent;
   color: var(--muted-slate);
   cursor: pointer;
@@ -9268,7 +9272,7 @@ button.commit-view__path:hover {
    those lines; the first lines of the source under it. */
 .message-quote {
   margin: 0 0 8px;
-  padding: 6px 10px 7px;
+  padding: 6px 10px 8px;
   border-radius: 10px;
   background: var(--ink-a05);
   box-shadow: inset 0 0 0 1px var(--hairline);
@@ -9278,8 +9282,8 @@ button.commit-view__path:hover {
   padding: 0;
   border: 0;
   background: transparent;
-  font-family: ui-monospace, "SF Mono", Menlo, "Cascadia Mono", Consolas, monospace;
-  font-size: 12px;
+  font-family: var(--font-mono);
+  font-size: var(--type-caption);
   color: var(--accent-blue);
   text-align: left;
 }
@@ -9287,9 +9291,9 @@ button.message-quote__label { cursor: pointer; }
 button.message-quote__label:hover { text-decoration: underline; text-underline-offset: 2px; }
 .message-quote__text {
   margin: 4px 0 0;
-  font-family: ui-monospace, "SF Mono", Menlo, "Cascadia Mono", Consolas, monospace;
-  font-size: 12px;
-  line-height: 1.5;
+  font-family: var(--font-mono);
+  font-size: var(--type-caption);
+  line-height: var(--leading-ui);
   color: var(--muted-slate);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -9303,7 +9307,7 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
 .keycaps {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   flex: none;
 }
 .keycaps__or {
@@ -9317,8 +9321,8 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   height: 20px;
   padding: 0 6px;
   box-sizing: border-box;
-  border-radius: 5px;
-  font: 11px/1 var(--mono, ui-monospace, "SF Mono", Menlo, "Cascadia Mono", Consolas, monospace);
+  border-radius: 6px;
+  font: var(--type-micro)/1 var(--font-mono);
   background: var(--ink-a06);
   color: var(--ink-2);
   user-select: none;
@@ -9391,10 +9395,10 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   max-height: calc(100vh - 96px);
   overflow-y: auto;
   box-sizing: border-box;
-  padding: 18px 20px 14px;
+  padding: 20px 20px 14px;
   background: var(--panel-solid);
   border: 1px solid var(--hairline);
-  border-radius: 16px;
+  border-radius: 20px;
   box-shadow: var(--shadow-4);
   animation: settings-card-in var(--dur-slow) var(--ease-out) both;
 }
@@ -9409,7 +9413,7 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
 }
 .shortcuts-card__title {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--type-reading);
   font-weight: 600;
   color: var(--ink);
 }
@@ -9417,13 +9421,13 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
+  font-size: var(--type-caption);
   color: var(--muted);
 }
 .shortcuts-card__cols {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 0 28px;
+  gap: 0 32px;
 }
 @media (max-width: 640px) {
   .shortcuts-card__cols {
@@ -9435,7 +9439,7 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
 }
 .shortcuts-group__label {
   margin: 0 0 4px;
-  font-size: 11.5px;
+  font-size: var(--type-micro);
   font-weight: 400;
   color: var(--label-soft);
 }
@@ -9445,7 +9449,7 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   align-items: center;
   gap: 14px;
   padding: 4px 0;
-  font-size: 13px;
+  font-size: var(--type-ui);
   color: var(--ink);
 }
 /* Sending moves the focus here (the textarea is disabled for the turn):
@@ -9486,10 +9490,10 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   height: 28px;
   padding: 0 10px;
   border: 1px solid var(--input-border);
-  border-radius: 8px;
+  border-radius: 10px;
   background: var(--surface-pop);
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--type-caption);
   color: var(--slate-deep);
   outline: none;
 }
@@ -9501,7 +9505,7 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   position: relative;
   flex: 1;
   min-height: 0;
-  margin: 0 9px 9px;
+  margin: 0 8px 8px;
   border-radius: 10px;
   overflow: hidden;
 }
@@ -9515,8 +9519,8 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
 }
 .page-view__empty {
   margin: 0;
-  padding: 24px 18px;
-  font-size: 12.5px;
+  padding: 24px 20px;
+  font-size: var(--type-ui);
   color: var(--muted-slate);
 }
 
@@ -9528,7 +9532,7 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   margin-left: 8px;
   padding: 0;
   border: 1px solid var(--hairline);
-  border-radius: 5px;
+  border-radius: 6px;
   background: var(--ink-a05);
   overflow: hidden;
   line-height: 0;
@@ -9552,15 +9556,15 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   align-content: start;
   gap: 8px;
   padding: 14px 12px;
-  font-size: 12.5px;
+  font-size: var(--type-ui);
 }
 .page-server__cmd {
-  font-family: ui-monospace, "SF Mono", Menlo, "Cascadia Mono", Consolas, monospace;
-  font-size: 12px;
+  font-family: var(--font-mono);
+  font-size: var(--type-caption);
   overflow-wrap: anywhere;
 }
 .page-server {
-  padding: 9px 10px;
+  padding: 8px 10px;
   border: 1px solid var(--hairline);
   border-radius: 10px;
   background: var(--surface-pop);
@@ -9596,13 +9600,13 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
 .page-server__btn {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 3px 10px;
+  gap: 4px;
+  padding: 4px 10px;
   border: 1px solid var(--input-border);
-  border-radius: 7px;
+  border-radius: 6px;
   background: transparent;
   font: inherit;
-  font-size: 12px;
+  font-size: var(--type-caption);
   color: var(--ink);
   cursor: pointer;
 }
@@ -9620,7 +9624,7 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
 }
 .page-server__meta {
   margin-top: 2px;
-  font-size: 11.5px;
+  font-size: var(--type-caption);
   color: var(--muted-slate);
 }
 .page-server__ask {
@@ -9628,9 +9632,9 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   border: 0;
   margin: 8px 0 0;
   padding: 8px 10px;
-  border-radius: 8px;
+  border-radius: 10px;
   background: var(--ink-a05);
-  font-size: 12px;
+  font-size: var(--type-caption);
   color: var(--ink);
 }
 .page-server__ask p { margin: 0; }
@@ -9642,7 +9646,7 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
 }
 .page-server__failure {
   margin: 6px 0 0;
-  font-size: 12px;
+  font-size: var(--type-caption);
   color: var(--danger);
   overflow-wrap: anywhere;
 }
@@ -9673,7 +9677,7 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   background: var(--shell);
   backdrop-filter: var(--blur-thick);
   border: 1px solid var(--ink-a06);
-  border-radius: 16px;
+  border-radius: 20px;
   overflow: hidden;
   box-shadow:
     0 8px 24px color-mix(in srgb, var(--shade) 8%, transparent),
@@ -9711,7 +9715,7 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
 .flow-col {
   width: min(560px, calc(100% - 48px));
   margin: 0 auto;
-  padding: 22px 0 48px;
+  padding: 24px 0 48px;
   display: grid;
   gap: 16px;
 }
@@ -9720,7 +9724,7 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   flex-wrap: wrap;
   align-items: center;
   gap: 2px 10px;
-  font-size: 12px;
+  font-size: var(--type-caption);
   color: var(--muted);
   letter-spacing: 0.04em;
 }
@@ -9753,7 +9757,7 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
 .flow-mast-name {
   font-family: "Noto Serif SC", "Songti SC", SimSun, Georgia, serif;
   font-weight: 700;
-  font-size: 13px;
+  font-size: var(--type-ui);
   letter-spacing: 0.08em;
   color: var(--ink);
 }
@@ -9774,9 +9778,9 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   position: relative;
   border: 1px solid var(--hairline-strong);
   border-radius: 999px;
-  padding: 5px 12px;
+  padding: 4px 12px;
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--type-ui);
   color: var(--muted-strong);
   background: transparent;
   cursor: pointer;
@@ -9810,11 +9814,11 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   align-items: baseline;
   gap: 10px;
   padding-top: 6px;
-  font-size: 12px;
+  font-size: var(--type-caption);
   color: var(--muted);
 }
 .flow-day b {
-  font-size: 13px;
+  font-size: var(--type-ui);
   color: var(--ink);
 }
 .flow-day::after {
@@ -9825,7 +9829,7 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
 }
 .flow-post {
   position: relative;
-  border-radius: 16px;
+  border-radius: 14px;
   background: var(--card-solid);
   cursor: pointer;
   box-shadow:
@@ -9861,9 +9865,9 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
 .flow-post-meta {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   min-width: 0;
-  font-size: 12px;
+  font-size: var(--type-caption);
   color: var(--muted);
 }
 .flow-mark {
@@ -9891,7 +9895,7 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
 }
 .flow-post-when::before {
   content: "·";
-  margin-right: 7px;
+  margin-right: 8px;
 }
 .flow-pic {
   position: relative;
@@ -9917,7 +9921,7 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
     transform 1400ms var(--ease-out);
 }
 .flow-pic-halftone span {
-  font: 700 40px/1 Inter, sans-serif;
+  font: 700 40px/1 var(--font-ui);
   letter-spacing: 0.02em;
   color: hsl(var(--hue, 200) 50% 32%);
 }
@@ -9959,9 +9963,9 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
-  font-size: 15px;
-  font-weight: 650;
-  line-height: 1.4;
+  font-size: var(--type-reading);
+  font-weight: 600;
+  line-height: var(--leading-tight);
   color: var(--ink);
   text-wrap: balance;
   transition: color var(--dur-base) var(--ease-standard);
@@ -9971,15 +9975,15 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
-  font-size: 13px;
-  line-height: 1.6;
+  font-size: var(--type-ui);
+  line-height: var(--leading-reading);
   color: var(--muted-strong);
 }
 .flow-chip {
   justify-self: start;
   border-radius: 999px;
-  padding: 2px 9px;
-  font-size: 11px;
+  padding: 2px 8px;
+  font-size: var(--type-micro);
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 11%, transparent);
 }
@@ -10002,7 +10006,7 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   inset: auto 0 0;
   display: grid;
   gap: 6px;
-  padding: 44px 16px 14px;
+  padding: 48px 16px 14px;
   background: linear-gradient(
     to top,
     color-mix(in srgb, var(--media-shade) 82%, transparent),
@@ -10015,8 +10019,8 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   color: color-mix(in srgb, var(--on-media) 86%, transparent);
 }
 .flow-lead .flow-post-title {
-  font-size: 19px;
-  line-height: 1.35;
+  font-size: var(--type-title);
+  line-height: var(--leading-tight);
   color: var(--on-media);
   text-shadow: 0 1px 14px color-mix(in srgb, var(--media-shade) 35%, transparent);
 }
@@ -10095,19 +10099,20 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
 .flow-post:hover .flow-word-av {
   transform: rotate(-6deg) scale(1.06);
 }
-/* 5 + half of 21.6 puts the note's first line on the mark's middle. */
+/* 5 + half of 21.45 (13px × 1.65) puts the note's first line on the mark's
+   middle. */
 .flow-word-note {
   min-width: 0;
-  padding: 5px 11px 6px;
-  border-radius: 4px 12px 12px;
-  font-size: 13.5px;
-  line-height: 1.6;
+  padding: 5px 12px 6px;
+  border-radius: 6px 14px 14px;
+  font-size: var(--type-ui);
+  line-height: var(--leading-reading);
   color: var(--ink);
   background: color-mix(in srgb, var(--flow-herta) 8%, transparent);
 }
 .flow-word b {
   margin-right: 6px;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--flow-herta);
 }
 .flow-word-text.is-typing::after {
@@ -10124,9 +10129,9 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
 .flow-end,
 .flow-thin {
   margin: 0;
-  padding: 18px 0 6px;
+  padding: 20px 0 6px;
   text-align: center;
-  font-size: 12.5px;
+  font-size: var(--type-caption);
   letter-spacing: 0.06em;
   color: var(--muted);
 }
@@ -10134,22 +10139,22 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   display: grid;
   justify-items: center;
   gap: 10px;
-  padding: 24px 22px;
-  border-radius: 16px;
+  padding: 24px 24px;
+  border-radius: 14px;
   text-align: center;
   background: var(--card-solid);
   box-shadow: 0 8px 28px -14px var(--shadow-pop);
 }
 .flow-state h3 {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--type-heading);
   color: var(--ink);
 }
 .flow-state p {
   max-width: 42ch;
   margin: 0;
-  font-size: 13.5px;
-  line-height: 1.6;
+  font-size: var(--type-ui);
+  line-height: var(--leading-reading);
   color: var(--muted-strong);
 }
 .flow-state button {
@@ -10172,8 +10177,8 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
 .flow-gather {
   display: grid;
   gap: 16px;
-  padding: 18px 20px 16px;
-  border-radius: 16px;
+  padding: 20px 20px 16px;
+  border-radius: 14px;
   background: var(--card-solid);
   box-shadow: 0 8px 28px -14px var(--shadow-pop);
   animation: flow-in var(--dur-slower) var(--ease-out) backwards;
@@ -10185,13 +10190,13 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
 }
 .flow-gather-head h3 {
   margin: 0;
-  font-size: 15px;
-  font-weight: 650;
+  font-size: var(--type-reading);
+  font-weight: 600;
   color: var(--ink);
 }
 .flow-gather-head p {
-  margin: 3px 0 0;
-  font-size: 13px;
+  margin: 4px 0 0;
+  font-size: var(--type-ui);
   color: var(--muted-strong);
   font-variant-numeric: tabular-nums;
 }
@@ -10278,7 +10283,7 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   display: grid;
   justify-items: center;
   gap: 6px;
-  font-size: 12px;
+  font-size: var(--type-caption);
   color: var(--muted);
   text-align: center;
 }
@@ -10316,7 +10321,7 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   background: var(--banzhuan-led);
 }
 .flow-gather-steps li.is-now {
-  font-weight: 650;
+  font-weight: 600;
   color: var(--ink);
 }
 .flow-gather-steps li.is-now .flow-gather-dot {
@@ -10336,7 +10341,7 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
 }
 .flow-skel-lead,
 .flow-skel-row {
-  border-radius: 16px;
+  border-radius: 14px;
   background: var(--card-solid);
   box-shadow: 0 1px 2px var(--shadow-pop);
 }
@@ -10357,7 +10362,7 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
 }
 .flow-skel-row > div {
   display: grid;
-  gap: 9px;
+  gap: 8px;
   align-content: start;
 }
 .flow-skel-pic,
@@ -10429,12 +10434,12 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
 .flow-open-bar button {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   border: 0;
-  border-radius: 9px;
+  border-radius: 10px;
   padding: 6px 12px 6px 8px;
   font: inherit;
-  font-size: 13px;
+  font-size: var(--type-ui);
   color: var(--ink);
   background: var(--soft-gray);
   cursor: pointer;
@@ -10443,7 +10448,7 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   width: min(680px, calc(100% - 48px));
   margin: 6px auto 40px;
   overflow: hidden;
-  border-radius: 18px;
+  border-radius: 20px;
   background: var(--card-solid);
   box-shadow: 0 18px 48px -18px var(--shadow-pop);
   transform-origin: 0 0;
@@ -10470,17 +10475,17 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
 .flow-open-body {
   display: grid;
   gap: 12px;
-  padding: 16px 22px 22px;
+  padding: 16px 24px 24px;
 }
 .flow-open-body h2 {
   margin: 0;
-  font-size: 22px;
-  line-height: 1.35;
+  font-size: var(--type-title);
+  line-height: var(--leading-tight);
   color: var(--ink);
   text-wrap: balance;
 }
 .flow-open-meta {
-  font-size: 12.5px;
+  font-size: var(--type-caption);
   color: var(--muted);
 }
 /* The key points first, as a summary box; then the write-up as an article
@@ -10488,28 +10493,28 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
 .flow-open-points {
   padding: 12px 16px 12px 14px;
   border-left: 3px solid var(--banzhuan-led);
-  border-radius: 4px 12px 12px 4px;
+  border-radius: 6px 14px 14px 6px;
   background: color-mix(in srgb, var(--banzhuan-led) 6%, transparent);
 }
 .flow-open-points h3 {
   margin: 0 0 6px;
-  font-size: 12px;
-  font-weight: 650;
+  font-size: var(--type-caption);
+  font-weight: 600;
   letter-spacing: 0.06em;
   color: var(--muted);
 }
 .flow-open-points ul {
   display: grid;
-  gap: 5px;
+  gap: 4px;
   margin: 0;
-  padding-left: 18px;
-  font-size: 14px;
-  line-height: 1.6;
+  padding-left: 20px;
+  font-size: var(--type-reading);
+  line-height: var(--leading-reading);
   color: var(--ink);
 }
 .flow-article {
-  font-size: 15px;
-  line-height: 1.85;
+  font-size: var(--type-reading);
+  line-height: var(--leading-reading);
   color: var(--muted-strong);
   overflow-wrap: anywhere;
 }
@@ -10524,20 +10529,20 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
 }
 /* The lead paragraph reads a little larger, in the ink. */
 .flow-article > p:first-child {
-  font-size: 16px;
+  font-size: var(--type-heading);
   color: var(--ink);
 }
 .flow-article h1,
 .flow-article h2,
 .flow-article h3 {
-  margin: 22px 0 8px;
-  font-size: 16px;
-  font-weight: 650;
-  line-height: 1.45;
+  margin: 24px 0 8px;
+  font-size: var(--type-heading);
+  font-weight: 600;
+  line-height: var(--leading-tight);
   color: var(--ink);
 }
 .flow-article strong {
-  font-weight: 650;
+  font-weight: 600;
   color: var(--ink);
 }
 .flow-article ul,
@@ -10553,18 +10558,18 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   overflow-x: auto;
   margin: 4px 0 16px;
   border-collapse: collapse;
-  font-size: 13.5px;
-  line-height: 1.55;
+  font-size: var(--type-ui);
+  line-height: var(--leading-ui);
 }
 .flow-article th,
 .flow-article td {
-  padding: 7px 12px;
+  padding: 8px 12px;
   border-bottom: 1px solid var(--hairline);
   text-align: left;
   vertical-align: top;
 }
 .flow-article th {
-  font-weight: 650;
+  font-weight: 600;
   color: var(--ink);
   background: var(--soft-gray);
 }
@@ -10586,7 +10591,7 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   border-radius: 10px;
   padding: 8px 14px;
   font: inherit;
-  font-size: 13px;
+  font-size: var(--type-ui);
   color: var(--ink);
   background: transparent;
   cursor: pointer;
@@ -10735,7 +10740,7 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   width: 100%;
   margin-bottom: 2px;
   padding: 0;
-  font-size: 11.5px;
+  font-size: var(--type-micro);
   letter-spacing: 0.04em;
   color: var(--muted);
 }
@@ -10745,9 +10750,9 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   gap: 0;
   border: 1px solid var(--hairline-strong);
   border-radius: 999px;
-  padding: 5px 11px;
+  padding: 4px 12px;
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--type-caption);
   color: var(--muted-strong);
   background: transparent;
   cursor: pointer;
@@ -10768,7 +10773,7 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
 /* Picked: the app's own selected blue, the Settings toggle's LED, as a
    tint with its border and text (owner 2026-10-30: violet did not match). */
 .flow-topic-chip.is-on {
-  gap: 5px;
+  gap: 4px;
   padding-left: 8px;
   border-color: color-mix(in srgb, var(--banzhuan-led) 70%, transparent);
   color: var(--banzhuan-led);

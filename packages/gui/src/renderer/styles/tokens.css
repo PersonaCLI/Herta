@@ -1,4 +1,4 @@
-/* The app's colour and motion tokens (ADR 0089). Two layers:
+/* The app's colour, motion, type and shape tokens (ADR 0089). Two layers:
 
    1. Primitives: scales measured from the design reference (a girl in a
       royal-blue jacket over a white dress; reference_UX_design). Slate is
@@ -188,6 +188,74 @@
   --loop-pulse: 1.2s;
   --loop-shimmer: 1.6s;
   --loop-breathe: 2.8s;
+
+  /* Type, the same in both themes. The system's own interface fonts, never
+     a downloaded one (owner 2026-12-04): Windows 11's Segoe UI Variable with
+     Microsoft YaHei UI for Chinese, a Mac's SF and PingFang. The Chinese font
+     is named outright, so a machine that happens to have another (Noto Sans
+     SC) draws what every other machine draws. YaHei has a regular and a
+     bold only: 500 reads as regular in Chinese, 600 as bold. Monospace keeps
+     the platform review's order (2026-09-23) and ends in a sans for Chinese,
+     which otherwise fell to NSimSun; Cascadia Mono, not Code, so `!=` and
+     `=>` show as typed. */
+  --font-ui:
+    "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont,
+    "Microsoft YaHei UI", "PingFang SC", "Noto Sans CJK SC", sans-serif;
+  --font-mono:
+    ui-monospace, "SF Mono", Menlo, "Cascadia Mono", Consolas,
+    "Microsoft YaHei UI", "PingFang SC", monospace;
+  /* Seven sizes, by what the text is: display (a screen's one big line),
+     title (a dialog's or an article's head), heading (a section's head),
+     reading (what is read at length: both speakers' bubbles, the composer,
+     an article), ui (the interface's own words: rows, buttons, fields),
+     caption (secondary lines: meta, notes, tips, the rail's rows), micro
+     (labels, badges, keys). Below micro only a picture's or an icon's own
+     glyph, which keeps its size. */
+  --type-display: 26px;
+  --type-title: 20px;
+  --type-heading: 17px;
+  --type-reading: 15px;
+  --type-ui: 13px;
+  --type-caption: 12px;
+  --type-micro: 11px;
+  /* Four leadings: tight for a title or a one-line row, ui for interface
+     text that wraps, reading for text read at length (1.65, for Chinese),
+     code for a monospace block. A row whose line box sets its height keeps
+     its pixel line-height. Three weights, written as numbers: 400, 500,
+     600 (type-shape.test.ts holds the set). */
+  --leading-tight: 1.35;
+  --leading-ui: 1.5;
+  --leading-reading: 1.65;
+  --leading-code: 1.55;
+
+  /* Shape and space. The rules write these as pixels — a step is its own
+     name — and type-shape.test.ts reads both lists here and holds every
+     radius and every padding, margin and gap in the sheet to them. Radius
+     by what it rounds: 6 a small control, a chip, a tip's corner; 10 a
+     button, a field, a menu row, a tab; 14 a menu, a card inside a pane;
+     20 a pane, a bubble, a dialog; 28 the connect button; full a pill or
+     a bar. Space: a 4 px scale, with the half steps 2, 6, 10 and 14 the
+     controls use (owner 2026-12-04: 10 and 14 added). */
+  --radius-1: 6px;
+  --radius-2: 10px;
+  --radius-3: 14px;
+  --radius-4: 20px;
+  --radius-5: 28px;
+  --radius-full: 999px;
+  --space-1: 2px;
+  --space-2: 4px;
+  --space-3: 6px;
+  --space-4: 8px;
+  --space-5: 10px;
+  --space-6: 12px;
+  --space-7: 14px;
+  --space-8: 16px;
+  --space-9: 20px;
+  --space-10: 24px;
+  --space-11: 32px;
+  --space-12: 40px;
+  --space-13: 48px;
+  --space-14: 64px;
 
   /* The speakers' rings (ADR 0085 amendment 2026-11-04): two small rings,
      never an area. Herta's is also her colour in Flow. */

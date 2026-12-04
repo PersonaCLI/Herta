@@ -53,7 +53,7 @@ describe("the record's left edge is one token", () => {
     const body = ruleBody(".herta-row");
     expect(body).not.toBeNull();
     // margin: <top> <right> <bottom> <left>
-    expect(body).toMatch(/margin:\s*22px\s+0\s+34px\s+var\(--record-left/);
+    expect(body).toMatch(/margin:\s*24px\s+0\s+32px\s+var\(--record-left/);
     // The gutter that made her bubbles hang right of the activity row.
     expect(body).not.toMatch(/margin:[^;]*\b34px\s+34px/);
   });
@@ -61,7 +61,7 @@ describe("the record's left edge is one token", () => {
   it("the activity row starts at it (LED glow clearance = the same edge)", () => {
     const body = ruleBody(".activity-line");
     expect(body).not.toBeNull();
-    expect(body).toMatch(/padding:\s*3px\s+0\s+3px\s+var\(--record-left/);
+    expect(body).toMatch(/padding:\s*4px\s+0\s+4px\s+var\(--record-left/);
   });
 
   it("the scroller leaves the edge's shadows room to fade — no pale band beside the column (owner 2026-09-29)", () => {

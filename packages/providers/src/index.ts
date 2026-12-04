@@ -8,6 +8,12 @@ export {
   anthropicProvider,
 } from "./anthropic/provider.js";
 export * from "./catalog.js";
+export {
+  type CheckModelOpts,
+  checkModel,
+  type ModelCheck,
+  type ModelCheckFailure,
+} from "./config/check-model.js";
 export type { ResolveOpts } from "./config/resolve-deepseek-key.js";
 export {
   resolveDeepSeekKey,

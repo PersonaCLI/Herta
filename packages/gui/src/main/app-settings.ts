@@ -8,6 +8,8 @@ import {
   normalizeModel,
   type ProviderId,
   providerOf,
+  type TypedModel,
+  typedModels,
 } from "@herta/providers/catalog";
 
 /**
@@ -64,7 +66,18 @@ export interface AppSettings {
     readonly backend?: string;
     /** The dream pass (ADR 0088 amendment item 23). */
     readonly dream?: string;
+    /** Models the owner named under a provider's 其他… and the app checked
+     *  (ADR 0088 amendment 2026-12-04), for every role their family may
+     *  serve. Read through `typedModelsOf`: a pick of a name not here is
+     *  not run. `checkedAt` is when the check passed. */
+    readonly typed?: readonly (TypedModel & { readonly checkedAt?: string })[];
   };
+}
+
+/** The checked typed models a settings file holds, as the catalog reads
+ *  them (`typedModels`: valid names, none the table lists, each once). */
+export function typedModelsOf(settings: AppSettings): readonly TypedModel[] {
+  return typedModels(settings.models?.typed);
 }
 
 /** The built-in models (2026-08-17): Herta on Pro (the V4 flash was
@@ -88,15 +101,17 @@ export type KeyedProviders = (provider: ProviderId) => boolean;
 const ONLY_DEEPSEEK: KeyedProviders = (p) => p === "deepseek";
 
 /** A persisted model as a role reads it (ADR 0088): the catalog's name for
- *  it, and only while its provider has a key — a key cleared in Settings
- *  sends the role back to its default until the key is there again, and the
- *  file keeps the choice. */
+ *  it, or a checked typed model whose family may serve the role (`typed`,
+ *  amendment 2026-12-04), and only while its provider has a key — a key
+ *  cleared in Settings sends the role back to its default until the key is
+ *  there again, and the file keeps the choice. */
 export function chosenModel(
   value: unknown,
   role: ModelRole,
   keyed: KeyedProviders,
+  typed: readonly TypedModel[] = [],
 ): string | undefined {
-  const model = normalizeModel(value, role);
+  const model = normalizeModel(value, role, typed);
   return model !== undefined && keyed(providerOf(model)) ? model : undefined;
 }
 
@@ -112,7 +127,12 @@ export function chosenDreamModel(
   keyed: KeyedProviders = ONLY_DEEPSEEK,
 ): string {
   const chosen =
-    chosenModel(settings.models?.dream, "dream", keyed) ?? DEFAULT_DREAM_MODEL;
+    chosenModel(
+      settings.models?.dream,
+      "dream",
+      keyed,
+      typedModelsOf(settings),
+    ) ?? DEFAULT_DREAM_MODEL;
   return settings.dream?.stoodDown?.model === chosen
     ? DEFAULT_DREAM_MODEL
     : chosen;
@@ -126,7 +146,12 @@ export function dreamStoodDown(
 ): DreamStoodDown | undefined {
   const stood = settings.dream?.stoodDown;
   if (stood === undefined) return undefined;
-  const chosen = chosenModel(settings.models?.dream, "dream", keyed);
+  const chosen = chosenModel(
+    settings.models?.dream,
+    "dream",
+    keyed,
+    typedModelsOf(settings),
+  );
   return chosen === stood.model ? stood : undefined;
 }
 
@@ -148,19 +173,20 @@ export function effectiveModels(
   readonly thinking: BackendThinking;
 } {
   const thinking = settings.backend?.thinking;
+  const typed = typedModelsOf(settings);
   return {
     actorModel:
       env.HERTA_ACTOR_MODEL ??
-      chosenModel(settings.models?.actor, "herta", keyed) ??
+      chosenModel(settings.models?.actor, "herta", keyed, typed) ??
       DEFAULT_ACTOR_MODEL,
     backendModel:
       env.HERTA_BACKEND_MODEL ??
-      chosenModel(settings.models?.backend, "banzhuan", keyed) ??
+      chosenModel(settings.models?.backend, "banzhuan", keyed, typed) ??
       DEFAULT_BACKEND_MODEL,
     // No env override: the prediction has no lab knob, and an override
     // would pass by the catalog's word on which models may run it.
     predictionModel:
-      chosenModel(settings.models?.prediction, "prediction", keyed) ??
+      chosenModel(settings.models?.prediction, "prediction", keyed, typed) ??
       DEFAULT_PREDICTION_MODEL,
     dreamModel: chosenDreamModel(settings, keyed),
     thinking: isBackendThinking(thinking) ? thinking : "high",

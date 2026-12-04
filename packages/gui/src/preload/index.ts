@@ -129,6 +129,9 @@ const bridge: Required<HertaBridge> = {
     ipcRenderer.invoke(CMD.setProviderKey, provider, key),
   clearProviderKey: (provider) =>
     ipcRenderer.invoke(CMD.clearProviderKey, provider),
+  checkModel: (role, provider, name) =>
+    ipcRenderer.invoke(CMD.checkModel, role, provider, name),
+  forgetModel: (id) => ipcRenderer.invoke(CMD.forgetModel, id),
   windowMinimize: () => ipcRenderer.send(CMD.windowMinimize),
   windowToggleMaximize: () => ipcRenderer.send(CMD.windowToggleMaximize),
   windowClose: () => ipcRenderer.send(CMD.windowClose),

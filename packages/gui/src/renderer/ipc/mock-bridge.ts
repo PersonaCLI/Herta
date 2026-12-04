@@ -41,8 +41,10 @@ import type {
   MiniMaxRefusalState,
   MiniMaxVoiceState,
   ModelCatalog,
+  ModelCheckResult,
   ModelConfig,
   ModelOption,
+  ModelRoleId,
   NavBlockedEvent,
   OtherProvider,
   ProviderId,
@@ -131,6 +133,12 @@ const MOCK_HERTA: readonly ModelOption[] = [
  *  tests: the renderer carries no model table of its own. The prediction
  *  takes Herta's rows and Sonnet 5.5, Claude's model for it (§17, step 5). */
 export const MOCK_CATALOG: Omit<ModelCatalog, "keyed"> = {
+  prefixes: {
+    deepseek: "deepseek-",
+    anthropic: "claude-",
+    openai: "gpt-",
+    gemini: "gemini-",
+  },
   herta: MOCK_HERTA,
   prediction: [
     ...MOCK_HERTA.filter((m) => m.provider === "deepseek"),
@@ -294,6 +302,11 @@ export interface MockHertaBridgeOpts {
   /** When true, setProviderKey rejects every key, as a key the provider
    *  refuses. */
   readonly rejectProviderKey?: boolean;
+  /** What a check of a typed model answers (Settings → 模型 → 其他…).
+   *  Absent: a stand-in for main's — a name with "nope" in it is a model
+   *  the provider does not serve, a Sonnet is not for Herta, anything else
+   *  passes and is kept for every role. */
+  readonly checkModelResult?: ModelCheckResult;
   /** When true, the bridge has no provider-key methods (an older host, the
    *  website demo). */
   readonly omitProviderKeys?: boolean;
@@ -460,6 +473,8 @@ export interface MockHertaBridge {
     clearDeepSeekKey: number;
     setProviderKey: Array<[OtherProvider, string]>;
     clearProviderKey: OtherProvider[];
+    checkModel: Array<[ModelRoleId, ProviderId, string]>;
+    forgetModel: string[];
     getCloseToTray: number;
     setCloseToTray: boolean[];
     setAttention: Partial<AttentionSettings>[];
@@ -598,6 +613,8 @@ export function createMockHertaBridge(
     clearDeepSeekKey: 0,
     setProviderKey: [],
     clearProviderKey: [],
+    checkModel: [],
+    forgetModel: [],
     getCloseToTray: 0,
     setCloseToTray: [],
     setAttention: [],
@@ -654,6 +671,44 @@ export function createMockHertaBridge(
       (p) => providerKeys[p].set,
     ),
   ];
+  // The typed models a check kept (ADR 0088 amendment 2026-12-04), as
+  // main's catalog lists them after the table's rows.
+  let typedRows: readonly ModelOption[] = [];
+  const catalogNow = (): ModelCatalog => {
+    const withTyped = (
+      rows: readonly ModelOption[],
+      role: ModelRoleId,
+    ): readonly ModelOption[] => [
+      ...rows,
+      ...typedRows.filter(
+        (m) =>
+          !(role === "dream" && m.provider === "anthropic") &&
+          !(role === "herta" && m.id.includes("sonnet")),
+      ),
+    ];
+    return {
+      ...MOCK_CATALOG,
+      herta: withTyped(MOCK_CATALOG.herta, "herta"),
+      prediction: withTyped(MOCK_CATALOG.prediction ?? [], "prediction"),
+      banzhuan: withTyped(MOCK_CATALOG.banzhuan, "banzhuan"),
+      dream: withTyped(MOCK_CATALOG.dream ?? [], "dream"),
+      keyed: keyedNow(),
+    };
+  };
+  let modelPicks: ModelConfig = opts.getModelConfigResult ?? {
+    actor: "deepseek-v4-pro",
+    prediction: "deepseek-v4-pro",
+    dream: "deepseek-v4-pro",
+    // Mirrors the real handler's default: the flash, which reads images
+    // since the 2026-09 rename (ADR 0048 §5a/§5b).
+    backend: "deepseek-flash",
+  };
+  const modelConfigNow = (): ModelConfig =>
+    opts.getModelConfigResult !== undefined &&
+    opts.getModelConfigResult.catalog !== undefined &&
+    typedRows.length === 0
+      ? opts.getModelConfigResult
+      : { ...modelPicks, catalog: catalogNow() };
 
   // Live interaction-language choice, seeded then mutated by
   // setInteractionLanguage so tests observe the round-trip ("follow" =
@@ -816,23 +871,14 @@ export function createMockHertaBridge(
     model: {
       get: async () => {
         calls.getModelConfig += 1;
-        return (
-          opts.getModelConfigResult ?? {
-            actor: "deepseek-v4-pro",
-            prediction: "deepseek-v4-pro",
-            dream: "deepseek-v4-pro",
-            // Mirrors the real handler's default: the flash, which reads
-            // images since the 2026-09 rename (ADR 0048 §5a/§5b).
-            backend: "deepseek-flash",
-            catalog: { ...MOCK_CATALOG, keyed: keyedNow() },
-          }
-        );
+        return modelConfigNow();
       },
       set: async (cfg) => {
         calls.setModelConfig.push(cfg);
         if (opts.failSetModelConfig) {
           throw new Error("settings write failed");
         }
+        modelPicks = { ...modelPicks, ...cfg };
       },
     },
     locale: {
@@ -1192,6 +1238,55 @@ export function createMockHertaBridge(
             calls.clearProviderKey.push(provider);
             providerKeys[provider] = noKey;
             return { ok: true as const, status: noKey };
+          },
+          checkModel: async (
+            role: ModelRoleId,
+            provider: ProviderId,
+            name: string,
+          ): Promise<ModelCheckResult> => {
+            calls.checkModel.push([role, provider, name]);
+            if (opts.checkModelResult !== undefined) {
+              const r = opts.checkModelResult;
+              if (r.ok) {
+                typedRows = [
+                  ...typedRows.filter((m) => m.id !== r.id),
+                  {
+                    id: r.id,
+                    provider,
+                    label: r.label,
+                    preferred: false,
+                    typed: true,
+                  },
+                ];
+                return { ...r, config: modelConfigNow() };
+              }
+              return r;
+            }
+            const prefix = MOCK_CATALOG.prefixes?.[provider] ?? "";
+            const flat = name.trim().toLowerCase().replace(/\s+/g, "-");
+            if (flat === "") return { ok: false, reason: "empty" };
+            const id = flat.startsWith(prefix) ? flat : `${prefix}${flat}`;
+            if (role === "herta" && id.includes("sonnet")) {
+              return { ok: false, reason: "not_for_role", id };
+            }
+            if (id.includes("nope")) {
+              return { ok: false, reason: "unknown_model", id, status: 404 };
+            }
+            const label = id
+              .slice(prefix.length)
+              .split("-")
+              .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+              .join(" ");
+            typedRows = [
+              ...typedRows.filter((m) => m.id !== id),
+              { id, provider, label, preferred: false, typed: true },
+            ];
+            return { ok: true, id, label, config: modelConfigNow() };
+          },
+          forgetModel: async (id: string): Promise<ModelConfig> => {
+            calls.forgetModel.push(id);
+            typedRows = typedRows.filter((m) => m.id !== id);
+            return modelConfigNow();
           },
         }),
     ...(opts.workspaceFiles !== undefined

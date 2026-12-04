@@ -19,11 +19,20 @@
  * The keys, the voice engine and the model download keep their channels.
  */
 import type { SessionHost } from "@herta/app-server";
-import { validateDeepSeekKey, validateProviderKey } from "@herta/providers";
 import {
+  checkModel,
+  validateDeepSeekKey,
+  validateProviderKey,
+} from "@herta/providers";
+import {
+  catalogModel,
+  listedModel,
   PROVIDERS,
   type ProviderId,
   providerOf,
+  typedModelId,
+  typedModelLabel,
+  typedModelRoles,
 } from "@herta/providers/catalog";
 import { findBash } from "@herta/tools";
 import { app, type ipcMain } from "electron";
@@ -32,6 +41,9 @@ import type {
   AttentionSettings,
   InteractionLanguageChoice,
   MiniMaxRefusalState,
+  ModelCheckResult,
+  ModelConfig,
+  ModelRoleId,
   RealtimeVoiceState,
   SettingReads,
 } from "../renderer/ipc/bridge-types.js";
@@ -63,6 +75,7 @@ import {
   isBackendThinking,
   type KeyedProviders,
   readAppSettings,
+  typedModelsOf,
   updateAppSettings,
 } from "./app-settings.js";
 
@@ -79,6 +92,7 @@ import {
   getMiniMaxKeyStatus,
   getMiniMaxPlanKeyStatus,
   getSecretStatus,
+  readDeepSeekKeyPlain,
   readMiniMaxKeyPlain,
   setDeepSeekKey,
   setMiniMaxKey,
@@ -178,6 +192,183 @@ export interface SettingsIpcDeps {
   /** How a provider's key is checked before it is stored. Test seam; absent
    *  = `validateProviderKey`, a free model-list call. */
   readonly validateKey?: typeof validateProviderKey;
+  /** How a typed model is checked (ADR 0088 amendment 2026-12-04). Test
+   *  seam; absent = `checkModel`, one short call on the provider's key. */
+  readonly checkModel?: typeof checkModel;
+  /** DeepSeek's key for that check. Test seam; absent = the store's. */
+  readonly deepseekKey?: () => string;
+  /** DeepSeek's dev base URL for that check. Test seam; absent =
+   *  `HERTA_DEEPSEEK_BASE_URL` in an unpackaged run, never in an installed
+   *  one. */
+  readonly deepseekBaseUrl?: () => string | undefined;
+}
+
+/** Settings → 模型 as main reads it: each role's pick as it runs — a
+ *  model whose provider has no key, or a typed model no longer kept, reads
+ *  as the default (`chosenModel`) — and what each role may offer. */
+export function modelConfigOf(
+  s: AppSettings,
+  keyed: KeyedProviders,
+): ModelConfig {
+  const typed = typedModelsOf(s);
+  return {
+    actor:
+      chosenModel(s.models?.actor, "herta", keyed, typed) ??
+      DEFAULT_ACTOR_MODEL,
+    prediction:
+      chosenModel(s.models?.prediction, "prediction", keyed, typed) ??
+      DEFAULT_PREDICTION_MODEL,
+    backend:
+      chosenModel(s.models?.backend, "banzhuan", keyed, typed) ??
+      DEFAULT_BACKEND_MODEL,
+    dream: chosenDreamModel(s, keyed),
+    catalog: modelCatalogFor(keyed, typed),
+  };
+}
+
+const MODEL_ROLES: readonly string[] = [
+  "herta",
+  "prediction",
+  "banzhuan",
+  "dream",
+];
+const isModelRole = (v: unknown): v is ModelRoleId =>
+  typeof v === "string" && MODEL_ROLES.includes(v);
+
+/** The running app's models after a change to the file: what a running
+ *  host takes at its next turn, prediction, delegation or dream pass. */
+function applyModels(
+  deps: SettingsIpcDeps,
+  next: AppSettings,
+  keyed: KeyedProviders,
+): void {
+  const live = effectiveModels(next, process.env, keyed);
+  deps.host()?.setModels({
+    actorModel: live.actorModel,
+    backendModel: live.backendModel,
+    predictionModel: live.predictionModel,
+    dreamModel: live.dreamModel,
+  });
+}
+
+/**
+ * Settings → 模型 → a provider's 其他… (ADR 0088 amendment 2026-12-04).
+ * The name is read as that provider's id (`typedModelId`). A name the
+ * table lists is its row, with no call. Otherwise a family that may not
+ * serve the role is refused before anything is spent (no Sonnet and, of
+ * Claude, only Opus or Fable for Herta; no Claude for the dream pass), and
+ * the rest is checked with one short call on the provider's key. A model
+ * that passes is kept for every role its family may serve; the pick is the
+ * renderer's write after it. A DeepSeek name its completion mode turned
+ * away is kept for 板砖, and the answer says why Herta or the prediction
+ * cannot take it.
+ */
+export async function checkTypedModel(
+  deps: SettingsIpcDeps,
+  role: ModelRoleId,
+  provider: ProviderId,
+  name: string,
+): Promise<ModelCheckResult> {
+  const named = typedModelId(provider, name);
+  if (!named.ok) return { ok: false, reason: named.reason };
+  const keys = providerKeysOf(deps);
+  const keyed = keyedBy(keys);
+  const listed = listedModel(named.id);
+  if (listed !== undefined) {
+    const row = catalogModel(listed);
+    if (row === undefined || !row.roles.includes(role)) {
+      return { ok: false, reason: "not_for_role", id: listed };
+    }
+    if (!keyed(row.provider))
+      return { ok: false, reason: "no_key", id: listed };
+    return {
+      ok: true,
+      id: listed,
+      label: row.label,
+      config: modelConfigOf(await readAppSettings(deps.workspaceRoot()), keyed),
+    };
+  }
+  const id = named.id;
+  if (!typedModelRoles({ id, completion: true }).includes(role)) {
+    return { ok: false, reason: "not_for_role", id };
+  }
+  if (!keyed(provider)) return { ok: false, reason: "no_key", id };
+  const key =
+    provider === "deepseek"
+      ? (deps.deepseekKey?.() ?? readDeepSeekKeyPlain() ?? "")
+      : (keys[provider] ?? "");
+  // The dev base URL only in an unpackaged run, as everywhere else.
+  const devBase =
+    provider !== "deepseek"
+      ? undefined
+      : deps.deepseekBaseUrl !== undefined
+        ? deps.deepseekBaseUrl()
+        : installMode().installed
+          ? undefined
+          : process.env.HERTA_DEEPSEEK_BASE_URL;
+  const check = await (deps.checkModel ?? checkModel)({
+    model: id,
+    key,
+    ...(devBase !== undefined && devBase !== ""
+      ? { deepseekBaseUrl: devBase }
+      : {}),
+  });
+  if (!check.ok) {
+    return {
+      ok: false,
+      reason: check.reason,
+      id,
+      ...(check.status !== undefined ? { status: check.status } : {}),
+    };
+  }
+  const entry = {
+    id,
+    ...(check.completion === true ? { completion: true } : {}),
+    checkedAt: new Date().toISOString(),
+  };
+  const next = await updateAppSettings(
+    deps.workspaceRoot(),
+    (s): AppSettings => ({
+      ...s,
+      models: {
+        ...s.models,
+        typed: [...(s.models?.typed ?? []).filter((m) => m?.id !== id), entry],
+      },
+    }),
+  );
+  // A role whose file already named it runs it from now on.
+  applyModels(deps, next, keyed);
+  const config = modelConfigOf(next, keyed);
+  if (
+    provider === "deepseek" &&
+    check.completion !== true &&
+    (role === "herta" || role === "prediction")
+  ) {
+    return { ok: false, reason: "no_completion", id, config };
+  }
+  return { ok: true, id, label: typedModelLabel(id), config };
+}
+
+/** Take a typed model out of the file. A role that had it picked reads
+ *  its default from now on; the file keeps the pick, as it does a model
+ *  whose key went away. */
+export async function forgetTypedModel(
+  deps: SettingsIpcDeps,
+  id: string,
+): Promise<ModelConfig> {
+  const keyed = keyedBy(providerKeysOf(deps));
+  const next = await updateAppSettings(
+    deps.workspaceRoot(),
+    (s): AppSettings => ({
+      ...s,
+      models: {
+        ...s.models,
+        typed: (s.models?.typed ?? []).filter((m) => m?.id !== id),
+      },
+    }),
+  );
+  applyModels(deps, next, keyed);
+  return modelConfigOf(next, keyed);
 }
 
 /** The attention settings as they stand: absent = on (ADR 0072 §1). */
@@ -303,22 +494,8 @@ export function settingRows(deps: SettingsIpcDeps): SettingRows {
     // default here as at the bootstrap (`chosenModel`), so the pane shows
     // what runs; the file keeps the choice.
     model: {
-      get: async () => {
-        const s = await readAppSettings(workspaceRoot());
-        const keyed = liveKeyed();
-        return {
-          actor:
-            chosenModel(s.models?.actor, "herta", keyed) ?? DEFAULT_ACTOR_MODEL,
-          prediction:
-            chosenModel(s.models?.prediction, "prediction", keyed) ??
-            DEFAULT_PREDICTION_MODEL,
-          backend:
-            chosenModel(s.models?.backend, "banzhuan", keyed) ??
-            DEFAULT_BACKEND_MODEL,
-          dream: chosenDreamModel(s, keyed),
-          catalog: modelCatalogFor(keyed),
-        };
-      },
+      get: async () =>
+        modelConfigOf(await readAppSettings(workspaceRoot()), liveKeyed()),
       set: async (value) => {
         const cfg = value as
           | {
@@ -330,19 +507,21 @@ export function settingRows(deps: SettingsIpcDeps): SettingRows {
           | null
           | undefined;
         const keyed = liveKeyed();
-        // A current catalog name the role takes, on a provider with a key —
-        // anything else is refused, and the pane snaps back. A write from a
-        // pane without the prediction's rows leaves its choice as it is.
-        const actor = chosenModel(cfg?.actor, "herta", keyed);
-        const backend = chosenModel(cfg?.backend, "banzhuan", keyed);
+        // A current catalog name the role takes, or a checked typed model
+        // its family may serve, on a provider with a key — anything else
+        // is refused, and the pane snaps back. A write from a pane without
+        // the prediction's rows leaves its choice as it is.
+        const typed = typedModelsOf(await readAppSettings(workspaceRoot()));
+        const actor = chosenModel(cfg?.actor, "herta", keyed, typed);
+        const backend = chosenModel(cfg?.backend, "banzhuan", keyed, typed);
         const prediction =
           cfg?.prediction === undefined
             ? undefined
-            : chosenModel(cfg.prediction, "prediction", keyed);
+            : chosenModel(cfg.prediction, "prediction", keyed, typed);
         const dream =
           cfg?.dream === undefined
             ? undefined
-            : chosenModel(cfg.dream, "dream", keyed);
+            : chosenModel(cfg.dream, "dream", keyed, typed);
         if (
           actor === undefined ||
           backend === undefined ||
@@ -374,13 +553,7 @@ export function settingRows(deps: SettingsIpcDeps): SettingRows {
         // Live (ADR 0081): Herta's next turn, the next prediction and
         // 板砖's next dispatch use them. An env override still wins, as at a
         // fresh start.
-        const live = effectiveModels(next, process.env, keyed);
-        deps.host()?.setModels({
-          actorModel: live.actorModel,
-          backendModel: live.backendModel,
-          predictionModel: live.predictionModel,
-          dreamModel: live.dreamModel,
-        });
+        applyModels(deps, next, keyed);
       },
     },
     // Settings → Language. App-global (per-user) preference; the renderer
@@ -799,5 +972,26 @@ export function registerSettingsHandlers(deps: SettingsIpcDeps): void {
     await clearSecret(p);
     await applyProviderKey(p);
     return { ok: true as const, status: await getSecretStatus(p) };
+  });
+  // Settings → 模型 → 其他… (ADR 0088 amendment 2026-12-04): a model the
+  // table does not list yet, checked before it is kept; and taken out.
+  handle(
+    CMD.checkModel,
+    async (_e, role: unknown, provider: unknown, name: unknown) => {
+      if (!isModelRole(role)) throw new Error(`not a role: ${String(role)}`);
+      if (typeof provider !== "string" || !isProviderId(provider)) {
+        throw new Error(`not a provider: ${String(provider)}`);
+      }
+      return checkTypedModel(
+        deps,
+        role,
+        provider,
+        typeof name === "string" ? name : "",
+      );
+    },
+  );
+  handle(CMD.forgetModel, async (_e, id: unknown) => {
+    if (typeof id !== "string") throw new Error("not a model id");
+    return forgetTypedModel(deps, id);
   });
 }

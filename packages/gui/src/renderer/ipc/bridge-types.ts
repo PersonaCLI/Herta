@@ -202,7 +202,48 @@ export interface ModelOption {
   /** The model the role takes when its provider is picked and none of that
    *  provider's was chosen before. */
   readonly preferred: boolean;
+  /** A model the owner named under 其他… and the app checked (ADR 0088
+   *  amendment 2026-12-04): it can be removed again. */
+  readonly typed?: true;
 }
+
+/** The roles Settings → 模型 picks for, as the catalog names them. */
+export type ModelRoleId = "herta" | "prediction" | "banzhuan" | "dream";
+
+/** What a check of a typed model came to (ADR 0088 amendment 2026-12-04).
+ *  `config` is the setting as it stands after it: the catalog with the new
+ *  row when the check passed. */
+export type ModelCheckResult =
+  | {
+      readonly ok: true;
+      /** The id the API was called with, or the table's own id when the
+       *  name was one it lists (no call then). */
+      readonly id: string;
+      readonly label: string;
+      readonly config: ModelConfig;
+    }
+  | {
+      readonly ok: false;
+      readonly reason:
+        | "empty"
+        | "invalid"
+        | "wrong_provider"
+        | "not_for_role"
+        | "no_key"
+        | "key_rejected"
+        | "unknown_model"
+        | "refused"
+        | "suspended"
+        | "unreachable"
+        | "failed"
+        /** DeepSeek: it answered in chat, and is kept for 板砖, but its
+         *  completion mode, where Herta and the prediction run, turned it
+         *  away. */
+        | "no_completion";
+      readonly id?: string;
+      readonly status?: number;
+      readonly config?: ModelConfig;
+    };
 
 /** What each role may pick, and which providers have a key: main sends the
  *  catalog with the setting, so the renderer carries no model table. */
@@ -218,6 +259,10 @@ export interface ModelCatalog {
   readonly dream?: readonly ModelOption[];
   /** DeepSeek always; another provider once its key is stored. */
   readonly keyed: readonly ProviderId[];
+  /** Each provider's model-id prefix, shown before its 其他… field (ADR
+   *  0088 amendment 2026-12-04). Absent on a bridge from before it: no
+   *  其他…. */
+  readonly prefixes?: Readonly<Record<ProviderId, string>>;
 }
 
 /** Settings → 模型: which model drives the actor (Herta's speech / thought /
@@ -1016,6 +1061,20 @@ export interface HertaBridge {
     readonly ok: true;
     readonly status: DeepSeekKeyStatus;
   }>;
+  /** Settings → 模型 → a provider's 其他… (ADR 0088 amendment 2026-12-04):
+   *  read `name` as that provider's model id, refuse it if its family may
+   *  not serve `role`, and otherwise check it with one short call on the
+   *  provider's key. A model that passes is kept for every role its family
+   *  may serve; picking it is the caller's write. Optional: a host without
+   *  it shows no 其他…. */
+  checkModel?(
+    role: ModelRoleId,
+    provider: ProviderId,
+    name: string,
+  ): Promise<ModelCheckResult>;
+  /** Take a typed model out again. A role that had it picked goes back to
+   *  its default. Resolves with the setting as it stands. */
+  forgetModel?(id: string): Promise<ModelConfig>;
   /** Custom caption buttons (the native titleBarOverlay was dropped — its
    *  Chromium-drawn buttons showed unremovable, doubled hover tooltips on
    *  Windows; user 2026-07-06). `windowClose` goes through win.close(), so

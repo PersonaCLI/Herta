@@ -6,10 +6,10 @@ import type {
   ModelCatalog,
   ModelConfig,
   ModelOption,
+  ModelRoleId,
   ProviderId,
 } from "../../ipc/bridge-types.js";
-import { PROVIDER_AVATARS } from "../../lib/provider-avatar.js";
-import { Select } from "./Select.js";
+import { ModelPicker } from "./ModelPicker.js";
 import { SettingRow } from "./SettingRow.js";
 import { useRememberedSetting } from "./settings-snapshot.js";
 
@@ -80,13 +80,6 @@ const DEFAULT_MODELS: ModelConfig = {
   dream: "deepseek-v4-pro",
 };
 
-const PROVIDER_ORDER: readonly ProviderId[] = [
-  "deepseek",
-  "anthropic",
-  "openai",
-  "gemini",
-];
-
 const ROLE_KEYS = {
   herta: { label: "models.herta", desc: "models.hertaDesc" },
   prediction: { label: "models.prediction", desc: "models.predictionDesc" },
@@ -96,13 +89,16 @@ const ROLE_KEYS = {
 
 /**
  * Settings → 模型 (ADR 0081, ADR 0088 §21): one row per role — 大黑塔,
- * 输入预测, 板砖, 入梦 — and one menu of the role's models, provider by
- * provider with a hairline between them (each label names its provider:
- * "Claude Opus 5.5"), each with its provider's avatar, the pick's on the
- * trigger (amended 2026-12-03). A model whose provider has no key is listed and not
- * pickable, with a word saying it needs one (Settings → API 密钥). Herta's
- * list has no Sonnet (item 12), the prediction's has it (step 5), 入梦's has
- * no Claude (amendment item 23). The effort stays on the 差分协处理器 pane.
+ * 输入预测, 板砖, 入梦 — each with a two-level picker (`ModelPicker`,
+ * amended 2026-12-04): the providers, then a provider's models beside it,
+ * the pick's avatar on the trigger. A model whose provider has no key is
+ * listed and not pickable, with a word saying it needs one (Settings → API
+ * 密钥). Herta's list has no Sonnet (item 12), the prediction's has it
+ * (step 5), 入梦's has no Claude (amendment item 23). Under a keyed
+ * provider, 其他… checks a model the app does not list yet and picks it;
+ * main keeps it for every role its family may serve (no Sonnet for Herta,
+ * of Claude only Opus or Fable for her, no Claude for 入梦). The effort
+ * stays on the 差分协处理器 pane.
  * Live: main hands a pick to the running host — Herta's next turn, the next
  * prediction, 板砖's next delegation, the next dream pass — and refuses one
  * it cannot run; the row then snaps back. A bridge whose catalog has no rows
@@ -123,6 +119,14 @@ export function ModelSettings(): JSX.Element {
   const [loadFailed, setLoadFailed] = useState(false);
   // Once the user picks, the in-flight read must not clobber the pick.
   const touchedRef = useRef(false);
+  // The setting as last set: a check's new catalog and the pick written
+  // right after it must not undo each other through a stale closure.
+  const modelsRef = useRef(models);
+  modelsRef.current = models;
+  const setModelsNow = (next: ModelConfig): void => {
+    modelsRef.current = next;
+    setModels(next);
+  };
   // Latest-wins: only the newest failed write may snap back.
   const writeSeqRef = useRef(0);
 
@@ -152,11 +156,11 @@ export function ModelSettings(): JSX.Element {
     dream?: string;
   };
   const write = (next: Picks): void => {
-    const prev = models;
+    const prev = modelsRef.current;
     writeSeqRef.current += 1;
     const seq = writeSeqRef.current;
     touchedRef.current = true;
-    setModels({ ...models, ...next });
+    setModelsNow({ ...prev, ...next });
     setFailed(false);
     void bridge
       .setSetting("model", {
@@ -169,22 +173,29 @@ export function ModelSettings(): JSX.Element {
       })
       .catch(() => {
         if (seq !== writeSeqRef.current) return;
-        setModels(prev);
+        setModelsNow(prev);
         setFailed(true);
       });
   };
 
-  const picks: Picks = {
-    actor: models.actor,
-    ...(models.prediction !== undefined
-      ? { prediction: models.prediction }
-      : {}),
-    backend: models.backend,
-    ...(models.dream !== undefined ? { dream: models.dream } : {}),
+  const picksOf = (m: ModelConfig): Picks => ({
+    actor: m.actor,
+    ...(m.prediction !== undefined ? { prediction: m.prediction } : {}),
+    backend: m.backend,
+    ...(m.dream !== undefined ? { dream: m.dream } : {}),
+  });
+  /** Main's answer to a check or a removal carries the catalog as it now
+   *  stands, and each role's pick as it now runs: a removed model a role
+   *  had picked reads as its default. */
+  const takeConfig = (next: ModelConfig): void => {
+    touchedRef.current = true;
+    setModelsNow({ ...modelsRef.current, ...next });
   };
-  /** A role's row: its name, what it is for, and its one model menu. */
+  const checkModel = bridge.checkModel;
+  const forgetModel = bridge.forgetModel;
+  /** A role's row: its name, what it is for, and its model picker. */
   const roleRow = (
-    role: "herta" | "prediction" | "banzhuan" | "dream",
+    role: ModelRoleId,
     options: readonly ModelOption[],
   ): JSX.Element => {
     const current =
@@ -195,7 +206,8 @@ export function ModelSettings(): JSX.Element {
           : role === "dream"
             ? (models.dream ?? DEFAULT_MODELS.dream ?? "")
             : models.backend;
-    const set = (id: string): void =>
+    const set = (id: string): void => {
+      const picks = picksOf(modelsRef.current);
       write(
         role === "herta"
           ? { ...picks, actor: id }
@@ -205,32 +217,43 @@ export function ModelSettings(): JSX.Element {
               ? { ...picks, dream: id }
               : { ...picks, backend: id },
       );
-    const ordered = PROVIDER_ORDER.flatMap((p) =>
-      options.filter((m) => m.provider === p),
-    );
+    };
     const k = ROLE_KEYS[role];
     const label = t(k.label);
+    const prefixes = catalog.prefixes;
     return (
       <SettingRow
         title={label}
         description={t(k.desc)}
         control={
-          <Select<string>
-            floating
+          <ModelPicker
             value={current}
+            options={options}
+            keyed={keyed}
             ariaLabel={t("models.aria", { role: label })}
-            options={ordered.map((m, i) => ({
-              value: m.id,
-              label: m.label,
-              icon: PROVIDER_AVATARS[m.provider],
-              ...(i > 0 && ordered[i - 1]?.provider !== m.provider
-                ? { startsGroup: true }
-                : {}),
-              ...(keyed.has(m.provider)
-                ? {}
-                : { disabled: true, hint: t("models.needsKey") }),
-            }))}
-            onChange={set}
+            roleLabel={label}
+            onPick={set}
+            {...(prefixes !== undefined && checkModel !== undefined
+              ? {
+                  other: {
+                    prefixes,
+                    check: async (provider: ProviderId, name: string) => {
+                      const r = await checkModel(role, provider, name);
+                      if (r.config !== undefined) takeConfig(r.config);
+                      return r;
+                    },
+                    ...(forgetModel !== undefined
+                      ? {
+                          forget: (id: string) => {
+                            void forgetModel(id).then(takeConfig, () =>
+                              setFailed(true),
+                            );
+                          },
+                        }
+                      : {}),
+                  },
+                }
+              : {})}
           />
         }
       />

@@ -3,10 +3,15 @@ import {
   DEFAULT_DREAM_MODEL,
   DEFAULT_HERTA_MODEL,
   DEFAULT_PREDICTION_MODEL,
+  MODEL_PREFIX,
   type ModelRole,
   modelsFor,
   PROVIDERS,
   type ProviderId,
+  providerOf,
+  type TypedModel,
+  typedModelLabel,
+  typedModelRoles,
 } from "@herta/providers/catalog";
 import type {
   ModelCatalog,
@@ -104,23 +109,44 @@ function preferredFor(role: ModelRole, provider: ProviderId): string {
   }
 }
 
-function optionsFor(role: ModelRole): readonly ModelOption[] {
-  return modelsFor(role).map((m) => ({
-    id: m.id,
-    provider: m.provider,
-    label: m.label,
-    preferred: m.id === preferredFor(role, m.provider),
-  }));
+function optionsFor(
+  role: ModelRole,
+  typed: readonly TypedModel[],
+): readonly ModelOption[] {
+  return [
+    ...modelsFor(role).map((m) => ({
+      id: m.id,
+      provider: m.provider,
+      label: m.label,
+      preferred: m.id === preferredFor(role, m.provider),
+    })),
+    // The owner's checked names (ADR 0088 amendment 2026-12-04), where
+    // their family may serve the role, after the table's rows.
+    ...typed
+      .filter((m) => typedModelRoles(m).includes(role))
+      .map((m) => ({
+        id: m.id,
+        provider: providerOf(m.id),
+        label: typedModelLabel(m.id),
+        preferred: false,
+        typed: true as const,
+      })),
+  ];
 }
 
 /** What Settings → 模型 may offer (ADR 0088 §21): the catalog's rows per
- *  role, and the providers with a key. */
-export function modelCatalogFor(keyed: KeyedProviders): ModelCatalog {
+ *  role and the checked typed models (amendment 2026-12-04), the providers
+ *  with a key, and each provider's prefix for its 其他… field. */
+export function modelCatalogFor(
+  keyed: KeyedProviders,
+  typed: readonly TypedModel[] = [],
+): ModelCatalog {
   return {
-    herta: optionsFor("herta"),
-    prediction: optionsFor("prediction"),
-    banzhuan: optionsFor("banzhuan"),
-    dream: optionsFor("dream"),
+    herta: optionsFor("herta", typed),
+    prediction: optionsFor("prediction", typed),
+    banzhuan: optionsFor("banzhuan", typed),
+    dream: optionsFor("dream", typed),
     keyed: PROVIDERS.filter((p) => keyed(p)),
+    prefixes: MODEL_PREFIX,
   };
 }

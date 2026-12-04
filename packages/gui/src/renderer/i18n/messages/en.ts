@@ -264,6 +264,33 @@ export const en = {
   "models.dreamDesc": "The model that writes her dream pages and judges them.",
   "models.aria": "{role} model",
   "models.needsKey": "Needs a key",
+  // The two-level picker and Other… (ADR 0088 amendment 2026-12-04).
+  "models.providerMenu": "{provider} models",
+  "models.typed": "Custom",
+  "models.forget": "Remove {model}",
+  "models.other": "Other…",
+  "models.otherTitle": "Another {provider} model",
+  "models.otherField": "{provider} model name",
+  "models.otherHint": "As the provider's docs write it, e.g. {example}",
+  "models.otherBack": "Back",
+  "models.check": "Check",
+  "models.checking": "Checking…",
+  "models.fail.empty": "Type a model name first.",
+  "models.fail.invalid":
+    "A model name is letters, digits, dots, hyphens and underscores.",
+  "models.fail.wrongProvider": "That is another provider's model name.",
+  "models.fail.notForRole": "{role} doesn't run this series.",
+  "models.fail.noKey": "Add a {provider} key in API keys first.",
+  "models.fail.keyRejected": "{provider} turned the key away.",
+  "models.fail.unknownModel":
+    "{provider} has no model {id}, or this key can't use it.",
+  "models.fail.refused": "{id} declined the check.",
+  "models.fail.suspended": "{provider} has suspended this account's access.",
+  "models.fail.unreachable": "Couldn't reach {provider}. Try again later.",
+  "models.fail.failed": "The check didn't pass.",
+  "models.fail.failedStatus": "The check didn't pass ({status}).",
+  "models.fail.noCompletion":
+    "{id} is kept for {banzhuan}; completion mode doesn't take it, so {role} can't run it.",
   "keyprompt.title": "Connect Herta to DeepSeek",
   // "stored in your OS keychain", not "stored encrypted" (audit BL18):
   // key-store falls back to plaintext when safeStorage reports no encryption

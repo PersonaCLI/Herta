@@ -7827,6 +7827,113 @@ button.commit-view__path:hover {
   .settings-select__chevron { transition: none; }
 }
 
+/* Settings → 模型's picker (ADR 0088, amended 2026-12-04; owner: "a
+   multi-level menu"): the providers, then a provider's models in a flyout
+   beside them, both menus wearing the select menu's look and its open and
+   close. Under a keyed provider's models, 其他… turns the flyout into a
+   field with the provider's prefix before it. */
+.model-menu__provider {
+  gap: 8px;
+}
+.model-menu__provider .settings-select__option-label {
+  flex: 1;
+}
+.model-menu__provider .settings-select__option-hint {
+  margin-left: 0;
+}
+.model-menu__chevron {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  color: var(--muted-4);
+}
+.model-menu__sub {
+  /* Placed by its left edge: the select menu's right: 0 would stretch it
+     across the window. */
+  right: auto;
+  min-width: 200px;
+  transform-origin: top left;
+}
+.model-menu__sub.is-form {
+  width: 288px;
+}
+.model-menu__row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.model-menu__row .model-menu__model {
+  flex: 1;
+  min-width: 0;
+}
+/* A typed model's ×: shown while its row is under the pointer or holds the
+   focus. */
+.model-menu__forget {
+  margin-right: 4px;
+}
+.model-menu__row:not(:hover):not(:focus-within) .model-menu__forget {
+  opacity: 0;
+}
+.model-menu__form {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 6px 6px;
+}
+.model-menu__title {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--type-caption);
+  font-weight: 600;
+  line-height: var(--leading-ui);
+}
+/* The field: a label wearing the field's look, the provider's prefix fixed
+   before the name, the ring on the whole line. */
+.model-menu__name {
+  display: flex;
+  align-items: center;
+  cursor: text;
+}
+.model-menu__name:focus-within {
+  box-shadow: inset 0 0 0 1.5px var(--mark);
+}
+.model-menu__prefix,
+.model-menu__input {
+  font-family: var(--font-mono);
+  font-size: var(--type-caption);
+}
+.model-menu__prefix {
+  flex: none;
+  color: var(--muted);
+}
+.model-menu__input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  outline: none;
+}
+.model-menu__hint,
+.model-menu__failure {
+  margin: 0;
+  font-size: var(--type-micro);
+  line-height: var(--leading-ui);
+  color: var(--muted);
+}
+.model-menu__failure {
+  font-size: var(--type-caption);
+  color: var(--danger);
+}
+.model-menu__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
 /* ── Ambience pause while the window is hidden (2026-07-11) ─────────────
    Close-to-tray keeps the app alive for hours, and Chromium's background
    throttling suspends rAF/timers but NOT compositor-driven CSS animations —

@@ -66,6 +66,9 @@ export const CMD = {
   getProviderKeyStatus: "settings:getProviderKeyStatus",
   setProviderKey: "settings:setProviderKey",
   clearProviderKey: "settings:clearProviderKey",
+  // A model the catalog does not list yet (ADR 0088 amendment 2026-12-04).
+  checkModel: "settings:checkModel",
+  forgetModel: "settings:forgetModel",
   windowMinimize: "window:minimize",
   windowToggleMaximize: "window:toggleMaximize",
   windowClose: "window:close",

@@ -754,3 +754,228 @@ describe("settings IPC — one keyed pair (owner 2026-11-23)", () => {
     expect(CMD.getSetting.startsWith("settings:set")).toBe(false);
   });
 });
+
+describe("settings IPC — a model the table does not list yet (ADR 0088 amendment 2026-12-04)", () => {
+  type CheckCall = { model: string; key: string };
+  function setup(
+    keys: { anthropic?: string; openai?: string; gemini?: string } = {},
+    answer: (model: string) => unknown = () => ({ ok: true }),
+  ): {
+    handlers: Map<string, Handler>;
+    applied: unknown[];
+    checks: CheckCall[];
+    call: (channel: string, ...args: unknown[]) => Promise<unknown>;
+  } {
+    userData.dir = mkdtempSync(join(tmpdir(), "herta-settings-"));
+    const handlers = new Map<string, Handler>();
+    const applied: unknown[] = [];
+    const checks: CheckCall[] = [];
+    registerSettingsHandlers({
+      handle: ((channel: string, fn: Handler) => {
+        handlers.set(channel, fn);
+      }) as never,
+      hooks: {},
+      host: () =>
+        ({
+          setModels: (m: unknown) => applied.push(m),
+        }) as never,
+      workspaceRoot: () => userData.dir,
+      providerKeys: () => keys,
+      deepseekKey: () => "sk-deepseek",
+      deepseekBaseUrl: () => undefined,
+      checkModel: (async (opts: CheckCall) => {
+        checks.push({ model: opts.model, key: opts.key });
+        return answer(opts.model);
+      }) as never,
+      voice: {
+        synthesizer: null,
+        voiceModel: null,
+        minimaxVoice: null,
+        engine: "local",
+        realtimeEnabled: false,
+        minimaxFetch: (async () => new Response("")) as never,
+        anyMiniMaxKey: () => false,
+        minimaxRefusal: () => null,
+        stopSpeech: () => {},
+      },
+    });
+    const call = (channel: string, ...args: unknown[]): Promise<unknown> => {
+      const fn = handlers.get(channel);
+      if (fn === undefined) throw new Error(`no handler for ${channel}`);
+      return fn(null, ...args);
+    };
+    return { handlers, applied, checks, call };
+  }
+  type Config = {
+    actor: string;
+    backend: string;
+    dream: string;
+    catalog: {
+      herta: Array<{ id: string; label: string; typed?: true }>;
+      banzhuan: Array<{ id: string; label: string; typed?: true }>;
+      dream: Array<{ id: string }>;
+      prefixes: Record<string, string>;
+    };
+  };
+
+  it("a checked name is kept, offered to the roles its family may serve, and can be picked", async () => {
+    const { handlers, checks, call, applied } = setup({ openai: "sk-openai" });
+    const r = (await call(CMD.checkModel, "herta", "openai", "6.3 Sol")) as {
+      ok: boolean;
+      id: string;
+      label: string;
+      config: Config;
+    };
+    expect(r).toMatchObject({
+      ok: true,
+      id: "gpt-6.3-sol",
+      label: "GPT-6.3 Sol",
+    });
+    expect(checks).toEqual([{ model: "gpt-6.3-sol", key: "sk-openai" }]);
+    expect(r.config.catalog.prefixes.openai).toBe("gpt-");
+    for (const role of ["herta", "banzhuan", "dream"] as const) {
+      expect(
+        r.config.catalog[role].find((m) => m.id === "gpt-6.3-sol"),
+        role,
+      ).toMatchObject({ typed: true });
+    }
+    const file = JSON.parse(
+      readFileSync(join(userData.dir, ".herta", "settings.json"), "utf-8"),
+    ) as { models: { typed: Array<{ id: string; checkedAt: string }> } };
+    expect(file.models.typed.map((m) => m.id)).toEqual(["gpt-6.3-sol"]);
+    await settingOf(handlers, "model").set({
+      actor: "gpt-6.3-sol",
+      backend: "deepseek-flash",
+    });
+    expect(applied.at(-1)).toMatchObject({ actorModel: "gpt-6.3-sol" });
+    expect(((await settingOf(handlers, "model").get()) as Config).actor).toBe(
+      "gpt-6.3-sol",
+    );
+  });
+
+  it("a family the role may not run is refused before any call: Sonnet or Haiku for Herta, any Claude for the dream pass", async () => {
+    const { checks, call } = setup({ anthropic: "sk-ant" });
+    for (const [role, name] of [
+      ["herta", "sonnet 6"],
+      ["herta", "haiku 6"],
+      ["dream", "opus 6"],
+    ] as const) {
+      expect(
+        await call(CMD.checkModel, role, "anthropic", name),
+        `${role} ${name}`,
+      ).toMatchObject({ ok: false, reason: "not_for_role" });
+    }
+    expect(checks).toEqual([]);
+    // Opus for her is checked.
+    expect(
+      await call(CMD.checkModel, "herta", "anthropic", "Opus 6"),
+    ).toMatchObject({
+      ok: true,
+      id: "claude-opus-6",
+      label: "Claude Opus 6",
+    });
+  });
+
+  it("no key, a bad name, a name the table lists: no call; a listed name answers with its row", async () => {
+    const { checks, call } = setup();
+    expect(
+      await call(CMD.checkModel, "banzhuan", "openai", "6.3 sol"),
+    ).toMatchObject({
+      ok: false,
+      reason: "no_key",
+    });
+    expect(
+      await call(CMD.checkModel, "banzhuan", "deepseek", "v5/pro"),
+    ).toEqual({
+      ok: false,
+      reason: "invalid",
+    });
+    expect(
+      await call(CMD.checkModel, "banzhuan", "deepseek", "gpt-6.3-sol"),
+    ).toEqual({
+      ok: false,
+      reason: "wrong_provider",
+    });
+    expect(
+      await call(CMD.checkModel, "banzhuan", "deepseek", "flash"),
+    ).toMatchObject({
+      ok: true,
+      id: "deepseek-flash",
+      label: "DeepSeek Flash",
+    });
+    expect(checks).toEqual([]);
+  });
+
+  it("a failed check keeps nothing and says why", async () => {
+    const { call } = setup({ gemini: "k" }, () => ({
+      ok: false,
+      reason: "unknown_model",
+      status: 404,
+    }));
+    expect(await call(CMD.checkModel, "banzhuan", "gemini", "5 neon")).toEqual({
+      ok: false,
+      reason: "unknown_model",
+      id: "gemini-5-neon",
+      status: 404,
+    });
+    expect(existsSync(join(userData.dir, ".herta", "settings.json"))).toBe(
+      false,
+    );
+  });
+
+  it("a DeepSeek name its completion mode turns away is kept for 板砖 only", async () => {
+    const { checks, call } = setup({}, () => ({ ok: true, completion: false }));
+    const r = (await call(CMD.checkModel, "herta", "deepseek", "V5 Pro")) as {
+      ok: boolean;
+      reason: string;
+      config: Config;
+    };
+    expect(checks).toEqual([{ model: "deepseek-v5-pro", key: "sk-deepseek" }]);
+    expect(r).toMatchObject({ ok: false, reason: "no_completion" });
+    expect(r.config.catalog.herta.map((m) => m.id)).not.toContain(
+      "deepseek-v5-pro",
+    );
+    expect(r.config.catalog.banzhuan.map((m) => m.id)).toContain(
+      "deepseek-v5-pro",
+    );
+  });
+
+  it("taking a typed model out sends a role that had it back to its default", async () => {
+    const { handlers, call, applied } = setup({ openai: "sk-openai" });
+    await call(CMD.checkModel, "banzhuan", "openai", "6.3 sol");
+    await settingOf(handlers, "model").set({
+      actor: "deepseek-v4-pro",
+      backend: "gpt-6.3-sol",
+    });
+    const after = (await call(CMD.forgetModel, "gpt-6.3-sol")) as Config;
+    expect(after.backend).toBe("deepseek-flash");
+    expect(after.catalog.banzhuan.map((m) => m.id)).not.toContain(
+      "gpt-6.3-sol",
+    );
+    expect(applied.at(-1)).toMatchObject({ backendModel: "deepseek-flash" });
+  });
+
+  it("a hand-written file cannot make a role run a family it may not, or a name nobody checked", async () => {
+    const { handlers } = setup({ anthropic: "sk-ant", openai: "sk-openai" });
+    mkdirSync(join(userData.dir, ".herta"), { recursive: true });
+    writeFileSync(
+      join(userData.dir, ".herta", "settings.json"),
+      JSON.stringify({
+        models: {
+          actor: "claude-sonnet-6",
+          backend: "gpt-9-unchecked",
+          typed: [{ id: "claude-sonnet-6" }],
+        },
+      }),
+    );
+    const read = (await settingOf(handlers, "model").get()) as Config;
+    expect(read.actor).toBe("deepseek-v4-pro");
+    expect(read.backend).toBe("deepseek-flash");
+    await expect(
+      settingOf(handlers, "model").set({
+        actor: "claude-sonnet-6",
+        backend: "deepseek-flash",
+      }),
+    ).rejects.toThrow();
+  });
+});

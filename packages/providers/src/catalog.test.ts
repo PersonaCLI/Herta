@@ -8,12 +8,19 @@ import {
   DEFAULT_HERTA_MODEL,
   DEFAULT_PREDICTION_MODEL,
   geminiThinkingLevel,
+  listedModel,
   MODEL_CATALOG,
+  MODEL_PREFIX,
   modelsFor,
   normalizeModel,
   PROVIDERS,
   providerOf,
   readsImages,
+  seriesOf,
+  typedModelId,
+  typedModelLabel,
+  typedModelRoles,
+  typedModels,
 } from "./catalog.js";
 
 describe("the model catalog (ADR 0088 §3)", () => {
@@ -113,5 +120,160 @@ describe("the model catalog (ADR 0088 §3)", () => {
     expect(claudeEffort(undefined)).toBe("high");
     expect(geminiThinkingLevel("gemini-4-carbon", "max")).toBe("high");
     expect(geminiThinkingLevel("gemini-4-hydrogen", "max")).toBe("xhigh");
+  });
+});
+
+describe("a model the table does not list yet (ADR 0088 amendment 2026-12-04)", () => {
+  it("every row belongs to a family that serves exactly its roles", () => {
+    for (const m of MODEL_CATALOG) {
+      const s = seriesOf(m.id);
+      expect(s?.provider, m.id).toBe(m.provider);
+      expect([...(s?.roles ?? [])].sort(), m.id).toEqual([...m.roles].sort());
+    }
+  });
+
+  it("takes the name as typed, the provider's prefix added, Claude's version dots as hyphens", () => {
+    expect(typedModelId("openai", "6.3 Sol")).toEqual({
+      ok: true,
+      id: "gpt-6.3-sol",
+    });
+    expect(typedModelId("openai", "  GPT-6.3 Sol ")).toEqual({
+      ok: true,
+      id: "gpt-6.3-sol",
+    });
+    expect(typedModelId("deepseek", "V5 Pro")).toEqual({
+      ok: true,
+      id: "deepseek-v5-pro",
+    });
+    expect(typedModelId("anthropic", "Claude Opus 5.5")).toEqual({
+      ok: true,
+      id: "claude-opus-5-5",
+    });
+    expect(typedModelId("gemini", "gemini-4.5-neon")).toEqual({
+      ok: true,
+      id: "gemini-4.5-neon",
+    });
+    expect(typedModelId("gemini", "  ")).toEqual({
+      ok: false,
+      reason: "empty",
+    });
+    expect(typedModelId("openai", "gpt-")).toEqual({
+      ok: false,
+      reason: "empty",
+    });
+    expect(typedModelId("deepseek", "gpt-6.3-sol")).toEqual({
+      ok: false,
+      reason: "wrong_provider",
+    });
+    expect(typedModelId("openai", "sol/../6")).toEqual({
+      ok: false,
+      reason: "invalid",
+    });
+    expect(typedModelId("openai", "x".repeat(70))).toEqual({
+      ok: false,
+      reason: "invalid",
+    });
+    for (const p of PROVIDERS) {
+      const named = typedModelId(p, "next");
+      expect(named.ok && named.id.startsWith(MODEL_PREFIX[p])).toBe(true);
+      expect(named.ok && providerOf(named.id)).toBe(p);
+    }
+  });
+
+  it("serves its family's roles: no Sonnet for Herta, a new Claude for her only of Opus or Fable, no Claude for the dream pass", () => {
+    expect(typedModelRoles({ id: "gpt-6.3-sol" })).toContain("dream");
+    expect(typedModelRoles({ id: "gpt-6.3-terra" })).not.toContain("dream");
+    expect(typedModelRoles({ id: "gpt-7-luna" })).toEqual([
+      "herta",
+      "prediction",
+      "banzhuan",
+    ]);
+    expect(typedModelRoles({ id: "claude-opus-6" })).toContain("herta");
+    expect(typedModelRoles({ id: "claude-fable-6" })).toContain("herta");
+    expect(typedModelRoles({ id: "claude-sonnet-6" })).toEqual([
+      "prediction",
+      "banzhuan",
+    ]);
+    expect(typedModelRoles({ id: "claude-haiku-6" })).toEqual([
+      "prediction",
+      "banzhuan",
+    ]);
+    for (const id of ["claude-opus-6", "claude-fable-6", "claude-mythos-1"]) {
+      expect(typedModelRoles({ id }), id).not.toContain("dream");
+    }
+    expect(typedModelRoles({ id: "gemini-5-carbon" })).toContain("dream");
+  });
+
+  it("on DeepSeek, serves Herta and the prediction only once its completion mode took the name", () => {
+    expect(typedModelRoles({ id: "deepseek-v5-pro" })).toEqual([
+      "banzhuan",
+      "dream",
+    ]);
+    expect(
+      typedModelRoles({ id: "deepseek-v5-pro", completion: true }),
+    ).toEqual(["herta", "prediction", "banzhuan", "dream"]);
+    expect(typedModelRoles({ id: "deepseek-v5-flash" })).toEqual(["banzhuan"]);
+  });
+
+  it("a role reads a checked typed model while its family may serve the role, and nothing else", () => {
+    const typed = [
+      { id: "gpt-6.3-sol" },
+      { id: "claude-sonnet-6" },
+      { id: "deepseek-v5-pro" },
+    ];
+    expect(normalizeModel("gpt-6.3-sol", "herta", typed)).toBe("gpt-6.3-sol");
+    expect(normalizeModel("gpt-6.3-sol", "dream", typed)).toBe("gpt-6.3-sol");
+    expect(normalizeModel("claude-sonnet-6", "herta", typed)).toBeUndefined();
+    expect(normalizeModel("claude-sonnet-6", "banzhuan", typed)).toBe(
+      "claude-sonnet-6",
+    );
+    expect(normalizeModel("deepseek-v5-pro", "herta", typed)).toBeUndefined();
+    expect(normalizeModel("deepseek-v5-pro", "banzhuan", typed)).toBe(
+      "deepseek-v5-pro",
+    );
+    // Not checked: not run.
+    expect(normalizeModel("gpt-6.4-sol", "banzhuan", typed)).toBeUndefined();
+  });
+
+  it("reads a settings file's list: valid names once, never one the table lists or retired", () => {
+    expect(
+      typedModels([
+        { id: "gpt-6.3-sol", checkedAt: "x" },
+        { id: "gpt-6.3-sol" },
+        { id: "deepseek-v5-pro", completion: true },
+        { id: "claude-opus-5.5" },
+        { id: "gpt-6.2-sol" },
+        { id: "gpt-6.1-sol" },
+        { id: "GPT-7" },
+        { id: 4 },
+        "gpt-7",
+        null,
+      ]),
+    ).toEqual([
+      { id: "gpt-6.3-sol" },
+      { id: "deepseek-v5-pro", completion: true },
+    ]);
+    expect(typedModels("gpt-7")).toEqual([]);
+    expect(listedModel("gpt-6.1-sol")).toBe("gpt-6.2-sol");
+    expect(listedModel("gpt-6.3-sol")).toBeUndefined();
+  });
+
+  it("is named as the table names its rows", () => {
+    for (const m of MODEL_CATALOG) {
+      if (m.id === "deepseek-v4-pro") continue; // the table drops its version
+      expect(typedModelLabel(m.id), m.id).toBe(m.label);
+    }
+    expect(typedModelLabel("gpt-6.3-sol")).toBe("GPT-6.3 Sol");
+    expect(typedModelLabel("claude-opus-6-1")).toBe("Claude Opus 6.1");
+    expect(typedModelLabel("claude-opus-6-20270101")).toBe(
+      "Claude Opus 6 20270101",
+    );
+    expect(typedModelLabel("deepseek-v5-pro")).toBe("DeepSeek V5 Pro");
+    expect(typedModelLabel("gemini-4.5-neon")).toBe("Gemini 4.5 Neon");
+  });
+
+  it("a typed Carbon stops at its family's highest thinking level", () => {
+    expect(geminiThinkingLevel("gemini-5-carbon", "max")).toBe("high");
+    expect(geminiThinkingLevel("gemini-5-neon", "max")).toBe("xhigh");
   });
 });

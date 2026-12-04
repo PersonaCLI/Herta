@@ -1,17 +1,12 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useState } from "react";
 import { useHertaBridge } from "../../context/HertaBridgeContext.js";
 import type { MessageKey } from "../../i18n/keys.js";
 import { useT } from "../../i18n/LocaleProvider.js";
-import {
-  OVERLAY_Z,
-  topOverlay,
-  useModalOverlay,
-} from "../../lib/overlay-stack.js";
+import { OVERLAY_Z } from "../../lib/overlay-stack.js";
 import { runShortcut } from "../../lib/shortcut-registry.js";
-import { DUR } from "../../styles/motion.js";
 import { KeyCaps, useMacKeys } from "../common/KeyCaps.js";
 import { FlowIcon } from "../Flow/FlowPanel.js";
-import { IconButton } from "../ui/index.js";
+import { Dialog, IconButton } from "../ui/index.js";
 import { BanzhuanSettings } from "./BanzhuanSettings.js";
 import { DreamSettings } from "./DreamSettings.js";
 import { FlowSettings } from "./FlowSettings.js";
@@ -22,8 +17,6 @@ import { primeSettings } from "./settings-snapshot.js";
 import { UpdateSettings } from "./UpdateSettings.js";
 import { VoiceSettings } from "./VoiceSettings.js";
 import { WindowSettings } from "./WindowSettings.js";
-
-const EXIT_MS = DUR.base;
 
 export interface SettingsModalProps {
   readonly open: boolean;
@@ -289,12 +282,19 @@ type Section = (typeof SECTIONS)[number]["key"];
 /**
  * The Settings modal: a frosted full-window backdrop + a centered card with a
  * left section nav and a right content pane. Opened by the sidebar-foot Settings
- * button. Closes on Escape, an outside click, and the X. Focus moves into the
- * card on open and returns to the trigger on close. The nav is GROUPED —
+ * button. Closes on Escape, an outside click, and the X; the shell
+ * (`Dialog`) moves the focus into the card on open and back to the trigger
+ * on close — the sidebar's Settings button when the trigger is gone. The
+ * nav is GROUPED —
  * 通用 (Language, Window, Update), 黑塔 (Voice, Dream, Flow), 引擎 (API keys,
  * Models, Coprocessor)
  * (SPEC 2026-06-23 settings-modal; regrouped per user feedback 2026-07-06).
  */
+/** Where the focus goes back when what opened Settings is gone. */
+function settingsButton(): HTMLElement | null {
+  return document.querySelector<HTMLElement>(".sidebar-settings");
+}
+
 export function SettingsModal({
   open,
   onClose,
@@ -312,33 +312,8 @@ export function SettingsModal({
   useEffect(() => {
     if (open) primeSettings(bridge);
   }, [open, bridge]);
-  const [mounted, setMounted] = useState(open);
-  const [leaving, setLeaving] = useState(false);
   const [section, setSection] = useState<Section>("voice");
   const active = SECTIONS.find((s) => s.key === section) ?? SECTIONS[0];
-  const cardRef = useRef<HTMLDivElement>(null);
-  const prevFocus = useRef<HTMLElement | null>(null);
-  // True while THIS open has taken focus, so the restore below runs only on
-  // a real open→close — never on the initial mount (which would otherwise
-  // focus the sidebar Settings button on app launch), and once per close.
-  const focusTaken = useRef(false);
-
-  // Mount on open; keep mounted through the exit animation, then unmount.
-  useEffect(() => {
-    if (open) {
-      setMounted(true);
-      setLeaving(false);
-      return;
-    }
-    if (mounted) {
-      setLeaving(true);
-      const t = setTimeout(() => {
-        setMounted(false);
-        setLeaving(false);
-      }, EXIT_MS);
-      return () => clearTimeout(t);
-    }
-  }, [open, mounted]);
 
   // Every open starts on the first section — never remember the last-viewed
   // one (the component stays mounted while closed, so `section` would otherwise
@@ -348,173 +323,72 @@ export function SettingsModal({
     if (open) setSection(SECTIONS[0].key);
   }, [open]);
 
-  // Focus the card on open; restore focus to the trigger on close — falling
-  // back to the sidebar Settings button if the prior focus was lost to <body>.
-  //
-  // Keyed on `mounted` as well as `open`: from the closed state the card
-  // does not exist in the flush that sees `open` — the mount effect above
-  // only schedules it, and `if (!mounted) return null` renders nothing — so
-  // a focus keyed on `open` alone found no card, the trap never engaged, and
-  // Tab walked the workspace behind the backdrop (UX review 2026-09-22,
-  // item 10). The restore is gated on `focusTaken`, so it never fires on the
-  // initial mount and fires once per close.
-  useEffect(() => {
-    if (open && mounted && !focusTaken.current) {
-      focusTaken.current = true;
-      prevFocus.current = document.activeElement as HTMLElement | null;
-      // No scroll on either hand-over: the card animates in, and what held
-      // focus before may sit in a part of the window that is sliding.
-      cardRef.current?.focus({ preventScroll: true });
-    } else if (!open && focusTaken.current) {
-      focusTaken.current = false;
-      const prev = prevFocus.current;
-      if (prev && prev !== document.body && document.contains(prev)) {
-        prev.focus?.({ preventScroll: true });
-      } else {
-        document
-          .querySelector<HTMLElement>(".sidebar-settings")
-          ?.focus?.({ preventScroll: true });
-      }
-    }
-  }, [open, mounted]);
-
-  // Overlay-stack registration: only the TOPMOST overlay owns Escape, so
-  // closing Settings can never also feed the keypress to the approval panel
-  // (which treats Escape as DENY) behind the backdrop.
-  const isTop = useModalOverlay("settings", open, OVERLAY_Z.settings);
   const mac = useMacKeys();
-  /** Whether Settings was the topmost overlay when the current press began.
-   *  A ref, not the effect's own variable: the press that closes a dialog
-   *  above re-runs the effect mid-press, and the answer must survive it. */
-  const pressOnTop = useRef(true);
 
-  // Escape (close) + Tab (focus trap) + outside-click close, only while open.
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key === "Escape") {
-        if (!isTop) return; // a higher overlay (e.g. a card menu) owns Escape
-        e.preventDefault();
-        onClose();
-        return;
-      }
-      if (e.key !== "Tab" || cardRef.current === null) return;
-      // Keep Tab within the modal (aria-modal makes the background inert for AT;
-      // this stops sighted keyboard focus from escaping behind the backdrop).
-      // Disabled elements are skipped: focus() on a disabled control silently
-      // no-ops, which would let Tab fall through the trap.
-      const f = Array.from(
-        cardRef.current.querySelectorAll<HTMLElement>(
-          'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
-        ),
-      ).filter((el) => !(el as HTMLButtonElement).disabled);
-      if (f.length === 0) return;
-      const first = f[0];
-      const last = f[f.length - 1];
-      const active = document.activeElement;
-      if (e.shiftKey && (active === first || active === cardRef.current)) {
-        e.preventDefault();
-        // focus-scrolls: Tab navigation — the control must come into view.
-        last?.focus();
-      } else if (!e.shiftKey && active === last) {
-        e.preventDefault();
-        // focus-scrolls: Tab navigation — the control must come into view.
-        first?.focus();
-      }
-    };
-    const onDown = (e: MouseEvent): void => {
-      // App chrome is not "outside the modal" (audit 2026-07-24, M1). The
-      // caption buttons live at z-4000 OUTSIDE `.app`'s stacking context, so
-      // they are the only thing clickable over an open modal — by design —
-      // and minimizing/maximizing the window read as a dismiss-click.
-      if ((e.target as Element | null)?.closest?.(".window-controls")) return;
-      // A dialog above Settings (the cheat sheet its nav foot opens) owns
-      // its own clicks: a press there — inside it, or on its backdrop, which
-      // closes it — is not a dismiss of Settings. Decided by who was on top
-      // when the press BEGAN (`onPress`, capture phase): the sheet's close
-      // lands in React before the press reaches the document, so by then
-      // Settings is on top again and the backdrop press read as outside it
-      // (owner 2026-10-21: both closed).
-      if (!pressOnTop.current) return;
-      if (cardRef.current && !cardRef.current.contains(e.target as Node)) {
-        onClose();
-      }
-    };
-    const onPress = (): void => {
-      pressOnTop.current = topOverlay() === "settings";
-    };
-    document.addEventListener("keydown", onKey);
-    window.addEventListener("mousedown", onPress, { capture: true });
-    document.addEventListener("mousedown", onDown);
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      window.removeEventListener("mousedown", onPress, { capture: true });
-      document.removeEventListener("mousedown", onDown);
-    };
-  }, [open, onClose, isTop]);
-
-  if (!mounted) return null;
-
+  // Stacking, Escape, the focus in and back, Tab, a press outside and the
+  // exit are the shell's (`Dialog`, ADR 0089 slice 6). Only the dialog on
+  // top answers Escape, so closing Settings never also feeds the key to the
+  // approval panel (which treats Escape as DENY) behind the backdrop.
   return (
-    <div className={`scrim settings-backdrop${leaving ? " is-out" : ""}`}>
-      <div
-        ref={cardRef}
-        className="dialog settings-card"
-        role="dialog"
-        aria-modal="true"
-        aria-label={t("settings.dialogAria")}
-        tabIndex={-1}
-      >
-        <nav className="settings-nav" aria-label={t("settings.sectionsAria")}>
-          {/* The list keeps its block layout (its labels' margins collapse as
+    <Dialog
+      id="settings"
+      z={OVERLAY_Z.settings}
+      open={open}
+      onDismiss={onClose}
+      label={t("settings.dialogAria")}
+      className="settings-card"
+      scrimClassName="settings-backdrop"
+      restoreFallback={settingsButton}
+    >
+      <nav className="settings-nav" aria-label={t("settings.sectionsAria")}>
+        {/* The list keeps its block layout (its labels' margins collapse as
               before); the nav around it is a column, so the shortcuts row
               below rests at its foot. */}
-          <div className="settings-nav-list">
-            <p className="settings-nav-eyebrow">{t("settings.eyebrow")}</p>
-            {GROUPS.map((g) => (
-              <Fragment key={g.labelKey}>
-                <p className="settings-nav-group-label">{t(g.labelKey)}</p>
-                {g.items.map((s) => (
-                  <button
-                    key={s.key}
-                    type="button"
-                    className={`settings-nav-item${section === s.key ? " is-active" : ""}`}
-                    aria-current={section === s.key}
-                    onClick={() => setSection(s.key)}
-                  >
-                    <s.Icon />
-                    <span>{t(s.labelKey)}</span>
-                  </button>
-                ))}
-              </Fragment>
-            ))}
-          </div>
-          {/* Where the cheat sheet can be found (owner 2026-10-21, option A of
+        <div className="settings-nav-list">
+          <p className="settings-nav-eyebrow">{t("settings.eyebrow")}</p>
+          {GROUPS.map((g) => (
+            <Fragment key={g.labelKey}>
+              <p className="settings-nav-group-label">{t(g.labelKey)}</p>
+              {g.items.map((s) => (
+                <button
+                  key={s.key}
+                  type="button"
+                  className={`settings-nav-item${section === s.key ? " is-active" : ""}`}
+                  aria-current={section === s.key}
+                  onClick={() => setSection(s.key)}
+                >
+                  <s.Icon />
+                  <span>{t(s.labelKey)}</span>
+                </button>
+              ))}
+            </Fragment>
+          ))}
+        </div>
+        {/* Where the cheat sheet can be found (owner 2026-10-21, option A of
               the mockup): a quiet row at the nav's foot, seen from every
               section; a press opens the sheet over Settings (ADR 0082
               amendment 2026-10-21). */}
-          <button
-            type="button"
-            className="settings-nav-foot"
-            aria-keyshortcuts={mac ? "Meta+/" : "Control+/"}
-            onClick={() => runShortcut("showShortcuts")}
-          >
-            <span>{t("settings.shortcuts")}</span>
-            <KeyCaps id="showShortcuts" decorative />
-          </button>
-        </nav>
-        <div className="settings-content">
-          <IconButton
-            className="settings-close"
-            label={t("settings.closeAria")}
-            onClick={onClose}
-          >
-            <CloseIcon />
-          </IconButton>
-          <h2 className="settings-section-title">{t(active.labelKey)}</h2>
-          <active.Pane />
-        </div>
+        <button
+          type="button"
+          className="settings-nav-foot"
+          aria-keyshortcuts={mac ? "Meta+/" : "Control+/"}
+          onClick={() => runShortcut("showShortcuts")}
+        >
+          <span>{t("settings.shortcuts")}</span>
+          <KeyCaps id="showShortcuts" decorative />
+        </button>
+      </nav>
+      <div className="settings-content">
+        <IconButton
+          className="settings-close"
+          label={t("settings.closeAria")}
+          onClick={onClose}
+        >
+          <CloseIcon />
+        </IconButton>
+        <h2 className="settings-section-title">{t(active.labelKey)}</h2>
+        <active.Pane />
       </div>
-    </div>
+    </Dialog>
   );
 }

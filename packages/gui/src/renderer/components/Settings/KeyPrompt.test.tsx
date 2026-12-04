@@ -209,6 +209,64 @@ describe("KeyPrompt", () => {
     expect(getByTestId("draft").textContent).toBe("draft to keep");
   });
 
+  it("a press outside cancels while the field is empty, and leaves the card alone once a key is typed (owner 2026-12-05)", async () => {
+    const mock = createMockHertaBridge();
+    const { getByText, getByLabelText, getByTestId, queryByText } =
+      renderHarness(mock, "held");
+    fireEvent.click(getByText("open"));
+    const field = getByLabelText("DeepSeek API key") as HTMLInputElement;
+    expect(document.activeElement).toBe(field);
+    fireEvent.change(field, { target: { value: "sk-half-past" } });
+    // On the backdrop: the card, the key and the caret stay.
+    const backdrop = field.closest(".scrim") as HTMLElement;
+    expect(fireEvent.mouseDown(backdrop)).toBe(false);
+    expect(backdrop.classList.contains("is-out")).toBe(false);
+    expect(field.value).toBe("sk-half-past");
+    expect(document.activeElement).toBe(field);
+    expect(getByTestId("draft").textContent).toBe("");
+    // Spaces are not a key: emptied to them, a press outside cancels.
+    fireEvent.change(field, { target: { value: "   " } });
+    fireEvent.mouseDown(backdrop);
+    await waitFor(() =>
+      expect(queryByText("Connect Herta to DeepSeek")).toBeNull(),
+    );
+    expect(getByTestId("draft").textContent).toBe("held");
+    expect(mock.calls.setDeepSeekKey).toEqual([]);
+  });
+
+  it("Escape still cancels with a key typed; the next opening starts with an empty field", async () => {
+    const mock = createMockHertaBridge();
+    const { getByText, getByLabelText, getByTestId, queryByText } =
+      renderHarness(mock, "held");
+    fireEvent.click(getByText("open"));
+    fireEvent.change(getByLabelText("DeepSeek API key"), {
+      target: { value: "sk-typed" },
+    });
+    fireEvent.keyDown(document.activeElement as Element, { key: "Escape" });
+    await waitFor(() =>
+      expect(queryByText("Connect Herta to DeepSeek")).toBeNull(),
+    );
+    expect(getByTestId("draft").textContent).toBe("held");
+    fireEvent.click(getByText("open"));
+    expect((getByLabelText("DeepSeek API key") as HTMLInputElement).value).toBe(
+      "",
+    );
+  });
+
+  it("Tab stays in the card", () => {
+    const mock = createMockHertaBridge();
+    const { getByText, getByLabelText } = renderHarness(mock, "held");
+    fireEvent.click(getByText("open"));
+    const field = getByLabelText("DeepSeek API key");
+    fireEvent.change(field, { target: { value: "sk-x" } });
+    const save = getByText("Save & send");
+    save.focus();
+    fireEvent.keyDown(save, { key: "Tab" });
+    expect(document.activeElement).toBe(field);
+    fireEvent.keyDown(field, { key: "Tab", shiftKey: true });
+    expect(document.activeElement).toBe(save);
+  });
+
   // ── Pictures held with the message (ADR 0048 §4) ──────────────────────────
   // The key check refused BEFORE `commit` consumed the staged copies, so the
   // ids stay valid on both exits from the card.

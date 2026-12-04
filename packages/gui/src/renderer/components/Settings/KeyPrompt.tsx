@@ -2,15 +2,22 @@ import { useEffect, useRef, useState } from "react";
 import { useHertaBridge } from "../../context/HertaBridgeContext.js";
 import { useSessionSelector } from "../../hooks/useSessionSelector.js";
 import { useT } from "../../i18n/LocaleProvider.js";
-import { OVERLAY_Z, useModalOverlay } from "../../lib/overlay-stack.js";
+import { OVERLAY_Z } from "../../lib/overlay-stack.js";
 import { submitMessage } from "../../lib/submit-message.js";
-import { Button, Field } from "../ui/index.js";
+import { Button, Dialog, Field } from "../ui/index.js";
 
 /**
  * No-key onboarding card. Appears the first time the user sends a message with
  * no DeepSeek key set (the backend returned `needsKey`, which opened it via the
  * store). Collecting a key applies it live and re-sends the held message — no
  * restart. Cancelling restores the message to the composer so it's never lost.
+ *
+ * Escape, 以后再说 and a press outside cancel — but a press outside leaves
+ * the card alone once a key is typed in it, so a stray click beside the card
+ * does not throw a half-pasted key away (the owner's choice, 2026-12-05,
+ * ADR 0089 slice 6). The shell (`Dialog`) owns
+ * the rest: the focus in the key field on open and back after, Tab kept in
+ * the card, the exit, and only the dialog on top answering.
  */
 export function KeyPrompt(): JSX.Element | null {
   const t = useT();
@@ -25,12 +32,22 @@ export function KeyPrompt(): JSX.Element | null {
   const [failed, setFailed] = useState(false);
   const [rejected, setRejected] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
-  const cardRef = useRef<HTMLDivElement>(null);
   const open = needsKeyText !== null;
-  // Only the topmost overlay owns Escape (see overlay-stack.ts) — this card
-  // must not swallow-cancel while e.g. a card menu sits above it, nor let its
-  // Escape leak to the approval panel's deny below.
-  const isTop = useModalOverlay("key-prompt", open, OVERLAY_Z.keyPrompt);
+
+  // Each opening starts clean, set while rendering so its FIRST frame is
+  // clean and the key field it focuses is not still disabled. Not on the
+  // close: the card leaves with what it showed, rather than blanking as it
+  // fades.
+  const [shownOpen, setShownOpen] = useState(open);
+  if (open !== shownOpen) {
+    setShownOpen(open);
+    if (open) {
+      setDraft("");
+      setSaving(false);
+      setFailed(false);
+      setRejected(false);
+    }
+  }
 
   // One number per opening of the card: a verification answers into the
   // opening that asked, never a later one. The answer used to set
@@ -38,49 +55,11 @@ export function KeyPrompt(): JSX.Element | null {
   // with a stale error over an empty field (UX review 2026-09-22, item 16).
   const openingSeq = useRef(0);
 
-  // Focus the input on open; reset transient state when it closes.
+  // Both edges: a close makes the answer out stale, and so does a reopen.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `open` is the trigger, not an input
   useEffect(() => {
     openingSeq.current += 1;
-    if (open) {
-      inputRef.current?.focus({ preventScroll: true });
-    } else {
-      setDraft("");
-      setSaving(false);
-      setFailed(false);
-      setRejected(false);
-    }
   }, [open]);
-
-  // While open: Escape and an outside click both cancel (restore the held text
-  // to the composer, then close). Re-runs each render so the handlers close over
-  // the latest needsKeyText.
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key === "Escape" && isTop) {
-        e.preventDefault();
-        cancel();
-      }
-    };
-    const onDown = (e: MouseEvent): void => {
-      // App chrome is not "outside the card" (audit 2026-07-24, M1) — see
-      // SettingsModal. Here the cost was higher: minimizing the window while
-      // typing an API key CANCELLED the card, discarding the half-typed key
-      // and dumping the held message back into the composer.
-      if ((e.target as Element | null)?.closest?.(".window-controls")) return;
-      if (cardRef.current && !cardRef.current.contains(e.target as Node)) {
-        cancel();
-      }
-    };
-    document.addEventListener("keydown", onKey);
-    document.addEventListener("mousedown", onDown);
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.removeEventListener("mousedown", onDown);
-    };
-  });
-
-  if (!open) return null;
 
   function cancel(): void {
     // Read BOTH before clearKeyPrompt: the emit guard drops the images the
@@ -131,63 +110,65 @@ export function KeyPrompt(): JSX.Element | null {
   }
 
   return (
-    <div className="scrim settings-backdrop">
-      <div
-        ref={cardRef}
-        className="dialog keyprompt-card"
-        role="dialog"
-        aria-modal="true"
-        aria-label={t("keyprompt.title")}
-      >
-        <h2 className="keyprompt-title">{t("keyprompt.title")}</h2>
-        <p className="keyprompt-body">{t("keyprompt.body")}</p>
-        {/* The card asks for a key without ever saying where one comes from
-            (audit BL19). Plain text, not a link: the renderer opens no
-            external URLs by design, and a dead-looking anchor is worse than
-            a domain the user can type. */}
-        <p className="keyprompt-where">{t("keyprompt.where")}</p>
-        <Field
-          ref={inputRef}
-          type="password"
-          className="settings-key-input"
-          placeholder="sk-…"
-          aria-label={t("deepseek.keyAria")}
-          autoComplete="off"
-          spellCheck={false}
-          value={draft}
-          disabled={saving}
-          onChange={(e) => {
-            setDraft(e.target.value);
-            setRejected(false);
-          }}
-          onKeyDown={(e) => {
-            // An IME's Enter confirms its candidate; it does not save
-            // (ADR 0082 §11).
-            if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-            if (e.key === "Enter") {
-              e.preventDefault();
-              save();
-            }
-          }}
-        />
-        {rejected && (
-          <p className="settings-note is-error">{t("deepseek.rejected")}</p>
-        )}
-        {failed && <p className="settings-note">{t("keyprompt.saveFail")}</p>}
-        <div className="keyprompt-actions">
-          <Button className="keyprompt-cancel" onClick={cancel}>
-            {t("keyprompt.notNow")}
-          </Button>
-          <Button
-            variant="primary"
-            className="settings-key-save"
-            disabled={draft.trim().length === 0 || saving}
-            onClick={save}
-          >
-            {saving ? t("deepseek.verifying") : t("keyprompt.saveSend")}
-          </Button>
-        </div>
+    <Dialog
+      id="key-prompt"
+      z={OVERLAY_Z.keyPrompt}
+      open={open}
+      onDismiss={cancel}
+      label={t("keyprompt.title")}
+      className="keyprompt-card"
+      scrimClassName="settings-backdrop"
+      initialFocus={inputRef}
+      dismissOnOutside={() => draft.trim().length === 0}
+    >
+      <h2 className="keyprompt-title">{t("keyprompt.title")}</h2>
+      <p className="keyprompt-body">{t("keyprompt.body")}</p>
+      {/* The card asks for a key without ever saying where one comes from
+          (audit BL19). Plain text, not a link: the renderer opens no
+          external URLs by design, and a dead-looking anchor is worse than
+          a domain the user can type. */}
+      <p className="keyprompt-where">{t("keyprompt.where")}</p>
+      <Field
+        ref={inputRef}
+        type="password"
+        className="settings-key-input"
+        placeholder="sk-…"
+        aria-label={t("deepseek.keyAria")}
+        autoComplete="off"
+        spellCheck={false}
+        value={draft}
+        disabled={saving}
+        onChange={(e) => {
+          setDraft(e.target.value);
+          setRejected(false);
+        }}
+        onKeyDown={(e) => {
+          // An IME's Enter confirms its candidate; it does not save
+          // (ADR 0082 §11).
+          if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+          if (e.key === "Enter") {
+            e.preventDefault();
+            save();
+          }
+        }}
+      />
+      {rejected && (
+        <p className="settings-note is-error">{t("deepseek.rejected")}</p>
+      )}
+      {failed && <p className="settings-note">{t("keyprompt.saveFail")}</p>}
+      <div className="keyprompt-actions">
+        <Button className="keyprompt-cancel" onClick={cancel}>
+          {t("keyprompt.notNow")}
+        </Button>
+        <Button
+          variant="primary"
+          className="settings-key-save"
+          disabled={draft.trim().length === 0 || saving}
+          onClick={save}
+        >
+          {saving ? t("deepseek.verifying") : t("keyprompt.saveSend")}
+        </Button>
       </div>
-    </div>
+    </Dialog>
   );
 }

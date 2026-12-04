@@ -26,6 +26,13 @@ const ctrl = (key: string, over: Record<string, unknown> = {}): void => {
   });
 };
 
+/** The cheat sheet is closed once its exit plays (the shell's `is-out`) or
+ *  it is gone. */
+function sheetClosed(): boolean {
+  const sheet = screen.queryByTestId("shortcuts-sheet");
+  return sheet === null || sheet.classList.contains("is-out");
+}
+
 async function settle(): Promise<void> {
   await act(async () => {
     await Promise.resolve();
@@ -63,7 +70,7 @@ describe("the keyboard (ADR 0082)", () => {
     }
   });
 
-  it("Ctrl+/ opens the cheat sheet — every row of the table, in two columns — and Escape closes it, giving the focus back", () => {
+  it("Ctrl+/ opens the cheat sheet — every row of the table, in two columns — and Escape closes it, giving the focus back", async () => {
     mountWithSession();
     const before = document.activeElement;
     ctrl("/", { code: "Slash" });
@@ -82,8 +89,12 @@ describe("the keyboard (ADR 0082)", () => {
     ).toHaveLength(2);
     expect(sheet.contains(document.activeElement)).toBe(true);
     fireEvent.keyDown(document.activeElement as Element, { key: "Escape" });
-    expect(screen.queryByTestId("shortcuts-sheet")).toBeNull();
+    // The focus is back at once; the card leaves with its exit, then is gone.
+    expect(sheetClosed()).toBe(true);
     expect(document.activeElement).toBe(before);
+    await waitFor(() =>
+      expect(screen.queryByTestId("shortcuts-sheet")).toBeNull(),
+    );
   });
 
   it("Ctrl+/ again closes the sheet it opened", () => {
@@ -91,7 +102,7 @@ describe("the keyboard (ADR 0082)", () => {
     ctrl("/", { code: "Slash" });
     expect(screen.getByTestId("shortcuts-sheet")).toBeInTheDocument();
     ctrl("/", { code: "Slash" });
-    expect(screen.queryByTestId("shortcuts-sheet")).toBeNull();
+    expect(sheetClosed()).toBe(true);
   });
 
   it("macOS draws the keys as symbols", () => {
@@ -145,7 +156,7 @@ describe("the keyboard (ADR 0082)", () => {
     const { mock } = mountWithSession();
     ctrl("/", { code: "Slash" });
     act(() => mock.emitOpenSettings());
-    expect(screen.queryByTestId("shortcuts-sheet")).toBeNull();
+    expect(sheetClosed()).toBe(true);
     await waitFor(() => expect(screen.getByRole("dialog")).toBeInTheDocument());
   });
 
@@ -240,7 +251,7 @@ describe("Escape stops the run (ADR 0082 §5)", () => {
     ctrl("/", { code: "Slash" });
     fireEvent.keyDown(document.activeElement as Element, { key: "Escape" });
     await flush();
-    expect(screen.queryByTestId("shortcuts-sheet")).toBeNull();
+    expect(sheetClosed()).toBe(true);
     expect(mock.calls.interrupt).toHaveLength(0);
   });
 
@@ -281,7 +292,7 @@ describe("Settings shows where the cheat sheet is (ADR 0082 amendment 2026-10-21
     fireEvent.mouseDown(sheet.querySelector(".shortcuts-card") as Element);
     expect(document.querySelector(".settings-card")).toBeInTheDocument();
     fireEvent.keyDown(document.activeElement as Element, { key: "Escape" });
-    expect(screen.queryByTestId("shortcuts-sheet")).toBeNull();
+    expect(sheetClosed()).toBe(true);
     expect(document.querySelector(".settings-card")).toBeInTheDocument();
   });
 
@@ -295,8 +306,10 @@ describe("Settings shows where the cheat sheet is (ADR 0082 amendment 2026-10-21
     // which a press dispatched in jsdom does not have; it was reproduced and
     // checked with a real click in the dev renderer.
     fireEvent.mouseDown(backdrop);
-    expect(screen.queryByTestId("shortcuts-sheet")).toBeNull();
-    expect(document.querySelector(".settings-card")).toBeInTheDocument();
+    expect(sheetClosed()).toBe(true);
+    expect(
+      document.querySelector(".settings-card")?.closest(".scrim")?.className,
+    ).not.toContain("is-out");
   });
 
   it("Ctrl+/ opens the sheet over Settings too", async () => {

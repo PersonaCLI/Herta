@@ -6452,7 +6452,14 @@ button.commit-view__path:hover {
 .file-viewer .hljs-strong { font-weight: 600; }
 
 /* Markdown as the page: the record's reading measure, house type. */
+/* The rendered Markdown keeps a reading column (ADR 0089 slice 6, owner
+   2026-12-04): measured in the built app, a docked panel's paragraph ran
+   about 90 characters a line at 1920 x 1080 and 130 at 2560 x 1440. At
+   66ch (about 71 characters of prose at this size) the column centres in a
+   wider panel; a narrower one is unchanged. */
 .file-viewer__doc {
+  max-width: calc(66ch + 48px);
+  margin-inline: auto;
   padding: 20px 24px 32px;
   font-size: var(--type-ui);
   line-height: var(--leading-reading);
@@ -6709,7 +6716,15 @@ button.commit-view__path:hover {
 }
 
 /* Decks: thumbnail strip, the current slide fit to width, a page bar. */
-.file-viewer__slides { outline: none; }
+.file-viewer__slides {
+  outline: none;
+  /* The thumbnail strip gives way on a narrow panel (ADR 0089 slice 6,
+     owner 2026-12-04): its 164 px left a docked panel's slide 156 px wide
+     at 1280 x 720 and 241 at 1462 x 902. Below 560 px the strip hides and
+     the slide fills the panel; the pager under it still moves between
+     slides. */
+  container-type: inline-size;
+}
 .file-viewer__slides-row {
   flex: 1;
   min-height: 0;
@@ -6724,6 +6739,10 @@ button.commit-view__path:hover {
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+/* After the strip's own rule, which it overrides (see .file-viewer__slides). */
+@container (max-width: 559px) {
+  .file-viewer__slides-row .file-viewer__thumbs { display: none; }
 }
 .file-viewer__thumbs::-webkit-scrollbar { width: 8px; }
 .file-viewer__thumbs::-webkit-scrollbar-track { background: transparent; }

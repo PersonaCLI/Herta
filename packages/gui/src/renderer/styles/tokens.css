@@ -73,7 +73,12 @@
 
   /* ── Roles, day ───────────────────────────────────────────────────── */
   /* Text, strongest to faintest. 1 is 18.6:1 on white; 4 (5.2:1) is the
-     lightest that may carry text; 5 and 6 are for hints and outlines. */
+     lightest that may carry a word, a placeholder and the composer's
+     suggestion included, and only on the shell, solid, raised and card
+     surfaces: a word on a sunken well, the backdrop, a selected row or the
+     Trailblazer's bubble takes 3. 5 and 6
+     are for icons, chevrons, separators, outlines and what is disabled,
+     never a word (ADR 0089 slice 7; styles/contrast.test.ts). */
   --text-1: var(--slate-950);
   --text-2: var(--slate-800);
   --text-3: var(--slate-700);
@@ -116,7 +121,9 @@
   --mark: var(--royal-700);
   --mark-2: var(--royal-600);
   --live: var(--royal-600);
-  --focus: var(--royal-500);
+  /* The ring is royal 600 by day: royal 500 fell under 3:1 on a selected
+     row, the Trailblazer's bubble and the darker backdrop (slice 7). */
+  --focus: var(--royal-600);
 
   /* Status: a word's colour, and the soft ground of its chip or row. */
   --success: var(--sage-600);
@@ -140,7 +147,7 @@
   --terminal: var(--night-2);
   --terminal-ink: var(--slate-200);
   --terminal-ink-2: var(--slate-400);
-  --terminal-ink-3: var(--slate-600);
+  --terminal-ink-3: var(--slate-500);
   --terminal-add: var(--sage-300);
   --terminal-del: var(--brick-300);
   --media-shade: var(--night-1);
@@ -263,9 +270,15 @@
   --space-14: 64px;
 
   /* The speakers' rings (ADR 0085 amendment 2026-11-04): two small rings,
-     never an area. Herta's is also her colour in Flow. */
+     never an area. Herta's is also her colour in Flow; as a word (her name
+     there) it is deepened by day, where the ring's violet reads 3.5:1. */
   --speaker-trailblazer: #ef9f27;
   --speaker-herta: #7f77dd;
+  --speaker-herta-ink: color-mix(
+    in oklab,
+    var(--speaker-herta) 70%,
+    var(--text-1)
+  );
 
   /* Content colours, not the interface's: the file-type glyphs (the owner
      kept them by type, 2026-12-03) and code highlighting in the viewer. */
@@ -320,7 +333,9 @@
   --text-2: var(--slate-200);
   --text-3: var(--slate-400);
   --text-4: var(--slate-500);
-  --text-5: var(--slate-600);
+  /* Icons at night: halfway to slate 500, so a chevron in a field (raised)
+     keeps 3:1; slate 600 there was 2.9 (slice 7). */
+  --text-5: color-mix(in oklab, var(--slate-600), var(--slate-500));
   --text-6: var(--slate-600);
 
   --tint: var(--slate-200);
@@ -372,6 +387,7 @@
 
   --speaker-trailblazer: #f2b04d;
   --speaker-herta: #9d97ea;
+  --speaker-herta-ink: var(--speaker-herta);
 
   --file-folder: #9aa8b8;
   --file-ts: #6ea8f0;
@@ -410,4 +426,19 @@
     color-mix(in srgb, var(--slate-200) 3.5%, transparent),
     transparent 40%
   );
+}
+
+/* ── Reduced transparency (slice 7) ──────────────────────────────────────
+   When the system asks for less transparency, nothing blurs what lies behind
+   it and the sidebar is solid. reference-ux.css turns its glass aliases solid
+   in the same query; hairlines, washes and the modal scrim (a dim, not a
+   material) stay as they are. */
+@media (prefers-reduced-transparency: reduce) {
+  :root,
+  :root[data-theme="dark"] {
+    --blur-thin: none;
+    --blur-regular: none;
+    --blur-thick: none;
+    --surface-sidebar: var(--surface-solid);
+  }
 }

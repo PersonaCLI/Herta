@@ -46,8 +46,8 @@
   --muted-deep: var(--text-4);   /* secondary labels */
   --muted-2: var(--text-4);      /* tertiary labels */
   --muted-3: var(--text-4);      /* timestamps, activity labels */
-  --muted-4: var(--text-5);      /* activity line text */
-  --muted-faint: var(--text-6);  /* faintest text, shimmer highlight */
+  --muted-4: var(--text-4);      /* meta words: counts, SHAs, dates (text-5 until slice 7) */
+  --muted-faint: var(--text-6);  /* separators, disabled, a shimmer's highlight: never a word */
   --ink-inverse: var(--on-action);     /* text on ink/accent surfaces */
   --surface-pop: var(--surface-raised);     /* solid white popover/knob surfaces */
   /* Ink at alpha — hairlines, washes, scrims (flip with the ink). */
@@ -69,7 +69,6 @@
   --glass-a82: color-mix(in srgb, var(--glass) 82%, transparent);
   /* Elevation + focus. */
   --shadow-pop: color-mix(in srgb, var(--shade) 18%, transparent); /* floating cards/popovers */
-  --focus-ring: color-mix(in srgb, var(--focus) 60%, transparent);
   /* ── Component surfaces ────────────────────────────────────────────── */
   --sidebar-bg: var(--surface-sidebar);
   --pill-bg: color-mix(in srgb, var(--surface-raised) 92%, transparent);        /* floating pills (jump chip) */
@@ -95,8 +94,8 @@
   --wash-1: color-mix(in srgb, var(--wash) 5%, transparent);            /* hover washes, lightest→ */
   --wash-2: color-mix(in srgb, var(--wash) 8.5%, transparent);
   --wash-3: color-mix(in srgb, var(--wash) 12%, transparent);
-  --label-soft: color-mix(in srgb, var(--text-2) 60%, transparent);        /* group labels */
-  --label-soft-2: color-mix(in srgb, var(--text-2) 52%, transparent);       /* preview text */
+  --label-soft: var(--text-4);                       /* group labels */
+  --label-soft-2: var(--text-3);                     /* preview text: on the selected row too */
   --btn-ink: var(--action);           /* the dark primary button */
   --btn-ink-hover: var(--action-hover);
   --slate-deep: var(--text-2);                       /* approval summary text */
@@ -151,6 +150,36 @@
   /* The connect label's resting tone on the light night button: at 55 %
      it read 3.5:1; at 72 %, 6.0:1 (ADR 0089 slice 6, the opening). */
   --connect-dim: var(--glass-a72);
+}
+/* ── Reduced transparency (ADR 0089 slice 7) ─────────────────────────────
+   When the system asks for less transparency every glass surface is solid
+   (tokens.css takes the blur away and makes the sidebar solid). Hairlines,
+   washes and the modal scrim stay: a line or a dim, not a material. */
+@media (prefers-reduced-transparency: reduce) {
+  :root,
+  :root[data-theme="dark"] {
+    --shell: var(--surface-shell);
+    --panel: var(--surface-raised);
+    --soft-gray: var(--surface-own);
+    --speech-card-bg: var(--surface-card);
+    --pill-bg: var(--surface-raised);
+    --pill-bg-strong: var(--surface-raised);
+    --bubble-user: var(--surface-own);
+    --bubble-herta: var(--surface-raised);
+    --card-solid: var(--surface-card);
+    --nav-bg: var(--surface-shell);
+    --composer-bg: var(--surface-raised);
+    --strip-bg: var(--surface-shell);
+    --glass-a34: var(--glass);
+    --glass-a44: var(--glass);
+    --glass-a50: var(--glass);
+    --glass-a55: var(--glass);
+    --glass-a60: var(--glass);
+    --glass-a62: var(--glass);
+    --glass-a72: var(--glass);
+    --glass-a78: var(--glass);
+    --glass-a82: var(--glass);
+  }
 }
 :root{
   /* Light defaults — mirrored by LIGHT_AURA_PALETTE in aura-gl.ts. */
@@ -707,6 +736,24 @@ button,
 .conversation.has-fog-bottom {
   --fog-bottom-h: 40px;
 }
+/* A control reached by Tab (or focused by code) is scrolled clear of its
+   scroller's fade and of the edge its ring would be cut at: the scroll
+   margin is the fade's height and the ring's 4px (2px at a 2px offset).
+   On the controls, not the scrollers, so a topic jump still lands where it
+   did; the session shortcut's card now stops clear of the sidebar's fade
+   too (slice 7). */
+.conversation :is(button, a[href], input, textarea, select, [tabindex="0"]) {
+  scroll-margin-block: 48px 44px;
+}
+.sidebar-list :is(button, a[href], input, textarea, select, [tabindex="0"]) {
+  scroll-margin-block: 30px;
+}
+.plan-card__list :is(button, a[href], input, textarea, select, [tabindex="0"]) {
+  scroll-margin-block: 22px;
+}
+.flow-scroll :is(button, a[href], input, textarea, select, [tabindex="0"]) {
+  scroll-margin-block: 4px;
+}
 /* ── Jump-to-latest chip (2026-07-11) ─────────────────────────────────────
    New content landed below a reader who scrolled up mid-stream: pinned
    autoscroll correctly stays off, so this floating pill is the one-click way
@@ -827,6 +874,13 @@ button,
     #000 calc(100% - var(--rail-fade-bottom)),
     transparent 100%
   );
+}
+/* A mask cuts whatever paints outside its box, a tick's focus ring too: the
+   list reaches 4px past its ticks and takes the 4px back in its margin, so
+   the ring is drawn whole and no tick moves (slice 7). */
+.topic-rail__list {
+  padding: 4px;
+  margin: -4px;
 }
 /* 28px = 2 × TICK_PITCH. */
 .topic-rail__list.has-fade-top { --rail-fade-top: 28px; }
@@ -1006,10 +1060,13 @@ button,
    Bubble rows are shallow (one wrapped paragraph) and the real toggle
    cost was scripting (fixed by memoizing the row tree), so they can
    afford per-frame layout; activity groups are the tall multi-line
-   subtrees and have no overflowing hover UI, so they stay skipped. */
+   subtrees and have no overflowing hover UI, so they stay skipped. The one
+   thing of theirs that does overflow is a focus ring at the group's edge
+   (2px at a 2px offset): the clip margin lets it paint (slice 7). */
 .activity-line-group {
   content-visibility: auto;
   contain-intrinsic-size: auto 23px;
+  overflow-clip-margin: 4px;
 }
 .user-row {
   justify-content: flex-end;
@@ -1163,7 +1220,7 @@ button,
 }
 .message-actions__time {
   font-size: var(--type-caption);
-  color: var(--muted-3);
+  color: var(--text-3);
   white-space: nowrap;
 }
 .message-rewind {
@@ -1206,11 +1263,13 @@ button,
   stroke-width: 1.8;
 }
 /* Revealed while hovering the bubble OR the row itself (so the cursor can land
-   on the rewind button); the row turns interactive only while revealed. A
-   reply that ends on a code card reveals it from the card. */
+   on the rewind button), or while a key in it holds the focus (Tab reached
+   it while it was invisible; slice 7); the row turns interactive only while
+   revealed. A reply that ends on a code card reveals it from the card. */
 .message-bubble:hover + .message-actions,
 .code-standalone:hover + .message-actions,
-.message-actions:hover {
+.message-actions:hover,
+.message-actions:focus-within {
   opacity: 1;
   pointer-events: auto;
 }
@@ -1435,7 +1494,7 @@ button,
   /* no padding; weight inherited (400) — metric-safe so the caret aligns */
 }
 .composer-ghost {
-  color: var(--text-5);
+  color: var(--text-4);
 }
 /* A file chip (ADR 0072 amendment 2026-10-20): the token `@<name>` drawn as
    a chip WITHOUT changing a glyph's width — the textarea above holds the
@@ -1590,6 +1649,11 @@ button.message-chip:hover {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  /* It clips, so it reaches 4px above and below its line and takes the 4px
+     back in its margin: the file name's focus ring is drawn whole and the
+     row keeps its height (slice 7). */
+  padding-block: 4px;
+  margin-block: -4px;
 }
 /* The pending row of an attach in flight (2026-10-01, the owner's pick
    "Hairline" from the live gallery): the count at the right of the file
@@ -1662,6 +1726,11 @@ button.message-chip:hover {
 .composer-attach {
   position: relative;
   flex-shrink: 0;
+}
+/* The attach key touches the send key (no gap), so its ring is drawn inside
+   its own circle; outside, it lay 4px over the send key (owner 2026-12-07). */
+.composer-attach:focus-visible {
+  outline-offset: -2px;
 }
 .composer-attach svg {
   width: 16px;
@@ -3604,7 +3673,7 @@ button.agent-preview {
   outline: none;
 }
 .session-item__rename:focus {
-  box-shadow: 0 0 0 2px var(--focus-ring);
+  box-shadow: 0 0 0 2px var(--focus);
 }
 /* Full-title pop-out (user 2026-07-16): the fade mask above hides a long
    title's tail with no way to read it — resting the pointer on the card (or
@@ -4140,7 +4209,7 @@ button.session-item__badge--dismiss {
   font: inherit;
   text-align: left;
   font-size: var(--type-caption);
-  color: var(--muted-4);
+  color: var(--text-3);
 }
 .activity-line-group.is-pending .activity-line {
   cursor: default;
@@ -4188,7 +4257,7 @@ button.session-item__badge--dismiss {
 .activity-line__label {
   flex: none;
   font-weight: 500;
-  color: var(--muted-3);
+  color: var(--text-3);
 }
 .activity-line__summary {
   /* Shrink-to-text, never stretch: a stretched summary shoved the chevron
@@ -4210,7 +4279,7 @@ button.session-item__badge--dismiss {
   margin-left: auto;
   padding-left: 8px;
   font-size: var(--type-micro);
-  color: var(--muted-faint);
+  color: var(--text-3);
 }
 /* 撤销 (ADR 0074 §4): a quiet text chip on the latest turn's finished card,
    right of the summary and before the duration — the shape of the reference
@@ -4225,7 +4294,7 @@ button.session-item__badge--dismiss {
 .activity-undo.is-done {
   padding: 1px 0;
   background: transparent;
-  color: var(--muted-faint);
+  color: var(--text-4);
   cursor: default;
 }
 /* The chip takes the row's auto margin; the duration follows it. */
@@ -4253,7 +4322,7 @@ button.session-item__badge--dismiss {
   font: inherit;
   font-size: var(--type-micro);
   line-height: 18px;
-  color: var(--muted-4);
+  color: var(--text-3);
   cursor: pointer;
   transition: color var(--dur-fast) var(--ease-standard);
 }
@@ -4318,14 +4387,19 @@ button.session-item__badge--dismiss {
 }
 .activity-line__chevron {
   flex: none;
-  color: var(--muted-4);
+  color: var(--text-5);
 }
 .activity-line__history {
   /* Animated reveal (bug 2): clipped to max-height so a measured height
      transition pushes the blocks below DOWN smoothly instead of jumping.
      The px target is set by the JS in ActivityBlock; the conversation
-     scroller's overflow-anchor:none keeps the growth pointing downward. */
-  overflow: hidden;
+     scroller's overflow-anchor:none keeps the growth pointing downward.
+     `clip` rather than `hidden`, so a focus ring at the panel's edge may
+     paint 4px past it; `flow-root` keeps the inner's top margin inside, as
+     `hidden` did, so the measured scrollHeight is the same (slice 7). */
+  display: flow-root;
+  overflow: clip;
+  overflow-clip-margin: 4px;
   max-height: 0;
   opacity: 0;
   transition: max-height var(--dur-base) var(--ease-standard),
@@ -4531,7 +4605,7 @@ button.session-item__badge--dismiss {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--muted-faint);
+  color: var(--text-4);
   transition:
     color var(--dur-base) var(--ease-standard),
     background-color var(--dur-base) var(--ease-standard),
@@ -4796,7 +4870,7 @@ button.session-item__badge--dismiss {
   color: var(--danger);
 }
 .trace-ticker__empty {
-  color: var(--muted-faint);
+  color: var(--text-4);
 }
 .trace-ticker__cursor {
   flex: none;
@@ -4874,7 +4948,7 @@ button.session-item__badge--dismiss {
   color: var(--ink);
 }
 .repo-card .plan-card__list {
-  max-height: 168px;
+  max-height: 176px; /* 168 of rows and the ring's 4px above and below */
 }
 .repo-card__row {
   align-items: center;
@@ -4892,7 +4966,7 @@ button.session-item__badge--dismiss {
   color: var(--banzhuan-led);
 }
 .repo-card__row.is-untracked .plan-card__mark {
-  color: var(--muted-faint);
+  color: var(--text-4);
 }
 .repo-card__row.is-conflict .plan-card__mark {
   color: var(--danger);
@@ -4970,7 +5044,6 @@ button.repo-card__path:hover {
 .repo-card__all:focus-visible {
   color: var(--ink);
   background: var(--ink-a13);
-  outline: none;
 }
 .repo-card__all svg {
   transition: transform var(--dur-base) var(--ease-standard);
@@ -4979,7 +5052,7 @@ button.repo-card__path:hover {
   transform: translateX(1px);
 }
 .repo-card .repo-card__log {
-  max-height: 118px;
+  max-height: 126px; /* 118 of rows and the ring's 4px above and below */
 }
 .repo-card__log-row .plan-card__mark.repo-card__sha {
   min-width: 0;
@@ -5011,10 +5084,13 @@ button.repo-card__path:hover {
    carries the negative margin and the ROW the matching padding — a row
    with its own negative margin overflows the scroll container sideways,
    and `overflow-y: auto` then paints a horizontal bar under every list
-   (seen in the built app, 2026-09-07). */
+   (seen in the built app, 2026-09-07). Above and below, the same trade for
+   the focus ring: the list clips, so it reaches 4px past its first and last
+   rows and takes the 4px back in its margin, and a row's ring (2px at a 2px
+   offset) is drawn whole; the rows do not move (slice 7). */
 .repo-card .plan-card__list {
-  margin-left: -6px;
-  margin-right: -6px;
+  margin: -2px -6px -4px;
+  padding-block: 4px;
 }
 .repo-card__row {
   position: relative;
@@ -5142,7 +5218,7 @@ button.repo-card__path,
 .activity-step__icon {
   flex: none;
   margin-top: 2px;
-  color: var(--muted-4);
+  color: var(--text-5);
   display: inline-flex;
 }
 .activity-step__text {
@@ -5255,7 +5331,7 @@ button.repo-card__path,
 .activity-step__fold-chevron {
   flex: none;
   margin-top: 4px;
-  color: var(--muted-4);
+  color: var(--text-5);
   transition: transform var(--dur-base) var(--ease-standard), color var(--dur-fast) var(--ease-standard);
 }
 .activity-step__fold-head:hover .activity-step__fold-chevron {
@@ -5325,7 +5401,7 @@ button.repo-card__path,
   background: var(--diff-add);
 }
 .diff-body__line.is-add .diff-body__gutter {
-  color: var(--success);
+  color: color-mix(in oklab, var(--success) 72%, var(--text-1));
   background: var(--diff-add-gutter);
 }
 .diff-body__line.is-add .diff-body__text {
@@ -5335,7 +5411,7 @@ button.repo-card__path,
   background: var(--diff-del);
 }
 .diff-body__line.is-del .diff-body__gutter {
-  color: var(--danger);
+  color: color-mix(in oklab, var(--danger) 72%, var(--text-1));
   background: var(--diff-del-gutter);
 }
 .diff-body__line.is-del .diff-body__text {
@@ -5939,6 +6015,11 @@ button.repo-card__path,
   display: flex;
   gap: 4px;
   overflow: hidden;
+  /* The strip clips, so it reaches 4px past its tabs (into the head's padding
+     and half the gap before the actions) and takes the 4px back in its
+     margin: a tab's focus ring is drawn whole and nothing moves (slice 7). */
+  padding: 4px;
+  margin: -4px;
 }
 .file-viewer__tab {
   display: inline-flex;
@@ -5988,6 +6069,11 @@ button.repo-card__path,
 .file-viewer__tab:hover .file-viewer__tab-x,
 .file-viewer__tab.is-active .file-viewer__tab-x,
 .file-viewer__tab-x:focus-visible { opacity: 1; }
+/* The ✕ touches the tab's name, so its ring is drawn inside its own box;
+   outside, it ran into the name's last letter (slice 7). */
+.file-viewer__tab-x:focus-visible {
+  outline-offset: -2px;
+}
 .file-viewer__actions { display: flex; gap: 2px; flex: none; }
 
 .file-viewer__body {
@@ -6050,8 +6136,7 @@ button.repo-card__path,
   margin: 0;
   padding: 10px 8px 20px 14px;
   text-align: right;
-  color: var(--muted-slate);
-  opacity: 0.55;
+  color: var(--text-4);
   user-select: none;
   flex: none;
 }
@@ -6384,7 +6469,6 @@ button.commit-view__path:hover {
 .log-view__commit:hover,
 .log-view__commit:focus-visible {
   background: var(--ink-a13);
-  outline: none;
 }
 .log-view__commit:active {
   background: var(--ink-a22);
@@ -6896,7 +6980,6 @@ button.commit-view__path:hover {
 .file-open-name:focus-visible {
   background: var(--ink-a13);
   text-decoration-color: var(--muted-slate);
-  outline: none;
 }
 
 /* ── Launch-disconnected: static (no connect transition) ──────────────────
@@ -7075,7 +7158,6 @@ button.commit-view__path:hover {
   letter-spacing: 0.05em;
   text-transform: uppercase;
   color: var(--muted);
-  opacity: 0.85;
 }
 .settings-nav-group-label:first-of-type {
   margin-top: 6px;
@@ -7762,7 +7844,7 @@ button.commit-view__path:hover {
 .settings-select__chevron {
   width: 11px;
   height: 11px;
-  color: var(--muted-4);
+  color: var(--text-5);
   transition: transform var(--dur-fast) var(--ease-standard);
 }
 .settings-select-trigger.is-open .settings-select__chevron {
@@ -7850,7 +7932,7 @@ button.commit-view__path:hover {
   flex: none;
   width: 12px;
   height: 12px;
-  color: var(--muted-4);
+  color: var(--text-5);
 }
 .model-menu__sub {
   /* Placed by its left edge: the select menu's right: 0 would stretch it
@@ -8614,7 +8696,7 @@ button.commit-view__path:hover {
   background: transparent;
   font-family: var(--font-mono);
   font-size: var(--type-caption);
-  color: var(--accent-blue);
+  color: var(--accent);
   text-align: left;
 }
 button.message-quote__label { cursor: pointer; }
@@ -9260,16 +9342,18 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   display: grid;
   gap: 6px;
   padding: 48px 16px 14px;
+  /* Under the words (all but the top 48px, which only fades in) the scrim
+     is at least 66%: white reads 4.5:1 over it on any picture (slice 7). */
   background: linear-gradient(
     to top,
     color-mix(in srgb, var(--media-shade) 82%, transparent),
-    color-mix(in srgb, var(--media-shade) 40%, transparent) 62%,
+    color-mix(in srgb, var(--media-shade) 66%, transparent) calc(100% - 48px),
     transparent
   );
 }
 .flow-lead-over .flow-post-meta,
 .flow-lead-over .flow-post-site {
-  color: color-mix(in srgb, var(--on-media) 86%, transparent);
+  color: var(--on-media);
 }
 .flow-lead .flow-post-title {
   font-size: var(--type-title);
@@ -9319,7 +9403,7 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
   font-size: 17px;
 }
 .flow-row:hover .flow-post-title {
-  color: var(--flow-herta);
+  color: var(--speaker-herta-ink);
 }
 /* Her word: a note in her own hand, her mark beside its first line. */
 .flow-word {
@@ -9366,7 +9450,7 @@ button.message-quote__label:hover { text-decoration: underline; text-underline-o
 .flow-word b {
   margin-right: 6px;
   font-weight: 600;
-  color: var(--flow-herta);
+  color: var(--speaker-herta-ink);
 }
 .flow-word-text.is-typing::after {
   content: "▍";

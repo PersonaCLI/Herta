@@ -1,22 +1,8 @@
-import { existsSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { sheetSource } from "../test-utils/style-sheet";
 
-/** The stylesheet's own bytes, read off disk.
- *
- * Not `new URL(..., import.meta.url)`: under the jsdom environment
- * `import.meta.url` is an http URL and readFileSync rejects the scheme. Not
- * `?raw`/`?inline` either — Vite's CSS pipeline claims the file and hands
- * back something other than the source text. So: cwd-relative, tolerating
- * either root vitest is started from (repo or package). */
-const CSS = ((): string => {
-  const rel = "src/renderer/styles/reference-ux.css";
-  for (const base of [".", "packages/gui"]) {
-    const p = resolve(process.cwd(), base, rel);
-    if (existsSync(p)) return readFileSync(p, "utf8");
-  }
-  throw new Error("reference-ux.css not found from cwd");
-})();
+/** The style sheet's own source, every file in the order the app loads it. */
+const CSS = sheetSource();
 
 /**
  * The record's left edge is ONE token (`--record-left`), and this pins that
@@ -83,7 +69,7 @@ describe("the record's left edge is one token", () => {
     expect(body).toMatch(/padding-left:\s*var\(--body-pad-left, 0px\);/);
     // …and the body's own padding is drawn from that same token.
     expect(CSS).toMatch(
-      /padding:var\(--body-pad-top\) var\(--body-pad-right\) var\(--body-pad-bottom\) var\(--body-pad-left\);/,
+      /padding:\s*var\(--body-pad-top\)\s+var\(--body-pad-right\)\s+var\(--body-pad-bottom\)\s+var\(--body-pad-left\);/,
     );
   });
 

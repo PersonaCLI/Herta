@@ -4,7 +4,7 @@
  * Rendered inline (NOT via `<img>`) so CSS can drive `stroke-width` and
  * `color` on hover / focus / active — a raster PNG or an SVG loaded through
  * `<img>` is opaque to CSS and can't be re-stroked. See
- * `.sidebar-header-icon-svg` in `reference-ux.css` for the rest→hover
+ * `.sidebar-header-icon-svg` in `surfaces/sidebar.css` for the rest→hover
  * transition (light grey → deepened dark, 1.5 → 2 stroke).
  *
  * Paths are the Heroicons-style outline glyphs from

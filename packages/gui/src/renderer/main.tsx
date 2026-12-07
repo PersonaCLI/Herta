@@ -1,4 +1,4 @@
-import "./styles/reference-ux.css";
+import "./styles/index.css";
 import { startOpeningGlyphSheet } from "./components/Opening/glyph-sheet.js";
 
 // The entry is kept tiny on purpose (M-opening-4). The opening waits for its

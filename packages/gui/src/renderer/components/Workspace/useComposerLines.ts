@@ -50,7 +50,7 @@ export function useComposerLines(text: string): {
   // wrap width (`.composer-measure`): the textarea's own scrollHeight never
   // reports less than its box, so a shortened draft could not shrink it.
   // Every height of the composer, and the textarea's, grows by the lines
-  // past two (`--composer-extra-lines`, reference-ux.css).
+  // past two (`--composer-extra-lines`, surfaces/composer.css).
   const measureRef = useRef<HTMLDivElement | null>(null);
   const [inputLines, setInputLines] = useState(COMPOSER_MIN_LINES);
   // The line follows the screen's pixel ratio: a window moved to another

@@ -343,6 +343,33 @@ button.chip:disabled {
   background: color-mix(in srgb, var(--tint) 10%, transparent);
 }
 
+/* ── Keycap: a key, alone or in a shortcut (ADR 0082) ───────────────────── */
+/* The keycap, locked from the mockup the owner adopted (soft fill, §9): one
+   cap per key, 3px between caps, a little more between alternatives. */
+.keycaps {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+.keycaps__or {
+  width: 3px;
+}
+.keycap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  box-sizing: border-box;
+  border-radius: 6px;
+  font: var(--type-micro) / 1 var(--font-mono);
+  background: var(--ink-a06);
+  color: var(--ink-2);
+  user-select: none;
+}
+
 /* ── Tip: what a control does, or the whole of a cut-off line ────────────
    A small charcoal label by day, pale at night. A tip with a sentence
    wraps (text); a label does not. */

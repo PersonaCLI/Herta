@@ -1468,7 +1468,7 @@ export function Composer(): JSX.Element {
           While a turn runs it is wired to bridge.interrupt — previously a
           hung turn left the composer disabled forever with no affordance at
           all. The two glyphs are stacked in the same grid cell and
-          cross-fade/scale via `.is-stop` (see reference-ux.css), so the mode
+          cross-fade/scale via `.is-stop` (see surfaces/composer.css), so the mode
           change reads as the button transforming, not two buttons being
           swapped (user 2026-07-04). The stop square is a sized <span>, not a
           ■ text glyph — font metrics rendered the glyph tiny and

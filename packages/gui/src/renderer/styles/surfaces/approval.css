@@ -1,0 +1,301 @@
+/* The approval panel (user-only, D7). */
+
+/* ── Backend approval panel (user-only; D7) ───────────────────────── */
+.approval-panel {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: auto;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px 20px;
+  border-radius: 14px;
+  background: var(--card-solid);
+  box-shadow: var(--shadow-4);
+  border: 1px solid var(--hairline-strong);
+  animation: approval-rise var(--dur-slow) var(--ease-out);
+}
+/* A fresh gate focuses the dialog itself, not a button (UX review
+   2026-09-22): the card is its own focus sign, so no ring around it. The
+   buttons keep theirs. */
+.approval-panel:focus,
+.approval-panel:focus-visible {
+  outline: none;
+}
+.approval-panel.is-out {
+  opacity: 0;
+  transform: translateY(12px);
+  transition:
+    opacity var(--dur-base) var(--ease-in),
+    transform var(--dur-base) var(--ease-in);
+}
+.approval-panel__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.approval-panel__title {
+  font-weight: 600;
+  font-size: var(--type-reading);
+  color: var(--ink-strong);
+}
+.approval-panel__risk {
+  font-size: var(--type-caption);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--wash-3);
+  color: var(--muted-slate);
+}
+.approval-panel__risk.is-danger {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+/* The aria-describedby target (audit S13). It exists only to group the
+   summary, command and file list into one description a screen reader reads
+   out before the buttons — so it repeats the panel's own flex column and gap,
+   leaving the rendered spacing exactly as it was. */
+.approval-panel__desc {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.approval-panel__summary {
+  margin: 0;
+  font-size: var(--type-ui);
+  color: var(--slate-deep);
+}
+/* The other ask classes of a chained shell line (2026-08-17) — a dim line
+   under the top label, same register as the project-rule note below. */
+.approval-panel__also {
+  margin: 0;
+  font-size: var(--type-caption);
+  color: var(--muted-slate);
+}
+/* Consequence note (ADR 0049 §5): what this command does to work that cannot
+   be recovered. One quiet warning line — informational, the tier enforces.
+   Same amber register as the armed-switch warning badge. */
+.approval-panel__consequence {
+  margin: 0;
+  font-size: var(--type-caption);
+  color: var(--warning);
+}
+.approval-panel__command {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  /* Fixed dark console well in BOTH themes (2026-07-23 sweep). The old
+     `var(--ink-strong)` background was authored against light theme (where
+     ink-strong is #0f172a); in dark theme ink-strong flips near-white and
+     the hardcoded light text below became light-on-light. A command/write
+     preview is a terminal well — it stays dark, like the light theme always
+     rendered it. Hairline keeps it defined against the dark glass card. */
+  background: var(--terminal);
+  border: 1px solid var(--ink-a09);
+  color: var(--terminal-ink);
+  /* The app's code face (ADR 0089 slice 6, owner 2026-12-04). The <pre>
+     took the browser's generic monospace, which a zh-CN page renders in
+     NSimSun: its hyphen and tilde read like dashes ("--hard", "-rf",
+     "HEAD~1") on the one surface where a command must be read exactly.
+     Every other code surface already named the token. */
+  font-family: var(--font-mono);
+  font-size: var(--type-caption);
+  line-height: var(--leading-code);
+  white-space: pre-wrap;
+  word-break: break-all;
+  /* Large write previews must scroll inside the panel — unbounded they push
+     the panel taller than the workspace and the action buttons out of view.
+     The cap follows the window (ADR 0089 slice 6, owner 2026-12-04): it was
+     240 px at every size, so a short window gave the card 62 % of the view
+     and a tall one hid a long command behind a scroll with room to spare.
+     28 % of the window's height, 160–440 px: 202 px at 1280 x 720, 302 at
+     1920 x 1080, 403 at 2560 x 1440. */
+  max-height: clamp(160px, 28vh, 440px);
+  overflow-y: auto;
+}
+/* The diff behind a file-write ask (user 2026-07-24): same dark console
+   well as the command preview, opened by the collapsed disclosure below —
+   long patches scroll inside the capped well instead of growing the panel.
+   The dark chrome (background / border / radius) is NOT on this <pre> — it
+   lives on the clip box below, see there for why; the pre is the scrolling
+   text region inside it. */
+/* The scroll container. Since 2026-08-25 evening it holds a <DiffBody>, not
+   raw text, so the wrapping and the mono face live on the rows — what stays
+   here is the height cap, the scroll, and the padding. Vertical only: the
+   row tints are full-bleed bands, so side padding would leave an untinted
+   margin down both edges of the well. */
+.approval-panel__diff {
+  margin: 0;
+  padding: 6px 0;
+  color: var(--terminal-ink);
+  /* The command well's cap, which follows the window (see there). */
+  max-height: clamp(160px, 28vh, 440px);
+  overflow-y: auto;
+}
+.approval-panel__diff-toggle {
+  align-self: flex-start;
+}
+/* The diff disclosure animates (owner 2026-08-17: it used to snap open —
+   the well was mounted/unmounted). Grid-row interpolation 0fr → 1fr sizes
+   the open state to the well's own height (capped by its max-height), so
+   the panel's top edge glides up instead of jumping; the panel's
+   ResizeObserver republishes --approval-reserve every frame of it. Closed:
+   the well is hidden after the collapse plays (visibility waits out the
+   row transition), and the toggle's aria-expanded is the AT truth. The
+   wrap's negative margin cancels the panel's flex gap while closed, so a
+   collapsed disclosure adds no blank strip under the toggle. */
+/* Asymmetric timing (owner 2026-08-19): the OPEN answers a click, so it
+   stays quick (240ms on the house morph curve, declared on .is-open — the
+   state being entered owns the transition); the CLOSE is dismissal,
+   nothing is waiting on it, so it settles over 360ms.
+   THE fr QUIRK (measured with an in-page rAF sampler, 2026-08-19): the
+   0fr↔1fr row does NOT follow its timing function — the track resolves
+   the fr size twice (the grid's block size from the first pass is definite
+   in the second), so the row height tracks the timing function SQUARED
+   (close: 44% gone at 36ms of a 360ms ease-out-soft; open: 52% at 58ms of
+   a 240ms signature = 0.72²). Every "too fast" report on this collapse was
+   that square. The close therefore runs `linear`, which the quirk turns
+   into (1−t)² — a clean quadratic ease-out that actually spans the 360ms
+   (56% left at 90ms, 25% at 180, 6% at 270). The open keeps the signature
+   curve: its square is still a front-loaded ease-out and it answers a
+   click. Any future 0fr↔1fr disclosure inherits this: tune the timing
+   function for its square, not its face value. */
+.approval-panel__diff-wrap {
+  display: grid;
+  grid-template-rows: 0fr;
+  margin-top: -8px;
+  transition:
+    grid-template-rows 360ms linear,
+    margin-top 360ms linear;
+}
+.approval-panel__diff-wrap.is-open {
+  grid-template-rows: 1fr;
+  margin-top: 0;
+  transition:
+    grid-template-rows 240ms var(--ease-signature),
+    margin-top 240ms var(--ease-signature);
+}
+/* The clip IS the dark rounded well (owner 2026-08-19, screenshots): the
+   chrome used to sit on the <pre> inside a transparent clip, so the edge
+   doing the cutting was the clip's straight bottom line slicing through an
+   opaque box — a rectangle bottom sliding up while the panel's top edge
+   (the panel is bottom-anchored) came down. With the background / border /
+   radius on the clip box, the box that shrinks with the grid row is the
+   shape itself: both corners stay rounded through the whole travel and the
+   text simply disappears behind its own bottom border. (The earlier
+   scaleY-toward-top + fast-fade recipe is only good for a short element
+   like the sidebar search field; a 130–240px opaque well needs the shrinking
+   box to BE the chrome.) The close fades the box only over its last
+   stretch (from ~1/5 height on) so the shrink is the story and it
+   dissolves rather than snapping away as a 2px line; the open fades the
+   box in WITH the space (no delay — a delayed fade left a half-open hole
+   with nothing in it for the first ~60ms). */
+.approval-panel__diff-clip {
+  min-height: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--terminal);
+  border: 1px solid var(--ink-a09);
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    visibility 0s linear 360ms,
+    opacity 160ms var(--ease-standard) var(--dur-base);
+}
+.approval-panel__diff-wrap.is-open .approval-panel__diff-clip {
+  visibility: visible;
+  opacity: 1;
+  transition:
+    visibility 0s linear 0s,
+    opacity var(--dur-fast) var(--ease-standard) 0s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .approval-panel__diff-wrap,
+  .approval-panel__diff-clip {
+    transition: none;
+  }
+}
+/* Slim pill scrollbar (2026-07-23 sweep after the composer finding) — the
+   default chunky OS bar sat inside the approval card on big previews. */
+.approval-panel__command::-webkit-scrollbar,
+.approval-panel__diff::-webkit-scrollbar {
+  width: 10px;
+}
+.approval-panel__command::-webkit-scrollbar-track,
+.approval-panel__diff::-webkit-scrollbar-track {
+  background: transparent;
+}
+.approval-panel__command::-webkit-scrollbar-thumb,
+.approval-panel__diff::-webkit-scrollbar-thumb {
+  /* On the dark preview well the ink pill vanishes — use the preview's own
+     light text color at low alpha instead. */
+  background: color-mix(in srgb, var(--terminal-ink) 28%, transparent);
+  border-radius: 999px;
+  border: 3px solid transparent;
+  background-clip: padding-box;
+}
+.approval-panel__command::-webkit-scrollbar-thumb:hover,
+.approval-panel__diff::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--terminal-ink) 45%, transparent);
+  background-clip: padding-box;
+}
+.approval-panel__files {
+  margin: 0;
+  padding-left: 20px;
+  font-size: var(--type-caption);
+  color: var(--muted-slate);
+}
+/* ADR 0030: dim caption naming the exact project rule the 「本项目允许」
+   button would persist — the grant stays inspectable while the button label
+   stays short (owner 2026-08-04). */
+.approval-panel__rule {
+  margin: 0;
+  font-size: var(--type-caption);
+  color: var(--muted-slate);
+  word-break: break-all;
+}
+.approval-panel__actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+.approval-btn {
+  flex: 1;
+}
+/* The approval's keys, BEFORE the label (§6). The digits fade in when they
+   arm; Esc on Deny is there from the start (Escape always worked). */
+.approval-btn {
+  /* With a keycap before it, a label split mid-word (任务内同 / 意): each
+     button takes its label's width on one line, the row's spare width is
+     shared out, and when four do not fit the ROW wraps, not the label. */
+  flex: 1 1 auto;
+}
+.approval-panel__actions {
+  flex-wrap: wrap;
+}
+.approval-btn .keycaps--digit {
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-standard);
+}
+.approval-panel.is-armed .approval-btn .keycaps--digit {
+  opacity: 1;
+}
+.approval-btn--allow .keycap {
+  background: transparent;
+  border: 1px solid color-mix(in srgb, var(--on-action) 40%, transparent);
+  color: var(--ink-inverse);
+  opacity: 0.8;
+}
+@keyframes approval-rise {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}

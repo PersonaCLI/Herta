@@ -5,7 +5,7 @@
  * viewport of its own: the iframe. The site page never loads the app's
  * stylesheet, and the app never learns it is embedded.
  */
-import "@gui/styles/reference-ux.css";
+import "@gui/styles/index.css";
 import "./demo-overrides.css";
 import { App } from "@gui/App";
 import { startOpeningGlyphSheet } from "@gui/components/Opening/glyph-sheet";

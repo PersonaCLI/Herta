@@ -114,7 +114,7 @@ function CopyPathButton(props: { readonly path: string }): JSX.Element {
 }
 
 /** Leave-animation duration; keep in sync with the `cardMenuOut` keyframe in
- *  reference-ux.css. The menu stays mounted this long after closing so the exit
+ *  surfaces/rail.css. The menu stays mounted this long after closing so the exit
  *  animation can play, then unmounts. */
 const MENU_EXIT_MS = DUR.fast;
 

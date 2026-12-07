@@ -1,0 +1,834 @@
+/* The sidebar: the session list and its cards, search, rename and
+   delete, the session menu. */
+
+.sidebar {
+  /* Expanded content-box width: column 276 − margin-left 18 − padding 36.
+     The collapse pins children to THIS width (see below) so text never
+     re-wraps while the column animates. */
+  --sidebar-content-w: 222px;
+  margin: 0 0 20px 20px;
+  /* Asymmetric bottom: the top keeps its breathing room, but the bottom is
+     tighter so the pinned Settings footer sits near the card edge instead of
+     floating well above it (user 2026-06-20). */
+  padding: 24px 20px 12px;
+  background: var(--sidebar-bg);
+  border: 1px solid var(--ink-a06);
+  border-radius: 20px;
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--shade) 8%, transparent);
+  min-width: 0;
+  /* Flex column: a fixed search header, the scrolling session list
+     (.sidebar-list, which owns the scroll), and a pinned Settings footer.
+     overflow:hidden clips the collapse (the .sidebar > * width-pin) and keeps
+     the column itself from scrolling (user 2026-06-20). */
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transition:
+    padding var(--dur-base) var(--ease-standard),
+    border-color var(--dur-base) var(--ease-standard),
+    margin var(--dur-base) var(--ease-standard);
+}
+/* `.sidebar > .sidebar-list` (not a bare `.sidebar-list`) so this wins the
+   `transition` property over the equal-specificity `.sidebar > *` collapse rule
+   below — otherwise that rule (later in source order) would clobber the fog
+   transition and the edges would snap instead of fading. We fold `opacity` back
+   in here so the list still fades with the rest of the column on collapse. */
+.sidebar > .sidebar-list {
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: none; /* hidden bar; wheel / trackpad scroll still works */
+  /* Scroll-edge content fade — the list dissolves at its top + bottom edges as
+     it scrolls under the header / Settings footer, mirroring the conversation
+     pane's mask. useScrollEdges toggles the fog classes so an edge only fades
+     when content actually overflows it (user 2026-06-20). The --fog-* props are
+     registered via @property near the conversation rules, so they animate. */
+  --fog-top-h: 0px;
+  --fog-bottom-h: 0px;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 var(--fog-top-h),
+    #000 calc(100% - var(--fog-bottom-h)),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 var(--fog-top-h),
+    #000 calc(100% - var(--fog-bottom-h)),
+    transparent 100%
+  );
+  transition:
+    opacity var(--dur-fast) var(--ease-standard),
+    --fog-top-h var(--dur-base) var(--ease-standard),
+    --fog-bottom-h var(--dur-base) var(--ease-standard);
+}
+.sidebar-list::-webkit-scrollbar {
+  display: none;
+}
+.sidebar-list.has-fog-top {
+  --fog-top-h: 26px;
+}
+.sidebar-list.has-fog-bottom {
+  --fog-bottom-h: 26px;
+}
+.sidebar-settings {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 4px;
+  padding: 10px 12px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: var(--type-reading);
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-standard);
+}
+.sidebar-settings:hover {
+  background: var(--wash-2);
+}
+.sidebar-settings-svg {
+  width: 20px;
+  height: 20px;
+  stroke-width: 1.6;
+  opacity: 0.82;
+  flex: none;
+}
+/* Codex-style collapse (adopted 2026-06-13): the column still animates (the
+   workspace expansion is unchanged), but the content is PINNED at its
+   expanded width — the narrowing card clips it at the right edge instead of
+   re-measuring it, so characters never jump lines — and it fades out faster
+   than the slide so the clipping reads as a dissolve, not a guillotine. */
+.sidebar > * {
+  width: var(--sidebar-content-w);
+  transition:
+    opacity var(--dur-fast) var(--ease-standard),
+    visibility 0s;
+}
+/* Hidden once faded (ADR 0082 §11): at opacity 0 alone the cards were still
+   in the Tab order, invisible. Visible again at once on expand. */
+.app.sidebar-collapsed .sidebar > * {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--dur-fast) var(--ease-standard),
+    visibility 0s var(--dur-fast);
+}
+.app.sidebar-collapsed {
+  grid-template-columns: 0 1fr;
+}
+/* No warm-up here, deliberately (ADR 0068 §20). The workbench's first
+   raster, at the snap above, builds its GPU shader programs (~150–250 ms,
+   never cached on disk by Electron) and the opening freezes that long as it
+   starts to dissolve. Rastering it earlier with an opacity blip moved the
+   freeze instead of removing it: with a kept glyph sheet the opening's
+   first frame comes ~20 ms after mount, and on the macOS runner the hold
+   then froze for ~1 s. */
+.app.sidebar-collapsed .sidebar {
+  padding-left: 0;
+  padding-right: 0;
+  margin-left: 0;
+  border-color: transparent;
+  box-shadow: none;
+}
+.sidebar-list :is(button, a[href], input, textarea, select, [tabindex="0"]) {
+  scroll-margin-block: 30px;
+}
+@media (max-width: 1200px) {
+  .sidebar {
+    --sidebar-content-w: 176px;
+  }
+}
+@media (max-width: 900px) {
+  .sidebar {
+    --sidebar-content-w: 156px;
+  }
+}
+/* Slice 3 additions — SessionItem (sidebar list items) */
+.session-item {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  width: 100%;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  font: inherit;
+  font-size: var(--type-reading);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.session-item__title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  /* Reserve the height of the tallest right-slot control (the 确认删除 pill)
+     so swapping trash → pill — or a single-line card showing the pill — never
+     changes the row height. */
+  min-height: 22px;
+}
+.session-item:hover {
+  background: var(--wash-1);
+}
+.session-item.is-active {
+  background: var(--wash-2);
+}
+/* The app's ring, not the browser's (owner 2026-10-21: in dark mode the
+   default two-tone ring — the system accent outside, white inside — showed
+   a white sliver). The arrows and Ctrl+Shift+[ / ] (ADR 0082) put the focus
+   on cards often now. Inset: the scrolling list clips anything outside a
+   card's box. */
+.session-item:focus-visible {
+  outline-offset: -2px;
+}
+/* Session separation (adopted D1, 2026-06-13, replacing the O1 outlines):
+   a center-fading gradient crease between CONSECUTIVE cards within a group
+   — group labels already separate across groups. Drawn in the inter-card
+   gap via a ::before on the follower, so the rounded hover/active tints
+   stay untouched. */
+.session-group > .session-item + .session-item {
+  position: relative;
+  margin-top: 4px;
+}
+.session-group > .session-item + .session-item::before {
+  content: "";
+  position: absolute;
+  top: -3px;
+  left: 10px;
+  right: 10px;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--hairline-strong) 28%,
+    var(--hairline-strong) 72%,
+    transparent
+  );
+  pointer-events: none;
+}
+.session-group {
+  margin-top: 12px;
+}
+.session-group-label {
+  padding: 0 12px;
+  margin-bottom: 4px;
+  font-size: var(--type-caption);
+  color: var(--label-soft);
+}
+/* The sidebar session card's menu (ADR 0072 §3): this frame and these items,
+   fitted to its few short items and opened at the pointer, so it grows from
+   its top-left corner. The keyboard's highlight is the pointer's. */
+.session-menu.card-menu-tooltip[role="menu"] {
+  /* The frame's `right: 0` would stretch a box placed by its `left` to the
+     window's edge (stopped only by its 280px max). */
+  right: auto;
+  width: auto;
+  min-width: 168px;
+  transform-origin: top left;
+  padding: 4px;
+}
+.sidebar-header-icon + .sidebar-header-icon {
+  margin-left: 8px;
+}
+/* Inline outline SVG icons (TopBar/icons.tsx). Rendered inline so CSS owns
+   stroke-width + color: a quiet, translucent light grey at rest (the button's
+   opacity: 0.78 above keeps it soft), deepening to dark with a bolder outline
+   on hover / keyboard focus / active. */
+.sidebar-header-icon-svg {
+  width: 18px;
+  height: 18px;
+  display: block;
+  color: var(--muted);
+  stroke-width: 1.5;
+  transition:
+    color var(--dur-fast) var(--ease-standard),
+    stroke-width var(--dur-fast) var(--ease-standard);
+}
+.sidebar-header-icon:hover .sidebar-header-icon-svg,
+.sidebar-header-icon:focus-visible .sidebar-header-icon-svg,
+.sidebar-header-icon.is-active .sidebar-header-icon-svg {
+  color: var(--ink-2);
+  stroke-width: 2;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-header-icon-svg {
+    transition: none;
+  }
+}
+/* ── Sidebar search + empty state (2026-06-01 sidebar-icon-buttons) ── */
+.sidebar-search {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+}
+.sidebar-empty {
+  padding: 6px 12px;
+  font-size: var(--type-ui);
+  color: var(--muted-2);
+}
+.sidebar-search-wrap {
+  /* max-height reveal (2026-06-13): the old grid 0fr→1fr clipped the field's
+     TOP as it grew (revealing bottom-up — "search bar from the middle"), and
+     its is-open margin-bottom jumped in un-transitioned so content shifted
+     before the field appeared. max-height clips the BOTTOM, so the field
+     wipes cleanly top-down, and animating margin-bottom alongside keeps the
+     content push in lockstep with the reveal. The 44px ceiling clears the
+     34px field with headroom (a tail with no visible change, harmless). The
+     opacity term keeps the sidebar-collapse fade (.sidebar > *) working.
+     The 38px ceiling hugs the ~34px field with just ~4px of headroom, so on
+     close the content does not slide for ~10px of dead max-height before the
+     field starts to clip (the wider 44px ceiling left a visible lead). */
+  max-height: 0;
+  margin-bottom: 0;
+  overflow: hidden;
+  transition:
+    max-height var(--dur-base) var(--ease-standard),
+    margin-bottom var(--dur-base) var(--ease-standard),
+    opacity var(--dur-fast) var(--ease-standard);
+}
+.sidebar-search-wrap.is-open {
+  max-height: 38px;
+  margin-bottom: 16px;
+}
+/* The FIELD shrinks with the reveal instead of being guillotined by it
+   (owner 2026-08-17: on close, the wrap's max-height clip cut the field's
+   bottom to a straight line under its still-rounded top — it read as a
+   rectangle sliding up over the input). The inner compresses toward its
+   top (scaleY, origin top) so the field keeps its own rounded shape at
+   BOTH edges as it goes, and the fast opacity fade (fast, 140ms, out vs the
+   wrap's 200ms height) guarantees the residual clip line is never seen.
+   On open the order flips: the field is already near-full shape as it
+   fades in under the growing clip. Reduced motion: none of this — the
+   wrap's existing transition:none override is extended below. */
+.sidebar-search-inner {
+  min-height: 0;
+  transform-origin: top center;
+  transform: scaleY(0.55);
+  opacity: 0;
+  transition:
+    transform var(--dur-base) var(--ease-standard),
+    opacity var(--dur-fast) var(--ease-in);
+}
+.sidebar-search-wrap.is-open .sidebar-search-inner {
+  transform: none;
+  opacity: 1;
+  transition:
+    transform var(--dur-base) var(--ease-standard),
+    opacity var(--dur-fast) var(--ease-out) 30ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sidebar,
+  .sidebar > *,
+  .sidebar-search-wrap,
+  .sidebar-search-inner {
+    /* biome-ignore lint/complexity/noImportantStyles: reduced motion must beat every state's transition, whatever its selector */
+    transition: none !important;
+  }
+}
+/* ── Sidebar two-line card: title row + message preview ───────────── */
+.session-item__title {
+  flex: 1 1 auto;
+  min-width: 0; /* let the title shrink inside the flex row */
+  overflow: hidden;
+  white-space: nowrap;
+  font-weight: 600;
+  /* Fade the right edge instead of a hard ellipsis, so a long title dissolves
+     toward the trash / 确认删除 control rather than abruptly clipping (or
+     colliding with it). Short titles end before the fade zone, so they're
+     unaffected. */
+  -webkit-mask-image: linear-gradient(
+    to right,
+    #000 calc(100% - 18px),
+    transparent
+  );
+  mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent);
+}
+/* Rename in place (ADR 0072 §3): the title becomes a field, so the fade
+   mask and the clip come off — the field's own edge is the edge. The field
+   keeps the title's type, so nothing shifts as it opens. */
+.session-item__title.is-editing {
+  overflow: visible;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+.session-item__rename {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  margin: -2px 0;
+  padding: 1px 6px;
+  border: 1px solid var(--input-border);
+  border-radius: 6px;
+  background: var(--card-solid);
+  font: inherit;
+  color: inherit;
+  outline: none;
+}
+.session-item__rename:focus {
+  box-shadow: 0 0 0 2px var(--focus);
+}
+/* Full-title pop-out (user 2026-07-16): the fade mask above hides a long
+   title's tail with no way to read it — resting the pointer on the card (or
+   keyboard-focusing it) shows the WHOLE title in a fixed tip beside the
+   sidebar, only when the masked line actually overflows (SessionItem gates
+   on scrollWidth). A label, not a control: no pointer events, aria-hidden
+   (the full text is already in the DOM for screen readers). Portaled to
+   <body> — the sidebar scroller clips/masks its own contents. */
+.session-title-tip {
+  position: fixed;
+  z-index: 60; /* the popover layer — above the sidebar, below nothing it meets */
+  transform: translateY(-50%);
+  max-width: 340px; /* a spaceless CJK title wraps instead of overflowing */
+  animation: title-tip-in var(--dur-base) var(--ease-out);
+}
+@media (prefers-reduced-motion: reduce) {
+  .session-title-tip {
+    animation: none;
+  }
+}
+.session-item__badge {
+  flex: none;
+  /* Entrance settle for the plain badge (待批准) — it used to pop in with
+     no motion (user 2026-07-11). Enter-only: its exit coincides with the
+     approval panel's own dismissal, where attention already is. The
+     variants opt out: --dismiss keeps actionSwapIn (higher specificity),
+     --warn's width growth IS its entrance. */
+  animation: badge-pop-in var(--dur-base) var(--ease-out);
+}
+/* Mid-turn switch guard (2026-07-11): the armed first click's warning —
+   switching away interrupts the reply (and any running 板砖 task). A SPAN
+   (clicks bubble to the card: the second click is the confirm).
+   Width-animated exactly like the 确认删除 pill above: collapsed base,
+   `is-open` (rAF-armed via usePresence) grows it out of the trash slot,
+   and disarming drops is-open so it melts away while still mounted —
+   the exit fade rides the back half, mirroring the pill's timing. */
+.session-item__badge--warn {
+  animation: none;
+  max-width: 0;
+  padding-inline: 0;
+  opacity: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  transition:
+    max-width var(--dur-fast) var(--ease-in),
+    padding var(--dur-fast) var(--ease-in),
+    opacity var(--dur-instant) var(--ease-in)
+    calc(var(--dur-fast) - var(--dur-instant));
+}
+/* Armed top-bar new-chat (mid-turn two-step, 2026-07-12): the icon tints
+   amber while the tooltip carries the warning — same palette as the
+   sidebar's armed switch badge. */
+.sidebar-header-icon.is-armed {
+  color: var(--warning);
+  background: var(--warning-soft);
+}
+.session-item__badge--warn.is-open {
+  /* Comfortably wider than the rendered badge (the zh/en warning text +
+     padding stays well under this) so the end-state never clips. */
+  max-width: 240px;
+  padding-inline: 8px;
+  opacity: 1;
+  transition:
+    max-width var(--dur-fast) var(--ease-out),
+    padding var(--dur-fast) var(--ease-out),
+    opacity var(--dur-fast) var(--ease-out);
+}
+/* Live pulse on the ACTIVE row while a turn is in flight — the peripheral
+   "Herta is mid-reply here" signal (its click-side counterpart is the
+   armed switch badge above). Split in two: the OUTER span owns presence
+   (fade + width, where the collapsed state's negative margin cancels the
+   title-row gap so the title never jumps sideways at mount/unmount); the
+   INNER dot owns the infinite pulse, paused while the window is hidden
+   (see the ambience-pause block at the end of this file). */
+.session-item__live {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  max-width: 0;
+  margin-left: -8px; /* cancel the title-row gap while collapsed */
+  opacity: 0;
+  overflow: hidden;
+  transition:
+    max-width var(--dur-fast) var(--ease-standard),
+    margin-left var(--dur-fast) var(--ease-standard),
+    opacity var(--dur-fast) var(--ease-standard);
+}
+.session-item__live.is-on {
+  max-width: 10px;
+  margin-left: 0;
+  opacity: 1;
+}
+/* A miniature SPEECH WAVE (owner 2026-07-27, dot-redesign round two). Round
+   one made this a steady dot — the blink had been one of three identical
+   pulses during a dispatch — but steady read as DEAD, and the fix for
+   sameness was never stillness, it was a different FORM in a different
+   motion vocabulary. The turn in flight is Herta speaking, so the indicator
+   wears the app's voice language (the device card's waves / wave-engine) at
+   sidebar scale: three bars breathing scaleY at staggered NEGATIVE delays
+   (mid-motion from the first frame, no synchronized pop) and slightly
+   different periods, so the pattern never visibly repeats. Nothing here
+   blinks — the record's activity LED keeps being the only pulse.
+
+   --accent-blue, DELIBERATELY not --banzhuan-led: this signal is turn-level
+   (it shows for pure chat replies too), so it does not wear the
+   coprocessor's exact colour. */
+.session-item__live-wave {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 10px;
+}
+.session-item__live-bar {
+  width: 2px;
+  border-radius: 999px;
+  background: var(--accent-blue);
+  animation: session-live-wave var(--loop-pulse) ease-in-out infinite;
+}
+/* Natural heights carry the glyph: under reduced-motion the animation is
+   removed and the bars simply REST at 6/10/7 — a static equalizer mark,
+   still legibly "activity", not a degraded blob. */
+.session-item__live-bar:nth-child(1) {
+  height: 6px;
+  animation-duration: calc(var(--loop-pulse) * 0.9);
+  animation-delay: calc(var(--loop-pulse) * -0.75);
+}
+.session-item__live-bar:nth-child(2) {
+  height: 10px;
+  animation-duration: calc(var(--loop-pulse) * 1.1);
+  animation-delay: calc(var(--loop-pulse) * -0.375);
+}
+.session-item__live-bar:nth-child(3) {
+  height: 7px;
+  animation-delay: calc(var(--loop-pulse) * -0.125);
+}
+@media (prefers-reduced-motion: reduce) {
+  .session-item__badge {
+    animation: none;
+  }
+  .session-item__badge--warn,
+  .session-item__badge--warn.is-open,
+  .session-item__live,
+  .session-item__live.is-on {
+    /* Snap width and fades in both directions (each state carries its own
+       transition list, so all need the override). */
+    transition: none;
+  }
+  .session-item__live-bar {
+    /* The bars rest at their natural staggered heights — the static wave is
+       a designed glyph, not a stopped animation. */
+    animation: none;
+  }
+}
+/* The corrupt-archive badge is a BUTTON: clicking it dismisses the notice
+   and restores the trash immediately (no waiting out the fallback timer).
+   Hover-gated like the trash/confirm (user bug 2026-07-06: it used to
+   linger on an unhovered card, then swap to an invisible trash at the 4 s
+   fallback — a sudden pop out of nowhere). It appears under the cursor
+   (the failed click) so the reveal is immediate; leaving the card fades it
+   out in place and the leave timer swaps in the trash once invisible. */
+/* A menu action's notice (ADR 0072 §3): 已导出 in the plain badge's blue, a
+   failure in the dismiss badge's red. It pops in like the plain badge and
+   fades out when its time is up, rather than vanish. */
+.session-item__badge--notice {
+  white-space: nowrap;
+  transition: opacity var(--dur-fast) var(--ease-standard);
+}
+.session-item__badge--notice.is-error {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.session-item__badge--notice.is-leaving {
+  opacity: 0;
+}
+button.session-item__badge--dismiss {
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-standard);
+}
+.session-item.is-pending-approval {
+  font-weight: 600;
+}
+/* ── Delete affordance: hover trash → reddish 确认删除 confirm ────────── */
+/* Stable-width action slot (user bug 2026-07-11): the slot's controls have
+   different intrinsic widths — the hover-hidden trash is 19px (15px svg +
+   2px padding) and OCCUPIES layout even invisible, while the confirm pill
+   and the switch-guard badge collapse to 0 — so control swaps flickered the
+   row's layout: a pill exit went 19 → 0 (dot drifts right past its resting
+   spot) → 19 when the trash swapped back (a sudden leftward jump). The
+   min-width floors the slot at the trash's width, so every "visually empty"
+   state measures identically; wider controls (open pill/badges) still grow
+   past it and squeeze the title as designed. flex-end keeps the shrinking
+   pill hugging the right edge, exactly as before. */
+.session-item__action-slot {
+  flex: none;
+  display: flex;
+  justify-content: flex-end;
+  min-width: 19px;
+}
+.session-item__trash {
+  flex: none;
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-standard);
+}
+/* Reveal the trash on card hover, or on KEYBOARD focus (focus-visible) — not
+   plain :focus-within. The trash/confirm share one reused <button> DOM node
+   (same element type, same JSX slot), so a MOUSE click leaves focus on it;
+   :focus-within would then keep the trash revealed even after the cursor
+   leaves. :focus-visible ignores mouse-retained focus, so the trash hides on
+   mouse-out while still appearing for keyboard users. */
+.session-item:hover .session-item__trash,
+.session-item:hover .session-item__badge--dismiss,
+.session-item:focus-visible .session-item__trash,
+.session-item:focus-visible .session-item__badge--dismiss,
+.session-item:has(:focus-visible) .session-item__trash,
+.session-item:has(:focus-visible) .session-item__badge--dismiss {
+  opacity: 1;
+}
+/* The confirm pill is NOT in the hover-reveal group (2026-07-10): its
+   visibility is driven by `.is-open` — width AND a synchronized 140ms fade.
+   The hover group's independent 120ms fade used to race the width shrink
+   and win (the pill turned invisible before the shrink was perceptible,
+   reading as a sudden pop); one driver, one duration keeps the collapse
+   and the fade finishing together. */
+.session-item__trash-svg {
+  width: 15px;
+  height: 15px;
+  color: var(--muted);
+  stroke-width: 1.5;
+  transition:
+    color var(--dur-fast) var(--ease-standard),
+    stroke-width var(--dur-fast) var(--ease-standard);
+}
+.session-item__trash:hover .session-item__trash-svg {
+  color: var(--danger); /* reddish — telegraph the destructive action */
+  stroke-width: 2;
+}
+.session-item__confirm-del {
+  flex: none;
+  border: 0;
+  border-radius: 999px;
+  padding: 2px 0;
+  font-size: var(--type-caption);
+  font-weight: 600;
+  color: var(--danger);
+  background: var(--danger-soft);
+  cursor: pointer;
+  white-space: nowrap;
+  /* Width-animated pill (user 2026-07-10): the pill GROWS out of the trash
+     position on click and SHRINKS back to nothing on leave, so the squeezed
+     title — and its right-edge fade mask — follows continuously in both
+     directions. Pre-fix the pill mounted at full width (title snapped
+     narrower with the mask suddenly over visible characters) and on leave
+     faded opacity-only while KEEPING its flex width, leaving frames of a
+     blurred title next to an invisible pill. Collapsed state: zero width +
+     zero inline padding; `.is-open` (rAF-armed by SessionItem so the mount
+     frame renders collapsed) expands both. */
+  max-width: 0;
+  overflow: hidden;
+  /* Fade rides the SAME driver as the width (is-open; user 2026-07-10) —
+     never the hover reveal, whose independent fade outran the shrink and
+     read as a pop (702001a). Direction-specific timing: this BASE rule's
+     transition governs the EXIT (going to collapsed), where the fade is
+     DELAYED to the back (hold opacity 120ms, dissolve over the last
+     80ms) so the narrowing is visible at full strength before the pill
+     melts away — a full-length exit fade was mostly transparent by
+     mid-shrink and still read as a pop. Exit slowed 140→240ms, base (200) on the tokens (user
+     2026-07-13: even with the dark-contrast fix, 140ms still read as an
+     instant vanish); the ENTER stays the snappy 140ms (`.is-open` below),
+     matching the asymmetric enter-fast/exit-calm convention. Timer twin:
+     SessionItem's CONFIRM_LEAVE_RESET_MS must exceed this. */
+  opacity: 0;
+  transition:
+    max-width var(--dur-base) var(--ease-in),
+    padding var(--dur-base) var(--ease-in),
+    opacity var(--dur-instant) var(--ease-in)
+    calc(var(--dur-base) - var(--dur-instant));
+}
+.session-item__confirm-del.is-open {
+  /* Comfortably wider than the rendered pill (确认删除 + padding ≈ 70px) so
+     the transition end-state never clips; the real width is content-sized. */
+  max-width: 120px;
+  padding-inline: 10px;
+  opacity: 1;
+  /* Enter timing (see the base rule): fade-in across the whole grow. */
+  transition:
+    max-width var(--dur-fast) var(--ease-out),
+    padding var(--dur-fast) var(--ease-out),
+    opacity var(--dur-fast) var(--ease-out);
+}
+.session-item__confirm-del:hover {
+  background: color-mix(in srgb, var(--danger) 24%, transparent);
+}
+/* The LABEL fades on its own clock (user 2026-07-10): on EXIT it dissolves
+   over the FIRST 80ms of the shrink (base rule, no delay) — text sliding
+   under the narrowing clip edge read rough; with the label gone early, the
+   capsule's collapse + back-half fade carry the exit (80ms of the 200ms
+   exit, as 90ms was of 240ms). On
+   ENTER (.is-open) the label fades in slightly behind the capsule's growth
+   (60ms delay, done by 140ms), so the pill opens first and the words
+   settle into it. */
+.session-item__confirm-del__text {
+  display: inline-block;
+  opacity: 0;
+  transition: opacity var(--dur-instant) var(--ease-in);
+}
+.session-item__confirm-del.is-open .session-item__confirm-del__text {
+  opacity: 1;
+  transition: opacity var(--dur-instant) var(--ease-out)
+    calc(var(--dur-fast) - var(--dur-instant));
+}
+.session-item__trash,
+button.session-item__badge--dismiss {
+  animation: actionSwapIn var(--dur-fast) var(--ease-out);
+}
+/* The confirm pill's entrance is its width GROWTH (above) — the scale pop
+   on top of it read as a double animation, so the pill is no longer in the
+   actionSwapIn group (2026-07-10). */
+@media (prefers-reduced-motion: reduce) {
+  .session-item__trash,
+  .session-item__trash-svg {
+    transition: none;
+  }
+  .session-item__trash,
+  button.session-item__badge--dismiss {
+    animation: none;
+  }
+  .session-item__confirm-del,
+  .session-item__confirm-del.is-open,
+  .session-item__confirm-del__text,
+  .session-item__confirm-del.is-open .session-item__confirm-del__text {
+    /* Snap width and fades in both directions (each state carries its own
+       direction-specific transition list, so all need the override). */
+    transition: none;
+  }
+}
+/* Message preview: collapsed (single-line pill) → expanded (two-line) via an
+   animated grid row, so the pill grows and pushes the pills below it down. */
+.session-item__preview-wrap {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--dur-slow) var(--ease-standard);
+}
+.session-item__preview-wrap.is-open {
+  grid-template-rows: 1fr;
+}
+.session-item__preview {
+  min-height: 0; /* required so the 0fr row can fully collapse */
+  margin-top: 4px;
+  font-size: var(--type-ui);
+  line-height: var(--leading-ui);
+  color: var(--label-soft-2);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  transition: opacity var(--dur-fast) var(--ease-standard);
+}
+/* Cross-fade the message when it changes (e.g. switching away flips the
+   preview from the activation's first message to the last message). */
+.session-item__preview.is-fading {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .session-item__preview-wrap {
+    transition: none;
+  }
+  .session-item__preview {
+    transition: none;
+  }
+}
+/* ── Navigation guard while an approval gate is pending ───────────── */
+/* The session card is a <div role="button"> (a <button> can't nest the
+   delete <button>), so `:disabled` never matches it — the guard sets
+   `aria-disabled` instead. Without an attribute-keyed rule the freeze was
+   invisible (cards kept full hover + pointer), reading as "not frozen"
+   (diagnosed live 2026-06-12). Dim every gated card EXCEPT the active one,
+   which owns the pending request and shows the 待批准 badge. */
+.session-item[aria-disabled="true"]:not(.is-active) {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.session-item[aria-disabled="true"]:not(.is-active):hover {
+  background: transparent;
+}
+.app.is-window-hidden .session-item__live-bar {
+  animation-play-state: paused;
+}
+/* The sidebar's Settings row names itself: its key sits at the right and
+   shows on hover and keyboard focus, as a menu item's would. */
+.sidebar-settings__keys {
+  margin-left: auto;
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-standard);
+}
+.sidebar-settings:hover .sidebar-settings__keys,
+.sidebar-settings:focus-visible .sidebar-settings__keys {
+  opacity: 1;
+}
+/* The fade masks the CONTENT itself instead of overlaying frost: text
+   dissolves and reveals the true background — which over the app's
+   varying gradient is the only artifact-free option. Overlay strips were
+   tried and retired live (2026-06-12): Chromium cannot mask a
+   backdrop-filter's output (hard-edged rectangle), stepped-blur stacks
+   show their band boundaries, and no flat tint can match a gradient
+   backdrop. Masks on normal elements work fine. The faded-zone heights
+   are registered custom properties so useScrollEdges' class toggles
+   animate smoothly instead of popping. The conversation's own scrollbar
+   tips fade with the mask — accepted trade-off. */
+@property --fog-top-h {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --fog-bottom-h {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes title-tip-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes badge-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+}
+@keyframes session-live-wave {
+  0%,
+  100% {
+    transform: scaleY(0.4);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+/* State swap in the card's action slot (trash ↔ 确认删除 ↔ 存档损坏): the
+   incoming control settles in with a quick scale-spring instead of popping
+   (user feedback 2026-07-06). Enter-only — the outgoing element unmounts and
+   the newcomer's settle reads as one control morphing. TRANSFORM only:
+   opacity belongs to the hover-reveal system above, and a keyframe touching
+   it would fight the card-hover fade (the trash mounts opacity-0 on
+   unhovered cards; its invisible scale-in is harmless). */
+@keyframes actionSwapIn {
+  from {
+    transform: scale(0.6);
+  }
+  to {
+    transform: scale(1);
+  }
+}

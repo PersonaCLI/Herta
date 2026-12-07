@@ -1,0 +1,1747 @@
+/* The rail: the device card (its scene, LED and aura), the card menus,
+   and the trace, repository and plan cards. */
+
+/* The HRT-001 device render swaps for its night version. Both are the 3D
+   device rendered at the card's framing (ADR 0057 §2.14, replacing the
+   hand-drawn art of 2026-07-13), their ring unlit — the DeviceGlow layer
+   is the lamp. Both stay mounted so a theme flip swaps with no decode
+   flash. */
+.agent-device-img--night {
+  display: none;
+}
+:root[data-theme="dark"] .agent-device-img--day {
+  display: none;
+}
+:root[data-theme="dark"] .agent-device-img--night {
+  display: block;
+}
+.plan-card__list :is(button, a[href], input, textarea, select, [tabindex="0"]) {
+  scroll-margin-block: 22px;
+}
+/* The rail's box is PINNED at the resting track width (--rail-w on
+   .workspace-body): its track animates to 0 for the disconnect and
+   viewer-open slides, and an unpinned rail shrank with it — the device
+   card re-centred its 216px PNG inside a 90px card (2026-09-02). Fixed
+   tracks ignore item size, so the pin never widens the track; while the
+   rail overflows its collapsed track it is translated off + faded.
+   On a short window the device card gives way first (owner 2026-12-04):
+   330px at rest, shrinking before the cards below it do (flex-shrink
+   1000 against their 1), so the repository and trace cards keep their
+   rows whole at 1366x768. It stops at 220px: the scene draws the device
+   180px tall at any card size (scene.ts frameCamera), with 20px kept
+   above and below. */
+.utility-rail {
+  grid-column: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+  width: var(--rail-w);
+}
+.device-card {
+  position: relative;
+  border-radius: 20px;
+  background: var(--speech-card-bg);
+  border: 1px solid var(--speech-border);
+  box-shadow:
+    0 18px 48px var(--speech-shadow),
+    inset 0 1px 0 var(--glass-a82);
+  backdrop-filter: var(--blur-regular);
+  overflow: hidden;
+  flex: 0 1000 330px;
+  min-height: 220px;
+  display: grid;
+  place-items: center;
+}
+.device-card:before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, var(--glass-a72), var(--glass-a44));
+  pointer-events: none;
+}
+.agent-preview {
+  position: relative;
+  width: 216px;
+  height: 270px;
+  z-index: 2;
+}
+.agent-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  user-select: none;
+  pointer-events: none;
+}
+.agent-shadow {
+  z-index: 1;
+  opacity: 0.85;
+}
+.agent-device-img {
+  z-index: 2;
+}
+.agent-spill {
+  position: absolute;
+  z-index: 3;
+  left: 44.56%;
+  top: 33.17%;
+  width: 41.9%;
+  height: 37.1%;
+  transform: translate(-50%, -45%);
+  opacity: 0.68;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  filter: blur(5px);
+  background:
+    radial-gradient(
+      ellipse 20% 20% at 50% 38%,
+      rgba(230, 255, 255, 0.64) 0%,
+      rgba(126, 236, 255, 0.48) 42%,
+      rgba(85, 156, 255, 0.2) 70%,
+      rgba(85, 156, 255, 0) 100%
+    ),
+    radial-gradient(
+      ellipse 42% 42% at 50% 38%,
+      rgba(98, 156, 255, 0.54) 0%,
+      rgba(72, 133, 255, 0.38) 38%,
+      rgba(80, 140, 255, 0.18) 66%,
+      rgba(80, 140, 255, 0) 86%
+    ),
+    radial-gradient(
+      ellipse 54% 62% at 50% 44%,
+      rgba(125, 190, 255, 0.34) 0%,
+      rgba(95, 150, 255, 0.22) 46%,
+      rgba(95, 150, 255, 0.08) 72%,
+      rgba(95, 150, 255, 0) 90%
+    );
+  animation: spillBreathe var(--agent-breathe-duration) ease-in-out infinite;
+}
+.agent-ring {
+  position: absolute;
+  z-index: 4;
+  left: 44.56%;
+  top: 33.17%;
+  width: 8.91%;
+  height: 7.49%;
+  transform: translate(-50%, -50%);
+  opacity: var(--agent-ring-opacity);
+  animation: ringBreathe var(--agent-breathe-duration) ease-in-out infinite;
+}
+.agent-ring svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+}
+/* Morph-flight frost suspension (perf 2026-07-13): the device card's
+   backdrop-filter re-samples its backdrop EVERY FRAME while the card is
+   MOVING — and the rail slides exactly during the connect/reconnect
+   morphs. Its backdrop is the app's near-uniform frosted shell, so
+   dropping the blur for the ~800ms slide is invisible in motion; it
+   restores the moment the morph classes clear. (Second-largest term in
+   the 3440×1440 morph profile after .app's backdrop-filter.) */
+.app:has(.workspace.is-reconnecting) .device-card,
+.app:has(.workspace.is-morphing) .device-card {
+  backdrop-filter: none;
+}
+@media (max-width: 1200px) {
+  .device-card {
+    flex-basis: 300px;
+  }
+}
+@media (max-width: 900px) {
+  .utility-rail {
+    display: none;
+  }
+}
+/* Slice 3 additions — drag-to-lift settle-back transitions */
+/* The lift group (device body + spill + ring) is the element that rises
+   on drag and eases back on release. It fills .agent-preview so its
+   absolutely-positioned children keep their percentage offsets. */
+.agent-lift-group {
+  position: absolute;
+  inset: 0;
+  transition: transform 300ms ease-out;
+}
+.agent-device-img {
+  transition: transform 300ms ease-out;
+}
+.agent-shadow {
+  transition:
+    transform 300ms ease-out,
+    opacity 300ms ease-out;
+  /* Anchor the shrink to the ground contact so the shadow stays put and
+     only gets smaller/fainter as the device lifts — scaling from the box
+     center would drag the (below-center) shadow visibly upward. The
+     shadow is the 3D scene's contact shadow (ADR 0057 §2.14), the soft
+     band under the device's base, which sits at 83.2 % of the box. */
+  transform-origin: 50% 84%;
+}
+/* Device LED shader layer (2026-07-12): one WebGL canvas replacing the
+   .agent-spill gradient div + .agent-ring SVG stack. Sits above the device
+   PNG (z2) exactly where the spill (z3) / ring (z4) layers lived; inside
+   .agent-lift-group so drag-to-lift carries it. The legacy stack stays in
+   the DOM as the no-WebGL fallback — hidden unless the canvas flags that
+   GL init or the shader compile failed.
+   Since ADR 0057 §2.14 the pass draws the 3D scene's own lamp layer —
+   the lamp's light on the device — and it is LIGHT: plus-lighter adds it
+   to whatever is under it (the art, the card), the way emission adds in
+   the scene. */
+.device-glow-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 3;
+  pointer-events: none;
+  mix-blend-mode: plus-lighter;
+}
+.device-glow-fallback {
+  display: none;
+}
+.device-glow-canvas[data-fallback="true"] {
+  display: none;
+}
+/* display: contents, not block: .agent-spill/.agent-ring position against
+   the nearest positioned ancestor (.agent-lift-group) — an intermediate box
+   would need its own inset:0 plumbing for nothing. */
+.device-glow-canvas[data-fallback="true"] + .device-glow-fallback {
+  display: contents;
+}
+/* 3D device card (ADR 0057): one canvas filling the card's content box —
+   the baked room is the card's background, the device framed to the flat
+   render's silhouette height. Stacked under .agent-preview (z2, the drag
+   surface) and .card-menu (z5), over the card's own frost. The flat stack
+   stays in the DOM and is hidden only while the scene is LIVE (a frame has
+   been presented), so the card is never blank: no GPU path, a load failure
+   or a lost device drops the attribute and the renders return. */
+.device-scene-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  pointer-events: none;
+}
+/* While a scene is EXPECTED (§2.13) the flat device shows THROUGH FROSTED
+   GLASS — an 8 px blur of the art that is already there, the lamp still
+   breathing behind it — so the card is never blank, and on the scene's
+   first frame the glass clears: the flat stack sharpens and fades out
+   over the 3D canvas fading in, the same silhouette, so it reads as the
+   device coming into focus (owner 2026-09-07: an empty white card that
+   "suddenly changed" to 3D). A prepared blurred 3D picture would have to
+   match the live scene's theme, hour, weather and lamp, and go stale with
+   every lighting tune; the live art matches by construction. Visibility
+   follows the fade so the hidden stack costs nothing afterwards. */
+.device-card[data-scene="pending"] .agent-lift-group,
+.device-card[data-scene="pending"] .agent-shadow {
+  filter: blur(8px);
+  opacity: 0.92;
+}
+.device-card[data-scene="live"] .agent-lift-group,
+.device-card[data-scene="live"] .agent-shadow {
+  filter: blur(0);
+  opacity: 0;
+  visibility: hidden;
+}
+.device-card[data-scene] .agent-lift-group {
+  transition:
+    transform 300ms ease-out,
+    filter 700ms ease,
+    opacity 700ms ease,
+    visibility 0s linear 700ms;
+}
+.device-card[data-scene] .agent-shadow {
+  transition:
+    transform 300ms ease-out,
+    filter 700ms ease,
+    opacity 700ms ease,
+    visibility 0s linear 700ms;
+}
+.device-scene-canvas {
+  opacity: 0;
+  transition: opacity 700ms ease;
+}
+.device-card[data-scene="live"] .device-scene-canvas {
+  opacity: 1;
+}
+/* The glass proper (§2.13, owner: the flat art is a different drawing of
+   the device — "make the frosted images from the 3D rendered results"):
+   the scene's own last rendering, a quarter-size JPEG kept per theme, or
+   the bundled rendering of the scene until one exists (never the flat
+   art, which is the device alone since §2.14), stretched over the canvas
+   box and blurred; scaled up a little so the blur's transparent fringe
+   stays outside the card. With it the flat stack is not shown at all. It
+   clears with the same focus as the rest. */
+.device-frost {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  pointer-events: none;
+  /* cover, not fill: a card shorter or narrower than the box the frost
+     was rendered for (a short window, the narrow layout) crops it and
+     keeps the device its live size, as the scene's camera does. */
+  object-fit: cover;
+  transform: scale(1.06);
+  filter: blur(8px);
+  opacity: 1;
+  transition:
+    filter 700ms ease,
+    opacity 700ms ease,
+    visibility 0s linear 700ms;
+}
+.device-card[data-scene="live"] .device-frost {
+  filter: blur(0);
+  opacity: 0;
+  visibility: hidden;
+}
+.device-card.has-frost[data-scene="pending"] .agent-lift-group,
+.device-card.has-frost[data-scene="pending"] .agent-shadow {
+  visibility: hidden;
+  transition: none;
+}
+/* Back behind the glass while a lost scene is rebuilt (release review
+   2026-10-13): visible at once and fading in over the dead canvas fading
+   out — the base rule's delayed visibility would pop it in at 700 ms. */
+.device-card[data-scene="pending"] .device-frost {
+  transition:
+    filter 700ms ease,
+    opacity 700ms ease,
+    visibility 0s;
+}
+/* A scene that will not come (patience, a failure, past the rebuild
+   limit): the glass fades out over the flat art coming into focus, where
+   it used to cut from one drawing to the other. */
+.device-card.has-frost:not([data-scene]) .device-frost {
+  opacity: 0;
+  visibility: hidden;
+}
+.device-card.has-frost:not([data-scene]) .agent-lift-group,
+.device-card.has-frost:not([data-scene]) .agent-shadow {
+  transition:
+    transform 300ms ease-out,
+    filter 700ms ease,
+    opacity 700ms ease;
+}
+/* Slice 3 addition — reset UA button styles on .agent-preview (Task 13
+   changed the element from <div> to <button> for a11y; UA defaults
+   would otherwise distort the 4-layer composite). */
+button.agent-preview {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  appearance: none;
+  -webkit-appearance: none;
+  font: inherit;
+  color: inherit;
+  cursor: default;
+}
+/* The grab cursor only over the DEVICE (owner 2026-09-07: "the draggable
+   area is obviously larger than the device"): the drag hook ignores a
+   press off the silhouette, and the cursor says the same. The box is
+   DEVICE_SILHOUETTE in dragTracker.ts — the flat art's opaque extent,
+   which the 3D device is framed to. A pseudo-element carries the cursor
+   so the button stays one element for events and a11y. */
+.agent-preview::after {
+  content: "";
+  position: absolute;
+  left: 24.91%;
+  top: 16.79%;
+  width: 50.18%;
+  height: 66.43%;
+  cursor: grab;
+}
+.agent-preview.is-lifting,
+.agent-preview.is-lifting::after {
+  cursor: grabbing;
+}
+/* The device card hidden from its ⋯ menu and brought back (owner
+   2026-12-04: "do not suddenly appear or disappear"): the rail card
+   family's slide — 640 ms on the signature curve, the fade leading in and
+   trailing out — then the card unmounts (UtilityRail.tsx), and the cards
+   below glide up (useChildrenGlide.ts). A first mount, the rail arriving, does
+   not slide: only a return does (is-returning). */
+.device-card {
+  transition:
+    transform 640ms var(--ease-signature),
+    opacity var(--dur-slower) var(--ease-standard);
+}
+.device-card.is-hiding {
+  transform: translateX(115%);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    transform 640ms var(--ease-signature),
+    opacity var(--dur-slow) var(--ease-standard);
+}
+@starting-style {
+  .device-card.is-returning {
+    transform: translateX(115%);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .device-card,
+  .device-card.is-hiding {
+    transition: none;
+  }
+}
+/* Slice 3 additions — CardMenu. The ⋯ is 24 px with its centre 25 px from
+   the card's right edge in both cards that have one, so the device card's
+   and the repository card's stand in one column (owner 2026-12-04): here,
+   12 px in from the device card's padding box (and its 1 px border). */
+.card-menu {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 5;
+}
+/* The repository card's ⋯ sits in its head, after the count (owner
+   2026-12-04: the menu that hides the card): 4 px into the card's 16 px
+   padding, so its centre lands on the device card's; the 4 px above and
+   below keep the head its text's height. */
+.card-menu.card-menu--inline {
+  position: static;
+  align-self: center;
+  margin: -4px -4px -4px 0;
+}
+/* What the device card is, above the hide row in a menu that has no
+   workspace actions (the website's demo). */
+.card-menu-info {
+  margin: 0;
+  padding: 8px 12px;
+  font-size: var(--type-caption);
+  line-height: var(--leading-ui);
+  color: var(--text-3);
+}
+.card-menu-tooltip {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  margin-top: 4px;
+  max-width: 280px;
+  z-index: 10;
+  transform-origin: top right;
+  animation: cardMenuIn var(--dur-base) var(--ease-out) both;
+}
+.card-menu-tooltip.is-leaving {
+  animation: cardMenuOut var(--dur-fast) var(--ease-in) both;
+  pointer-events: none;
+}
+/* The menu escapes the card (2026-09-17): `.device-card` clips its overflow
+   for the frost and the scene, and once the trust row joined the rules the
+   menu ran past the card's bottom edge and was cut off. CardMenu renders it
+   through a portal at the body, fixed at the ⋯ button's corner (inline
+   top/right), so the card's clip never reaches it. z = OVERLAY_Z.cardMenu. */
+.card-menu-tooltip--floating {
+  position: fixed;
+  margin-top: 0;
+  z-index: 70;
+}
+@media (prefers-reduced-motion: reduce) {
+  .card-menu-tooltip,
+  .card-menu-tooltip.is-leaving {
+    animation: none;
+  }
+}
+/* Task 10 — device-card workspace action menu (role="menu"). Reuses the
+   tooltip's frame; the rules below restyle it into a vertical action list
+   so the padded info copy gives way to a path readout + tappable items. */
+.card-menu-tooltip[role="menu"] {
+  /* Fixed width so the menu doesn't collapse to the buttons' width and
+     char-wrap the path — fits inside the ~338px utility rail. */
+  width: 280px;
+  padding: 4px 0;
+}
+.card-menu-current {
+  position: relative;
+  padding: 8px 12px;
+}
+.card-menu-label {
+  display: block;
+  font-size: var(--type-micro);
+  color: var(--muted-3);
+}
+.card-menu-path {
+  display: block;
+  /* Clears the copy icon pinned in the block's top-right corner. */
+  width: calc(100% - 22px);
+  margin-top: 2px;
+  font-family: var(--font-mono);
+  font-size: var(--type-micro);
+  line-height: var(--leading-code);
+  color: var(--ink-3);
+  /* Wrap at the <wbr> separators emitted by breakablePath; fall back to
+     breaking an over-long single segment rather than overflowing. */
+  overflow-wrap: anywhere;
+}
+/* The path that opens its folder (owner 2026-10-08): underlined faintly at
+   rest, as the viewer's document links are, so it reads as something to
+   click; the house accent on hover. */
+.card-menu-path.is-action {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  border-radius: 6px;
+  text-decoration: underline;
+  text-decoration-color: var(--ink-a22);
+  text-underline-offset: 2px;
+  transition:
+    color var(--dur-fast) var(--ease-standard),
+    text-decoration-color var(--dur-fast) var(--ease-standard);
+}
+.card-menu-path.is-action:hover {
+  color: var(--accent-blue);
+  text-decoration-color: currentColor;
+}
+.card-menu-copy {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+}
+.card-menu-copy.is-copied {
+  color: var(--accent);
+}
+.card-menu-copy svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 1.8;
+}
+.card-menu-divider {
+  height: 1px;
+  background: var(--ink-a06);
+  margin: 2px 0;
+}
+.card-menu-item {
+  display: block;
+  width: 100%;
+  padding: 8px 12px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+  font-size: var(--type-caption);
+  color: var(--ink-3);
+}
+.card-menu-item:hover {
+  background: var(--ink-a06);
+}
+.card-menu-item:disabled {
+  color: var(--muted-faint);
+  cursor: default;
+  background: transparent;
+}
+.card-menu-error {
+  padding: 6px 12px 8px;
+  font-size: var(--type-micro);
+  line-height: var(--leading-ui);
+  color: var(--danger);
+}
+/* Automatic review row (ADR 0075, which replaced workspace trust): the
+   label, the one-line state, and the toggle. */
+.card-menu-review {
+  padding: 6px 12px 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.card-menu-review-state {
+  font-size: var(--type-micro);
+  color: var(--muted-slate);
+}
+.card-menu-review-toggle {
+  /* Bleeds through the section's 12px side padding so its hover band runs
+     edge to edge like the rows above it. The width has to bleed WITH the
+     margins: `.card-menu-item` is `width: 100%`, and a negative left margin
+     only shifts a box of fixed width — the band started at the menu's left
+     edge and stopped 24px short of its right one (owner 2026-09-21). */
+  margin: 2px -12px 0;
+  width: calc(100% + 24px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .agent-ring,
+  .agent-spill,
+  .agent-ring[class*="is-"],
+  .agent-spill[class*="is-"] {
+    /* biome-ignore lint/complexity/noImportantStyles: reduced motion must beat every state's animation, whatever its selector */
+    animation: none !important;
+  }
+}
+/* ── The rail card family (plan card 2026-07-26; the name outlived it, ADR
+   0073) ────────────────────────────────────────────────────────────────
+   The chrome the trace and repository cards ride. A sibling of the device
+   card, not a new kind of object: same 20px radius, same frosted --speech-*
+   surface, so they read as one instrument — the machine, and what it is
+   working through.
+
+   Every colour is a token with a [data-theme="dark"] override, so dark mode
+   is automatic. The one thing NOT copied from .device-card is its
+   `inset 0 1px 0 var(--glass-a82)` top highlight: that literal is a
+   bright white hairline in dark mode. --glass-a72 flips with the theme. */
+.plan-card {
+  position: relative;
+  flex: 0 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px 12px;
+  border-radius: 20px;
+  background: var(--speech-card-bg);
+  border: 1px solid var(--speech-border);
+  box-shadow:
+    0 18px 48px var(--speech-shadow),
+    inset 0 1px 0 var(--glass-a72);
+  backdrop-filter: var(--blur-regular);
+  /* Slide-out from the rail's own edge, on the house easing
+     (--ease-signature) so it belongs to the connect/disconnect family. 640ms,
+     not the 800ms signature move: this card comes and goes several times a
+     session and the full ceremony would wear. An earlier 420ms/260ms pass
+     read as a POP rather than a slide — at rail width the travel is ~390px,
+     and under ~600ms the eye never resolves it as motion. */
+  transform: translateX(115%);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    transform 640ms var(--ease-signature),
+    opacity var(--dur-slow) var(--ease-standard);
+  /* Retracted, the card keeps its content (so the slide-back has something to
+     animate) but must stop costing layout/paint. Delayed past the slide, the
+     same technique — and the same allow-discrete shape — the rail itself uses
+     for the disconnected state. */
+  content-visibility: hidden;
+  transition-property: transform, opacity, content-visibility;
+  transition-duration: 640ms, var(--dur-slow), 0s;
+  transition-delay: 0s, 0s, 680ms;
+  transition-behavior: allow-discrete;
+}
+.plan-card.is-open {
+  transform: translateX(0);
+  opacity: 1;
+  pointer-events: auto;
+  content-visibility: visible;
+  /* Opacity LEADS the entrance (fades in over the first half of the travel)
+     and trails on the way out, so the card is never a hard-edged rectangle
+     sliding across the rail. */
+  transition-duration: 640ms, var(--dur-slower), 0s;
+  transition-delay: 0s, 0s, 0s;
+}
+/* THE entrance fix. The card is created by React only once a plan exists, and
+   it mounts with `is-open` ALREADY set — so there was no previous state to
+   transition from and the browser painted it at its final position on the
+   first frame. However slow the transition, it could never run: the card did
+   not slide in, it appeared. @starting-style gives that first paint a real
+   origin, so the mount animates like every later toggle. */
+@starting-style {
+  .plan-card.is-open {
+    transform: translateX(115%);
+    opacity: 0;
+  }
+}
+.plan-card::before {
+  /* Matches the device card's glass wash so the pair share one surface. */
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(180deg, var(--glass-a72), var(--glass-a44));
+  pointer-events: none;
+}
+.plan-card > * {
+  position: relative; /* above the wash */
+  z-index: 1;
+}
+.plan-card__head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.plan-card__title {
+  font-size: var(--type-ui);
+  color: var(--muted-2);
+  letter-spacing: 0.04em;
+}
+.plan-card__count {
+  margin-left: auto;
+  font-size: var(--type-caption);
+  color: var(--muted-4);
+  font-variant-numeric: tabular-nums;
+}
+.plan-card__list {
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  /* The rail has vertical room, so a long plan SCROLLS rather than hiding
+     its tail behind a "+n more" the way the cramped inline strip must. */
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* Scroll-edge fog, same construction as .sidebar-list and .conversation:
+     the list dissolves at whichever edge has content past it, so a scrolled
+     plan never ends in a hard cut against the card's padding. useScrollEdges
+     toggles the classes, and the --fog-* customs are @property-registered
+     (near the conversation rules) so the reveal animates instead of jumping. */
+  --fog-top-h: 0px;
+  --fog-bottom-h: 0px;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 var(--fog-top-h),
+    #000 calc(100% - var(--fog-bottom-h)),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 var(--fog-top-h),
+    #000 calc(100% - var(--fog-bottom-h)),
+    transparent 100%
+  );
+  transition:
+    --fog-top-h var(--dur-base) var(--ease-standard),
+    --fog-bottom-h var(--dur-base) var(--ease-standard);
+}
+/* A card sliding shut squeezes its list: no scrollbar for the moment it
+   takes (`hidden` still scrolls, so the position is kept). */
+.plan-card:not(.is-open) .plan-card__list {
+  overflow-y: hidden;
+}
+.plan-card__list.has-fog-top {
+  --fog-top-h: 18px;
+}
+.plan-card__list.has-fog-bottom {
+  --fog-bottom-h: 18px;
+}
+/* The house scrollbar — identical to .conversation / .composer-input, so the
+   rail does not introduce a third bar style. (The sidebar hides its bar and
+   leans on the fog alone; here the plan can outrun the card by a lot, so the
+   thumb is worth keeping as a position cue.) */
+.plan-card__list::-webkit-scrollbar {
+  width: 10px;
+}
+.plan-card__list::-webkit-scrollbar-track {
+  background: transparent;
+}
+.plan-card__list::-webkit-scrollbar-thumb {
+  background: var(--ink-a13);
+  border-radius: 999px;
+  border: 3px solid transparent;
+  background-clip: padding-box;
+}
+.plan-card__list::-webkit-scrollbar-thumb:hover {
+  background: var(--ink-a22);
+  background-clip: padding-box;
+}
+.plan-card__row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  font-size: var(--type-caption);
+  line-height: var(--leading-ui);
+  /* A row changing status EASES: two rows settling in one update recolour
+     over a beat instead of flickering at once. */
+  transition: color var(--dur-base) var(--ease-standard);
+  /* --muted-2: measured on the composited card surface, --muted-4 lands at
+     3.1:1 in light mode, and these rows are meant to be read. The in-flight
+     row is promoted to full --ink. */
+  color: var(--muted-2);
+}
+.plan-card__mark {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  /* Optical centre of the first text line (12px × 1.5 = 18px). */
+  margin-top: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-4);
+  transition:
+    color var(--dur-base) var(--ease-standard),
+    background-color var(--dur-base) var(--ease-standard),
+    border-color var(--dur-base) var(--ease-standard),
+    opacity var(--dur-base) var(--ease-standard);
+}
+.plan-card__mark svg {
+  width: 10px;
+  height: 10px;
+  flex: none;
+}
+/* The current step is a CARET, not a pulsing dot (owner 2026-07-27: three
+   identical blue pulses — sidebar, activity LED, this — ran at once during a
+   dispatch). The redesign's rule: motion means "the live thing" and only the
+   record's activity LED may claim it; every other surface states its fact in
+   FORM. It needs no motion to read as "you are here". Size comes from the
+   `.plan-card__mark svg` rule above; the 8×10 viewBox letterboxes the
+   triangle back to its true proportions inside it. */
+/* ── 操作轨迹 rail card (2026-08-17; the timeline, ADR 0073) ────────────
+   Rides the .plan-card chrome — glass, slide, fog — as a timeline: one
+   node per stretch of one phase down a hairline, the finished ones folded
+   to a counted line, the one in flight naming its step with one ticker line
+   of what that step is producing (the owner's pick, 2026-09-30). Form, not
+   motion: the node in flight is a hollow LED ring (dashed while parked on an
+   approval); the text is the only thing that moves. */
+/* A long run lands hundreds of steps: the timeline caps its visible height
+   and scrolls inside — with the fog edges and the follow-tail pin, the card
+   reaches this size and then stays. */
+.trace-card .plan-card__list {
+  max-height: min(320px, 42vh);
+  gap: 12px;
+  --card-row-gap: 12px;
+  /* Room for the hairline under a node while the node after it opens or
+     closes from zero height: without it the line overhangs the list and a
+     scrollbar blinks in (lab 2026-09-30). The negative margin gives the
+     space back to the card. */
+  padding-bottom: 12px;
+  margin-bottom: -12px;
+  /* Room on the left for a steer's avatar, which sits centred on the
+     hairline and so reaches 4.5px past the list's edge: the list scrolls,
+     so it clips on both axes, and the avatar lost its left side (owner
+     2026-11-08). The negative margin keeps every row where it was. */
+  padding-left: 6px;
+  margin-left: -6px;
+}
+.trace-node {
+  position: relative;
+  display: grid;
+  grid-template-columns: 9px minmax(0, 1fr);
+  column-gap: 10px;
+  align-items: start;
+}
+/* The hairline to the next node: from under this dot across the list gap. */
+.trace-node::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 15px;
+  bottom: -11px;
+  width: 1px;
+  background: var(--hairline-strong);
+}
+.trace-node:last-child::before {
+  display: none;
+}
+/* Every dot carries its ring (2026-10-08): a filled dot's is transparent
+   over its own fill. The ring used to exist only on the in-flight and queued
+   states, so finishing a step dropped it in one frame while the fill was
+   still fading in from transparent — the dot blinked out as the next node
+   arrived. Now only colours and the ring's width move, and they cross-fade. */
+.trace-node__dot {
+  box-sizing: border-box;
+  width: 9px;
+  height: 9px;
+  /* Optical centre of the first line (12px × 1.5 = 18px). */
+  margin-top: 5px;
+  border-radius: 50%;
+  border: 1.5px solid transparent;
+  background: color-mix(in srgb, var(--banzhuan-led) 42%, transparent);
+  transition:
+    background-color var(--dur-base) var(--ease-standard),
+    border-color var(--dur-base) var(--ease-standard),
+    border-width var(--dur-base) var(--ease-standard);
+}
+.trace-node.is-fail .trace-node__dot {
+  background: var(--danger);
+}
+/* Written, not run yet: it waits its turn behind the node in flight — a
+   faint ring, its line in the quietest ink. */
+.trace-node.is-queued .trace-node__dot {
+  background: transparent;
+  border-width: 1px;
+  border-color: var(--hairline-strong);
+}
+.trace-node.is-in-flight .trace-node__dot {
+  background: transparent;
+  border-color: var(--banzhuan-led);
+}
+/* Parked on an approval: the step is the current one, but nothing is being
+   done to it — the ring breaks. */
+.plan-card.is-waiting .trace-node.is-in-flight .trace-node__dot {
+  border-style: dashed;
+}
+.trace-node__body {
+  min-width: 0;
+}
+/* The ticker's place under the node in flight (TickerSlot, 2026-10-08): it
+   eases open as a step starts and shut as the node folds, so the card's
+   height glides instead of dipping by a line and growing back. Row heights
+   to and from auto via the 0fr/1fr grid track; the length MUST match
+   CARD_TICKER_MS (card-motion.ts). */
+.trace-node__slot {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows var(--dur-base) var(--ease-standard),
+    opacity var(--dur-base) var(--ease-standard);
+}
+.trace-node__slot.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+/* Closing: the line goes first, then its room. */
+.trace-node__slot.is-closing {
+  transition:
+    grid-template-rows var(--dur-base) var(--ease-standard),
+    opacity var(--dur-fast) var(--ease-in);
+}
+.trace-node__slot-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+.trace-node__line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  font-size: var(--type-caption);
+  line-height: var(--leading-ui);
+  color: var(--muted-2);
+  transition: color var(--dur-base) var(--ease-standard);
+}
+.trace-node.is-queued .trace-node__line {
+  color: var(--muted-4);
+}
+.trace-node.is-in-flight .trace-node__line {
+  color: var(--ink);
+}
+.trace-node__phase {
+  flex: none;
+  color: var(--muted-4);
+}
+.trace-node__phase::after {
+  content: "·";
+  margin-left: 8px;
+  color: var(--muted-faint);
+}
+/* One line per node, ellipsized — a command line can be arbitrarily long and
+   the node is a pointer, not the record (hover carries the full text). */
+.trace-card__text {
+  min-width: 0;
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* A steer on the card's timeline, where 板砖 took it: the avatar centred on
+   the hairline, the words aligned with the nodes'. */
+.trace-card__steer {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 5.5px;
+  min-width: 0;
+  font-size: var(--type-caption);
+  line-height: var(--leading-ui);
+  color: var(--ink);
+}
+.trace-card__steer .speaker-avatar {
+  margin-left: -4.5px;
+}
+.trace-card__steer::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 19px;
+  bottom: -11px;
+  width: 1px;
+  background: var(--hairline-strong);
+}
+.trace-card__steer:last-child::before {
+  display: none;
+}
+.trace-card__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.trace-card__note {
+  flex: none;
+  margin-left: auto;
+  padding-left: 6px;
+  font-size: var(--type-caption);
+  color: var(--muted-4);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* The ticker (ADR 0073): the newest line the step in flight is producing —
+   the file as it is written, the command as it prints — one mono line that
+   fades out at its right edge, with the LED block where the next character
+   lands. A new line rises into place; a growing line just flows. */
+.trace-ticker {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  margin-top: 4px;
+  font-family: var(--font-mono);
+  font-size: var(--type-micro);
+  line-height: var(--leading-code);
+  color: var(--muted-2);
+  white-space: pre;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, #000 76%, transparent);
+  mask-image: linear-gradient(90deg, #000 76%, transparent);
+}
+.trace-ticker__line {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: clip;
+  animation: trace-ticker-rise var(--dur-base) var(--ease-out) both;
+}
+/* A command still being written (ticker-pacer, 2026-09-30): its newest
+   characters are the news, so the line shows its END — the start spills off
+   the left edge, which fades instead of the right. */
+.trace-ticker.is-growing {
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 24%);
+  mask-image: linear-gradient(90deg, transparent, #000 24%);
+}
+.trace-ticker.is-growing .trace-ticker__line {
+  display: flex;
+  justify-content: flex-end;
+}
+.trace-ticker__text {
+  flex: none;
+}
+/* An edit's lines carry the diff stat's own greens and reds. */
+.trace-ticker__line.is-add {
+  color: var(--success);
+}
+.trace-ticker__line.is-del {
+  color: var(--danger);
+}
+.trace-ticker__empty {
+  color: var(--text-4);
+}
+.trace-ticker__cursor {
+  flex: none;
+  width: 5px;
+  height: 11px;
+  margin-left: 1px;
+  background: var(--banzhuan-led);
+  opacity: 0.7;
+}
+/* The step finished: its last line stays, the cursor goes. */
+.trace-ticker.is-done .trace-ticker__cursor {
+  display: none;
+}
+.trace-ticker.is-done {
+  color: var(--muted-4);
+}
+/* ── 仓库 rail card (ADR 0058) — rides the .plan-card chrome ────────────
+   The workspace's repository under the device: the branch line reads at
+   a glance (name, upstream, ↑↓), the rows are the uncommitted files with
+   git's own status letter as the mark, the last line the last commit.
+   Facts in FORM, nothing moves; the list caps like the trace card's. */
+.repo-card__branch {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  font-size: var(--type-ui);
+  color: var(--ink);
+}
+.repo-card__branch-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+.repo-card__upstream {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--type-caption);
+  color: var(--muted-4);
+}
+.repo-card__upstream.is-gone {
+  text-decoration: line-through;
+  text-decoration-color: var(--muted-faint);
+}
+/* The upstream was deleted on the remote (ADR 0058 §7): a small word in the
+   row's muted ink, beside the struck name — a fact, not an alarm. */
+.repo-card__gone {
+  flex: none;
+  font-size: var(--type-micro);
+  color: var(--muted-4);
+  border: 1px solid var(--muted-faint);
+  border-radius: 6px;
+  padding: 0 4px;
+  line-height: 15px;
+}
+.repo-card__delta {
+  flex: none;
+  margin-left: auto;
+  font-size: var(--type-caption);
+  color: var(--muted-2);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+/* An operation left mid-flight (merge, rebase, …): a fact the next commit
+   would conclude, stated in the row's ink, not in an alarm colour — the
+   command card says what a commit would do (ADR 0049 §5). */
+.repo-card__flag {
+  margin: 0;
+  font-size: var(--type-caption);
+  color: var(--ink);
+}
+.repo-card .plan-card__list {
+  max-height: 176px; /* 168 of rows and the ring's 4px above and below */
+}
+.repo-card__row {
+  align-items: center;
+}
+.repo-card__row .plan-card__mark {
+  margin-top: 0;
+  width: auto;
+  min-width: 10px;
+  font-family: var(--font-mono);
+  font-size: var(--type-micro);
+  font-weight: 600;
+  color: var(--muted-4);
+}
+.repo-card__row.is-added .plan-card__mark {
+  color: var(--banzhuan-led);
+}
+.repo-card__row.is-untracked .plan-card__mark {
+  color: var(--text-4);
+}
+.repo-card__row.is-conflict .plan-card__mark {
+  color: var(--danger);
+}
+/* One line per path, ellipsized — a path is an address, not the content
+   (the hover title carries it whole). A button where the viewer can open
+   it (ADR 0050), a span where it cannot; same look either way. */
+.repo-card__path {
+  min-width: 0;
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+}
+button.repo-card__path {
+  cursor: pointer;
+}
+button.repo-card__path:hover {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.repo-card__more,
+.repo-card__scope {
+  margin: 0;
+  font-size: var(--type-caption);
+  color: var(--muted-4);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* A row for a path OUTSIDE a subfolder workspace (ADR 0058 amendment):
+   stated, spelled with ../, not openable — quieter than its siblings. */
+.repo-card__row.is-outside .repo-card__path {
+  color: var(--muted-4);
+}
+/* The recent commits (ADR 0058 §5.4): a small section label, then rows
+   with the abbreviated id as the mark and the subject as the commit tab's
+   opener (ADR 0059) — the same row grammar as the dirty list, capped a
+   little shorter so both lists fit the card. The label's right end opens
+   the full history (ADR 0059 §6). */
+.repo-card__section {
+  margin: 4px 0 0;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: var(--type-micro);
+  letter-spacing: 0.02em;
+  color: var(--muted-4);
+}
+.repo-card__all {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  background: none;
+  border: 0;
+  padding: 1px 4px;
+  margin-right: -4px;
+  border-radius: 6px;
+  font: inherit;
+  letter-spacing: inherit;
+  color: var(--muted-4);
+  cursor: pointer;
+  transition:
+    color var(--dur-fast) var(--ease-standard),
+    background-color var(--dur-fast) var(--ease-standard);
+}
+.repo-card__all:hover,
+.repo-card__all:focus-visible {
+  color: var(--ink);
+  background: var(--ink-a13);
+}
+.repo-card__all svg {
+  transition: transform var(--dur-base) var(--ease-standard);
+}
+.repo-card__all:hover svg {
+  transform: translateX(1px);
+}
+.repo-card .repo-card__log {
+  max-height: 126px; /* 118 of rows and the ring's 4px above and below */
+}
+.repo-card__log-row .plan-card__mark.repo-card__sha {
+  min-width: 0;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.repo-card__subject {
+  font-size: var(--type-caption);
+  color: var(--muted-2);
+}
+/* Not on the upstream yet (ADR 0058 §5.6): the header's ↑n says how many,
+   the mark says which. The LED tint, so it reads with the count above. */
+.repo-card__unpushed {
+  flex: none;
+  font-size: var(--type-micro);
+  line-height: 1;
+  color: var(--banzhuan-led);
+  opacity: 0.85;
+}
+/* ── The card's motion (ADR 0058 §5.7) ────────────────────────────────────
+   Change and touch move; facts do not pulse (the 2026-07-27 rule). A row
+   under the pointer lifts as the record's own glass pill; a row that
+   arrives eases in where it sits, a row that leaves eases out where it was
+   — the list's height follows the row, so nothing below it jumps. The
+   header's count, the branch and ↑↓ swap in place (SwapText). Lengths
+   match REPO_ROW_ENTER_MS / REPO_ROW_LEAVE_MS in RepoCard.tsx. */
+/* The pill bleeds 6px into the card's padding on both sides. The LIST
+   carries the negative margin and the ROW the matching padding — a row
+   with its own negative margin overflows the scroll container sideways,
+   and `overflow-y: auto` then paints a horizontal bar under every list
+   (seen in the built app, 2026-09-07). Above and below, the same trade for
+   the focus ring: the list clips, so it reaches 4px past its first and last
+   rows and takes the 4px back in its margin, and a row's ring (2px at a 2px
+   offset) is drawn whole; the rows do not move (slice 7). */
+.repo-card .plan-card__list {
+  margin: -2px -6px -4px;
+  padding-block: 4px;
+}
+.repo-card__row {
+  position: relative;
+  border-radius: 6px;
+  padding: 1px 6px;
+  transition:
+    background-color var(--dur-fast) var(--ease-standard),
+    color var(--dur-base) var(--ease-standard);
+}
+.repo-card__row:has(> button:hover),
+.repo-card__row:has(> button:focus-visible) {
+  background: var(--ink-a13);
+}
+.repo-card__row:has(> button:active) {
+  background: var(--ink-a22);
+  transition-duration: var(--dur-instant);
+}
+.repo-card__row:has(> button:hover) .plan-card__mark,
+.repo-card__row:has(> button:hover) .repo-card__path {
+  color: var(--ink);
+}
+button.repo-card__path:hover {
+  text-decoration: none;
+}
+button.repo-card__path,
+.repo-card__row .plan-card__mark {
+  transition: color var(--dur-fast) var(--ease-standard);
+}
+/* Row entrance / exit, shared by every card in the family (repository,
+   trace — card-motion.ts). The height animates to and from `auto`
+   (`interpolate-size`, Chromium 129+): a row that wraps to two lines opens
+   to its own height, not to a guessed cap. The list gap (--card-row-gap,
+   7px unless the list says otherwise) collapses with the row (the negative
+   margin) so the rows below settle without a jump;
+   opacity leads the exit so the row is gone before its space closes. A
+   trace segment moves as one row, its steps and live pane with it. */
+.plan-card__row.is-entering,
+.plan-card__row.is-leaving,
+.trace-card__segment.is-entering,
+.trace-card__segment.is-leaving,
+.trace-card__steer.is-entering,
+.trace-card__steer.is-leaving {
+  interpolate-size: allow-keywords;
+  overflow: hidden;
+}
+.plan-card__row.is-entering,
+.trace-card__segment.is-entering,
+.trace-card__steer.is-entering {
+  animation: card-row-in var(--dur-slow) var(--ease-out) both;
+}
+.plan-card__row.is-leaving,
+.trace-card__segment.is-leaving,
+.trace-card__steer.is-leaving {
+  animation: card-row-out var(--dur-base) var(--ease-in) both;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .plan-card__row.is-entering,
+  .plan-card__row.is-leaving,
+  .trace-card__segment.is-entering,
+  .trace-card__segment.is-leaving,
+  .trace-card__steer.is-entering,
+  .trace-card__steer.is-leaving {
+    animation: none;
+  }
+  .plan-card__row.is-leaving,
+  .trace-card__segment.is-leaving,
+  .trace-card__steer.is-leaving {
+    display: none;
+  }
+  .repo-card__all svg {
+    transition: none;
+  }
+}
+.trace-card__note.is-fail {
+  color: var(--danger);
+}
+@media (prefers-reduced-motion: reduce) {
+  .plan-card,
+  .plan-card__list {
+    transition: none;
+  }
+  .trace-ticker__line {
+    animation: none;
+  }
+  .trace-node__slot,
+  .trace-node__dot {
+    transition: none;
+  }
+  .plan-card__row {
+    animation: none;
+  }
+}
+/* ── 板砖 device-card states ──────────────────────────────────────── */
+/* Smooth color cross-fades between states: the state COLOR lives in a
+   static, SAME-SHAPE `filter` (drop-shadow + brightness + saturate) so
+   `transition: filter` interpolates it between states; the breathe PULSE
+   animates ONLY opacity/scale (devPulse) and never touches `filter`, so the
+   colored halo persists and eases instead of snapping when the state swaps
+   (CSS can't transition between two different keyframe animations — that was
+   the abruptness). idle = a transparent halo, so idle↔working↔waiting fade.
+   The spill carries a secondary recolored aura under the blur. Error/success
+   are one-shot flashes whose held final filter shares the same shape, so the
+   settle back to idle also fades. */
+.agent-ring {
+  transition: filter 0.5s ease;
+}
+/* steady states: static colored halo + opacity/scale pulse (no filter anim)
+   Slice 5: the fine working states (reading / writing / runningCommand /
+   verifying) SHARE the delegated blue halo — the split is in the label
+   (device.state.*), not a new palette. Grouped selectors keep the visuals
+   from regressing to no-halo now that useDeviceState produces them. */
+.agent-ring.is-idle,
+.agent-ring.is-delegated,
+.agent-ring.is-reading,
+.agent-ring.is-writing,
+.agent-ring.is-runningCommand,
+.agent-ring.is-verifying,
+.agent-ring.is-waitingApproval {
+  animation: devPulse var(--agent-breathe-duration) ease-in-out infinite;
+}
+.agent-ring.is-idle {
+  filter: drop-shadow(0 0 0 rgba(90, 165, 255, 0)) brightness(1) saturate(1);
+}
+.agent-ring.is-delegated,
+.agent-ring.is-reading,
+.agent-ring.is-writing,
+.agent-ring.is-runningCommand,
+.agent-ring.is-verifying {
+  filter: drop-shadow(0 0 8px rgba(95, 170, 255, 0.92)) brightness(1.12)
+    saturate(1.15);
+  animation-duration: 1.3s;
+}
+.agent-ring.is-waitingApproval {
+  filter: drop-shadow(0 0 8px rgba(255, 200, 105, 0.95)) brightness(1.05)
+    saturate(1.2);
+  animation-duration: 1.9s;
+}
+/* spill auras (gradient recolor; idle = the base blue spill) */
+.agent-spill.is-delegated,
+.agent-spill.is-reading,
+.agent-spill.is-writing,
+.agent-spill.is-runningCommand,
+.agent-spill.is-verifying {
+  animation: spillBreathe 1.3s ease-in-out infinite;
+}
+.agent-spill.is-waitingApproval {
+  background:
+    radial-gradient(
+      ellipse 30% 30% at 50% 38%,
+      rgba(255, 236, 175, 0.8) 0%,
+      rgba(255, 205, 110, 0.55) 45%,
+      rgba(255, 190, 80, 0) 80%
+    ),
+    radial-gradient(
+      ellipse 54% 60% at 50% 42%,
+      rgba(255, 200, 110, 0.5) 0%,
+      rgba(255, 185, 80, 0.22) 55%,
+      rgba(255, 185, 80, 0) 88%
+    );
+  animation: spillBreathe 1.9s ease-in-out infinite;
+}
+.agent-spill.is-failed {
+  background:
+    radial-gradient(
+      ellipse 30% 30% at 50% 38%,
+      rgba(255, 150, 140, 0.82) 0%,
+      rgba(245, 90, 85, 0.55) 45%,
+      rgba(235, 70, 70, 0) 80%
+    ),
+    radial-gradient(
+      ellipse 54% 60% at 50% 42%,
+      rgba(245, 100, 95, 0.5) 0%,
+      rgba(235, 75, 75, 0.22) 55%,
+      rgba(235, 75, 75, 0) 88%
+    );
+}
+.agent-spill.is-succeeded {
+  background:
+    radial-gradient(
+      ellipse 30% 30% at 50% 38%,
+      rgba(170, 255, 195, 0.82) 0%,
+      rgba(95, 235, 150, 0.55) 45%,
+      rgba(70, 220, 130, 0) 80%
+    ),
+    radial-gradient(
+      ellipse 54% 60% at 50% 42%,
+      rgba(110, 235, 160, 0.5) 0%,
+      rgba(90, 220, 140, 0.22) 55%,
+      rgba(90, 220, 140, 0) 88%
+    );
+}
+/* error: red double-flash → steady dim red (forwards); idle then fades it out */
+.agent-ring.is-failed {
+  filter: drop-shadow(0 0 6px rgba(255, 95, 85, 0.85)) brightness(0.97)
+    saturate(1.3);
+  animation: devError 1.6s ease-out forwards;
+}
+/* success: bright green flash, then HOLDS green a beat (longer-lived) before
+   idle fades it. Pairs with SUCCESS_FLASH_MS (1800) in useDeviceState. */
+.agent-ring.is-succeeded {
+  filter: drop-shadow(0 0 8px rgba(115, 240, 165, 0.9)) brightness(1.08)
+    saturate(1.2);
+  animation: devSuccess 1.5s ease-out;
+}
+/* Aura slice additions — the WebGL aura fills the dotted ring.
+   (The legacy .waveform bar-meter and .speech-menu rules were removed
+   from the lifted UX_v5 reference block above when the aura replaced them.) */
+/* The aura fills the ring (canvas) with a static graphite-glass fallback behind
+   it when WebGL is unavailable (AuraVisual sets data-fallback). */
+.aura-frame {
+  position: absolute;
+  inset: 0;
+  isolation: isolate;
+}
+.aura-canvas,
+.aura-fallback {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.aura-canvas {
+  z-index: 1;
+}
+.aura-fallback {
+  z-index: 0;
+  display: none;
+  /* Static stand-in for the tide wave: a soft line hugging the composer's
+     bottom edge. */
+  background: radial-gradient(
+    ellipse 55% 14% at 50% 92%,
+    color-mix(in srgb, var(--aura-color) 45%, transparent) 0%,
+    color-mix(in srgb, var(--aura-color) 16%, transparent) 48%,
+    transparent 74%
+  );
+}
+.aura-canvas[data-fallback="true"] + .aura-fallback {
+  display: block;
+}
+.utility-rail {
+  transition:
+    transform var(--dur-morph) var(--ease-signature),
+    opacity 360ms var(--ease-standard);
+}
+.workspace-body.is-resizing .utility-rail {
+  transition: none;
+}
+.app.is-disconnected .utility-rail {
+  /* A PIXEL distance, not a percentage: 130% resolved against the rail's
+     own box, and that box rode the collapsing track — a %-translate times
+     a shrinking width is a hump, not a slide (2026-09-02; the viewer rule
+     below has the full account). Same 1.3 × rail width as before. */
+  transform: translateX(calc(var(--rail-w) * 1.3));
+  opacity: 0;
+  pointer-events: none;
+  /* Once the fade completes (400ms delay + 360ms) the rail is invisible but
+     its subtree still re-laid-out EVERY FRAME of the 400–1200ms grid-column
+     collapse (and kept costing in the steady disconnected state). Skip its
+     contents from 780ms — the allow-discrete delayed flip keeps the cards
+     rendered through their visible slide-out (verified through the real
+     delete→disconnect flow: computed CV holds `visible` until exactly
+     +780ms). Longhands keep allow-discrete scoped per-property next to the
+     var()-based entries. Removing the class reverts to the base transition
+     list (no content-visibility entry), so on reconnect the contents lay
+     out again INSTANTLY, before the slide-in. */
+  content-visibility: hidden;
+  transition-property: transform, opacity, content-visibility;
+  transition-duration: var(--dur-morph), 360ms, 0s;
+  transition-timing-function:
+    var(--ease-signature), var(--ease-standard), linear;
+  transition-delay:
+    calc(var(--dur-morph) / 2), calc(var(--dur-morph) / 2), 780ms;
+  transition-behavior: normal, normal, allow-discrete;
+}
+@media (prefers-reduced-motion: reduce) {
+  .utility-rail {
+    transition: none;
+  }
+}
+/* ── File viewer (ADR 0050): the rail parks behind the docked panel ──────
+   The disconnect choreography, reused for viewer-open: content translates
+   right + fades, and content-visibility flips once the fade lands so the
+   parked subtree stops costing layout/paint — the WebGL loops are gated in
+   JS on the same signal (useRailParked). Closing reverts to the base
+   transition list: contents lay out again instantly, before the slide-in,
+   exactly like reconnect.
+
+   2026-09-02 (owner: on every toggle the device card "bounced" left-right
+   and its PNG sat in the middle of a half-width card, then drifted to the
+   card's true middle as the card widened). Two causes, traced by seeking
+   the transitions frame by frame: translateX(130%) resolved against the
+   rail's OWN box, which rode the collapsing 338px→0 track — 130% × a
+   shrinking width is a hump, and the card's place-items:center re-centred
+   the device in each frame's sliver. The rail was pinned at --rail-w (see
+   .utility-rail) and the translate added --viewer-w to cancel the slot's
+   own drift — which held only while the two moved in lockstep.
+
+   2026-09-11 (owner: on close the cards "suddenly appear in the middle of
+   the empty space", get "pushed to the edge of the app", then "jump back";
+   most often after a width drag or with several tabs open). The transform
+   runs on the COMPOSITOR thread; the grid-template-columns slide that
+   moved the rail's slot runs on the MAIN thread. A busy main thread at
+   close — the record re-wrapping to a wider column every frame, the tabs'
+   views unmounting — lets the rail finish its slide over a FROZEN slot,
+   and when layout catches up the slot drags the rail to the edge and it
+   snaps back (reproduced with a 350ms stall: screencast frames 437/660/803
+   are the owner's three pictures). No compensation term can hold two
+   threads in step, so the rail LEAVES the grid for both slides: absolute
+   on its rest geometry (the padding tokens — the same box as its track),
+   translated a constant 777px (2.3 × --rail-w, the disconnect slide's
+   338 + 1.3 × 338) with no --viewer-w term, because the slot no longer
+   moves under it. The shell holds `viewer-closing` for the close slide's
+   length (the grid's own transitionend), and only then does the rail
+   become the track item again — at the same place and width. Under any
+   stall the rail now arrives at its rest and waits for the conversation.
+   The transform starts WITH the track (delay 0); the fade keeps its 120ms
+   stagger. */
+.workspace-body.viewer-docked .utility-rail,
+.workspace-body.viewer-closing .utility-rail {
+  position: absolute;
+  /* An absolute grid child's containing block is the grid AREA its
+     placement names; auto names the padding box, which the offsets below
+     are written against. */
+  grid-column: auto;
+  top: var(--body-pad-top);
+  right: var(--body-pad-right);
+  bottom: var(--body-pad-bottom);
+}
+.workspace-body.viewer-docked .utility-rail {
+  transform: translateX(calc(var(--rail-w) * 2.3));
+  opacity: 0;
+  pointer-events: none;
+  content-visibility: hidden;
+  transition-property: transform, opacity, content-visibility;
+  transition-duration: var(--dur-morph), 360ms, 0s;
+  transition-timing-function:
+    var(--ease-signature), var(--ease-standard), linear;
+  transition-delay: 0s, 120ms, var(--dur-slower);
+  transition-behavior: normal, normal, allow-discrete;
+}
+.app.is-launch-static .utility-rail {
+  transition: none;
+}
+/* ── Ambience pause while the window is hidden (2026-07-11) ─────────────
+   Close-to-tray keeps the app alive for hours, and Chromium's background
+   throttling suspends rAF/timers but NOT compositor-driven CSS animations —
+   the device aura (blurred radial gradients) and ring (filter keyframes)
+   kept the GPU warm from the tray. `is-window-hidden` (App.tsx ←
+   useWindowHidden ← visibilitychange) pauses every INFINITE loop;
+   play-state freezes mid-frame and resumes exactly there, so nothing pops
+   when the window returns. One-shot entrances/exits and turn-driven state
+   classes are deliberately untouched. Placed last so these outrank the
+   equal-or-lower-specificity `animation:` shorthands above. */
+.app.is-window-hidden .agent-spill,
+.app.is-window-hidden .agent-ring {
+  animation-play-state: paused;
+}
+.app.is-window-snap .utility-rail {
+  opacity: 0;
+  transition: none;
+}
+@keyframes ringBreathe {
+  0%,
+  100% {
+    opacity: 0.93;
+    transform: translate(-50%, -50%) scale(0.997);
+    filter: brightness(0.98) saturate(1.03);
+  }
+  50% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.012);
+    filter: brightness(1.1) saturate(1.12);
+  }
+}
+@keyframes spillBreathe {
+  0%,
+  100% {
+    opacity: 0.5;
+    transform: translate(-50%, -45%) scale(0.992);
+  }
+  50% {
+    opacity: 0.66;
+    transform: translate(-50%, -45%) scale(1.012);
+  }
+}
+@keyframes cardMenuIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes cardMenuOut {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.97);
+  }
+}
+@keyframes trace-ticker-rise {
+  from {
+    opacity: 0.2;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes card-row-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+    height: 0;
+    margin-top: calc(-1 * var(--card-row-gap, 8px));
+  }
+  60% {
+    height: auto;
+    margin-top: 0;
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    height: auto;
+    margin-top: 0;
+  }
+}
+@keyframes card-row-out {
+  from {
+    opacity: 1;
+    transform: none;
+    height: auto;
+    margin-top: 0;
+  }
+  40% {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-3px);
+    height: 0;
+    margin-top: calc(-1 * var(--card-row-gap, 8px));
+  }
+}
+@keyframes devPulse {
+  0%,
+  100% {
+    opacity: 0.93;
+    transform: translate(-50%, -50%) scale(0.997);
+  }
+  50% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.012);
+  }
+}
+@keyframes devError {
+  0% {
+    filter: drop-shadow(0 0 10px rgba(255, 90, 80, 1)) brightness(1.12)
+      saturate(1.4);
+  }
+  12% {
+    filter: drop-shadow(0 0 3px rgba(255, 90, 80, 0.4)) brightness(0.82)
+      saturate(1.2);
+  }
+  24% {
+    filter: drop-shadow(0 0 10px rgba(255, 90, 80, 1)) brightness(1.12)
+      saturate(1.4);
+  }
+  38% {
+    filter: drop-shadow(0 0 3px rgba(255, 90, 80, 0.4)) brightness(0.82)
+      saturate(1.2);
+  }
+  100% {
+    filter: drop-shadow(0 0 6px rgba(255, 95, 85, 0.85)) brightness(0.97)
+      saturate(1.3);
+  }
+}
+@keyframes devSuccess {
+  0% {
+    filter: drop-shadow(0 0 4px rgba(115, 240, 165, 0.45)) brightness(0.96)
+      saturate(1.1);
+  }
+  22% {
+    filter: drop-shadow(0 0 13px rgba(150, 255, 190, 1)) brightness(1.2)
+      saturate(1.3);
+  }
+  60% {
+    filter: drop-shadow(0 0 9px rgba(120, 245, 170, 0.92)) brightness(1.12)
+      saturate(1.25);
+  }
+  100% {
+    filter: drop-shadow(0 0 8px rgba(115, 240, 165, 0.9)) brightness(1.08)
+      saturate(1.2);
+  }
+}

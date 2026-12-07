@@ -175,7 +175,7 @@ const DEFAULT_FROST_WIDTH = 168;
 const DEFAULT_FROST_QUALITY = 0.8;
 const DEFAULT_SUPERSAMPLE = 2;
 const DEFAULT_SAMPLES = 4;
-/** `.agent-shadow`'s opacity in reference-ux.css. */
+/** `.agent-shadow`'s opacity in surfaces/rail.css. */
 const DEFAULT_SHADOW_OPACITY = 0.85;
 /** How far past the device's sides the contact shadow fades, as a
  *  fraction of the box's width. */

@@ -19,9 +19,8 @@
    - night is designed, not inverted: its own surfaces, buttons that turn
      pale (a charcoal button would vanish), royal lifted to its light steps.
 
-   reference-ux.css still uses its older names (--ink, --muted-2,
-   --glass-a62 …); they are aliases of the roles below, at the top of that
-   sheet. Later slices move rules onto the roles and retire the aliases. */
+   The surfaces still use older names (--ink, --muted-2, --glass-a62 …);
+   they are aliases of the roles below, in aliases.css. Later slices move rules onto the roles and retire the aliases. */
 
 :root {
   /* ── Primitives ───────────────────────────────────────────────────── */
@@ -430,8 +429,8 @@
 
 /* ── Reduced transparency (slice 7) ──────────────────────────────────────
    When the system asks for less transparency, nothing blurs what lies behind
-   it and the sidebar is solid. reference-ux.css turns its glass aliases solid
-   in the same query; hairlines, washes and the modal scrim (a dim, not a
+   it and the sidebar is solid. aliases.css turns its glass aliases solid in
+   the same query; hairlines, washes and the modal scrim (a dim, not a
    material) stay as they are. */
 @media (prefers-reduced-transparency: reduce) {
   :root,

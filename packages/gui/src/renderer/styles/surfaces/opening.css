@@ -1,0 +1,192 @@
+/* The opening and the connect station. */
+
+.opening-ascii {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  opacity: 1;
+  /* Near-white frosted background matching the main panel (var(--shell)) — NOT
+     transparent: the workbench is hidden during the splash, so a transparent
+     overlay would frost the cyan body gradient and the ASCII would play on blue.
+     Matching --shell keeps the splash on-brand (close to white) and makes the
+     splash→panel hand-off seamless (same surface). (user 2026-06-20)
+     Theme-aware since the night-mode bugfix (2026-07-13): the ASCII canvas
+     picks light-ink glyphs + a dark veil when <html data-theme="dark"> —
+     stamped BEFORE React by the index.html localStorage hint — so var(--shell)
+     is safe to flip here again.
+     By day the canvas draws no veil over it (ADR 0089 slice 6, the opening;
+     owner 2026-12-04): this frost over the body's gradient IS the day
+     opening's background — the app's own, the same tones as the connect
+     screen — where a white veil had flashed above the window's colour. */
+  background: var(--shell);
+  backdrop-filter: var(--blur-thick);
+}
+.opening-ascii.is-out {
+  opacity: 0;
+  transition: opacity 700ms ease-in-out;
+}
+/* The canvas's box: the component creates the canvas itself (a canvas handed
+   to the draw worker cannot be reused), so it needs a parent that fills the
+   overlay. */
+.opening-ascii-stage {
+  position: absolute;
+  inset: 0;
+}
+.opening-ascii-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+/* ── Connect-station button (disconnected centre target; spec 2026-06-16) ── */
+.connect-station-wrap {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  animation: connectIn var(--dur-base) var(--ease-out) both;
+}
+.app.is-launch-static .connect-station-wrap {
+  animation: none;
+}
+/* Post-morph hand-off: the flying clone already played the entrance, so the
+   static button appears in place with no `connectIn` (suppresses the settle
+   dip). The exit `is-leaving` still wins (it comes after / overrides). */
+.connect-station-wrap.is-instant {
+  animation: none;
+}
+.connect-station-wrap.is-leaving {
+  animation: connectOut var(--dur-fast) var(--ease-in) both;
+  pointer-events: none;
+}
+.connect-station {
+  pointer-events: auto;
+  width: 240px;
+  height: 56px;
+  border: 0;
+  /* EXPLICIT centering, mirrored 1:1 by .connect-morph-clone-label: the UA
+     button defaults (padding 1px 6px + inline centering) put the label a
+     sub-pixel off the clone's grid centering, so the text hopped ~1px at
+     the morph hand-off (user 2026-07-06). Same grid, same line-height on
+     both sides → the glyphs land on identical coordinates. */
+  padding: 0;
+  display: grid;
+  place-items: center;
+  line-height: 20px;
+  border-radius: 28px;
+  background: var(--action);
+  color: var(--on-action);
+  /* Buttons do NOT inherit font-family: the UA's Arial gives the label's
+     CJK run different ascent/descent than the clone's body font — a
+     1px vertical baseline hop at hand-off even with identical centering. */
+  font-family: inherit;
+  font-size: var(--type-reading);
+  cursor: pointer;
+  box-shadow: var(--shadow-3);
+  transition:
+    transform var(--dur-fast) var(--ease-standard),
+    box-shadow var(--dur-fast) var(--ease-standard);
+}
+.connect-station:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 16px 40px color-mix(in srgb, var(--shade) 22%, transparent);
+}
+/* Press-down (post-test 2026-06-17): a quick downward push on click. After
+   `:hover` in source order so it overrides the lift while held. */
+.connect-station:active {
+  transform: translateY(1px);
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--shade) 18%, transparent);
+  transition:
+    transform var(--dur-instant) var(--ease-standard),
+    box-shadow var(--dur-instant) var(--ease-standard);
+}
+/* Text shimmer (user 2026-06-17): the settled button is the ONLY place the
+   bright sweep lives. Its dim stops (0.55) match the rising clone label's flat
+   0.55 fill (see `.connect-morph-clone-label`), so the text holds a constant
+   dimmed weight from rise to settle; the moving highlight simply APPEARS here
+   once the button lands. */
+.connect-station-label {
+  font-weight: 500;
+  letter-spacing: 0.5px;
+  /* A SINGLE highlight (no-repeat) over a 0.55 dim base. background-size is 300%
+     so the image always fully covers the text for background-position 0%→100%
+     (no transparent gaps), while leaving room for one bright band to travel from
+     off-left to off-right. Because the band is non-repeating, the sweep always
+     begins cleanly at the first character on each fresh mount — no tiled/phase
+     "resumed from a recorded position" artifact (user 2026-06-17). */
+  background: linear-gradient(
+    100deg,
+    var(--connect-dim) 0%,
+    var(--connect-dim) 42%,
+    var(--highlight) 50%,
+    var(--connect-dim) 58%,
+    var(--connect-dim) 100%
+  );
+  background-size: 300% 100%;
+  background-repeat: no-repeat;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: connectShimmer var(--loop-breathe) ease-in-out infinite;
+}
+/* A create that failed (audit BL20). Under the button, in the wrap's flow —
+   the button keeps its size and position, so the notice reads as an answer to
+   the click rather than a layout jump. */
+.connect-station-error {
+  margin: 14px 0 0;
+  text-align: center;
+  font-size: var(--type-caption);
+  color: var(--danger);
+}
+@media (prefers-reduced-motion: reduce) {
+  .connect-station-label {
+    animation: none;
+    -webkit-text-fill-color: var(--ink-inverse);
+  }
+  .connect-station:hover,
+  .connect-station:active {
+    transform: none;
+  }
+  .connect-station-wrap,
+  .connect-station-wrap.is-instant,
+  .connect-station-wrap.is-leaving {
+    animation: none;
+  }
+}
+.app.is-window-hidden .connect-station-label {
+  animation-play-state: paused;
+}
+@keyframes connectIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes connectOut {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+@keyframes connectShimmer {
+  /* 100% → bright off the LEFT (text uniformly dim; matches the rising clone);
+     0% → bright off the RIGHT. So the highlight enters at the 1st character and
+     sweeps to the last, then holds off-right as a gap before repeating. */
+  0% {
+    background-position: 100% 0;
+  }
+  55% {
+    background-position: 0% 0;
+  }
+  100% {
+    background-position: 0% 0;
+  }
+}

@@ -104,7 +104,7 @@ export function DeviceGlow(props: DeviceGlowProps): JSX.Element {
     // opening's run is this card's time to start; the art shows unlit until.
     const setUp = (): (() => void) | undefined => {
       // Premultiplied, additive: the fragment IS light, and the canvas
-      // composites with plus-lighter (reference-ux.css).
+      // composites with plus-lighter (surfaces/rail.css).
       const gl = canvas.getContext("webgl", {
         alpha: true,
         antialias: true,

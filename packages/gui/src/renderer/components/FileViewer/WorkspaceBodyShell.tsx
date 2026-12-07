@@ -11,7 +11,7 @@ import { FileViewerPanel } from "./FileViewerPanel.js";
 import { useFileViewerState } from "./file-viewer-context.js";
 
 /** The docked slides' length — MUST match `--dur-morph` in
- *  reference-ux.css (the grid-template-columns transition the slides ride).
+ *  tokens.css (the grid-template-columns transition the slides ride).
  *  The `viewer-opening` / `viewer-closing` holds end on that transition's
  *  own end event; the timer floor below covers the cases that fire none
  *  (reduced motion runs no transition; a divider drag mid-slide cancels

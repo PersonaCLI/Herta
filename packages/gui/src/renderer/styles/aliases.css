@@ -1,0 +1,222 @@
+/* Today's colour names as aliases of the roles in tokens.css (ADR 0089
+   slice 1): by day, at night and under reduced transparency, and the aura's
+   palette. Layer: tokens. */
+
+:root {
+  /* Colour (ADR 0089): every colour name below is an alias of a role in
+     tokens.css, which sets each role for day and night. The night block
+     after this one keeps only what differs by more than the role. */
+  --ink: var(--text-1);
+  --banzhuan-led: var(--live);
+  /* Who steered 板砖 (ADR 0085 amendment 2026-11-04): the Trailblazer gold,
+     Herta violet — the ring of their avatar on a steer row. Kept by ADR
+     0089 as the one non-palette pair: two small rings, never an area. */
+  --muted: var(--text-4);
+  --hairline: color-mix(in srgb, var(--tint) 9%, transparent);
+  --hairline-strong: color-mix(in srgb, var(--tint) 15%, transparent);
+  --shell: color-mix(in srgb, var(--surface-shell) 60%, transparent);
+  --panel: color-mix(in srgb, var(--surface-raised) 80%, transparent);
+  --panel-solid: var(--surface-solid);
+  --soft-gray: color-mix(in srgb, var(--surface-own) 62%, transparent);
+  --message: var(--surface-sunken);
+  --speech-card-bg: color-mix(in srgb, var(--surface-card) 86%, transparent);
+  --speech-border: color-mix(in srgb, var(--tint) 9%, transparent);
+  --speech-shadow: color-mix(in srgb, var(--shade) 10%, transparent);
+  --speech-ring: color-mix(in srgb, var(--mark-2) 34%, transparent);
+  --speech-wave-main: color-mix(in srgb, var(--text-2) 50%, transparent);
+  --speech-wave-soft: color-mix(in srgb, var(--text-4) 34%, transparent);
+  --speech-menu: color-mix(in srgb, var(--tint) 42%, transparent);
+  --agent-ring-opacity: 0.98;
+  --agent-breathe-duration: 2.8s;
+  /* ── Theme tokens: aliases of tokens.css's roles (ADR 0089) ──────────── */
+  /* The backdrop (tokens.css --canvas-*). */
+  --app-bg: var(--canvas-fill);
+  --app-bg-bloom: var(--canvas-bloom);
+  /* Marks: royal, small only. --accent was once only a var() fallback (#2f7d92). */
+  --accent: var(--mark);
+  --accent-blue: var(--mark-2);
+  /* Ink ladder — text tiers, darkest to faintest. */
+  --ink-2: var(--text-2); /* headings, section labels, icons */
+  --ink-3: var(--text-2); /* emphasized body text */
+  --ink-strong: var(--text-1); /* approval title ink */
+  --muted-strong: var(--text-3); /* step text, shimmer base */
+  --muted-slate: var(--text-3); /* approval body text */
+  --muted-deep: var(--text-4); /* secondary labels */
+  --muted-2: var(--text-4); /* tertiary labels */
+  --muted-3: var(--text-4); /* timestamps, activity labels */
+  --muted-4: var(
+    --text-4
+  ); /* meta words: counts, SHAs, dates (text-5 until slice 7) */
+  --muted-faint: var(
+    --text-6
+  ); /* separators, disabled, a shimmer's highlight: never a word */
+  --ink-inverse: var(--on-action); /* text on ink/accent surfaces */
+  --surface-pop: var(--surface-raised); /* solid white popover/knob surfaces */
+  /* Ink at alpha — hairlines, washes, scrims (flip with the ink). */
+  --ink-a05: color-mix(in srgb, var(--tint) 5%, transparent);
+  --ink-a06: color-mix(in srgb, var(--tint) 6%, transparent);
+  --ink-a09: color-mix(in srgb, var(--tint) 9%, transparent);
+  --ink-a10: color-mix(in srgb, var(--tint) 10%, transparent);
+  --ink-a13: color-mix(in srgb, var(--tint) 13%, transparent);
+  --ink-a14: color-mix(in srgb, var(--tint) 14%, transparent);
+  --ink-a22: color-mix(in srgb, var(--tint) 22%, transparent);
+  --ink-a72: color-mix(in srgb, var(--tint) 72%, transparent);
+  /* White glass at alpha — frosted surfaces and highlights. */
+  --glass-a50: color-mix(in srgb, var(--glass) 50%, transparent);
+  --glass-a55: color-mix(in srgb, var(--glass) 55%, transparent);
+  --glass-a60: color-mix(in srgb, var(--glass) 60%, transparent);
+  --glass-a62: color-mix(in srgb, var(--glass) 62%, transparent);
+  --glass-a72: color-mix(in srgb, var(--glass) 72%, transparent);
+  --glass-a78: color-mix(in srgb, var(--glass) 78%, transparent);
+  --glass-a82: color-mix(in srgb, var(--glass) 82%, transparent);
+  /* Elevation + focus. */
+  --shadow-pop: color-mix(
+    in srgb,
+    var(--shade) 18%,
+    transparent
+  ); /* floating cards/popovers */
+  /* ── Component surfaces ────────────────────────────────────────────── */
+  --sidebar-bg: var(--surface-sidebar);
+  --pill-bg: color-mix(
+    in srgb,
+    var(--surface-raised) 92%,
+    transparent
+  ); /* floating pills (jump chip) */
+  /* The connect label's resting tone, shared by the rising clone and the
+     settled button (night: 72 %, in the night block). */
+  --connect-dim: var(--glass-a55);
+  --pill-bg-strong: color-mix(in srgb, var(--surface-raised) 99%, transparent);
+  --bubble-user: color-mix(in srgb, var(--surface-own) 94%, transparent);
+  --bubble-herta: color-mix(in srgb, var(--surface-raised) 88%, transparent);
+  --bubble-border: color-mix(in srgb, var(--tint) 10%, transparent);
+  --card-solid: color-mix(
+    in srgb,
+    var(--surface-card) 96%,
+    transparent
+  ); /* approval panel, popovers */
+  --nav-bg: color-mix(
+    in srgb,
+    var(--surface-shell) 92%,
+    transparent
+  ); /* settings nav column */
+  /* Composer surface — shared with .connect-morph-clone, which must start
+     pixel-identical to the composer. Was var(--glass-a62); split out
+     (2026-07-18) so dark can lift the composer off the backdrop without
+     moving the whole glass ladder. */
+  --composer-bg: color-mix(in srgb, var(--surface-raised) 76%, transparent);
+  --strip-bg: color-mix(
+    in srgb,
+    var(--surface-shell) 60%,
+    transparent
+  ); /* code-card head, disclaimer */
+  --track: var(--control-off); /* toggle off-track */
+  --input-border: color-mix(in srgb, var(--tint) 16%, transparent);
+  --input-border-focus: color-mix(in srgb, var(--focus) 55%, transparent);
+  --backdrop: color-mix(
+    in srgb,
+    var(--shade) 16%,
+    transparent
+  ); /* modal scrim */
+  --wash-1: color-mix(
+    in srgb,
+    var(--wash) 5%,
+    transparent
+  ); /* hover washes, lightest→ */
+  --wash-2: color-mix(in srgb, var(--wash) 8.5%, transparent);
+  --wash-3: color-mix(in srgb, var(--wash) 12%, transparent);
+  --label-soft: var(--text-4); /* group labels */
+  --label-soft-2: var(--text-3); /* preview text: on the selected row too */
+  --btn-ink: var(--action); /* the dark primary button */
+  --btn-ink-hover: var(--action-hover);
+  --slate-deep: var(--text-2); /* approval summary text */
+  --wc-ink: var(--text-2); /* window-control glyphs */
+  --accent-deep: var(--mark); /* settings nav active */
+  --mention-ink: var(--mark); /* @板砖 mention text */
+  --ink-a03: color-mix(in srgb, var(--tint) 3%, transparent);
+  --ink-a04: color-mix(in srgb, var(--tint) 4%, transparent);
+  --ink-a07: color-mix(in srgb, var(--tint) 7%, transparent);
+  --ink-a11: color-mix(in srgb, var(--tint) 11%, transparent);
+  --ink-a15: color-mix(in srgb, var(--tint) 15%, transparent);
+  --ink-a35: color-mix(in srgb, var(--tint) 35%, transparent);
+  --ink-a52: color-mix(in srgb, var(--tint) 52%, transparent);
+  --ink-a70: color-mix(in srgb, var(--tint) 70%, transparent);
+  --glass-a34: color-mix(in srgb, var(--glass) 34%, transparent);
+  --glass-a44: color-mix(in srgb, var(--glass) 44%, transparent);
+  /* Motion lives in tokens.css (ADR 0089, slice 3): five durations, four
+     curves, three loops, and styles/motion.ts holds the same numbers for
+     code. What still names its own length does so on purpose — the device
+     card's state rhythms, the morph's own steps and the owner's tuned
+     pieces (each says why beside it); motion.test.ts counts them. */
+  /* The record's LEFT EDGE — where Herta's bubbles and the 系统 /
+     差分协处理器 activity rows both begin. One token because they drifted
+     apart: the bubble carried a 34px gutter from the lifted UX_v5
+     stylesheet, where an avatar sat in it, and the avatar was removed while
+     the gutter stayed (user 2026-07-30 — the two lanes were visibly
+     unaligned). The value is the activity row's: 8px of clearance for the
+     LED's pulse glow, which reaches 7px past the dot and is clipped by
+     .conversation's overflow-x (measured 2026-07-12). */
+  --record-left: 8px;
+}
+/* ── Night (ADR 0089) ─────────────────────────────────────────────────────
+   Night's roles live in tokens.css and turn every alias above. Left here:
+   alphas a dark ground needs higher (the shell, shadows, the modal scrim),
+   the speakers' rings, and the tide's palette. The status palettes (LED,
+   success and error glows, badge tints) are not overridden. */
+:root[data-theme="dark"] {
+  --shell: color-mix(in srgb, var(--surface-shell) 78%, transparent);
+  --speech-shadow: color-mix(in srgb, var(--shade) 40%, transparent);
+  --shadow-pop: color-mix(in srgb, var(--shade) 50%, transparent);
+  --backdrop: color-mix(in srgb, var(--shade) 55%, transparent);
+  /* The aura canvas reads these via getComputedStyle (JS-drawn wave), so
+     each is a plain hex primitive. --aura-base is the glass-sheet base VALUE
+     (0..1 gray) the shader mixes the tint into — the light theme draws dark
+     sheets that darken a light backdrop; dark draws light sheets that lift
+     a dark one. */
+  --aura-color: var(--slate-300);
+  --aura-base: 0.84;
+  /* The tide's prism: blue-grey into royal, no hue beyond the palette. */
+  --aura-prism-a: var(--slate-400);
+  --aura-prism-b: var(--royal-300);
+  /* The connect label's resting tone on the light night button: at 55 %
+     it read 3.5:1; at 72 %, 6.0:1 (ADR 0089 slice 6, the opening). */
+  --connect-dim: var(--glass-a72);
+}
+/* ── Reduced transparency (ADR 0089 slice 7) ─────────────────────────────
+   When the system asks for less transparency every glass surface is solid
+   (tokens.css takes the blur away and makes the sidebar solid). Hairlines,
+   washes and the modal scrim stay: a line or a dim, not a material. */
+@media (prefers-reduced-transparency: reduce) {
+  :root,
+  :root[data-theme="dark"] {
+    --shell: var(--surface-shell);
+    --panel: var(--surface-raised);
+    --soft-gray: var(--surface-own);
+    --speech-card-bg: var(--surface-card);
+    --pill-bg: var(--surface-raised);
+    --pill-bg-strong: var(--surface-raised);
+    --bubble-user: var(--surface-own);
+    --bubble-herta: var(--surface-raised);
+    --card-solid: var(--surface-card);
+    --nav-bg: var(--surface-shell);
+    --composer-bg: var(--surface-raised);
+    --strip-bg: var(--surface-shell);
+    --glass-a34: var(--glass);
+    --glass-a44: var(--glass);
+    --glass-a50: var(--glass);
+    --glass-a55: var(--glass);
+    --glass-a60: var(--glass);
+    --glass-a62: var(--glass);
+    --glass-a72: var(--glass);
+    --glass-a78: var(--glass);
+    --glass-a82: var(--glass);
+  }
+}
+:root {
+  /* Light defaults — mirrored by LIGHT_AURA_PALETTE in aura-gl.ts. */
+  --aura-color: var(--slate-700);
+  --aura-base: 0.16; /* mirrors the shader's original hardcoded sheet gray */
+  --aura-prism-a: var(
+    --slate-600
+  ); /* deep enough to stay ink on the light glass */
+  --aura-prism-b: var(--royal-700);
+}

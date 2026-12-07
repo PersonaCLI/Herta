@@ -29,7 +29,7 @@ describe("App", () => {
 
   // macOS draws its traffic lights inside our frameless window's top-left, over
   // whatever the renderer puts there — and the topbar's first icons sat under
-  // them until .app.is-mac reserved the room (reference-ux.css). Only the
+  // them until .app.is-mac reserved the room (surfaces/shell.css). Only the
   // native screencapture of a mac build showed it; CDP captures web contents
   // without OS chrome, so it stayed invisible to every automated check.
   it("marks the root is-mac on darwin so the topbar clears the traffic lights", () => {

@@ -1,0 +1,1524 @@
+/* The viewer: its tabs, every renderer, the commit, log and record
+   views, code highlighting, the page tab, piece quoting. */
+
+@media (prefers-reduced-motion: reduce) {
+  .file-viewer {
+    transition: none;
+  }
+}
+/* The panel itself: a glass card in the rail cards' family. No
+   backdrop-filter — it MOVES during the slide, and a moving blur
+   re-samples its backdrop every frame (the device-card morph lesson). */
+.file-viewer {
+  position: relative;
+  /* Placed by NAME, as is the rail (grid-column: 2): the rail leaves the
+     grid (position: absolute) while the viewer is docked, and an absolute
+     child takes no cell, so an auto-placed panel slid into the rail's 0px
+     column and collapsed — caught live 2026-09-11. The absolute states
+     below reset the placement to auto so their offsets resolve against
+     the body's padding box, not a track. */
+  grid-column: 3;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--glass-a72);
+  border-radius: 20px;
+  box-shadow:
+    var(--shadow-2),
+    inset 0 1px 0 var(--glass-a72);
+  opacity: 0;
+  transition: opacity 360ms var(--ease-standard);
+}
+/* The panel takes programmatic focus on open (so Escape lands); the
+   focus is functional, not navigational — no ring. */
+.file-viewer:focus,
+.file-viewer:focus-visible {
+  outline: none;
+}
+.workspace-body.viewer-docked .file-viewer {
+  opacity: 1;
+  transition-delay: 180ms;
+}
+/* The open slide moves a FINISHED layout (owner 2026-09-11: the panel was
+   sized by its track on every frame, so the text re-wrapped as the track
+   widened and only settled at the end — Codex lays the panel out at its
+   final width first, then slides it in). While the shell holds
+   `viewer-opening` — exactly the track transition's length — the panel
+   LEAVES the grid: absolute at its final place (the track's area, the
+   overlay sheet's coordinates) and its final width, and it slides in by
+   transform on the track's own clock and curve, so it rides the yielding
+   conversation edge to the pixel. Out of flow on purpose: a grid item
+   with an explicit width feeds that width into the workspace's intrinsic
+   size, the .app 1fr column grows past the window to fit it, the body
+   re-measures wider, the 40% default chases it — measured live as a
+   stuttering slide whose width kept changing. When the hold drops the
+   panel is the track item again, at the same place and width (the
+   track's min() cap keeps ruling the steady state — the three-layer
+   width guarantee is untouched; --viewer-w is already clamped to it). */
+.workspace-body.viewer-opening .file-viewer {
+  position: absolute;
+  grid-column: auto;
+  top: var(--body-pad-top);
+  bottom: var(--body-pad-bottom);
+  right: var(--body-pad-right);
+  width: var(--viewer-w, 480px);
+  animation: fileViewerDockIn var(--dur-morph) var(--ease-signature) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .workspace-body.viewer-opening .file-viewer {
+    animation: none;
+  }
+}
+/* Threshold fallback (ADR 0050): the sheet floats over the right side —
+   nothing reflows, the rail stays live. */
+.workspace-body.viewer-overlay .file-viewer {
+  position: absolute;
+  grid-column: auto;
+  top: var(--body-pad-top);
+  bottom: var(--body-pad-bottom);
+  right: var(--body-pad-right);
+  width: min(var(--viewer-w, 420px), calc(100% - 160px));
+  z-index: 40;
+  opacity: 1;
+  box-shadow: var(--shadow-4);
+  animation: fileViewerSheetIn var(--dur-slow) var(--ease-out) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .workspace-body.viewer-overlay .file-viewer {
+    animation: none;
+  }
+}
+.file-viewer__divider {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 9px;
+  cursor: col-resize;
+  z-index: 3;
+}
+.file-viewer__divider::after {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  border-radius: 999px;
+  background: transparent;
+  transition: background-color var(--dur-fast) var(--ease-standard);
+}
+.file-viewer__divider:hover::after {
+  background: var(--ink-a22);
+}
+.file-viewer__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px 8px 16px;
+  border-bottom: 1px solid var(--hairline);
+  flex: none;
+  min-width: 0;
+}
+/* The tab strip (ADR 0050 v1.5): bounded chips, active one raised on
+   glass; each chip's × closes that file, the header × closes the panel. */
+.file-viewer__tabs {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 4px;
+  overflow: hidden;
+  /* The strip clips, so it reaches 4px past its tabs (into the head's padding
+     and half the gap before the actions) and takes the 4px back in its
+     margin: a tab's focus ring is drawn whole and nothing moves (slice 7). */
+  padding: 4px;
+  margin: -4px;
+}
+.file-viewer__tab {
+  display: inline-flex;
+  align-items: center;
+  /* A short name keeps its width, and six tabs (MAX_VIEWER_TABS) still fit
+     however narrow the panel is. */
+  min-width: min(74px, calc(100% / 6 - 4px));
+  max-width: 180px;
+  border-radius: 10px;
+  padding: 0 2px 0 0;
+  transition: background-color var(--dur-fast) var(--ease-standard);
+}
+/* A run's name is long and starts with what tells it apart: it gives up its
+   width first, so 「Browser」 beside three of them stays a word. */
+.file-viewer__tab.is-run {
+  flex-shrink: 8;
+}
+.file-viewer__tab.is-active {
+  background: var(--glass-a78);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+}
+.file-viewer__tab:not(.is-active):hover {
+  background: var(--ink-a13);
+}
+.file-viewer__tab-name {
+  min-width: 0;
+  /* The tab's cap less the × and the padding, on the name itself. Capped only
+     on the tab, a long name stayed wide in the flex sum and took the width
+     from its short neighbours: 「Browser」 read 「B…」 beside two run tabs. */
+  max-width: 149px;
+  border: 0;
+  background: transparent;
+  padding: 4px 2px 4px 8px;
+  font-size: var(--type-caption);
+  color: var(--muted-slate);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.file-viewer__tab.is-active .file-viewer__tab-name {
+  color: var(--slate-deep);
+  font-weight: 600;
+}
+.file-viewer__tab-x {
+  flex: none;
+  /* Chromium's default button padding (1px 6px) is INSIDE the 18px box,
+     so the 9px glyph sat 6px in, off-centre (owner 2026-09-03). */
+  opacity: 0;
+}
+.file-viewer__tab:hover .file-viewer__tab-x,
+.file-viewer__tab.is-active .file-viewer__tab-x,
+.file-viewer__tab-x:focus-visible {
+  opacity: 1;
+}
+/* The ✕ touches the tab's name, so its ring is drawn inside its own box;
+   outside, it ran into the name's last letter (slice 7). */
+.file-viewer__tab-x:focus-visible {
+  outline-offset: -2px;
+}
+.file-viewer__actions {
+  display: flex;
+  gap: 2px;
+  flex: none;
+}
+.file-viewer__body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.file-viewer__code {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  font-family: var(--font-mono);
+  font-size: var(--type-caption);
+  line-height: var(--leading-code);
+}
+/* House scrollbars, both axes (owner 2026-08-31: the panel showed the OS
+   defaults) — the conversation's pill thumb, plus a transparent corner so
+   the axes' junction doesn't paint a system-grey square. */
+.file-viewer__code::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+.file-viewer__code::-webkit-scrollbar-track {
+  background: transparent;
+}
+.file-viewer__code::-webkit-scrollbar-corner {
+  background: transparent;
+}
+.file-viewer__code::-webkit-scrollbar-thumb {
+  background: var(--ink-a13);
+  border-radius: 999px;
+  border: 3px solid transparent;
+  background-clip: padding-box;
+}
+.file-viewer__code::-webkit-scrollbar-thumb:hover {
+  background: var(--ink-a22);
+  background-clip: padding-box;
+}
+/* The scroll content: gutter + text side by side over one relative box so
+   the cite-anchor band (absolute, full row width) can sit behind both.
+   width:max-content + min-width:100% keeps the band covering the full
+   scrollable row even when long lines scroll horizontally. */
+.file-viewer__code-inner {
+  position: relative;
+  display: flex;
+  width: max-content;
+  min-width: 100%;
+}
+/* Cite anchor (ADR 0050 v1.5): the cited lines' highlight band. */
+.file-viewer__anchor {
+  position: absolute;
+  left: 0;
+  right: 0;
+  background: color-mix(in srgb, var(--mark) 10%, transparent);
+  border-left: 2px solid var(--accent-blue);
+  pointer-events: none;
+}
+.file-viewer__gutter {
+  margin: 0;
+  padding: 10px 8px 20px 14px;
+  text-align: right;
+  color: var(--text-4);
+  user-select: none;
+  flex: none;
+}
+.file-viewer__text {
+  margin: 0;
+  padding: 10px 20px 20px 10px;
+  white-space: pre;
+  color: var(--slate-deep);
+  flex: 1;
+}
+/* The text as blocks of LINES_PER_CHUNK lines (ADR 0068 §13): each block is
+   its own formatting context, so swapping one block's plain text for its
+   tokens lays out that block alone — one `<pre>` of 29K spans laid out at
+   once cost half a second and a one-second frame at the viewer's cap. A
+   block ends without a newline; the block boundary is the line break, so a
+   copied selection crosses it with exactly one. */
+.file-viewer__chunk {
+  display: block;
+}
+.file-viewer__notice {
+  margin: 0;
+  padding: 10px 16px 14px;
+  font-size: var(--type-caption);
+  color: var(--muted-slate);
+}
+/* ── The rich renderers (ADR 0054) ───────────────────────────────────────
+   One scroller class shared by every kind that is not the code layout;
+   the house scrollbar from .file-viewer__code, repeated on it. */
+.file-viewer__scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.file-viewer__scroll::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+.file-viewer__scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.file-viewer__scroll::-webkit-scrollbar-corner {
+  background: transparent;
+}
+.file-viewer__scroll::-webkit-scrollbar-thumb {
+  background: var(--ink-a13);
+  border-radius: 999px;
+  border: 3px solid transparent;
+  background-clip: padding-box;
+}
+.file-viewer__scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--ink-a22);
+  background-clip: padding-box;
+}
+/* ── A run's 完整记录 (ADR 0085 §9) ──────────────────────────────────────────
+   Its head — the state, the counts, 撤销本轮改动 — then every row under the
+   card's phases, the steers where 板砖 took them, and the marker's facts. */
+.run-record {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 14px 16px 24px;
+}
+.run-record__head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--hairline);
+}
+.run-record__state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: var(--type-ui);
+  color: var(--ink);
+}
+.run-record__led {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--led-off);
+}
+.run-record__led.is-live {
+  background: var(--banzhuan-led);
+}
+.run-record__label {
+  flex: none;
+  font-weight: 500;
+  color: var(--muted-3);
+}
+.run-record__summary {
+  min-width: 0;
+}
+.run-record__meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-left: 16px;
+  font-size: var(--type-caption);
+  color: var(--muted-4);
+  font-variant-numeric: tabular-nums;
+}
+.run-record__meta .activity-undo {
+  margin-left: auto;
+}
+.run-record__sections {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.run-record__phase-name {
+  margin: 0 0 6px;
+  font-size: var(--type-caption);
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: var(--muted-2);
+}
+.run-record__rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-left: 12px;
+  border-left: 1px solid var(--hairline);
+}
+.run-record__steer {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: var(--type-caption);
+  line-height: 18px;
+  color: var(--ink);
+}
+.run-record__steer-text {
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.run-record__facts-body {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--ink-a05);
+  font-family: var(--font-mono);
+  font-size: var(--type-caption);
+  line-height: var(--leading-code);
+  color: var(--ink-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* ── The commit tab (ADR 0059) ────────────────────────────────────────────
+   The message and its facts, then one section per file: git's letter as
+   the mark, the path, the counts, the hunks in the record's own diff
+   rendering. Review, not action — nothing here touches the repository. */
+.commit-view {
+  padding: 14px 20px 24px;
+  font-size: var(--type-ui);
+  color: var(--slate-deep);
+}
+.commit-view__head {
+  margin: 0 0 14px;
+}
+.commit-view__subject {
+  margin: 0 0 4px;
+  font-size: var(--type-reading);
+  font-weight: 600;
+  line-height: var(--leading-tight);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.commit-view__meta {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: var(--type-caption);
+  color: var(--muted-4);
+}
+.commit-view__sha {
+  font-family: var(--font-mono);
+  color: var(--muted-2);
+}
+.commit-view__message {
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  border-left: 2px solid var(--hairline);
+  font: inherit;
+  font-size: var(--type-caption);
+  line-height: var(--leading-ui);
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--muted-2);
+}
+.commit-view__stat {
+  margin: 10px 0 0;
+  display: flex;
+  gap: 8px;
+  font-size: var(--type-caption);
+  color: var(--muted-4);
+  font-variant-numeric: tabular-nums;
+}
+.commit-view__totals {
+  color: var(--muted-2);
+}
+.commit-view__file {
+  margin: 0 0 12px;
+}
+.commit-view__file-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  padding: 4px 0;
+  font-family: var(--font-mono);
+  font-size: var(--type-caption);
+}
+.commit-view__mark {
+  flex: none;
+  min-width: 10px;
+  font-weight: 600;
+  color: var(--muted-4);
+}
+.commit-view__file.is-added .commit-view__mark {
+  color: var(--success);
+}
+.commit-view__file.is-deleted .commit-view__mark {
+  color: var(--danger);
+}
+.commit-view__file.is-unmerged .commit-view__mark {
+  color: var(--danger);
+}
+.commit-view__path {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: var(--slate-deep);
+  text-align: left;
+}
+button.commit-view__path {
+  cursor: pointer;
+}
+button.commit-view__path:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.commit-view__counts {
+  flex: none;
+  color: var(--muted-4);
+  font-variant-numeric: tabular-nums;
+}
+.commit-view .diff-body {
+  margin: 0;
+}
+/* ── The history tab (ADR 0059 §6) ───────────────────────────────────────
+   One row per commit, the commit tab's opener whole; the unpushed mark in
+   the LED tint; a page's rows ease in one after another, and "load more"
+   appends the next page the same way. */
+.log-view__head {
+  margin-bottom: 8px;
+}
+.log-view__branch {
+  color: var(--slate-deep);
+  font-weight: 600;
+}
+/* The read-only controls (ADR 0059 §6 amendment): the branch picker rides
+   the Settings Select (menu opening LEFT-aligned here, capped and
+   scrolling for a repository with many branches); the search is a quiet
+   glass field that fills the rest of the row. */
+.log-view__tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.log-view__pick .settings-select-trigger {
+  max-width: 200px;
+}
+.log-view__pick .settings-select__value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.log-view__pick .settings-select-menu {
+  left: 0;
+  right: auto;
+  transform-origin: top left;
+  max-height: 260px;
+  overflow-y: auto;
+}
+.log-view__search {
+  flex: 1;
+  min-width: 0;
+}
+.log-view__search::-webkit-search-cancel-button {
+  cursor: pointer;
+}
+.log-view__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.log-view__row {
+  margin: 0 -8px;
+}
+.log-view__row.is-entering {
+  animation: log-row-in var(--dur-base) var(--ease-out) both;
+}
+.log-view__commit {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: baseline;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  font: inherit;
+  text-align: left;
+  color: var(--slate-deep);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-standard);
+}
+.log-view__commit:hover,
+.log-view__commit:focus-visible {
+  background: var(--ink-a13);
+}
+.log-view__commit:active {
+  background: var(--ink-a22);
+  transition-duration: var(--dur-instant);
+}
+.log-view__sha {
+  font-family: var(--font-mono);
+  font-size: var(--type-caption);
+  color: var(--muted-4);
+}
+.log-view__subject {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--type-ui);
+}
+.log-view__unpushed {
+  font-size: var(--type-micro);
+  color: var(--banzhuan-led);
+}
+.log-view__row:not(.is-unpushed) .log-view__unpushed {
+  display: none;
+}
+.log-view__who {
+  display: inline-flex;
+  gap: 4px;
+  font-size: var(--type-micro);
+  color: var(--muted-4);
+  white-space: nowrap;
+}
+.log-view__more {
+  display: flex;
+  margin: 10px auto 0;
+  width: fit-content;
+}
+.log-view__end {
+  text-align: center;
+}
+@media (prefers-reduced-motion: reduce) {
+  .log-view__row.is-entering {
+    animation: none;
+  }
+  .log-view__more {
+    transition: none;
+  }
+}
+/* The picker while it is on (ADR 0083 §4, the owner's pick B): the accent. */
+.file-viewer__action.is-picking,
+.file-viewer__action.is-picking:hover {
+  background: var(--wash-2);
+  color: var(--accent-blue);
+}
+/* Code tokens (highlight.js classes) in house ink — both themes read the
+   same tokens, so the palette lives here once and follows the ink. */
+.file-viewer .hljs-comment,
+.file-viewer .hljs-quote {
+  color: var(--muted-3);
+  font-style: italic;
+}
+.file-viewer .hljs-keyword,
+.file-viewer .hljs-selector-tag,
+.file-viewer .hljs-doctag,
+.file-viewer .hljs-meta {
+  color: var(--code-keyword);
+}
+.file-viewer .hljs-string,
+.file-viewer .hljs-regexp,
+.file-viewer .hljs-addition,
+.file-viewer .hljs-template-tag {
+  color: var(--code-string);
+}
+.file-viewer .hljs-number,
+.file-viewer .hljs-literal,
+.file-viewer .hljs-symbol,
+.file-viewer .hljs-bullet {
+  color: var(--code-number);
+}
+.file-viewer .hljs-title,
+.file-viewer .hljs-title.function_,
+.file-viewer .hljs-title.class_,
+.file-viewer .hljs-section,
+.file-viewer .hljs-name {
+  color: var(--code-title);
+}
+.file-viewer .hljs-attr,
+.file-viewer .hljs-attribute,
+.file-viewer .hljs-variable,
+.file-viewer .hljs-template-variable,
+.file-viewer .hljs-property {
+  color: var(--code-attr);
+}
+.file-viewer .hljs-built_in,
+.file-viewer .hljs-type,
+.file-viewer .hljs-selector-class,
+.file-viewer .hljs-selector-id {
+  color: var(--code-type);
+}
+.file-viewer .hljs-deletion {
+  color: var(--code-deletion);
+}
+.file-viewer .hljs-emphasis {
+  font-style: italic;
+}
+.file-viewer .hljs-strong {
+  font-weight: 600;
+}
+/* Markdown as the page: the record's reading measure, house type. */
+/* The rendered Markdown keeps a reading column (ADR 0089 slice 6, owner
+   2026-12-04): measured in the built app, a docked panel's paragraph ran
+   about 90 characters a line at 1920 x 1080 and 130 at 2560 x 1440. At
+   66ch (about 71 characters of prose at this size) the column centres in a
+   wider panel; a narrower one is unchanged. */
+.file-viewer__doc {
+  max-width: calc(66ch + 48px);
+  margin-inline: auto;
+  padding: 20px 24px 32px;
+  font-size: var(--type-ui);
+  line-height: var(--leading-reading);
+  color: var(--ink-3);
+  overflow-wrap: anywhere;
+}
+.file-viewer__doc > :first-child {
+  margin-top: 0;
+}
+.file-viewer__doc h1,
+.file-viewer__doc h2,
+.file-viewer__doc h3,
+.file-viewer__doc h4,
+.file-viewer__doc h5,
+.file-viewer__doc h6 {
+  margin: 1.5em 0 0.5em;
+  line-height: var(--leading-tight);
+  color: var(--ink-2);
+  font-weight: 600;
+}
+.file-viewer__doc h1 {
+  font-size: 1.55em;
+  padding-bottom: 0.3em;
+  border-bottom: 1px solid var(--hairline);
+}
+.file-viewer__doc h2 {
+  font-size: 1.3em;
+  padding-bottom: 0.25em;
+  border-bottom: 1px solid var(--hairline);
+}
+.file-viewer__doc h3 {
+  font-size: 1.12em;
+}
+.file-viewer__doc h4 {
+  font-size: 1em;
+}
+.file-viewer__doc h5,
+.file-viewer__doc h6 {
+  font-size: 0.92em;
+  color: var(--muted-slate);
+}
+.file-viewer__doc p,
+.file-viewer__doc ul,
+.file-viewer__doc ol,
+.file-viewer__doc blockquote,
+.file-viewer__doc pre,
+.file-viewer__doc table {
+  margin: 0 0 0.9em;
+}
+.file-viewer__doc ul,
+.file-viewer__doc ol {
+  padding-left: 1.6em;
+}
+.file-viewer__doc li + li {
+  margin-top: 0.2em;
+}
+.file-viewer__doc li > p {
+  margin-bottom: 0.35em;
+}
+.file-viewer__doc input[type="checkbox"] {
+  margin: 0 0.4em 0 -1.3em;
+  vertical-align: -1px;
+}
+.file-viewer__doc a {
+  color: var(--accent-blue);
+  text-decoration: underline;
+  text-decoration-color: var(--ink-a22);
+  text-underline-offset: 2px;
+  cursor: default;
+}
+.file-viewer__doc code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  background: var(--ink-a06);
+  border-radius: 6px;
+  padding: 0.1em 0.35em;
+}
+.file-viewer__doc pre {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--ink-a05);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  overflow: auto;
+  font-size: var(--type-caption);
+  line-height: var(--leading-code);
+}
+.file-viewer__doc pre code {
+  background: transparent;
+  padding: 0;
+  font-size: inherit;
+}
+.file-viewer__doc blockquote {
+  padding: 0.1em 0 0.1em 0.9em;
+  border-left: 3px solid var(--ink-a13);
+  color: var(--muted-slate);
+}
+.file-viewer__doc hr {
+  border: 0;
+  border-top: 1px solid var(--hairline);
+  margin: 1.4em 0;
+}
+.file-viewer__doc img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 10px;
+}
+.file-viewer__doc table {
+  border-collapse: collapse;
+  font-size: 0.93em;
+  display: block;
+  max-width: 100%;
+  overflow: auto;
+}
+.file-viewer__doc th,
+.file-viewer__doc td {
+  padding: 4px 10px;
+  border: 1px solid var(--hairline-strong);
+  text-align: left;
+  vertical-align: top;
+}
+.file-viewer__doc th {
+  background: var(--ink-a05);
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.file-viewer__doc tr:nth-child(even) td {
+  background: var(--ink-a03);
+}
+.file-viewer__diagram {
+  margin: 0 0 1em;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--glass-a55);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  overflow: auto;
+  text-align: center;
+}
+.file-viewer__diagram svg {
+  max-width: 100%;
+  height: auto;
+}
+.file-viewer__diagram-failed {
+  margin: 0 0 0.4em;
+  font-size: var(--type-caption);
+  color: var(--muted-slate);
+}
+/* Pictures: fit by default, 1:1 on click, centred on the glass. */
+.file-viewer__image-wrap {
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+.file-viewer__image-btn {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: zoom-in;
+  max-width: 100%;
+  line-height: 0;
+}
+.file-viewer__image-wrap.is-actual {
+  place-items: start;
+}
+.file-viewer__image-wrap.is-actual .file-viewer__image-btn {
+  cursor: zoom-out;
+  max-width: none;
+}
+.file-viewer__image {
+  max-width: 100%;
+  height: auto;
+  border-radius: 10px;
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--shade) 12%, transparent);
+  background:
+    linear-gradient(
+      45deg,
+      var(--ink-a05) 25%,
+      transparent 25%,
+      transparent 75%,
+      var(--ink-a05) 75%
+    ),
+    linear-gradient(
+      45deg,
+      var(--ink-a05) 25%,
+      transparent 25%,
+      transparent 75%,
+      var(--ink-a05) 75%
+    );
+  background-size: 16px 16px;
+  background-position:
+    0 0,
+    8px 8px;
+}
+.file-viewer__image-wrap.is-actual .file-viewer__image {
+  max-width: none;
+}
+.file-viewer__image-meta,
+.file-viewer__pdf-meta {
+  padding-top: 6px;
+  padding-bottom: 10px;
+  font-variant-numeric: tabular-nums;
+}
+/* PDF pages: paper on the glass, one column, fit to width. The column is a
+   positioned host so the piece mask can lie over the pages and scroll with
+   them (ADR 0078 amendment 2026-10-21). */
+.file-viewer__pdf {
+  padding: 16px;
+}
+.file-viewer__pdf-host {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+.file-viewer__pdf-page {
+  /* A flex item in a column of definite height SHRINKS to fit by default,
+     and overflow:hidden lets it shrink to nothing: a 52-page PDF rendered
+     as 52 hairlines (owner 2026-09-03). Pages keep their size. */
+  flex: none;
+  background: var(--paper);
+  border-radius: 4px;
+  box-shadow:
+    0 6px 20px color-mix(in srgb, var(--shade) 14%, transparent),
+    0 0 0 1px color-mix(in srgb, var(--shade) 6%, transparent);
+  overflow: hidden;
+}
+.file-viewer__pdf-page canvas {
+  display: block;
+}
+/* Word: docx-preview's page wrapper, restyled to the glass. The renderer
+   sets widths/fonts inline; only the frame is ours. */
+.file-viewer__docx {
+  padding: 12px 16px 24px;
+}
+/* The grid (spreadsheets, CSV): sticky letters and numbers, virtualized
+   rows on a fixed height (GridView.ROW_H). */
+.file-viewer__grid {
+  font-size: var(--type-caption);
+  font-variant-numeric: tabular-nums;
+  color: var(--slate-deep);
+}
+.file-viewer__grid-canvas {
+  position: relative;
+}
+.file-viewer__gridhead {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  height: 24px;
+  background: var(--glass-a78);
+  border-bottom: 1px solid var(--hairline-strong);
+}
+.file-viewer__corner {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  display: inline-block;
+  height: 24px;
+  background: var(--glass-a78);
+  border-right: 1px solid var(--hairline-strong);
+}
+.file-viewer__colhead {
+  position: absolute;
+  top: 0;
+  height: 24px;
+  line-height: 24px;
+  text-align: center;
+  color: var(--muted-slate);
+  border-right: 1px solid var(--hairline);
+  box-sizing: border-box;
+  overflow: hidden;
+  font-weight: 600;
+}
+.file-viewer__row {
+  position: absolute;
+  left: 0;
+  height: 24px;
+  border-bottom: 1px solid var(--hairline);
+  box-sizing: border-box;
+}
+.file-viewer__rowhead {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  display: inline-block;
+  height: 24px;
+  line-height: 23px;
+  text-align: center;
+  color: var(--muted-slate);
+  background: var(--glass-a78);
+  border-right: 1px solid var(--hairline-strong);
+  box-sizing: border-box;
+  font-weight: 600;
+}
+.file-viewer__cell {
+  position: absolute;
+  top: 0;
+  height: 24px;
+  line-height: 23px;
+  padding: 0 6px;
+  box-sizing: border-box;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-right: 1px solid var(--hairline);
+}
+.file-viewer__cell.is-n,
+.file-viewer__cell.is-d {
+  text-align: right;
+}
+.file-viewer__cell.is-b {
+  text-align: center;
+  color: var(--muted-slate);
+}
+.file-viewer__cell.is-e {
+  color: var(--danger);
+}
+.file-viewer__sheet-tabs {
+  flex: none;
+  display: flex;
+  gap: 4px;
+  padding: 6px 12px;
+  border-top: 1px solid var(--hairline);
+  overflow-x: auto;
+}
+.file-viewer__sheet-tab {
+  border: 0;
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: var(--type-caption);
+  background: transparent;
+  color: var(--muted-slate);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.file-viewer__sheet-tab:hover {
+  background: var(--ink-a13);
+}
+.file-viewer__sheet-tab.is-active {
+  background: var(--glass-a78);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  color: var(--slate-deep);
+  font-weight: 600;
+}
+/* Decks: thumbnail strip, the current slide fit to width, a page bar. */
+.file-viewer__slides {
+  outline: none;
+  /* The thumbnail strip gives way on a narrow panel (ADR 0089 slice 6,
+     owner 2026-12-04): its 164 px left a docked panel's slide 156 px wide
+     at 1280 x 720 and 241 at 1462 x 902. Below 560 px the strip hides and
+     the slide fills the panel; the pager under it still moves between
+     slides. */
+  container-type: inline-size;
+}
+.file-viewer__slides-row {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.file-viewer__thumbs {
+  flex: none;
+  width: 164px;
+  overflow-y: auto;
+  padding: 12px 10px;
+  border-right: 1px solid var(--hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+/* After the strip's own rule, which it overrides (see .file-viewer__slides). */
+@container (max-width: 559px) {
+  .file-viewer__slides-row .file-viewer__thumbs {
+    display: none;
+  }
+}
+.file-viewer__thumbs::-webkit-scrollbar {
+  width: 8px;
+}
+.file-viewer__thumbs::-webkit-scrollbar-track {
+  background: transparent;
+}
+.file-viewer__thumbs::-webkit-scrollbar-thumb {
+  background: var(--ink-a13);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+.file-viewer__thumb {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+}
+.file-viewer__thumb-n {
+  flex: none;
+  width: 14px;
+  font-size: var(--type-micro);
+  line-height: 14px;
+  color: var(--muted-slate);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.file-viewer__thumb-box {
+  display: block;
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--paper);
+  box-shadow: 0 0 0 1px var(--hairline-strong);
+  transition: box-shadow var(--dur-fast) var(--ease-standard);
+}
+.file-viewer__thumb:hover .file-viewer__thumb-box {
+  box-shadow: 0 0 0 1px var(--ink-a35);
+}
+.file-viewer__thumb.is-active .file-viewer__thumb-box {
+  box-shadow: 0 0 0 2px var(--accent-blue);
+}
+.file-viewer__slide-main {
+  padding: 24px;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+}
+.file-viewer__slide {
+  position: relative;
+  overflow: hidden;
+  border-radius: 4px;
+  box-shadow:
+    0 6px 20px color-mix(in srgb, var(--shade) 14%, transparent),
+    0 0 0 1px color-mix(in srgb, var(--shade) 6%, transparent);
+  background: var(--paper);
+  flex: none;
+}
+.file-viewer__slide-inner {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  font-family:
+    Calibri, "Segoe UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC",
+    sans-serif;
+  color: var(--paper-ink);
+}
+.file-viewer__shape {
+  position: absolute;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+.file-viewer__shape.is-picture img {
+  max-width: none;
+}
+.file-viewer__shape.is-line {
+  pointer-events: none;
+}
+.file-viewer__shape.is-placeholder {
+  display: grid;
+  place-items: center;
+  border: 1.5px dashed color-mix(in srgb, var(--paper-ink) 25%, transparent);
+  border-radius: 6px;
+  color: color-mix(in srgb, var(--paper-ink) 45%, transparent);
+  font-size: 18px;
+}
+.file-viewer__textbody {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+.file-viewer__textbody.is-middle {
+  justify-content: center;
+}
+.file-viewer__textbody.is-bottom {
+  justify-content: flex-end;
+}
+.file-viewer__textbody.is-vertical {
+  writing-mode: vertical-rl;
+}
+.file-viewer__pp {
+  min-width: 0;
+}
+.file-viewer__bullet {
+  flex: none;
+  display: inline-block;
+}
+.file-viewer__runs {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.file-viewer__slide-table {
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 18px;
+}
+.file-viewer__slide-table td {
+  border: 1px solid color-mix(in srgb, var(--paper-ink) 25%, transparent);
+  padding: 4px 8px;
+  vertical-align: top;
+  overflow: hidden;
+}
+.file-viewer__slides-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-top: 1px solid var(--hairline);
+}
+.file-viewer__slides-count {
+  font-size: var(--type-caption);
+  color: var(--muted-slate);
+  font-variant-numeric: tabular-nums;
+  min-width: 54px;
+  text-align: center;
+}
+.file-viewer__slides-bar .file-viewer__notice {
+  padding: 0 0 0 8px;
+}
+/* ── The clickable file NAME in a record row (ADR 0050 §1) ────────────────
+   The name, not the row, and not a blue link: ink text with a faint dotted
+   underline; hover firms the underline and raises a soft glass pill. */
+.file-open-name {
+  cursor: pointer;
+  border-radius: 6px;
+  padding: 0 2px;
+  margin: 0 -2px;
+  text-decoration: underline dotted;
+  text-decoration-color: var(--ink-a22);
+  text-underline-offset: 3px;
+  transition:
+    background-color var(--dur-fast) var(--ease-standard),
+    text-decoration-color var(--dur-fast) var(--ease-standard);
+}
+.file-open-name:hover,
+.file-open-name:focus-visible {
+  background: var(--ink-a13);
+  text-decoration-color: var(--muted-slate);
+}
+/* ── Piece quoting (ADR 0078) ────────────────────────────────────────────
+   A mask over the page, cut into the document's pieces; the page never
+   moves. Values locked by the owner's tuner, 2026-10-13: 1200 ms rest,
+   14 % ink veil, straight 2 px seams, 280 ms fade, the selected piece
+   tinted accent at 16 %, the hovered piece lightened to 8 %. */
+.file-viewer__doc-host {
+  position: relative;
+}
+.piece-mask {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 280ms ease;
+}
+.piece-mask.is-shown {
+  opacity: 1;
+  pointer-events: auto;
+}
+.piece-mask__piece {
+  position: absolute;
+  left: 0;
+  right: 0;
+  background: color-mix(in srgb, var(--ink-3) 14%, transparent);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-standard);
+}
+.piece-mask__piece:hover {
+  background: color-mix(in srgb, var(--ink-3) 8%, transparent);
+}
+.piece-mask__piece.is-selected {
+  background: color-mix(in srgb, var(--accent-blue) 16%, transparent);
+}
+/* The selection pill: under the last picked piece, at the visible right
+   edge of the scroller (its left is that edge; it hangs back from it). */
+.piece-mask__pill {
+  position: absolute;
+  transform: translateX(-100%);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 4px 4px 10px;
+  border-radius: 999px;
+  background: var(--surface-pop);
+  border: 1px solid var(--hairline);
+  box-shadow: var(--shadow-3);
+  font-size: var(--type-caption);
+  color: var(--ink-3);
+  white-space: nowrap;
+  z-index: 3;
+}
+.piece-mask__count {
+  color: var(--muted-slate);
+  margin-right: 2px;
+}
+.piece-mask__quote,
+.piece-mask__clear {
+  border: 0;
+  background: transparent;
+  color: var(--ink-3);
+  font: inherit;
+  border-radius: 999px;
+  padding: 2px 8px;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-standard);
+}
+.piece-mask__quote:hover,
+.piece-mask__clear:hover {
+  background: var(--ink-a13);
+}
+.piece-mask__clear {
+  display: grid;
+  place-items: center;
+  padding: 4px;
+  color: var(--muted-slate);
+}
+/* The switch's icon (icon B, 抽出一块): the middle band pulled out 2 px
+   while on, slid back into line while off, at base, easing out. */
+.piece-quote-icon__mid {
+  transition: transform var(--dur-base) var(--ease-out);
+}
+.piece-quote-icon.is-off .piece-quote-icon__mid {
+  transform: translateX(-2px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .piece-mask,
+  .piece-mask__piece,
+  .piece-quote-icon__mid {
+    transition: none;
+  }
+}
+/* The browser page tab (ADR 0083 §2, §4): the controls over the area main's
+   page is laid on. The still frame stands in for the page while it moves or
+   an overlay covers it. */
+.page-view {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.page-view__bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 10px 6px 12px;
+  border-bottom: 1px solid var(--hairline);
+}
+.page-view__address {
+  flex: 1;
+  min-width: 0;
+  margin: 0 4px;
+}
+.page-view__url {
+  width: 100%;
+}
+/* Inset from the panel's edges: the native page would otherwise cover the
+   divider (a 9px strip on the panel's left edge) and take its drag; rounded
+   to match the view's own corners (main sets the same radius). */
+.page-view__body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  margin: 0 8px 8px;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.page-view__still {
+  position: absolute;
+  left: 0;
+  top: 0;
+  max-width: none;
+  pointer-events: none;
+  user-select: none;
+}
+.page-view__empty {
+  margin: 0;
+  padding: 24px 20px;
+  font-size: var(--type-ui);
+  color: var(--muted-slate);
+}
+/* The page tab's new-tab page (ADR 0083 §4; the owner's pick B): a card per
+   launcher entry with Run / Stop, the confirm for an ask-class command
+   inside its card. */
+.page-servers {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding: 14px 12px;
+  font-size: var(--type-ui);
+}
+.page-server__cmd {
+  font-family: var(--font-mono);
+  font-size: var(--type-caption);
+  overflow-wrap: anywhere;
+}
+.page-server {
+  padding: 8px 10px;
+  border: 1px solid var(--hairline);
+  border-radius: 10px;
+  background: var(--surface-pop);
+}
+.page-server__head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.page-server__dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ink-a22);
+}
+.page-server__dot.is-ready {
+  background: var(--success);
+}
+.page-server__dot.is-starting {
+  background: var(--accent);
+  animation: page-server-pulse var(--loop-pulse) ease-in-out infinite;
+}
+.page-server__dot.is-exited {
+  background: var(--danger);
+}
+@media (prefers-reduced-motion: reduce) {
+  .page-server__dot.is-starting {
+    animation: none;
+  }
+}
+.page-server__name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 500;
+  color: var(--ink);
+}
+.page-server__cmd {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted-slate);
+}
+.page-server__meta {
+  margin-top: 2px;
+  font-size: var(--type-caption);
+  color: var(--muted-slate);
+}
+.page-server__ask {
+  min-width: 0;
+  border: 0;
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--ink-a05);
+  font-size: var(--type-caption);
+  color: var(--ink);
+}
+.page-server__ask p {
+  margin: 0;
+}
+.page-server__ask-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 8px;
+}
+.page-server__failure {
+  margin: 6px 0 0;
+  font-size: var(--type-caption);
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}
+@keyframes fileViewerDockIn {
+  from {
+    transform: translateX(
+      calc(var(--viewer-w, 480px) + var(--body-pad-right, 24px))
+    );
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes fileViewerSheetIn {
+  from {
+    transform: translateX(18px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes log-row-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes page-server-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}

@@ -1,17 +1,8 @@
-import { existsSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { sheetSource } from "../test-utils/style-sheet";
 
-/** The stylesheet's own bytes, read off disk (see record-left.test.ts for why
- *  not `import.meta.url` or `?raw`). */
-const CSS = ((): string => {
-  const rel = "src/renderer/styles/reference-ux.css";
-  for (const base of [".", "packages/gui"]) {
-    const p = resolve(process.cwd(), base, rel);
-    if (existsSync(p)) return readFileSync(p, "utf8");
-  }
-  throw new Error("reference-ux.css not found from cwd");
-})();
+/** The style sheet's own source, every file in the order the app loads it. */
+const CSS = sheetSource();
 
 function ruleBody(selector: string): string {
   const re = new RegExp(

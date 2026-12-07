@@ -9,7 +9,8 @@ import { useEffect, useRef, useState } from "react";
 import { DUR } from "../../styles/motion.js";
 
 /** How long the rewind notice's slide-out runs before it unmounts. Must match
- *  the `.composer-notice.is-exiting` animation duration in reference-ux.css. */
+ *  the `.composer-notice.is-exiting` animation duration in
+ *  surfaces/composer.css. */
 const NOTICE_EXIT_MS = DUR.base;
 
 /** The notice to draw, and whether it is sliding out. */

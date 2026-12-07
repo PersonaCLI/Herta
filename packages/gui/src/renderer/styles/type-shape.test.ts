@@ -17,9 +17,9 @@ import { describe, expect, it } from "vitest";
  * ceiling is lowered.
  *
  * What is left, on purpose:
- * - sizes: an icon's glyph set by font-size (the lightbox's zoom glyphs,
- *   two legacy glyphs), a slide's own type, a Flow picture's halftone
- *   glyphs, its 18 px site mark and its serif row numerals;
+ * - sizes: an icon's glyph set by font-size (the lightbox's zoom glyphs),
+ *   a slide's own type, a Flow picture's halftone glyphs, its 18 px site
+ *   mark and its serif row numerals;
  * - line heights in pixels: a row whose line box is its height — the
  *   activity and run rows' 18 px labels and links, the repository card's
  *   gone tag, a slide thumbnail's number,
@@ -39,7 +39,7 @@ import { describe, expect, it } from "vitest";
  *   margins, and offsets written inside calc().
  */
 const CEILING = {
-  size: 10,
+  size: 8,
   leading: 12,
   family: 3,
   weight: 3,

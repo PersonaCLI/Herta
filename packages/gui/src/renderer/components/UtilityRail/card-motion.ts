@@ -18,7 +18,7 @@ export const CARD_HOLD_MS = 1800;
 
 /**
  * The slide-back's duration — MUST match `.plan-card`'s transform transition
- * in reference-ux.css. A card unmounts this long after `open` goes false.
+ * in surfaces/rail.css. A card unmounts this long after `open` goes false.
  *
  * Why unmount at all, when the card is already translated off-rail with
  * `content-visibility: hidden`: that hides the CONTENTS, but the element's own
@@ -37,14 +37,14 @@ export const CARD_SLIDE_MS = 640;
  * The rail cards' row motion (ADR 0058 §5.7), shared by the repository and
  * trace cards: a row that arrives eases in where it sits, a row that leaves
  * eases out where it was. Lengths MUST match `.plan-card__row.is-entering` /
- * `.is-leaving` in reference-ux.css.
+ * `.is-leaving` in surfaces/rail.css.
  */
 export const CARD_ROW_ENTER_MS = DUR.slow;
 export const CARD_ROW_LEAVE_MS = DUR.base;
 
 /** The trace card's ticker line easing open under the node in flight and
  *  shut under the one that just finished (2026-10-08) — MUST match
- *  `.trace-node__slot`'s transition in reference-ux.css. */
+ *  `.trace-node__slot`'s transition in surfaces/rail.css. */
 export const CARD_TICKER_MS = DUR.base;
 
 /** How long the node in flight keeps a ticker it lost for a moment — the

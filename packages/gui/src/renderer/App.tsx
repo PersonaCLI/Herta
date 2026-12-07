@@ -132,7 +132,7 @@ function Workbench({ booting }: { readonly booting: boolean }): JSX.Element {
   // screencapture of run 31188467986; CDP shots cannot show it, they capture
   // web contents without the OS chrome). WindowControls already returns null
   // on darwin, but that only drops OUR buttons on the right; nothing was
-  // reserving the left. See .app.is-mac .topbar in reference-ux.css.
+  // reserving the left. See .app.is-mac .topbar in surfaces/shell.css.
   const { bridge, sessionStore } = useHertaBridge();
   const { locale } = useLocale();
   const isMac = bridge.platform === "darwin";
@@ -140,12 +140,12 @@ function Workbench({ booting }: { readonly booting: boolean }): JSX.Element {
   const fullScreen = useWindowFullScreen();
   // Pauses the ambient infinite animations (device aura/ring, shimmers,
   // carets) while the window is hidden/tray'd — see the is-window-hidden
-  // block in reference-ux.css (2026-07-11).
+  // rules, one block in each surface's sheet (2026-07-11).
   const windowHidden = useWindowHidden();
   // Veils the edge-anchored surfaces (composer footer, utility rail) for a
   // beat around a maximize/restore snap — the OS crossfade-zoom otherwise
   // shows them doubled (user 2026-07-14). See .is-window-snap in
-  // reference-ux.css.
+  // surfaces/shell.css and surfaces/rail.css.
   const windowSnap = useWindowSnap();
   const [collapsed, toggleCollapsed] = useSidebarCollapsed();
   const [searchOpen, setSearchOpen] = useState(false);

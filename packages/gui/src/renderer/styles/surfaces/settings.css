@@ -1,0 +1,991 @@
+/* Settings: its panes, rows, pickers, the 差分协处理器 card and the key
+   rows. */
+
+/* ── Settings modal (SPEC 2026-06-23 settings-modal) ────────────────────── */
+.settings-backdrop {
+  z-index: 60;
+  pointer-events: auto;
+}
+.settings-card {
+  display: flex;
+  /* 660 → 700 (owner 2026-08-03): EN prose runs longer than zh, and at 660
+     the Coprocessor pane wrapped one line further in EN than zh — the pane
+     height (and so the card) depended on the locale. */
+  width: 700px;
+  overflow: hidden;
+}
+.settings-nav {
+  width: 152px;
+  flex: none;
+  padding: 14px 10px;
+  border-right: 1px solid var(--hairline);
+  background: var(--nav-bg);
+}
+.settings-nav-eyebrow {
+  margin: 4px 8px 8px;
+  font-size: var(--type-micro);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+/* Grouped nav (user feedback 2026-07-06 — the flat list read as random):
+   small dim group labels split the sections into 通用 / 黑塔 / 引擎. */
+.settings-nav-group-label {
+  margin: 14px 8px 4px;
+  font-size: var(--type-micro);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.settings-nav-group-label:first-of-type {
+  margin-top: 6px;
+}
+.settings-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin: 2px 0;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  font-size: var(--type-ui);
+  color: var(--muted-strong);
+  text-align: left;
+  cursor: pointer;
+}
+.settings-nav-item:hover {
+  background: var(--ink-a05);
+}
+.settings-nav-item.is-active {
+  background: var(--wash-2);
+  color: var(--accent-deep);
+}
+/* The nav is a column so the shortcuts row rests at its foot; the list
+   inside keeps block layout, so its margins collapse as they always did
+   (ADR 0082 amendment 2026-10-21, the owner's option A). */
+.settings-nav {
+  display: flex;
+  flex-direction: column;
+}
+.settings-nav-list {
+  flex: 0 0 auto;
+}
+.settings-nav-foot {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  font: inherit;
+  font-size: var(--type-caption);
+  color: var(--muted);
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-standard);
+}
+.settings-nav-foot:hover {
+  background: var(--ink-a06);
+}
+.settings-content {
+  flex: 1;
+  min-width: 0;
+  /* Stable floor so switching sections doesn't resize the card — covers the
+     tallest pane (差分协处理器: intro + thinking row + demo card + caption +
+     legend) in BOTH UI locales: EN prose wraps further than zh, so the floor
+     must be measured across locales, not just zh. MEASURED in the live app
+     (settings-height lab, 2026-08-03, card width 700): EN Coprocessor 506px,
+     zh 486px, every other pane ≤ 486. Re-measure before changing — a floor
+     below the tallest pane brings back the resize-on-switch jump the owner
+     flagged twice (zh 08-03 morning, EN 08-03 evening). The ADR 0030 rules
+     well briefly lived in this pane (floor 641) before moving to the device
+     card's ⋯ menu (owner 2026-08-04) — don't re-add pane content without
+     re-running the lab.
+     RE-MEASURED 2026-08-17 (ADR 0040 added the 工具契约 row above the demo
+     card, live app, CDP, card width 700): zh Coprocessor 591px, EN 630px,
+     every other pane ≤ 506. Floor raised to the new EN tallest.
+     RE-MEASURED 2026-12-04 (ADR 0089 slice 6, built app, each pane's own
+     height with the floor taken off): EN Coprocessor 719, EN Flow 694, API
+     keys 655, zh Coprocessor 661; the shortest is zh Language at 237. At
+     630 those three panes scrolled their rows in a box at every window size
+     and the Coprocessor's Browser data row never showed. The floor is the
+     tallest again, and it is the ceiling too, both capped by the window
+     (the dialog's 96 px less the card's border): from a 902 px window up
+     no pane scrolls; on a shorter one a taller pane scrolls as a whole —
+     never its rows in a box of their own while the device picture keeps
+     its size (owner 2026-12-04). */
+  min-height: min(720px, calc(100vh - 98px));
+  max-height: min(720px, calc(100vh - 98px));
+  padding: 20px 24px;
+  position: relative;
+  overflow-y: auto;
+}
+/* Slim pill scrollbar (2026-07-23 sweep after the composer finding) — short
+   windows scroll the settings pane and showed the chunky OS bar on the
+   glass card. Same treatment as .conversation. */
+.settings-content::-webkit-scrollbar {
+  width: 10px;
+}
+.settings-content::-webkit-scrollbar-track {
+  background: transparent;
+}
+.settings-content::-webkit-scrollbar-thumb {
+  background: var(--ink-a13);
+  border-radius: 999px;
+  border: 3px solid transparent;
+  background-clip: padding-box;
+}
+.settings-content::-webkit-scrollbar-thumb:hover {
+  background: var(--ink-a22);
+  background-clip: padding-box;
+}
+.settings-rows > .settings-row:first-child {
+  margin-top: 0;
+}
+.settings-close {
+  position: absolute;
+  right: 13px;
+  top: 13px;
+}
+.settings-section-title {
+  margin: 2px 0 16px;
+  font-size: var(--type-heading);
+  font-weight: 500;
+  color: var(--ink);
+}
+.settings-intro {
+  margin: 0 0 20px;
+  font-size: var(--type-ui);
+  line-height: var(--leading-ui);
+  color: var(--muted);
+}
+.settings-intro strong {
+  font-weight: 500;
+  color: var(--ink);
+}
+/* Card-group rows (2026-07-12): naked flex rows read as one merged blob —
+   the settings idiom elsewhere (Codex et al.) is rows on a shared rounded
+   card with hairline separators. CSS-only: every row is a card; ADJACENT
+   rows fuse — the leading row flattens its bottom corners (:has), the
+   following row flattens its top, drops its own top border, and draws an
+   inset hairline instead. A note/intro between rows breaks the group. */
+.settings-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 12px 16px;
+  border: 1px solid var(--ink-a09);
+  border-radius: 14px;
+  background: var(--glass-a50);
+  margin-top: 10px;
+}
+.settings-row:has(+ .settings-row) {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.settings-row + .settings-row {
+  margin-top: 0;
+  border-top: 0;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+  box-shadow: inset 0 1px 0 var(--ink-a06);
+}
+.settings-row-text {
+  min-width: 0;
+}
+.settings-row-title {
+  margin: 0 0 4px;
+  font-size: var(--type-reading);
+  color: var(--ink);
+}
+.settings-row-desc {
+  margin: 0;
+  font-size: var(--type-ui);
+  color: var(--muted);
+  line-height: var(--leading-ui);
+}
+.settings-row-control {
+  flex: none;
+}
+/* The Trailblazer's two avatars (ADR 0085 amendment 2026-11-05): the pick
+   wears their gold ring, and a radio input covers each picture. */
+.avatar-picker {
+  display: flex;
+  gap: 10px;
+}
+.avatar-picker__option {
+  position: relative;
+  box-sizing: border-box;
+  display: block;
+  width: 36px;
+  height: 36px;
+  padding: 2px;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.avatar-picker__option:has(input:checked) {
+  border-color: var(--speaker-trailblazer);
+}
+.avatar-picker__option:has(input:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.avatar-picker__option input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.avatar-picker__option img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+}
+/* Voice volume slider (2026-07-11): native range input tinted via
+   accent-color, with the current percentage beside it. Dimmed (and disabled
+   via the input's own attribute) while the master mute is on — volume has
+   nothing to scale then. */
+.settings-slider-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  transition: opacity var(--dur-fast) var(--ease-standard);
+}
+.settings-slider-wrap.is-disabled {
+  opacity: 0.45;
+}
+/* Custom range slider (2026-07-23) — the last native OS control in Settings;
+   `accent-color` alone kept the default chunky track/thumb shape. Styled to
+   pair with .settings-toggle: same track/LED colors, same surface-pop knob.
+   The LED fill width comes from the `--slider-fill` var VoiceSettings sets
+   inline (CSS can't read a range input's value). Webkit-only pseudos are
+   fine — this renderer only ever runs in Electron's Chromium. */
+.settings-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 120px;
+  height: 16px; /* hit target; the visible track is the 4px pseudo below */
+  background: transparent;
+  cursor: pointer;
+}
+.settings-slider::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    var(--banzhuan-led) var(--slider-fill, 50%),
+    var(--track) var(--slider-fill, 50%)
+  );
+}
+.settings-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  margin-top: -6px; /* (4px track − 16px thumb) / 2 — centers on the track */
+  border-radius: 50%;
+  border: none;
+  background: var(--surface-pop);
+  box-shadow: var(--shadow-1);
+}
+.settings-slider:disabled {
+  cursor: default;
+}
+.settings-slider-value {
+  min-width: 38px;
+  font-size: var(--type-caption);
+  color: var(--muted);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.settings-note {
+  margin: 12px 0 0;
+  font-size: var(--type-caption);
+  color: var(--muted);
+}
+.settings-note.is-error {
+  color: var(--danger);
+}
+/* Attribution (audit S12). Set off from the update status above it by a rule
+   and a wider gap — it is a standing statement about what this project is,
+   not another line of transient update chatter. */
+.settings-fan-notice {
+  margin-top: 24px;
+  padding-top: 14px;
+  border-top: 1px solid var(--hairline);
+  line-height: var(--leading-ui);
+}
+/* Model-choice sub-section on the DeepSeek panel (2026-08-17): a second
+   topic under the same engine, so it gets the same rule-and-gap set-off as
+   the attribution above rather than running on from the key controls. */
+.settings-models-intro {
+  margin-top: 24px;
+  padding-top: 14px;
+  border-top: 1px solid var(--hairline);
+}
+/* Settings → 模型 (ADR 0088 §21, owner 2026-12-03): one row a role, one
+   menu of its models. The triggers share one width so the four menus line
+   up and a pick never shifts its row; the widest label, "Gemini 4
+   Hydrogen", fits inside it beside its provider's avatar. */
+.settings-models .settings-select-trigger {
+  min-width: 198px;
+  justify-content: space-between;
+}
+/* A provider's avatar (ADR 0088 item 21, amended 2026-12-03): round, with
+   a hairline ring so the white-haired one holds its edge on a light card. */
+.settings-select__icon,
+.settings-row-avatar {
+  flex: none;
+  display: block;
+  border-radius: 50%;
+  object-fit: cover;
+  box-shadow: 0 0 0 1px var(--ink-a13);
+}
+.settings-select__icon {
+  width: 18px;
+  height: 18px;
+}
+.settings-select__value.has-icon,
+.settings-select__option-label.has-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.settings-select__option:disabled .settings-select__icon {
+  opacity: 0.55;
+}
+.settings-row-title.has-avatar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.settings-row-avatar {
+  width: 20px;
+  height: 20px;
+}
+/* ── 差分协处理器 (板砖) lifecycle section ─────────────────────────── */
+.settings-intro code {
+  font-family: var(--font-mono);
+  font-size: var(--type-caption);
+  padding: 1px 4px;
+  border-radius: 6px;
+  background: var(--wash-2);
+  color: var(--accent-deep);
+}
+.settings-bz-demo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 0 10px;
+}
+/* The device as a line drawing (BanzhuanDemoCard.tsx; ADR 0057 §2.4 as
+   amended 2026-11-13). The box keeps the size the flat render had here, so
+   the pane's height is what it was. Lines take the theme's ink through
+   currentColor, in three weights (outline, inner edge, detail); the ring,
+   its glow and the disc behind the device take the state's colour,
+   `--bz-led`, which the pane sets from the legend's own swatch. */
+.settings-bz-card {
+  width: 132px;
+  height: 165px;
+  color: var(--ink);
+  --bz-led: #7ba3f0;
+  --bz-detail-a: 0.3;
+  --bz-glow-a: 0.5;
+  --bz-back-a: 0.1;
+}
+:root[data-theme="dark"] .settings-bz-card {
+  --bz-detail-a: 0.34;
+  --bz-glow-a: 0.7;
+  --bz-back-a: 0.13;
+}
+.bz-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.bz-art-outline,
+.bz-art-edge,
+.bz-art-detail {
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.bz-art-outline {
+  stroke-width: 1.8;
+  opacity: 0.86;
+}
+.bz-art-edge {
+  stroke-width: 1.15;
+  opacity: 0.5;
+}
+/* No line under 1 px: at a 125 % display a thinner one greys out. */
+.bz-art-detail {
+  stroke-width: 1;
+  opacity: var(--bz-detail-a);
+}
+.bz-art-ripple {
+  stroke-dasharray: 30 5 52 5 200;
+}
+.bz-art-tint {
+  fill: currentColor;
+  opacity: 0.045;
+}
+.bz-art-back {
+  fill: var(--bz-led);
+  opacity: var(--bz-back-a);
+  transition: fill 350ms ease;
+}
+.bz-art-led {
+  stroke: var(--bz-led);
+  stroke-width: 2.6;
+  transition: stroke 350ms ease;
+}
+.bz-art-glow {
+  stroke: var(--bz-led);
+  stroke-width: 6;
+  filter: blur(3.4px);
+  opacity: var(--bz-glow-a);
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: stroke 350ms ease;
+  animation: bz-art-breathe var(--agent-breathe-duration) ease-in-out infinite;
+}
+/* A lighter arc that runs round the ring while it works. */
+.bz-art-spin {
+  stroke: color-mix(in srgb, var(--bz-led) 30%, var(--highlight));
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-dasharray: 16 84;
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+/* The tempos are the rail ring's own (`.agent-ring.is-*`): 1.3 s working,
+   1.9 s held on an approval; green pops once, red blinks twice. */
+.settings-bz-card[data-state="delegated"] .bz-art-glow {
+  animation-duration: 1.3s;
+}
+.settings-bz-card[data-state="delegated"] .bz-art-spin {
+  opacity: 0.95;
+  animation: bz-art-spin 1.15s linear infinite;
+}
+.settings-bz-card[data-state="waitingApproval"] .bz-art-glow {
+  animation-duration: 1.9s;
+}
+.settings-bz-card[data-state="succeeded"] .bz-art-glow {
+  animation: bz-art-pop 600ms ease-out 1 both;
+}
+.settings-bz-card[data-state="failed"] .bz-art-led {
+  animation: bz-art-blink 1.1s linear 1;
+}
+/* `[data-state]` so these outrank the per-state rules above. */
+@media (prefers-reduced-motion: reduce) {
+  .settings-bz-card[data-state] .bz-art-glow,
+  .settings-bz-card[data-state] .bz-art-spin,
+  .settings-bz-card[data-state] .bz-art-led {
+    animation: none;
+  }
+}
+.settings-bz-caption {
+  text-align: center;
+  min-height: 40px;
+}
+.settings-bz-caption-name {
+  display: block;
+  font-size: var(--type-ui);
+  font-weight: 500;
+  color: var(--ink);
+}
+.settings-bz-caption-meaning {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--type-caption);
+  color: var(--muted);
+}
+.settings-bz-legend {
+  display: grid;
+  /* 3 columns → the five states fit in two rows (3 + 2). */
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px 14px;
+  /* 14 → 11 with the demo's bottom margin 14 → 10 and the caption 42 → 40
+     (2026-09-06): the three-row pane fits the 630 floor in zh exactly, so
+     its rows scroll only where the prose runs longer (EN). */
+  padding-top: 12px;
+  border-top: 1px solid var(--hairline);
+}
+.settings-bz-legend-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--type-caption);
+  color: var(--muted-strong);
+}
+.settings-bz-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex: none;
+}
+/* ── Key rows ───────────────────────────────────────────────────────── */
+.settings-key-host {
+  color: var(--ink);
+}
+.settings-key-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--type-ui);
+}
+.settings-key-state.is-muted {
+  color: var(--muted);
+}
+.settings-key-state.is-connected {
+  color: var(--success);
+}
+.settings-key-state.is-rejected {
+  color: var(--danger);
+}
+.settings-key-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--success);
+}
+/* A key as one card row (the voice pane's two MiniMax keys, owner
+   2026-09-08 — "a card with a form hanging under it is ugly"; the keys
+   pane's four, DeepSeek's among them, owner 2026-12-04): the name with the
+   masked status and the delete at the end of its line, the description,
+   then the field and Save across the row, so every field is one width
+   whatever its status says; a note a save leaves stays inside the row, so
+   the card group never breaks around it. */
+/* The text column takes the row's width in a key row (its content would
+   otherwise size it, and a short description left the second key's field
+   a hundred pixels narrower than the first's — measured 387 vs 286). */
+.settings-row--key .settings-row-text {
+  flex: 1 1 auto;
+}
+.settings-key-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  /* The delete button's height, so a row reads the same with a key and
+     without one. */
+  min-height: 28px;
+  margin-bottom: 2px;
+}
+.settings-key-head .settings-row-title {
+  margin: 0;
+}
+.settings-key-control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  flex: none;
+}
+.settings-key-inline {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+  margin-top: 8px;
+}
+.settings-note.is-inline {
+  margin-top: 8px;
+}
+/* The "?" help circle after a row title (owner 2026-09-08: the two MiniMax
+   keys' roles wanted a word in place). Hover and keyboard focus open the
+   tip through CSS; a click pins it (`.is-open`). The tip floats ABOVE the
+   circle inside the scrolling pane — the rows above the first key row
+   give it room, and the pane's overflow clip is why it does not float
+   below, where the next rows would hide it. */
+.settings-help {
+  position: relative;
+  display: inline-flex;
+  margin-left: 6px;
+  vertical-align: 1px;
+}
+.settings-help-btn {
+  width: 15px;
+  height: 15px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: inherit;
+  font-size: var(--type-micro);
+  font-weight: 600;
+  line-height: 1;
+  color: var(--muted);
+  background: var(--ink-a03);
+  border: 1px solid var(--ink-a22);
+  border-radius: 50%;
+  cursor: help;
+  transition:
+    color var(--dur-fast) var(--ease-standard),
+    border-color var(--dur-fast) var(--ease-standard);
+}
+.settings-help-btn:hover,
+.settings-help-btn:focus-visible,
+.settings-help.is-open .settings-help-btn {
+  color: var(--ink);
+  border-color: var(--ink-a35);
+}
+.settings-help-tip {
+  display: none;
+  position: absolute;
+  left: -10px;
+  bottom: calc(100% + 9px);
+  width: 330px;
+  z-index: 5;
+}
+.settings-help:hover .settings-help-tip,
+.settings-help:focus-within .settings-help-tip,
+.settings-help.is-open .settings-help-tip {
+  display: block;
+}
+/* The app's hover tip (owner 2026-09-09: the commit rows raised the OS
+   tooltip). One fixed box, rendered by HoverTipLayer at the app root and
+   positioned from the anchor's rectangle, so no scrolling card clips it.
+   The settings "?" tip's face, floating. */
+.hover-tip {
+  position: fixed;
+  /* With the app's other portal tooltips (.tooltip--portal), above every
+     popover a tipped element can sit in — the card menu floats at 70
+     (2026-10-08: its rule rows took this tip). */
+  z-index: 1000;
+  /* Fits its text, up to the layer's max-width (HoverTipLayer). */
+  width: max-content;
+  animation: hover-tip-in var(--dur-base) var(--ease-out) both;
+}
+.hover-tip.is-below {
+  animation-name: hover-tip-in-below;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hover-tip {
+    animation: none;
+  }
+}
+.settings-key-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.settings-key-save {
+  flex: none;
+}
+/* Generic settings action button (2026-07-10, first used by the Update
+   pane): the key-save look, reusable. `--primary` is the filled call-to-
+   action (restart-and-install); the base is a quiet outline button. */
+.settings-btn {
+  flex: none;
+}
+/* A button whose label changes in place keeps one width: every label sits
+   in the same cell, the others hidden (owner 2026-10-24). */
+.settings-btn__stack {
+  display: inline-grid;
+}
+.settings-btn__stack > span {
+  grid-area: 1 / 1;
+  text-align: center;
+}
+.settings-btn__stack > .is-off {
+  visibility: hidden;
+}
+/* The voice model's download progress (ADR 0061): a hairline under the
+   model row, LED-filled like the volume slider's track. It exists only
+   while a download runs — the settings pane's motion rule (2026-07-27):
+   motion means the live thing. */
+.settings-progress {
+  height: 3px;
+  margin: -6px 0 10px;
+  border-radius: 999px;
+  background: var(--track);
+  overflow: hidden;
+}
+.settings-progress__fill {
+  display: block;
+  height: 100%;
+  background: var(--banzhuan-led);
+  transition: width var(--dur-base) var(--ease-standard);
+}
+/* An action inside a note's sentence (ADR 0062: the clone's retry) — the
+   note's own type, underlined, no chrome. */
+.settings-note-action {
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  color: var(--mark);
+  text-decoration: underline;
+  cursor: pointer;
+}
+/* ── Language section ───────────────────────────────────────────────── */
+/* Custom Select (2026-07-12): the native <select> popup was OS chrome —
+   Chromium draws it outside the page, so it ignored the app's design
+   language entirely. The trigger keeps the old select's look; the MENU is
+   the app's own presence-animated popover (frosted card, hover rows, a
+   check on the selected option), so open/close and hover all speak the
+   same visual dialect as the rest of the chrome. */
+.settings-select-wrap {
+  position: relative;
+  display: inline-flex;
+}
+/* biome-ignore lint/style/noDescendingSpecificity: the 模型 rows' wider trigger is written with those rows, above, and outranks this one */
+.settings-select-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.settings-select__chevron {
+  width: 11px;
+  height: 11px;
+  color: var(--text-5);
+  transition: transform var(--dur-fast) var(--ease-standard);
+}
+.settings-select-trigger.is-open .settings-select__chevron {
+  transform: rotate(180deg);
+}
+.settings-select-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 100%;
+  z-index: 30;
+  opacity: 0;
+  transform: translateY(-4px) scale(0.98);
+  transform-origin: top right;
+  transition:
+    opacity var(--dur-fast) var(--ease-in),
+    transform var(--dur-fast) var(--ease-in);
+}
+.settings-select-menu.is-open {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  /* A menu opens at base and closes at fast (the rule above). */
+  transition-duration: var(--dur-base);
+  transition-timing-function: var(--ease-out);
+}
+/* A floating menu (Select's `floating`, Settings → 模型): at the body,
+   fixed at its trigger by inline top/bottom and right, over the Settings
+   backdrop (60) as the card menu is (70). */
+.settings-select-menu.is-floating {
+  position: fixed;
+  top: auto;
+  z-index: 70;
+}
+.settings-select-menu.is-floating::-webkit-scrollbar {
+  width: 10px;
+}
+.settings-select-menu.is-floating::-webkit-scrollbar-track {
+  background: transparent;
+}
+.settings-select-menu.is-floating::-webkit-scrollbar-thumb {
+  background: var(--ink-a13);
+  border-radius: 999px;
+  border: 3px solid transparent;
+  background-clip: padding-box;
+}
+.settings-select-menu.opens-up {
+  transform: translateY(4px) scale(0.98);
+  transform-origin: bottom right;
+}
+.settings-select-menu.opens-up.is-open {
+  transform: translateY(0) scale(1);
+}
+.settings-select__option {
+  justify-content: space-between;
+  gap: 14px;
+}
+.settings-select__option-hint {
+  margin-left: auto;
+  font-size: var(--type-caption);
+  font-weight: 400;
+  color: var(--muted);
+}
+.settings-select__check {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  color: var(--accent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .settings-select-menu,
+  .settings-select__chevron {
+    transition: none;
+  }
+}
+/* Settings → 模型's picker (ADR 0088, amended 2026-12-04; owner: "a
+   multi-level menu"): the providers, then a provider's models in a flyout
+   beside them, both menus wearing the select menu's look and its open and
+   close. Under a keyed provider's models, 其他… turns the flyout into a
+   field with the provider's prefix before it. */
+.model-menu__provider {
+  gap: 8px;
+}
+.model-menu__provider .settings-select__option-label {
+  flex: 1;
+}
+.model-menu__provider .settings-select__option-hint {
+  margin-left: 0;
+}
+.model-menu__chevron {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  color: var(--text-5);
+}
+.model-menu__sub {
+  /* Placed by its left edge: the select menu's right: 0 would stretch it
+     across the window. */
+  right: auto;
+  min-width: 200px;
+  transform-origin: top left;
+}
+.model-menu__sub.is-form {
+  width: 288px;
+}
+.model-menu__row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.model-menu__row .model-menu__model {
+  flex: 1;
+  min-width: 0;
+}
+/* A typed model's ×: shown while its row is under the pointer or holds the
+   focus. */
+.model-menu__forget {
+  margin-right: 4px;
+}
+.model-menu__row:not(:hover):not(:focus-within) .model-menu__forget {
+  opacity: 0;
+}
+.model-menu__form {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 6px 6px;
+}
+.model-menu__title {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--type-caption);
+  font-weight: 600;
+  line-height: var(--leading-ui);
+}
+/* The field: a label wearing the field's look, the provider's prefix fixed
+   before the name, the ring on the whole line. */
+.model-menu__name {
+  display: flex;
+  align-items: center;
+  cursor: text;
+}
+.model-menu__name:focus-within {
+  box-shadow: inset 0 0 0 1.5px var(--mark);
+}
+.model-menu__prefix,
+.model-menu__input {
+  font-family: var(--font-mono);
+  font-size: var(--type-caption);
+}
+.model-menu__prefix {
+  flex: none;
+  color: var(--muted);
+}
+.model-menu__input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  outline: none;
+}
+.model-menu__hint,
+.model-menu__failure {
+  margin: 0;
+  font-size: var(--type-micro);
+  line-height: var(--leading-ui);
+  color: var(--muted);
+}
+.model-menu__failure {
+  font-size: var(--type-caption);
+  color: var(--danger);
+}
+.model-menu__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+@keyframes bz-art-breathe {
+  0%,
+  100% {
+    opacity: var(--bz-glow-a);
+  }
+  50% {
+    opacity: calc(var(--bz-glow-a) * 0.45);
+  }
+}
+@keyframes bz-art-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes bz-art-pop {
+  0% {
+    transform: scale(1.35);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: var(--bz-glow-a);
+  }
+}
+@keyframes bz-art-blink {
+  0%,
+  24%,
+  48%,
+  100% {
+    opacity: 1;
+  }
+  12%,
+  36% {
+    opacity: 0.15;
+  }
+}
+@keyframes hover-tip-in {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes hover-tip-in-below {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}

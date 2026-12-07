@@ -150,7 +150,7 @@ export function useRailParked(): boolean {
 }
 
 /** Conversation column minimum — MUST match the grid's minmax() in
- *  reference-ux.css. Exported for the clamp tests. */
+ *  surfaces/shell.css. Exported for the clamp tests. */
 export const CONVERSATION_MIN_PX = 560;
 /** The conv|panel gap (the conversation's margin-right). */
 export const VIEWER_GAP_PX = 24;

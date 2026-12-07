@@ -26,5 +26,5 @@ export const OUTGOING_FLIGHT_MS = 860;
  *  unmounting on the settle commit popped them off with no transition (owner
  *  2026-08-27: "the shadow suddenly disappeared"). The clone sits exactly on
  *  the slot, so the hold is invisible except for the fade. Matches
- *  `--morph-shadow-duration` in reference-ux.css. */
+ *  `--morph-shadow-duration` in surfaces/composer.css. */
 export const SHADOW_SETTLE_MS = 320;

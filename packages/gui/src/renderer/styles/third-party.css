@@ -1,0 +1,38 @@
+/* What restyles a library's own output, outside the layers on purpose.
+   docx-preview injects its <style> unlayered, and an unlayered rule wins over
+   every layered one whatever its selector, so a layered rule here would lose
+   to the library's grey page wrapper. Unlayered, these win by their selectors
+   as they always did. */
+
+.file-viewer__docx .docx-wrapper {
+  background: transparent;
+  padding: 0;
+  display: block;
+}
+.file-viewer__docx .docx-wrapper > section.docx {
+  /* biome-ignore lint/complexity/noImportantStyles: docx-preview writes the page's width inline */
+  width: auto !important;
+  /* biome-ignore lint/complexity/noImportantStyles: docx-preview writes the page's height inline */
+  min-height: 0 !important;
+  margin: 0 0 14px;
+  /* biome-ignore lint/complexity/noImportantStyles: docx-preview writes the page's padding inline */
+  padding: 28px 30px !important;
+  box-shadow:
+    0 6px 20px color-mix(in srgb, var(--shade) 12%, transparent),
+    0 0 0 1px color-mix(in srgb, var(--shade) 6%, transparent);
+  border-radius: 4px;
+  background: var(--paper);
+  color: var(--paper-ink);
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+}
+.file-viewer__docx .docx-wrapper > section.docx img {
+  max-width: 100%;
+  height: auto;
+}
+.file-viewer__docx .docx-wrapper > section.docx table {
+  max-width: 100%;
+}
+.file-viewer__docx a {
+  pointer-events: none;
+}

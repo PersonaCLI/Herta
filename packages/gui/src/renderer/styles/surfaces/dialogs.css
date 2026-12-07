@@ -1,0 +1,228 @@
+/* The key prompt, the shortcuts sheet and the lightbox. */
+
+/* ── No-key onboarding card (KeyPrompt) ─────────────────────────────── */
+.keyprompt-card {
+  width: 380px;
+  padding: 24px 24px 20px;
+}
+.keyprompt-title {
+  margin: 0 0 8px;
+  font-size: var(--type-heading);
+  font-weight: 500;
+  color: var(--ink);
+}
+.keyprompt-body {
+  margin: 0 0 16px;
+  font-size: var(--type-ui);
+  line-height: var(--leading-ui);
+  color: var(--muted);
+}
+/* Where to get a key (audit BL19). Sits between the body and the input,
+   quieter than the body — it is a pointer, not part of the ask. */
+.keyprompt-where {
+  margin: -8px 0 16px;
+  font-size: var(--type-caption);
+  color: var(--muted);
+  opacity: 0.85;
+}
+.keyprompt-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+/* ── Image lightbox (ADR 0048 §4a, the Codex reference) ──────────────────
+   A thumbnail opens the whole picture in an in-app overlay: dark ground,
+   the image centered (scrolling when zoomed past the pane), a −/percent/+
+   pill at the bottom, ✕ top-right. Sits ABOVE the settings/key-prompt
+   backdrops (an intentional viewer the user just opened) and below the
+   floating menus — keep in sync with OVERLAY_Z.lightbox. */
+.lightbox-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 64;
+  background: color-mix(in srgb, var(--media-shade) 82%, transparent);
+  animation: lightbox-in var(--dur-slow) var(--ease-out) both;
+}
+.lightbox-viewport {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  display: flex;
+  padding: 48px;
+}
+/* Drag-to-pan (owner 2026-08-28) — the grab cursor appears only while the
+   picture actually overflows, so it never promises a drag that does
+   nothing. `is-pannable` is toggled per zoom commit by the component. */
+.lightbox-viewport.is-pannable {
+  cursor: grab;
+}
+.lightbox-viewport.is-pannable:active {
+  cursor: grabbing;
+}
+/* The house scrollbar (same geometry as .conversation / .composer-input),
+   in its light-on-dark form: a zoomed image panned with the OS's chunky
+   default bars, arrow buttons and all, on top of the frosted app (owner
+   2026-08-27) — and the ink-tinted thumb the light surfaces use would be
+   invisible on this ground. */
+.lightbox-viewport::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+.lightbox-viewport::-webkit-scrollbar-track {
+  background: transparent;
+}
+.lightbox-viewport::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--on-media) 22%, transparent);
+  border-radius: 999px;
+  border: 3px solid transparent;
+  background-clip: padding-box;
+}
+.lightbox-viewport::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--on-media) 36%, transparent);
+  background-clip: padding-box;
+}
+/* Both bars up (zoomed past the pane on BOTH axes) meet in a corner square
+   that defaults to opaque white on the dark ground. */
+.lightbox-viewport::-webkit-scrollbar-corner {
+  background: transparent;
+}
+.lightbox-img {
+  /* margin:auto in a flex container BOTH centers a small image and keeps a
+     zoomed-past-the-pane one scrollable from its true top-left: auto margins
+     resolve to zero once free space goes negative, so the image sits at the
+     start edge and overflows to the end (plain centering clips the far edges
+     of overflowing flex content). */
+  margin: auto;
+  /* THE ZOOM CAP BUG (owner 2026-08-28): a flex item shrinks by default, so
+     past the viewport's width the inline `width` this component sets was
+     shrunk straight back — the picture stopped growing at whatever filled
+     the pane while the percentage kept counting to 500%. `flex: none` makes
+     the written width authoritative and lets the viewport scroll instead. */
+  flex: none;
+  display: block;
+  border-radius: 6px;
+  box-shadow: 0 24px 80px
+    color-mix(in srgb, var(--media-shade) 50%, transparent);
+  user-select: none;
+}
+.lightbox-close {
+  position: absolute;
+  /* Below the window titlebar controls — top:16 sat the ✕ directly on the
+     app's own close button (seen live 2026-08-27). */
+  top: 52px;
+  right: 18px;
+  /* The mount focuses this button (keyboard users land in the dialog); the
+     UA default ring read as a highlighted control. Keep a ring for the
+     keyboard, styled, and none for pointer opens. */
+}
+.lightbox-close svg {
+  width: 12px;
+  height: 12px;
+}
+.lightbox-zoom {
+  position: absolute;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--media-shade) 72%, transparent);
+  backdrop-filter: var(--blur-thin);
+}
+.lightbox-zoom__btn {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--on-media);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-standard);
+}
+.lightbox-zoom__btn:hover {
+  background: color-mix(in srgb, var(--on-media) 14%, transparent);
+}
+.lightbox-zoom__label {
+  min-width: 46px;
+  text-align: center;
+  font-size: var(--type-caption);
+  color: color-mix(in srgb, var(--on-media) 85%, transparent);
+  font-variant-numeric: tabular-nums;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lightbox-backdrop {
+    animation: none;
+  }
+}
+/* The cheat sheet (§7): over Settings and the lightbox, two columns. */
+.shortcuts-backdrop {
+  z-index: 66;
+}
+.shortcuts-card {
+  width: 560px;
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 20px 20px 14px;
+}
+.shortcuts-card__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 12px;
+}
+.shortcuts-card__title {
+  margin: 0;
+  font-size: var(--type-reading);
+  font-weight: 600;
+  color: var(--ink);
+}
+.shortcuts-card__hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--type-caption);
+  color: var(--muted);
+}
+.shortcuts-card__cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0 32px;
+}
+@media (max-width: 640px) {
+  .shortcuts-card__cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.shortcuts-group {
+  margin-bottom: 12px;
+}
+.shortcuts-group__label {
+  margin: 0 0 4px;
+  font-size: var(--type-micro);
+  font-weight: 400;
+  color: var(--label-soft);
+}
+.shortcuts-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  padding: 4px 0;
+  font-size: var(--type-ui);
+  color: var(--ink);
+}
+@keyframes lightbox-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

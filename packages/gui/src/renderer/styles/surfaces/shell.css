@@ -1,0 +1,676 @@
+/* The frame: the window's grid and backdrop, the title bar and the
+   window's controls, the top bar, the footer's slot, the disconnect and
+   launch states, tooltips, and the narrow-window layout. */
+
+body:before {
+  content: "";
+  position: fixed;
+  inset: -16%;
+  background: var(--app-bg-bloom);
+  filter: blur(34px);
+  opacity: 0.9;
+  pointer-events: none;
+}
+/* Pre-blurred frost source (perf, 2026-07-13): .app used to carry
+   `backdrop-filter: blur(25px) saturate(145%)`, live-sampling its backdrop
+   EVERY FRAME — but the only content behind .app is the STATIC cosmic
+   gradient + bloom, so the sampling was pure waste. Profiled during the
+   reconnect morph at 3440×1440 (the user's fullscreen jank): avg frame
+   56ms with the backdrop filter vs 24ms without — it was the dominant
+   cost, scaling with window area. This ::after holds the SAME gradient
+   stack and blurs it with a regular filter: static content, rendered
+   once, composited from cache. Painted over the sharp body layers (kept —
+   body's own background still covers the pre-CSS first paint); .app's
+   semi-opaque --shell then tints it exactly as the frost did.
+   inset:-60px keeps the blur's edge falloff outside the viewport. */
+body:after {
+  content: "";
+  position: fixed;
+  inset: -60px;
+  background: var(--app-bg-bloom), var(--app-bg);
+  filter: blur(25px) saturate(145%);
+  pointer-events: none;
+}
+.app {
+  --topbar-h: 52px;
+  /* Pin to the viewport edges (position:fixed; inset:0) rather than
+     width/height:100vw/vh + body centering: in a RESTORED (non-maximized)
+     frameless window the 100vh box ended up shorter than the viewport and
+     `body { place-items:center }` split the slack into top+bottom gaps, where
+     the raw cyan body gradient showed through (maximized filled exactly, so it
+     was hidden). Fixed inset:0 fills the viewport in every window state. */
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  /* Ship as a full-window app (user 2026-06-20): the interface fills the window
+     edge-to-edge. The gradient body stays BEHIND, blurred by the app's frost
+     into a subtle calm tint — so no vibrant 'desk' margin shows. The OS rounds
+     the window corners, so the app keeps square corners (no card radius / border
+     / shadow). The .topbar (drag region) + the OS window controls overlay both
+     live at the top. */
+  display: grid;
+  grid-template-columns: 276px 1fr;
+  grid-template-rows: var(--topbar-h) 1fr;
+  /* clip, not hidden (owner 2026-09-24): the app frame must never scroll,
+     and `hidden` still makes it a scroll container that focus() and
+     scrollIntoView() may scroll. Focusing a row in the parked rail scrolled
+     the whole app 656px left mid-slide (FileViewerPanel's focus comment).
+     `clip` is no scroll container at all; `hidden` stays as the fallback for
+     an engine without it. */
+  overflow: hidden;
+  /* biome-ignore lint/suspicious/noDuplicateProperties: `hidden` above is the fallback for an engine without `clip` */
+  overflow: clip;
+  background: var(--shell);
+  /* backdrop-filter REMOVED (perf 2026-07-13): replaced by the body:after
+     pre-blurred gradient above — identical look over a static backdrop,
+     none of the per-frame re-filtering cost. */
+}
+.app {
+  transition: grid-template-columns var(--dur-base) var(--ease-standard);
+}
+/* Boot reveal: the workbench is HIDDEN while the opening splash plays — so its
+   bootstrap (the connected→disconnected settle) never shows through the frosted
+   glass. At the dissolve start it SNAPS opaque (no opacity transition on .app
+   above) BEHIND the still-opaque splash, then the SPLASH fades out over the
+   [38%, 94%] window to reveal it. Snapping (not fading) .app is load-bearing:
+   fading .app opacity would composite it over the raw vivid body gradient,
+   bleeding cyan through for the whole dissolve; opaque, its own frost keeps the
+   body a subtle calm tint (user 2026-06-20). */
+.app.is-booting {
+  opacity: 0;
+}
+.workspace {
+  /* Positioning context for the morph overlay. Seamless: no card chrome —
+     the shell is the canvas (2026-06-12 seamless-workbench). */
+  position: relative;
+  height: 100%;
+  display: grid;
+  grid-template-rows: 1fr auto;
+  /* Pin the implicit column: an auto track sizes to the MAX-CONTENT of every
+     item in it, so one long nowrap line in the conversation (the live status
+     line's patch-preview step, ~5000px) silently inflated the track — and
+     with it the footer and the approval panel, pushing the flex:1 action
+     buttons thousands of px past the overflow clip (the user's "missing
+     3 buttons", root-caused live over CDP 2026-06-13). minmax(0,1fr) caps
+     the track at the workspace's own width no matter what streams through
+     the conversation. */
+  grid-template-columns: minmax(0, 1fr);
+  /* NO overflow:hidden. The approval panel and composer sit flush on this
+     box's edges; a clip here amputates their drop shadows everywhere except
+     the border-radius cutouts, which then read as square grey corner notches
+     (seen live 2026-06-13). The old card needed the clip for its rounded
+     chrome; flattened, nothing requires it: the conversation clips itself,
+     and the suppressed composer's slide-down is covered by its opacity fade
+     (base). */
+}
+/* Session title reveal — fade the placeholder out, then typewriter the title. */
+.title-text {
+  display: inline;
+}
+.title-fade-out {
+  animation: hertaTitleFadeOut var(--dur-base) var(--ease-in) forwards;
+}
+.title-caret {
+  display: inline-block;
+  margin-left: 2px;
+  font-weight: 400;
+  color: currentColor;
+  animation: hertaCaretBlink var(--loop-pulse) steps(1, end) infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .title-fade-out {
+    animation: none;
+  }
+  .title-caret {
+    animation: none;
+    opacity: 0;
+  }
+}
+.workspace-body {
+  min-height: 0;
+  display: grid;
+  /* THREE tracks since ADR 0050: conversation | rail | file viewer. The
+     viewer track rests at 0 and the old 24px column gap moved onto the
+     conversation's margin-right (gap:0 below) — an explicit gap beside a
+     0-width third track would shove the rail 24px off its resting spot.
+     The conversation minimum is 584 = the 560px content floor + its own
+     24px margin, so the CONTENT floor is unchanged. Same-count templates
+     interpolate, which is what the open/close slide rides.
+     --rail-w is the rail track's RESTING width; .utility-rail pins its own
+     width to it (2026-09-02), so a collapsing track clips/uncovers a
+     full-width card instead of re-centring the device in each frame's
+     sliver. */
+  --rail-w: 338px;
+  grid-template-columns: minmax(584px, 1fr) var(--rail-w) 0px;
+  /* Explicit definite row: without it the implicit auto row is sized by the
+     utility rail's fixed card stack (~680px), .workspace{height:100%} can't
+     resolve, and the footer + approval panel overflow past the .app clip on
+     short viewports (the rail cards flex-shrink gracefully instead). */
+  grid-template-rows: minmax(0, 1fr);
+  gap: 0;
+  /* The padding as tokens: the rail and the file viewer leave the grid for
+     their slides (see the viewer block) and sit absolute on the SAME
+     geometry as their tracks — the offsets below are those tokens, so the
+     two can never drift apart (the ≤1200px media block re-tokens both). */
+  --body-pad-top: 0px;
+  --body-pad-right: 24px;
+  --body-pad-bottom: 26px;
+  --body-pad-left: 28px;
+  padding: var(--body-pad-top) var(--body-pad-right) var(--body-pad-bottom)
+    var(--body-pad-left);
+  /* The overlay-mode sheet and the sliding rail/panel anchor here. */
+  position: relative;
+}
+/* Mode A — the rail yields (ADR 0050, owner-picked): the rail track
+   collapses while the viewer track opens to the dragged width; the same
+   track interpolation the disconnect slide already animates. The min()
+   cap is the HARD guarantee (owner 2026-08-31: a maximize→restore left
+   the panel wider than the window, its head buttons clipped outside):
+   whatever the JS clamp last wrote, the track can never exceed the
+   content width minus the conversation's 584px floor. */
+.workspace-body.viewer-docked {
+  grid-template-columns: minmax(584px, 1fr) 0px min(
+      var(--viewer-w, 480px),
+      calc(100% - 584px)
+    );
+}
+/* Divider drag: every frame writes --viewer-w; an eased track would lag
+   the pointer, so the drag suppresses the slide transitions. */
+.workspace-body.is-resizing,
+.workspace-body.is-resizing .workspace {
+  transition: none;
+}
+/* One readable measure for the whole column (owner 2026-08-17): the
+   composer and the approval panel used to stretch to the pane's full width
+   while the flow above them stayed at 880px centered, so on a maximized
+   window the input ran far past both edges of the conversation. The footer
+   now caps at the same measure and centers with the flow (the flow sits
+   5px left of true centre because of .conversation's 10px scrollbar
+   gutter — under the eye's threshold, and not worth a padding dance that
+   would also shift the absolute approval panel). Below the cap nothing
+   changes (100% width, auto margins collapse), so the sidebar-open layout
+   is untouched. The approval panel is absolute inside the footer
+   (left/right 0), so it inherits the same measure. */
+.workspace {
+  --flow-measure: 880px;
+  /* The old grid gap, as this item's own margin (ADR 0050 — see the
+     three-track note on .workspace-body). Transitioned because the
+     disconnect state zeroes it where it used to zero the gap. */
+  margin-right: 24px;
+  min-width: 0;
+  transition: margin-right var(--dur-morph) var(--ease-signature);
+}
+.workspace-footer {
+  width: 100%;
+  max-width: var(--flow-measure);
+  margin: 0 auto;
+}
+@media (max-width: 1200px) {
+  .app {
+    grid-template-columns: 230px 1fr;
+  }
+  .workspace-body {
+    --rail-w: 300px;
+    grid-template-columns: minmax(0, 1fr) var(--rail-w) 0px;
+    gap: 0;
+    --body-pad-top: 18px;
+    --body-pad-right: 18px;
+    --body-pad-bottom: 18px;
+    --body-pad-left: 18px;
+  }
+  .workspace {
+    margin-right: 20px;
+  }
+  .workspace-body.viewer-docked {
+    grid-template-columns: minmax(0, 1fr) 0px min(
+        var(--viewer-w, 420px),
+        calc(100% - 440px)
+      );
+  }
+}
+@media (max-width: 900px) {
+  .workspace-body {
+    grid-template-columns: minmax(0, 1fr) 0px 0px;
+  }
+  .workspace {
+    margin-right: 0;
+  }
+  .app {
+    grid-template-columns: 210px 1fr;
+  }
+}
+/* Slice 3.1 addition — frameless-window drag strip (SPEC v0.3 §5.1.1).
+   Full-width transparent strip pinned to the window top, behind the
+   card (z-index 0). It only catches drags where the green margin shows;
+   over the card (z-index 1) the card wins, so card interaction is
+   unaffected. The native Windows Controls Overlay min/max/close buttons
+   are OS-drawn at the top-right above all web content. Height matches
+   titleBarOverlay.height (40px) in the main process. */
+.titlebar-drag {
+  position: fixed;
+  top: 0;
+  left: 0;
+  /* Stop BEFORE the custom caption buttons (3 × 46px + margin): a drag
+     region reports its rect to the OS as title-bar caption, which swallows
+     ALL mouse events there — relying on the buttons' no-drag to punch a
+     hole through an overlapping drag rect proved unreliable (user bug
+     2026-07-06: buttons visible but dead to hover/click). Geometric
+     non-overlap is deterministic. On macOS (no custom buttons) this only
+     costs a small non-draggable corner. */
+  right: 140px;
+  height: 40px;
+  z-index: 0;
+  -webkit-app-region: drag;
+}
+/* Custom caption buttons (user 2026-07-06 — replaces titleBarOverlay, whose
+   Chromium tooltips could not be disabled and doubled on Windows). Windows
+   metrics: 46×40 hit targets; the close button turns the system red on
+   hover. No title attributes anywhere → nothing pops on hover. High z so
+   the buttons stay clickable above modals/overlays (the native ones were). */
+.window-controls {
+  position: fixed;
+  top: 0;
+  right: 0;
+  /* The top bar's own height, so the caption glyphs sit on the bar icons'
+     centre line (owner 2026-10-24: at 40px they rode 6px high) and the
+     close button keeps the window's corner. */
+  height: var(--topbar-h, 52px);
+  display: flex;
+  z-index: 4000;
+  -webkit-app-region: no-drag;
+}
+.window-controls__btn {
+  width: 46px;
+  height: 100%;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  display: grid;
+  place-items: center;
+  color: var(--wc-ink);
+  cursor: default;
+  /* Belt-and-suspenders with the container's no-drag: the buttons must
+     never be classified as caption area. */
+  -webkit-app-region: no-drag;
+}
+.window-controls__btn:hover {
+  background: var(--ink-a06);
+}
+.window-controls__btn:active {
+  background: var(--ink-a11);
+}
+.window-controls__btn.is-close:hover {
+  background: var(--window-close);
+  color: var(--ink-inverse);
+}
+.window-controls__btn.is-close:active {
+  background: var(--window-close-press);
+  color: var(--ink-inverse);
+}
+.window-controls__btn:focus-visible {
+  outline-offset: -2px;
+}
+/* ── TopBar control strip (2026-06-01 topbar-controls-layout) ── */
+.topbar {
+  grid-column: 1 / -1;
+  /* Pin to row 1 explicitly so a future reorder of .app's children can't
+     push the bar into the content row. */
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 20px;
+  /* Keep this SECOND drag rect clear of the custom caption buttons (its
+     border box spanned the full width and re-covered the corner the
+     buttons' no-drag had punched out — the 2nd dead-buttons bug,
+     2026-07-06). Content is left-aligned, so the shrink is invisible. */
+  margin-right: 140px;
+  -webkit-app-region: drag;
+}
+/* macOS keeps its native traffic lights, and with titleBarStyle "hidden" the
+   OS draws them INSIDE this window's top-left — over whatever we put there.
+   The gutter above (18px then) put the sidebar-toggle straight under the red/yellow
+   buttons (user report, against the native screencapture of run 31188467986).
+   88px = the lights' own extent plus that same 20px gutter: they were measured
+   off that capture at x=9..68, in CSS pixels (1024x768 image on a 1x display),
+   not taken from the ~75px other apps reserve. Windows/Linux are untouched —
+   they have no lights, and the right-hand 140px above is what reserves room
+   for OUR caption buttons. The class only exists in the desktop app; the
+   website mounts this same stylesheet and must keep the bar flush left. */
+.app.is-mac .topbar {
+  padding-left: 88px;
+  /* No caption buttons of ours on macOS (its lights are on the left), so
+     the bar runs to the edge: the browser's button at the right end sits at
+     the same 20px gutter as the left (ADR 0083, owner 2026-10-23). */
+  margin-right: 0;
+}
+/* …except in full screen, where macOS hides the lights (they come back with
+   the menu bar, in a strip ABOVE the window's content), and the room kept for
+   them was an empty 86px gap (platform review 2026-09-23). */
+.app.is-mac.is-fullscreen .topbar {
+  padding-left: 20px;
+}
+/* The hidden device card's lamp on its top-bar icon (owner 2026-12-04):
+   the card's own LED colour and breath (device-state.ts reads the scene's
+   table). The ring is the lamp, as on the card: drawn larger and with no
+   outline, so its colour reads at the icon's size. A loop on the state's
+   own period; still under reduced motion. */
+.device-led {
+  fill: var(--led);
+  stroke: none;
+  animation: device-led-breathe var(--led-period) ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .device-led {
+    animation: none;
+  }
+}
+/* A hidden rail card's icon (owner 2026-12-04) leaves with the rail: the
+   narrow layout shows no rail, so there is no card for it to bring back. */
+@media (max-width: 900px) {
+  .rail-card-icon {
+    display: none;
+  }
+}
+.topbar .sidebar-header-icon {
+  -webkit-app-region: no-drag;
+}
+/* Pushes the browser's button to the bar's right end; stays a drag area. */
+.topbar-spacer {
+  flex: 1;
+}
+.topbar-title {
+  margin: 0 0 0 6px;
+  min-width: 0;
+  font-size: var(--type-reading);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  /* Fade in sync with the sidebar collapse (same base length): while the sidebar is
+     open the title is redundant with the highlighted session card, so it fades
+     out; it fades back in as the sidebar slides closed (user 2026-06-14). */
+  transition: opacity var(--dur-base) var(--ease-standard);
+}
+.topbar-title.is-tucked {
+  opacity: 0;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .topbar-title {
+    transition: none;
+  }
+}
+/* ── Slice 4: bootstrap error panel ─────────────────────────────── */
+.app-error {
+  display: grid;
+  place-items: center;
+  /* fills the same window card area as the normal .app layout */
+}
+.app-error-panel {
+  max-width: 30rem;
+  padding: 1.5rem 1.75rem;
+  border-radius: 10px;
+  background: var(--panel);
+  border: 1px solid var(--ink-a07);
+  box-shadow:
+    0 20px 60px color-mix(in srgb, var(--shade) 8%, transparent),
+    inset 0 1px 0 var(--glass-a82);
+  backdrop-filter: var(--blur-regular);
+  text-align: center;
+}
+.app-error-panel h2 {
+  margin: 0 0 0.5rem;
+}
+.app-error-panel code {
+  font-family: var(--font-mono);
+  background: var(--soft-gray);
+  padding: 0.1em 0.35em;
+  border-radius: 6px;
+  font-size: 0.9em;
+}
+/* Workbench crash fallback's reload action (audit 2026-07-13 T2.2). */
+.app-error-reload {
+  margin-top: 0.75rem;
+}
+.workspace-footer {
+  position: relative;
+  transition: opacity 280ms var(--ease-standard);
+}
+.app.is-disconnected .workspace-footer {
+  opacity: 0;
+  pointer-events: none;
+  /* Focusability kill (audit 2026-07-10, finding 9): the hidden textarea
+     stayed tabbable on the connect screen — type + Enter set the optimistic
+     echo, main resolved undefined ("no active session yet"), and
+     submit-message clears the echo only on rejection/needsKey: the message
+     was silently lost and a phantom bubble stranded. visibility flips after
+     the 280ms fade (delayed step below); reconnecting falls back to the
+     base .workspace-footer transition (no visibility entry) so the composer
+     is focusable the moment it starts fading back in. The .is-morphing
+     transition:none override below still wins (equal specificity, later in
+     file) — during the disconnect morph everything, visibility included,
+     flips instantly, which is exactly its contract. visibility:hidden keeps
+     layout, so the morph's footer-rect measurement is unaffected. */
+  visibility: hidden;
+  transition:
+    opacity 280ms var(--ease-standard),
+    visibility 0s linear 280ms;
+}
+/* During the disconnect MORPH the footer must vanish INSTANTLY — the flying
+   clone is the visible riser, not a fade. Killing the 280ms opacity transition
+   (the footer is already opacity:0 via .is-disconnected above) means the real
+   composer never lingers behind the clone. Reconnect (no .is-morphing) keeps
+   A5's fade-through. */
+.workspace.is-morphing .workspace-footer {
+  transition: none;
+}
+/* Reconnect (connect-button morph): the composer doesn't just fade in — it
+   slides UP into place, staggered to begin partway through the cards' slide-back
+   (~400ms into the ~800ms card slide), so the two motions don't run in lockstep
+   (user 2026-06-17). Scoped to `.is-reconnecting` so the translateY never
+   perturbs the disconnect morph's start-rect measurement (which reads the footer
+   rect at the disconnect edge, where only `.is-morphing` is set). The send
+   button stays held invisible (see `.workspace.is-reconnecting .composer-send`)
+   until the clone hands off. */
+.workspace.is-reconnecting .workspace-footer {
+  transition:
+    opacity var(--dur-slow) var(--ease-standard) calc(var(--dur-morph) / 2),
+    transform 0.46s var(--ease-signature) calc(var(--dur-morph) / 2);
+}
+.app.is-disconnected .workspace.is-reconnecting .workspace-footer {
+  /* Start fully BELOW the app's bottom edge (clipped by .app overflow:hidden),
+     then slide all the way up into place once .is-disconnected is removed —
+     vertical analogue of the cards' translateX(130%) (user 2026-06-17).
+     transition:none here (higher specificity than the slide-up rule above) so
+     the footer JUMPS to 130% instantly at morph start while it is still
+     invisible. Without it, the delayed slide-up transition would still be
+     travelling DOWN when the session loads (createSession resolves inside the
+     0.4s delay), so removing .is-disconnected would animate from ~0 — no
+     visible rise. The instant jump guarantees a real 130%→0 to slide up. */
+  transform: translateY(130%);
+  transition: none;
+}
+/* Workspace-level overlay holding the flying clone bubbles. Above the
+   conversation, never captures pointer events. */
+.morph-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: visible;
+  z-index: 5;
+}
+@media (prefers-reduced-motion: reduce) {
+  .app {
+    /* biome-ignore lint/complexity/noImportantStyles: reduced motion must beat every state's transition, whatever its selector */
+    transition: none !important;
+  }
+}
+/* ── Hover tooltip (styled white pill; replaces native title) ─────── */
+.tooltip-wrap {
+  position: relative;
+  display: inline-flex;
+  /* Tooltip-wrapped controls are fixed-size icon/send buttons that must not
+     shrink when they become the flex item in their toolbar/composer row. */
+  flex: none;
+}
+.tooltip {
+  position: absolute;
+  z-index: 50;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--dur-fast) var(--ease-in),
+    visibility 0s var(--dur-fast);
+}
+.tooltip-bottom .tooltip {
+  top: 100%;
+  margin-top: 6px;
+}
+.tooltip-top .tooltip {
+  bottom: 100%;
+  margin-bottom: 6px;
+}
+.tooltip-align-center .tooltip {
+  left: 50%;
+  transform: translateX(-50%);
+}
+.tooltip-align-start .tooltip {
+  left: 0;
+  transform: none;
+}
+.tooltip-align-end .tooltip {
+  right: 0;
+  left: auto;
+  transform: none;
+}
+.tooltip-wrap:hover .tooltip,
+.tooltip-wrap:has(:focus-visible) .tooltip {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity var(--dur-base) var(--ease-out);
+  transition-delay: 400ms;
+}
+/* After the control is clicked, force the tooltip hidden even while the
+   cursor still hovers (the Tooltip component toggles is-suppressed on
+   pointerdown, clears it on pointerleave). Placed last so it overrides the
+   equal-specificity hover/focus rule above. */
+.tooltip-wrap.is-suppressed .tooltip {
+  opacity: 0;
+  visibility: hidden;
+  transition: none;
+}
+/* Portal pill (Tooltip `portal`): lifted to <body> and positioned from the
+   trigger's viewport rect, so no ancestor overflow, mask or paint order can
+   reach it — the attachment ✕ sits inside the activity history panel inside
+   the conversation scroller, and the in-flow pill was cut there twice by two
+   different causes. Its presence IS the hover state (decided in JS), so the
+   opacity/visibility dance above must not apply to it. Placed AFTER the
+   align rules: those set `transform`, and at equal specificity the later
+   rule wins — the portal's own centering has to be the last word. */
+.tooltip.tooltip--portal {
+  position: fixed;
+  transform: translateX(-50%);
+  opacity: 1;
+  visibility: visible;
+  transition: none;
+  z-index: 1000;
+}
+/* ── Disconnected state: right rail slides off; workspace expands ──────
+   Mirrors the sidebar collapse (.app.sidebar-collapsed): collapse the rail
+   grid column while its content translates right + fades (spec 2026-06-16).
+   STAGGERED (post-test 2026-06-17): the cards begin sliding 400ms AFTER the
+   disconnect starts and slide over 800ms — the composer→button morph leads,
+   the layout reflow follows. The gap is zeroed too so the workspace reclaims
+   the full width cleanly (no centre/gap residue). On RECONNECT the cards slide
+   back snappily (no delay). */
+.workspace-body {
+  transition:
+    grid-template-columns var(--dur-morph) var(--ease-signature),
+    gap var(--dur-morph) var(--ease-signature);
+}
+.app.is-disconnected .workspace-body {
+  /* Three tracks since ADR 0050 — counts must match the base template or
+     the collapse JUMPS instead of interpolating. */
+  grid-template-columns: minmax(0, 1fr) 0 0;
+  gap: 0;
+  transition:
+    grid-template-columns var(--dur-morph) var(--ease-signature)
+    calc(var(--dur-morph) / 2),
+    gap var(--dur-morph) var(--ease-signature) calc(var(--dur-morph) / 2);
+}
+/* The old gap-to-zero reclaim, now on the margin that replaced the gap. */
+.app.is-disconnected .workspace {
+  margin-right: 0;
+  transition: margin-right var(--dur-morph) var(--ease-signature)
+    calc(var(--dur-morph) / 2);
+}
+@media (prefers-reduced-motion: reduce) {
+  .workspace-body,
+  .workspace {
+    transition: none;
+  }
+}
+/* ── Launch-disconnected: static (no connect transition) ──────────────────
+   The app opens directly ON the connect screen, which is the INITIAL state —
+   not a connected→disconnected transition. Snap the rail/composer collapse and
+   skip the connect button's entrance so nothing slides or morphs at launch (the
+   button morph is gated separately in useConnectMorph). Applied by App while
+   disconnected and never yet connected; mirrors the reduced-motion suppressions
+   (user 2026-06-20). */
+.app.is-launch-static .workspace-body,
+.app.is-launch-static .workspace-footer {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .workspace-footer {
+    transition: none;
+  }
+}
+.app.is-window-hidden .title-caret {
+  animation-play-state: paused;
+}
+/* ── Window-snap veil (user 2026-07-14) ─────────────────────────────────
+   A maximize/restore is animated by the OS as a ~250ms crossfade-zoom
+   between the OLD and NEW window surfaces. Top/left-anchored content sits
+   at the same spot in both frames, but the BOTTOM-anchored composer footer
+   and RIGHT-anchored utility rail land at different viewport positions —
+   mid-crossfade they read as an obvious DOUBLE composer. The app can't
+   reach the OS animation; instead these edge-anchored surfaces blink out
+   INSTANTLY on a snap-sized viewport jump (`is-window-snap`, App.tsx ←
+   useWindowSnap; ≥120px in one resize event, so interactive edge-drags
+   never trigger it) and fade back through their own base opacity
+   transitions once the snap settles. Placed last for the cascade tie with
+   the base .workspace-footer/.utility-rail transitions. */
+.app.is-window-snap .workspace-footer {
+  opacity: 0;
+  transition: none;
+}
+@keyframes hertaTitleFadeOut {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes hertaCaretBlink {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 0;
+  }
+}
+@keyframes device-led-breathe {
+  0%,
+  100% {
+    fill-opacity: 1;
+  }
+  50% {
+    fill-opacity: calc(1 - var(--led-dim));
+  }
+}

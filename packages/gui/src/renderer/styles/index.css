@@ -1,0 +1,34 @@
+/* The interface's style sheet (ADR 0089 slice 8): one entry, four cascade
+   layers. A later layer wins over an earlier one whatever the selectors'
+   weight, so a reset never out-weighs a component and a surface's rule wins
+   over a component's:
+     tokens      the primitives and roles (tokens.css), and today's colour
+                 names as aliases of them (aliases.css)
+     base        the document: the reset, the body, the scrollbar, the
+                 selection policy
+     components  one look for each component (components.css), which the
+                 surfaces place and do not restyle
+     surfaces    one file a surface; within the layer, the later file wins a
+                 tie
+   third-party.css stays outside the layers: it restyles what a library
+   injects unlayered, and only an unlayered rule can win against that.
+   Everything that loads the interface — the app and the website's demo —
+   imports this file. */
+@layer tokens, base, components, surfaces;
+
+@import "./tokens.css" layer(tokens);
+@import "./aliases.css" layer(tokens);
+@import "./base.css" layer(base);
+@import "./components.css" layer(components);
+@import "./surfaces/shell.css" layer(surfaces);
+@import "./surfaces/sidebar.css" layer(surfaces);
+@import "./surfaces/conversation.css" layer(surfaces);
+@import "./surfaces/composer.css" layer(surfaces);
+@import "./surfaces/rail.css" layer(surfaces);
+@import "./surfaces/viewer.css" layer(surfaces);
+@import "./surfaces/approval.css" layer(surfaces);
+@import "./surfaces/settings.css" layer(surfaces);
+@import "./surfaces/dialogs.css" layer(surfaces);
+@import "./surfaces/flow.css" layer(surfaces);
+@import "./surfaces/opening.css" layer(surfaces);
+@import "./third-party.css";

@@ -6,7 +6,7 @@ import { useWorkspaceRefs } from "./WorkspaceRefs.js";
 /** Travel time of the composer→button rise. Tuned for a deliberate, calm
  *  "lift" rather than a snap (the reconnect direction stays a 200ms fade).
  *  The cards-slide is staggered to begin 400ms in (CSS transition-delay), so
- *  the morph leads and the layout reflow follows — see reference-ux.css. */
+ *  the morph leads and the layout reflow follows — see surfaces/shell.css. */
 const MORPH_MS = DUR.morph;
 /** The rise distance MORPH_MS was tuned against (~1440×900: composer →
  *  workspace center ≈ 350–400px). Fullscreen roughly doubles the travel, so

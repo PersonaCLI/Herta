@@ -57,7 +57,7 @@ export interface IdleMountOptions {
  *  well inside this on the machines measured. */
 export const IDLE_MOUNT_SETTLE_MS = 1500;
 /** Opening a session runs a 400–1200 ms grid transition on the main
- *  thread (reference-ux.css); the stall must come after it, not during. */
+ *  thread (surfaces/shell.css); the stall must come after it, not during. */
 export const IDLE_MOUNT_QUIET_MS = 1500;
 export const IDLE_MOUNT_IDLE_TIMEOUT_MS = 3000;
 export const IDLE_MOUNT_MAX_WAIT_MS = 15_000;

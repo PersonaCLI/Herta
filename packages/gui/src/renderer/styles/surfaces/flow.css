@@ -1,0 +1,1074 @@
+/* Flow (信息流). */
+
+.flow-scroll :is(button, a[href], input, textarea, select, [tabindex="0"]) {
+  scroll-margin-block: 4px;
+}
+/* ── Flow (ADR 0084): a panel of its own over the main area ───────────
+   Under the approval card (z 40), which still draws above it; the page view
+   parks while it is open (PageView `coveredNow`). The look is the tuner's
+   round 1 (owner 2026-10-30): one-line masthead, day tabs. The cards are
+   round 2 (owner: "too huge … too normal"): a lead story with a short wide
+   picture and the title over it, then numbered rows with a small picture
+   beside, and her word as a note in her own hand. Motion follows the usual
+   card numbers: a staggered rise, a 2px hover lift, a press-in before the
+   open, a slower (500 ms) ease-out to grow. Transform, opacity and filter only. */
+/* The panel takes focus when it opens (so the composer under it does not
+   keep the keyboard); the panel itself draws no ring. */
+.flow-panel:focus {
+  outline: none;
+}
+.flow-panel {
+  --flow-herta: var(--speaker-herta);
+  position: absolute;
+  /* A card like the sidebar: inset from the window by the sidebar's own
+     18px, every corner round, and everything inside clipped to them. It ran
+     to the window's edge, cut square at the bottom, and an opened post
+     covered its rounded corner with a square one (owner 2026-10-30). */
+  inset: 0 18px 18px 14px;
+  z-index: 30;
+  background: var(--shell);
+  backdrop-filter: var(--blur-thick);
+  border: 1px solid var(--ink-a06);
+  border-radius: 20px;
+  overflow: hidden;
+  box-shadow:
+    0 8px 24px color-mix(in srgb, var(--shade) 8%, transparent),
+    -8px 0 32px var(--shadow-pop);
+  transform: translateX(104%);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    transform var(--dur-slow) var(--ease-in),
+    opacity var(--dur-base) var(--ease-in),
+    visibility 0s var(--dur-slow);
+}
+.flow-panel.is-open {
+  transform: none;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition:
+    transform var(--dur-slower) var(--ease-out),
+    opacity var(--dur-slow) var(--ease-out),
+    visibility 0s;
+}
+.flow-scroll {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+}
+/* Under an opened post the list steps aside once the post has faded in:
+   its scrollbar showed through the frosted page. */
+.flow-panel.is-reading .flow-scroll {
+  visibility: hidden;
+  transition: visibility 0s var(--dur-base);
+}
+.flow-col {
+  width: min(560px, calc(100% - 48px));
+  margin: 0 auto;
+  padding: 24px 0 48px;
+  display: grid;
+  gap: 16px;
+}
+.flow-mast {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+  font-size: var(--type-caption);
+  color: var(--muted);
+  letter-spacing: 0.04em;
+}
+/* The station's line drawing, its night version on the dark shell. */
+.flow-station {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+}
+.flow-station-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+/* Its thin lines thin out further at this size: darkened to hold. */
+.flow-station-img--day {
+  filter: brightness(0.45);
+}
+.flow-station-img--night {
+  display: none;
+}
+:root[data-theme="dark"] .flow-station-img--day {
+  display: none;
+}
+:root[data-theme="dark"] .flow-station-img--night {
+  display: block;
+}
+.flow-mast-name {
+  font-family: "Noto Serif SC", "Songti SC", SimSun, Georgia, serif;
+  font-weight: 700;
+  font-size: var(--type-ui);
+  letter-spacing: 0.08em;
+  color: var(--ink);
+}
+.flow-mast > :not(.flow-mast-rule) {
+  white-space: nowrap;
+}
+.flow-mast-rule {
+  flex: 1 0 24px;
+  height: 1px;
+  background: var(--hairline);
+}
+.flow-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.flow-tab {
+  position: relative;
+  border: 1px solid var(--hairline-strong);
+  border-radius: 999px;
+  padding: 4px 12px;
+  font: inherit;
+  font-size: var(--type-ui);
+  color: var(--muted-strong);
+  background: transparent;
+  cursor: pointer;
+  transition:
+    border-color var(--dur-fast) var(--ease-standard),
+    background var(--dur-fast) var(--ease-standard);
+}
+.flow-tab:hover {
+  border-color: var(--accent);
+}
+.flow-tab.is-unseen::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  right: 3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--flow-herta);
+}
+.flow-tab.is-gathering {
+  animation: flow-pulse var(--loop-shimmer) ease-in-out infinite;
+}
+.flow-day {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding-top: 6px;
+  font-size: var(--type-caption);
+  color: var(--muted);
+}
+.flow-day b {
+  font-size: var(--type-ui);
+  color: var(--ink);
+}
+.flow-day::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--hairline);
+}
+.flow-post {
+  position: relative;
+  border-radius: 14px;
+  background: var(--card-solid);
+  cursor: pointer;
+  box-shadow:
+    0 1px 2px var(--shadow-pop),
+    0 10px 30px -18px var(--shadow-pop);
+  animation: flow-in var(--dur-slower) var(--ease-out) backwards;
+  animation-delay: calc(var(--i, 0) * 70ms);
+  transition:
+    transform var(--dur-slow) var(--ease-out),
+    box-shadow var(--dur-slow) var(--ease-standard);
+}
+.flow-post:hover {
+  transform: translateY(-2px);
+  box-shadow:
+    0 1px 2px var(--shadow-pop),
+    0 20px 40px -20px var(--shadow-pop);
+}
+.flow-post:active {
+  transform: scale(0.985);
+  transition-duration: var(--dur-instant);
+}
+.flow-post-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: var(--type-caption);
+  color: var(--muted);
+}
+.flow-mark {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  background: hsl(var(--hue, 200) 55% 42%);
+  color: var(--on-media);
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.flow-post-site {
+  overflow: hidden;
+  font-weight: 600;
+  color: var(--muted-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.flow-post-when {
+  flex: none;
+}
+.flow-post-when::before {
+  content: "·";
+  margin-right: 8px;
+}
+.flow-pic {
+  position: relative;
+  overflow: hidden;
+  background: hsl(var(--hue, 200) 40% 92%);
+}
+:root[data-theme="dark"] .flow-pic {
+  background: hsl(var(--hue, 200) 25% 16%);
+}
+.flow-pic-halftone {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background-image: radial-gradient(
+    circle,
+    hsl(var(--hue, 200) 45% 38% / 0.5) 1.2px,
+    transparent 1.6px
+  );
+  background-size: 9px 9px;
+  transition:
+    opacity var(--dur-slower) var(--ease-standard),
+    transform 1400ms var(--ease-out);
+}
+.flow-pic-halftone span {
+  font: 700 40px / 1 var(--font-ui);
+  letter-spacing: 0.02em;
+  color: hsl(var(--hue, 200) 50% 32%);
+}
+:root[data-theme="dark"] .flow-pic-halftone span {
+  color: hsl(var(--hue, 200) 45% 72%);
+}
+.flow-pic img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transform: scale(1.04);
+  transition:
+    opacity var(--dur-slower) var(--ease-standard),
+    transform 1400ms var(--ease-out);
+}
+.flow-pic.is-loaded img {
+  opacity: 1;
+  transform: none;
+}
+.flow-pic.is-loaded .flow-pic-halftone {
+  opacity: 0;
+  transform: scale(1.02);
+}
+/* The picture drifts in a little while the card is under the pointer. */
+.flow-post:hover .flow-pic.is-loaded img,
+.flow-post:hover .flow-pic.is-cover .flow-pic-halftone {
+  transform: scale(1.05);
+}
+.flow-post-body {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.flow-post-title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: var(--type-reading);
+  font-weight: 600;
+  line-height: var(--leading-tight);
+  color: var(--ink);
+  text-wrap: balance;
+  transition: color var(--dur-base) var(--ease-standard);
+}
+.flow-post-summary {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: var(--type-ui);
+  line-height: var(--leading-reading);
+  color: var(--muted-strong);
+}
+.flow-chip {
+  justify-self: start;
+}
+/* The lead: the day's front page. */
+.flow-lead {
+  overflow: hidden;
+}
+.flow-lead-pic {
+  position: relative;
+}
+.flow-lead .flow-pic {
+  aspect-ratio: 2.3 / 1;
+}
+.flow-lead .flow-pic-halftone span {
+  font-size: 72px;
+  opacity: 0.4;
+}
+.flow-lead-over {
+  position: absolute;
+  inset: auto 0 0;
+  display: grid;
+  gap: 6px;
+  padding: 48px 16px 14px;
+  /* Under the words (all but the top 48px, which only fades in) the scrim
+     is at least 66%: white reads 4.5:1 over it on any picture (slice 7). */
+  background: linear-gradient(
+    to top,
+    color-mix(in srgb, var(--media-shade) 82%, transparent),
+    color-mix(in srgb, var(--media-shade) 66%, transparent) calc(100% - 48px),
+    transparent
+  );
+}
+.flow-lead-over .flow-post-meta,
+.flow-lead-over .flow-post-site {
+  color: var(--on-media);
+}
+.flow-lead .flow-post-title {
+  font-size: var(--type-title);
+  line-height: var(--leading-tight);
+  color: var(--on-media);
+  text-shadow: 0 1px 14px
+    color-mix(in srgb, var(--media-shade) 35%, transparent);
+}
+.flow-lead > .flow-post-body {
+  padding: 12px 16px 2px;
+}
+/* The rest: numbered rows, the picture small beside the words. */
+.flow-list {
+  display: grid;
+  gap: 10px;
+}
+.flow-row {
+  padding: 14px 14px 12px;
+}
+.flow-row-main {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr) 104px;
+  gap: 12px;
+  align-items: start;
+}
+.flow-row-num {
+  padding-top: 1px;
+  font:
+    600 19px / 1 "Noto Serif SC",
+    "Songti SC",
+    Georgia,
+    serif;
+  font-variant-numeric: tabular-nums;
+  color: color-mix(in srgb, var(--flow-herta) 60%, var(--muted));
+}
+.flow-row .flow-pic {
+  width: 104px;
+  aspect-ratio: 4 / 3;
+  border-radius: 10px;
+}
+.flow-row .flow-pic-halftone {
+  background-size: 6px 6px;
+}
+.flow-row .flow-pic-halftone span {
+  font-size: 17px;
+}
+.flow-row:hover .flow-post-title {
+  color: var(--speaker-herta-ink);
+}
+/* Her word: a note in her own hand, her mark beside its first line. */
+.flow-word {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--hairline-strong);
+  animation: flow-word-in var(--dur-slower) var(--ease-out) backwards;
+  animation-delay: calc(var(--i, 0) * 70ms + 280ms);
+}
+.flow-lead > .flow-word {
+  margin: 10px 16px 14px;
+}
+.flow-word-av {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  object-fit: cover;
+  box-shadow:
+    0 0 0 2px var(--card-solid),
+    0 0 0 3px color-mix(in srgb, var(--flow-herta) 45%, transparent);
+  transition: transform var(--dur-slower) var(--ease-out);
+}
+.flow-post:hover .flow-word-av {
+  transform: rotate(-6deg) scale(1.06);
+}
+/* 5 + half of 21.45 (13px × 1.65) puts the note's first line on the mark's
+   middle. */
+.flow-word-note {
+  min-width: 0;
+  padding: 5px 12px 6px;
+  border-radius: 6px 14px 14px;
+  font-size: var(--type-ui);
+  line-height: var(--leading-reading);
+  color: var(--ink);
+  background: color-mix(in srgb, var(--flow-herta) 8%, transparent);
+}
+.flow-word b {
+  margin-right: 6px;
+  font-weight: 600;
+  color: var(--speaker-herta-ink);
+}
+.flow-word-text.is-typing::after {
+  content: "▍";
+  margin-left: 1px;
+  color: var(--flow-herta);
+  animation: flow-blink var(--loop-pulse) steps(2) infinite;
+}
+.flow-end,
+.flow-thin {
+  margin: 0;
+  padding: 20px 0 6px;
+  text-align: center;
+  font-size: var(--type-caption);
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+.flow-state {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 24px 24px;
+  border-radius: 14px;
+  text-align: center;
+  background: var(--card-solid);
+  box-shadow: 0 8px 28px -14px var(--shadow-pop);
+}
+.flow-state h3 {
+  margin: 0;
+  font-size: var(--type-heading);
+  color: var(--ink);
+}
+.flow-state p {
+  max-width: 42ch;
+  margin: 0;
+  font-size: var(--type-ui);
+  line-height: var(--leading-reading);
+  color: var(--muted-strong);
+}
+/* An issue being gathered (owner 2026-10-30: "looks like a draft"): the
+   signal sending, the step in words, a bar across the five stages, the
+   stages as a tracker, and placeholder posts shimmering where posts land.
+   In the app's own blue, as the Settings toggles are. */
+.flow-gather {
+  display: grid;
+  gap: 16px;
+  padding: 20px 20px 16px;
+  border-radius: 14px;
+  background: var(--card-solid);
+  box-shadow: 0 8px 28px -14px var(--shadow-pop);
+  animation: flow-in var(--dur-slower) var(--ease-out) backwards;
+}
+.flow-gather-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.flow-gather-head h3 {
+  margin: 0;
+  font-size: var(--type-reading);
+  font-weight: 600;
+  color: var(--ink);
+}
+.flow-gather-head p {
+  margin: 4px 0 0;
+  font-size: var(--type-ui);
+  color: var(--muted-strong);
+  font-variant-numeric: tabular-nums;
+}
+.flow-gather-signal {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  color: var(--banzhuan-led);
+  background: color-mix(in srgb, var(--banzhuan-led) 12%, transparent);
+}
+.flow-gather-signal .flow-station {
+  width: 32px;
+  height: 32px;
+}
+/* Two rings sent out from the signal, one after the other. */
+.flow-gather-signal::before,
+.flow-gather-signal::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1.5px solid var(--banzhuan-led);
+  opacity: 0;
+  animation: flow-send var(--loop-breathe) var(--ease-out) infinite;
+}
+.flow-gather-signal::after {
+  animation-delay: calc(var(--loop-breathe) / 2);
+}
+.flow-gather-bar {
+  position: relative;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--soft-gray);
+}
+.flow-gather-bar i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: var(--banzhuan-led);
+  transition: width var(--dur-slower) var(--ease-standard);
+}
+.flow-gather-bar i::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--highlight) 55%, transparent),
+    transparent
+  );
+  transform: translateX(-100%);
+  animation: flow-sweep var(--loop-shimmer) ease-in-out infinite;
+}
+/* Placeholder posts: a lead and two rows, shimmering. */
+.flow-skeleton {
+  display: grid;
+  gap: 10px;
+}
+.flow-skel-lead,
+.flow-skel-row {
+  border-radius: 14px;
+  background: var(--card-solid);
+  box-shadow: 0 1px 2px var(--shadow-pop);
+}
+.flow-skel-lead {
+  display: grid;
+  gap: 10px;
+  overflow: hidden;
+  padding-bottom: 16px;
+}
+.flow-skel-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 104px;
+  gap: 14px;
+  padding: 14px;
+}
+.flow-skel-row > div {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+}
+.flow-skel-pic,
+.flow-skel-thumb,
+.flow-skel-line {
+  display: block;
+  background: linear-gradient(
+    100deg,
+    var(--soft-gray) 30%,
+    color-mix(in srgb, var(--soft-gray) 40%, var(--card-solid)) 50%,
+    var(--soft-gray) 70%
+  );
+  background-size: 300% 100%;
+  animation: flow-shimmer var(--loop-shimmer) linear infinite;
+}
+.flow-skel-pic {
+  aspect-ratio: 2.3 / 1;
+}
+.flow-skel-thumb {
+  aspect-ratio: 4 / 3;
+  border-radius: 10px;
+}
+.flow-skel-line {
+  height: 11px;
+  border-radius: 6px;
+}
+.flow-skel-lead .flow-skel-line {
+  margin-left: 16px;
+}
+.flow-open {
+  /* The article's width, read by its card and by the bar above it; and how
+     far 返回's arrow stroke stands inside its button (the quiet button's
+     14 px and the arrow's own 4, measured), taken off where the arrow must
+     sit on an edge line. */
+  --flow-open-w: 680px;
+  --flow-back-inset: 18px;
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow-y: auto;
+  background: var(--shell);
+  animation: flow-fade var(--dur-base) var(--ease-out) both;
+}
+/* It takes the keyboard when it opens; the focus is not a ring here. */
+.flow-open:focus {
+  outline: none;
+}
+/* Going back: the page fades while its card shrinks into the post. */
+/* Its own keyframes: switching the fade-in off made the page jump to
+   transparent instead of fading. */
+.flow-open.is-closing {
+  pointer-events: none;
+  animation: flow-fade-out var(--dur-slow) var(--ease-in) forwards;
+}
+/* 返回 stands on the article's edge line (ADR 0089 slice 6, owner
+   2026-12-04: "the Back button is far away", then "the back arrow does not
+   align to the page's edge line"): measured in the built app it sat at the
+   panel's left edge, 141 px from the article at 1462 wide, 370 at 1920, 695
+   at 2560. The bar keeps the panel's width, so the article scrolls under
+   all of it; its padding is the card's left edge less the arrow's inset
+   in its button (--flow-back-inset, FlowBack). */
+.flow-open-bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  padding: 10px
+    calc(max(24px, (100% - var(--flow-open-w)) / 2) - var(--flow-back-inset));
+  background: var(--shell);
+  backdrop-filter: var(--blur-thin);
+}
+.flow-open-card {
+  width: min(var(--flow-open-w), calc(100% - 48px));
+  margin: 6px auto 40px;
+  overflow: hidden;
+  border-radius: 20px;
+  background: var(--card-solid);
+  box-shadow: 0 18px 48px -18px var(--shadow-pop);
+  transform-origin: 0 0;
+  transition: transform var(--dur-slower) var(--ease-out);
+}
+.flow-open-card .flow-pic {
+  aspect-ratio: 2.2 / 1;
+}
+.flow-open-body > * {
+  animation: flow-in var(--dur-slower) var(--ease-out) backwards;
+}
+.flow-open-body > :nth-child(2) {
+  animation-delay: 50ms;
+}
+.flow-open-body > :nth-child(3) {
+  animation-delay: 100ms;
+}
+.flow-open-body > :nth-child(4) {
+  animation-delay: 150ms;
+}
+.flow-open-body > :nth-child(n + 5) {
+  animation-delay: 200ms;
+}
+.flow-open-body {
+  display: grid;
+  gap: 12px;
+  padding: 16px 24px 24px;
+}
+.flow-open-body h2 {
+  margin: 0;
+  font-size: var(--type-title);
+  line-height: var(--leading-tight);
+  color: var(--ink);
+  text-wrap: balance;
+}
+.flow-open-meta {
+  font-size: var(--type-caption);
+  color: var(--muted);
+}
+/* The key points first, as a summary box; then the write-up as an article
+   (owner 2026-10-30: one block of text was "hard to read"). */
+.flow-open-points {
+  padding: 12px 16px 12px 14px;
+  border-left: 3px solid var(--banzhuan-led);
+  border-radius: 6px 14px 14px 6px;
+  background: color-mix(in srgb, var(--banzhuan-led) 6%, transparent);
+}
+.flow-open-points h3 {
+  margin: 0 0 6px;
+  font-size: var(--type-caption);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+.flow-open-points ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-left: 20px;
+  font-size: var(--type-reading);
+  line-height: var(--leading-reading);
+  color: var(--ink);
+}
+.flow-article {
+  font-size: var(--type-reading);
+  line-height: var(--leading-reading);
+  color: var(--muted-strong);
+  overflow-wrap: anywhere;
+}
+.flow-article > :first-child {
+  margin-top: 0;
+}
+.flow-article > :last-child {
+  margin-bottom: 0;
+}
+.flow-article p {
+  margin: 0 0 14px;
+}
+/* The lead paragraph reads a little larger, in the ink. */
+.flow-article > p:first-child {
+  font-size: var(--type-heading);
+  color: var(--ink);
+}
+.flow-article h1,
+.flow-article h2,
+.flow-article h3 {
+  margin: 24px 0 8px;
+  font-size: var(--type-heading);
+  font-weight: 600;
+  line-height: var(--leading-tight);
+  color: var(--ink);
+}
+.flow-article strong {
+  font-weight: 600;
+  color: var(--ink);
+}
+.flow-article ul,
+.flow-article ol {
+  display: grid;
+  gap: 4px;
+  margin: 0 0 14px;
+  padding-left: 20px;
+}
+.flow-article table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  margin: 4px 0 16px;
+  border-collapse: collapse;
+  font-size: var(--type-ui);
+  line-height: var(--leading-ui);
+}
+.flow-article th,
+.flow-article td {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--hairline);
+  text-align: left;
+  vertical-align: top;
+}
+.flow-article th {
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--soft-gray);
+}
+.flow-article tbody tr:nth-child(even) td {
+  background: color-mix(in srgb, var(--soft-gray) 45%, transparent);
+}
+.flow-open-card .flow-word {
+  margin: 0;
+  animation-delay: 150ms;
+}
+.flow-open-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 4px;
+}
+/* The end's 返回: its arrow on the text's edge line, as the top one's is on
+   the card's. */
+.flow-open-acts .flow-back {
+  margin-inline-start: calc(-1 * var(--flow-back-inset));
+}
+.flow-button {
+  position: relative;
+}
+/* The radio: at rest the shared icon treatment. Gathering, it takes the
+   app's blue and its waves pulse outward in turn, the near one first, for as
+   long as the work runs. Ready, the waves light up outward once and hold
+   still, and the dot marks the unread issue: motion means "still gathering"
+   and nothing else. */
+.flow-radio.is-gathering,
+.flow-radio.is-ready {
+  color: var(--banzhuan-led);
+}
+.flow-radio.is-gathering .flow-radio-wave {
+  animation: flow-radio-wave var(--loop-breathe) ease-in-out infinite;
+}
+.flow-radio.is-gathering .flow-radio-wave--far {
+  animation-delay: 0.35s;
+}
+.flow-radio.is-gathering .flow-radio-core,
+.flow-radio.is-ready .flow-radio-core {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.flow-radio.is-gathering .flow-radio-core {
+  animation: flow-radio-core var(--loop-breathe) ease-in-out infinite;
+}
+.flow-radio.is-ready .flow-radio-wave {
+  animation: flow-radio-land var(--dur-slower) var(--ease-out) both;
+}
+.flow-radio.is-ready .flow-radio-wave--far {
+  animation-delay: 0.18s;
+}
+.flow-radio.is-ready .flow-radio-core {
+  animation: flow-radio-core var(--dur-slower) var(--ease-out) 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  /* Each state by its own selector: `.flow-radio .flow-radio-wave` lost to
+     them, and the waves kept breathing under reduced motion (found in
+     slice 8). Still, gathering and ready keep their colour, and ready its
+     dot. */
+  .flow-radio.is-gathering .flow-radio-wave,
+  .flow-radio.is-gathering .flow-radio-core,
+  .flow-radio.is-ready .flow-radio-wave,
+  .flow-radio.is-ready .flow-radio-core {
+    animation: none;
+  }
+}
+/* In the button's corner, clear of the far wave's tip. */
+.flow-button-dot {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--banzhuan-led);
+  box-shadow: 0 0 0 2px var(--surface-pop);
+}
+@media (prefers-reduced-motion: reduce) {
+  .flow-panel,
+  .flow-panel.is-open,
+  .flow-pic img,
+  .flow-pic-halftone {
+    transition-duration: 120ms;
+  }
+  .flow-post,
+  .flow-word,
+  .flow-open,
+  .flow-open-body > *,
+  .flow-tab.is-gathering,
+  .flow-word-text.is-typing::after,
+  .flow-gather,
+  .flow-gather-signal::before,
+  .flow-gather-signal::after,
+  .flow-gather-bar i::after,
+  .flow-skel-pic,
+  .flow-skel-thumb,
+  .flow-skel-line {
+    animation: none;
+  }
+  .flow-post,
+  .flow-word-av,
+  .flow-topic-chip {
+    transition-duration: 1ms;
+  }
+}
+.flow-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* Settings → Flow's topics (ADR 0084 §4, amendment "topics are picked"):
+   keywords by group, a check sliding in on the picked ones. */
+.flow-topic-groups {
+  display: grid;
+  gap: 12px;
+  margin-top: 10px;
+}
+.flow-topic-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.flow-topic-group legend {
+  float: left;
+  width: 100%;
+  margin-bottom: 2px;
+  padding: 0;
+  font-size: var(--type-micro);
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.flow-topic-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  border: 1px solid var(--hairline-strong);
+  border-radius: 999px;
+  padding: 4px 12px;
+  font: inherit;
+  font-size: var(--type-caption);
+  color: var(--muted-strong);
+  background: transparent;
+  cursor: pointer;
+  transition:
+    background var(--dur-base) var(--ease-standard),
+    border-color var(--dur-base) var(--ease-standard),
+    color var(--dur-base) var(--ease-standard),
+    transform var(--dur-fast) var(--ease-out),
+    gap var(--dur-base) var(--ease-standard),
+    padding var(--dur-base) var(--ease-standard);
+}
+.flow-topic-chip:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--banzhuan-led) 55%, transparent);
+}
+.flow-topic-chip:active:not(:disabled) {
+  transform: scale(0.95);
+}
+/* Picked: the app's own selected blue, the Settings toggle's LED, as a
+   tint with its border and text (owner 2026-10-30: violet did not match). */
+.flow-topic-chip.is-on {
+  gap: 4px;
+  padding-left: 8px;
+  border-color: color-mix(in srgb, var(--banzhuan-led) 70%, transparent);
+  color: var(--banzhuan-led);
+  background: color-mix(in srgb, var(--banzhuan-led) 10%, transparent);
+}
+.flow-topic-chip:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.flow-topic-check {
+  width: 0;
+  height: 12px;
+  opacity: 0;
+  transition:
+    width var(--dur-base) var(--ease-standard),
+    opacity var(--dur-base) var(--ease-standard);
+}
+.flow-topic-chip.is-on .flow-topic-check {
+  width: 12px;
+  opacity: 1;
+}
+/* The viewer's narrow-window overlay is z 40, level with the approval card:
+   while Flow is open it stays out of sight (and open), so Flow covers the
+   whole main area as §2 says. The viewer follows Flow in the body, so a
+   sibling selector reaches it without :has(). */
+.workspace-body.viewer-overlay .flow-panel.is-open ~ .file-viewer {
+  visibility: hidden;
+}
+@keyframes flow-pulse {
+  50% {
+    border-color: var(--flow-herta);
+  }
+}
+@keyframes flow-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.98);
+    filter: blur(4px);
+  }
+}
+@keyframes flow-word-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes flow-blink {
+  50% {
+    opacity: 0;
+  }
+}
+@keyframes flow-send {
+  from {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.7);
+  }
+}
+@keyframes flow-sweep {
+  to {
+    transform: translateX(100%);
+  }
+}
+@keyframes flow-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+@keyframes flow-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes flow-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes flow-radio-land {
+  from {
+    opacity: 0.15;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes flow-radio-wave {
+  0%,
+  100% {
+    opacity: 0.2;
+  }
+  30% {
+    opacity: 1;
+  }
+  65% {
+    opacity: 0.2;
+  }
+}
+@keyframes flow-radio-core {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  20% {
+    transform: scale(1.35);
+  }
+}

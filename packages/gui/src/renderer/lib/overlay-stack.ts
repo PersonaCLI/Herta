@@ -22,7 +22,7 @@ import { useEffect, useSyncExternalStore } from "react";
  * mount in different subtrees), and handlers need a synchronous read.
  */
 
-/** Mirror of the CSS stacking order (reference-ux.css): the approval panel
+/** Mirror of the CSS stacking order (the surfaces' z-index): the approval panel
  *  sits under the settings/key-prompt backdrops; the image lightbox floats
  *  over those (an intentional viewer the user just opened); menus above all. */
 export const OVERLAY_Z = {

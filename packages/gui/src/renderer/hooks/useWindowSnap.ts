@@ -15,7 +15,8 @@ const SNAP_MIN_DELTA_PX = 120;
  * spot in both frames, but the BOTTOM-anchored composer and RIGHT-anchored
  * utility rail land at different viewport positions — mid-crossfade they
  * read as an obvious DOUBLE composer (user 2026-07-14). The app can't reach
- * the OS animation; instead `.is-window-snap` (reference-ux.css) veils the
+ * the OS animation; instead `.is-window-snap` (surfaces/shell.css and
+ * surfaces/rail.css) veils the
  * edge-anchored surfaces for the beat so the crossfade blends two
  * near-identical frosted backgrounds.
  */

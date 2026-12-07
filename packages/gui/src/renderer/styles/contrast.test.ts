@@ -1,6 +1,5 @@
-import { existsSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { readSheet as read, sheetFiles } from "../test-utils/style-sheet";
 
 /**
  * Contrast (ADR 0089, slice 7). Two guards.
@@ -20,16 +19,6 @@ import { describe, expect, it } from "vitest";
  * slice was built (every screen, both themes, text over its actual pixels):
  * the backdrop, the selected row, a picture under Flow's caption.
  */
-
-const STYLES = ((): string => {
-  for (const base of [".", "packages/gui"]) {
-    const p = resolve(process.cwd(), base, "src/renderer/styles");
-    if (existsSync(p)) return p;
-  }
-  throw new Error("src/renderer/styles not found from cwd");
-})();
-const read = (name: string): string =>
-  readFileSync(resolve(STYLES, name), "utf8");
 
 type Rgb = readonly [number, number, number];
 type Theme = "day" | "night";
@@ -224,7 +213,7 @@ const FADED =
 describe("the faint greys never colour a word (ADR 0089 slice 7)", () => {
   it("names a faint grey only on an icon, a separator or a disabled control, and fades no word", () => {
     const found: string[] = [];
-    for (const file of ["reference-ux.css", "components.css"]) {
+    for (const file of sheetFiles().filter((f) => f !== "tokens.css")) {
       const css = read(file).replace(/\/\*[\s\S]*?\*\//g, (c) =>
         c.replace(/[^\n]/g, " "),
       );

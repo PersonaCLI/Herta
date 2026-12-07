@@ -100,7 +100,7 @@ export function DeviceCard(
   // the surface exists and the setting is on or not yet known — the flat
   // art shows through frosted glass (`data-scene="pending"`, an 8 px
   // blur, the lamp still breathing) and on the scene's first frame the
-  // glass clears into the 3D (a 700 ms focus cross-fade, reference-ux.css);
+  // glass clears into the 3D (a 700 ms focus cross-fade, surfaces/rail.css);
   // the flat art itself appears only when the scene will not come
   // (setting off, no GPU path, a failure) or has not come within
   // SCENE_PATIENCE_MS.

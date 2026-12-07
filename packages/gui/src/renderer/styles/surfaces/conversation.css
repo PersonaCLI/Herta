@@ -1,0 +1,1812 @@
+/* The conversation: messages and bubbles, code cards, the record's
+   rows (板砖's live line, his runs, writes and their diffs), the topic rail,
+   the jump chip, sent pictures and quotes. */
+
+/* Dark-mode raster/canvas companions (night mode 2026-07-13): surfaces the
+   token flip can't reach. The galaxy-row transfer icons swap for the
+   user-drawn white night set (2026-07-13) — the day PNGs are grayscaled +
+   darkened and the earlier invert() rescue still read muddy on the dark
+   shell. Both variants stay mounted so a theme flip swaps with no decode
+   flash (same pattern as the device render below). The night icons are
+   authored for the dark shell, so the day darkening filter stays off —
+   only the row's shared opacity mutes them. */
+/* Compound selectors: the base .transfer-icon rule (filter + sizing) sits
+   LATER in this sheet, so a lone one-class selector here loses the cascade
+   tie — the compound (0,2,0) keeps the night icons unfiltered. */
+.transfer-icon.transfer-icon--night {
+  display: none;
+  filter: none;
+}
+:root[data-theme="dark"] .transfer-icon.transfer-icon--day {
+  display: none;
+}
+:root[data-theme="dark"] .transfer-icon.transfer-icon--night {
+  display: block;
+}
+.conversation {
+  position: relative;
+  min-height: 0;
+  padding: 4px 10px var(--approval-reserve, 0px) 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overflow-anchor: none;
+}
+/* --approval-reserve (2026-07-27): the approval panel is absolute at the
+   footer's bottom and TALLER than the footer, so its top reaches over the
+   conversation — anything streaming while a gate is open (typically Herta's
+   beat about the very operation being approved) landed in the covered band
+   and "appeared all at once" when the panel exited. ApprovalPanel measures
+   its overhang (panel height − footer height) into this var on the workspace
+   node; the padding keeps the flow's tail above the panel. The pinned-follow
+   comes FREE: the scroller's own ResizeObserver (Conversation) watches the
+   content box, which a padding change resizes, so scrollToEndIfPinned fires
+   without any new wiring — and unpinned readers are untouched by
+   construction (bottom padding never moves content above the fold). */
+/* Centered readable column (user feedback 2026-07-06): with the left sidebar
+   hidden the pane widens and fixed-width bubbles hugging the left edge left
+   the middle empty. Cap the flow at a readable measure and center it; at or
+   below the cap this is width-neutral (100% width, auto margins collapse). */
+.conversation-flow {
+  max-width: var(--flow-measure);
+  margin: 0 auto;
+  width: 100%;
+}
+/* Turn headroom (2026-07-29): room reserved under the newest turn so a reply
+   arrives into a region instead of crawling along the bottom edge. Sized
+   imperatively by Conversation (see turn-headroom.ts) — 0 until you send,
+   0 again once the turn outgrows the pane. No transition: it is resized on
+   the same frames the reply grows, and animating it would put the layout
+   permanently behind the text landing in it. */
+.turn-headroom {
+  height: 0;
+  flex: none;
+  pointer-events: none;
+}
+.conversation::-webkit-scrollbar {
+  width: 10px;
+}
+.conversation::-webkit-scrollbar-track {
+  background: transparent;
+}
+.conversation::-webkit-scrollbar-thumb {
+  background: var(--ink-a13);
+  border-radius: 999px;
+  border: 3px solid transparent;
+  background-clip: padding-box;
+}
+.conversation::-webkit-scrollbar-thumb:hover {
+  background: var(--ink-a22);
+  background-clip: padding-box;
+}
+/* ── Scroll-edge fade (2026-06-12 seamless-workbench §4, rev 3) ───── */
+/* The shell owns the grid cell; the scroll viewport fills it. */
+.conversation-shell {
+  position: relative;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.conversation-shell > .conversation {
+  flex: 1;
+  /* Room for the shadows (owner 2026-09-29: "a white band between the left
+     bar and the conversation"). The scroller clips at its box, and her
+     bubbles sit 8px inside it (--record-left) under a 32px-blur shadow — so
+     every shadow was cut in one straight vertical line, tinted to its right
+     and bare to its left: a pale band down the whole column. The box now
+     reaches back over the body's left padding (the gap to the sidebar, or to
+     the window's edge) and pads the same amount, so the content does not
+     move and the shadows fade out before the clip. */
+  margin-left: calc(-1 * var(--body-pad-left, 0px));
+  padding-left: var(--body-pad-left, 0px);
+}
+.conversation-shell > .conversation {
+  --fog-top-h: 0px;
+  --fog-bottom-h: 0px;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 var(--fog-top-h),
+    #000 calc(100% - var(--fog-bottom-h)),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 var(--fog-top-h),
+    #000 calc(100% - var(--fog-bottom-h)),
+    transparent 100%
+  );
+  transition:
+    --fog-top-h var(--dur-base) var(--ease-standard),
+    --fog-bottom-h var(--dur-base) var(--ease-standard);
+}
+.conversation.has-fog-top {
+  --fog-top-h: 44px;
+}
+.conversation.has-fog-bottom {
+  --fog-bottom-h: 40px;
+}
+/* A control reached by Tab (or focused by code) is scrolled clear of its
+   scroller's fade and of the edge its ring would be cut at: the scroll
+   margin is the fade's height and the ring's 4px (2px at a 2px offset).
+   On the controls, not the scrollers, so a topic jump still lands where it
+   did; the session shortcut's card now stops clear of the sidebar's fade
+   too (slice 7). */
+.conversation :is(button, a[href], input, textarea, select, [tabindex="0"]) {
+  scroll-margin-block: 48px 44px;
+}
+/* ── Jump-to-latest chip (2026-07-11) ─────────────────────────────────────
+   New content landed below a reader who scrolled up mid-stream: pinned
+   autoscroll correctly stays off, so this floating pill is the one-click way
+   back. Absolutely positioned over the shell's bottom fog. Presence-driven
+   (usePresence): the base state is hidden, `is-open` slides it up on the
+   frame after mount, and dropping `is-open` plays the same move in reverse
+   while the element stays mounted — both directions animate (user
+   2026-07-11: it used to pop). `pointer-events: none` while hidden so a
+   half-melted chip can't be clicked. */
+.jump-to-latest {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  z-index: 3;
+  opacity: 0;
+  transform: translate(-50%, 8px);
+  pointer-events: none;
+  transition:
+    opacity var(--dur-base) var(--ease-out),
+    transform var(--dur-base) var(--ease-out);
+}
+.jump-to-latest.is-open {
+  opacity: 1;
+  transform: translate(-50%, 0);
+  pointer-events: auto;
+}
+.jump-to-latest__arrow {
+  font-size: var(--type-caption);
+  line-height: 1;
+}
+/* Load-earlier paging row (long sessions, 2026-07-12): sits at the TOP of
+   the flow when older blocks exist main-side; in-flow (scrolls with the
+   history it extends), quiet until hovered. */
+.load-earlier {
+  display: flex;
+  margin: 2px auto 20px;
+  width: fit-content;
+}
+/* Its mirror at the BOTTOM of a window that stands away from the live end
+   (a far jump): the room goes above it instead. */
+.load-earlier.load-later {
+  margin: 20px auto 2px;
+}
+/* ── Topic guide rail (2026-07-12) ────────────────────────────────────────
+   A slim column of horizontal ticks on the conversation's left edge, one
+   per topic. Dock-style magnification: TopicRail sets each line's width
+   inline (hovered widest, neighbors swelling less with distance); this
+   transition is the whole animation — cursor movement re-targets the
+   widths and LEAVING resets them to base, so the same transition plays the
+   swell in reverse on the way out. */
+.topic-rail {
+  position: absolute;
+  left: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  z-index: 3;
+  /* The rail had no entrance: React mints it in its final state the moment a
+     second topic exists, so it appeared between one frame and the next — next
+     to a gutter that now eases open over base (200 ms), that read as half-animated
+     (2026-07-30). Fades in over the same window so the ticks arrive WITH the
+     room being made for them. Same @starting-style shape the plan strip uses;
+     opacity only, so nothing about the tick geometry moves. */
+  transition: opacity var(--dur-base) var(--ease-standard);
+}
+@starting-style {
+  .topic-rail {
+    opacity: 0;
+  }
+}
+/* Reserve a left gutter for the rail ONLY when the centered flow's natural
+   margin can't absorb it (user bug 2026-07-12: with the sidebar open the
+   880px flow goes full-width and the ticks sat on top of the activity
+   LEDs). The 100% is the pane width: at ≥952px the natural margin is
+   already ≥36px (6px rail offset + 28px max swelled line + breathing room)
+   and this resolves to 0 — wide layouts stay perfectly centered; tighter
+   panes indent by exactly the shortfall, capped at the gutter width. */
+.conversation-flow {
+  /* Declared on the BASE rule, not only on the has-rail one, so the property
+     has a value to transition FROM. A transition needs both endpoints on the
+     same element; setting the padding only in the qualified rule below made
+     the rail's first appearance a jump from "no declaration" (user 2026-07-30:
+     the bubbles were pushed rightward "suddenly, without animations"). */
+  padding-left: 0;
+  /* Standard band (see the easing tokens): long enough to read as the column
+     making room, short enough not to hold up the reply landing in it. Padding
+     is a layout property, so this DOES reflow — but only the flow's own width,
+     once, and the alternative is the instant jump. */
+  transition: padding-left var(--dur-base) var(--ease-standard);
+}
+/* The gutter itself: only when the centered flow's natural margin can't
+   absorb the rail. */
+.conversation-shell.has-topic-rail .conversation-flow {
+  padding-left: clamp(0px, calc(36px - (100% - 880px) / 2), 36px);
+}
+/* The rail WINDOWS instead of folding (2026-07-27; the ⋯ fold and its inner
+   scroller are gone — see TopicRail.tsx). A faded end means history continues
+   that way: the ticks dissolve over ~2 pitches rather than stopping at a hard
+   edge that would read as "this is the last one". Paint-only, so a faded tick
+   is still hoverable and clickable. */
+.topic-rail__list {
+  display: flex;
+  flex-direction: column;
+  --rail-fade-top: 0px;
+  --rail-fade-bottom: 0px;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 var(--rail-fade-top),
+    #000 calc(100% - var(--rail-fade-bottom)),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 var(--rail-fade-top),
+    #000 calc(100% - var(--rail-fade-bottom)),
+    transparent 100%
+  );
+}
+/* A mask cuts whatever paints outside its box, a tick's focus ring too: the
+   list reaches 4px past its ticks and takes the 4px back in its margin, so
+   the ring is drawn whole and no tick moves (slice 7). */
+.topic-rail__list {
+  padding: 4px;
+  margin: -4px;
+}
+/* 28px = 2 × TICK_PITCH. */
+.topic-rail__list.has-fade-top {
+  --rail-fade-top: 28px;
+}
+.topic-rail__list.has-fade-bottom {
+  --rail-fade-bottom: 28px;
+}
+.topic-rail__tick {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  height: 14px; /* = TopicRail's TICK_PITCH */
+  width: 44px; /* stable hit box — hover zones don't shift as lines swell */
+  flex: none;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+.topic-rail__line {
+  display: block;
+  height: 2px;
+  border-radius: 999px;
+  background: var(--ink-a22);
+  transition:
+    width var(--dur-fast) var(--ease-standard),
+    background var(--dur-fast) var(--ease-standard);
+}
+.topic-rail__tick:hover .topic-rail__line,
+.topic-rail__tick:focus-visible .topic-rail__line {
+  background: var(--ink-a52);
+}
+/* Scrollspy (2026-07-14): the tick(s) whose topic region the viewport
+   currently shows read in full ink — black on light, near-white on dark
+   (the --ink token flips with the theme). Declared after :hover so a
+   current tick keeps its ink under the hover swell. */
+.topic-rail__tick.is-current .topic-rail__line {
+  background: var(--ink);
+}
+.topic-rail__tick:focus-visible {
+  border-radius: 6px;
+}
+/* The hovered topic's label: title + anchoring user message, floating beside
+   the rail at the hovered tick's height (`top` is inline, transitioned so
+   it GLIDES between ticks while the pointer walks the rail). A compact
+   chip deliberately unlike anything in the record (user 2026-07-12: the
+   first white-card version read as another Herta bubble): bubbles and
+   panels are frosted surfaces with 18px radii and no border, so the small
+   radius, tight padding and hairline border mark it as overlay chrome.
+   It was an inverted slate chip until 2026-09-13 (owner: a dark card in
+   the light theme is a bug) — now it is the house pop, the same surface
+   as the hover tip and the tooltip pill: --surface-pop, ink text, a
+   hairline, so it follows the theme like every other pop. pointer-events
+   none — it's a label, never a hover target, so it can't trap the
+   cursor. */
+.topic-rail__card {
+  position: absolute;
+  left: 52px;
+  max-width: 250px;
+  padding: 8px 12px;
+  border: 1px solid var(--ink-a14);
+  border-radius: 10px;
+  background: var(--surface-pop);
+  box-shadow: var(--shadow-3);
+  pointer-events: none;
+  opacity: 0;
+  transform: translateX(-6px);
+  transition:
+    opacity var(--dur-base) var(--ease-out),
+    transform var(--dur-base) var(--ease-out),
+    top var(--dur-fast) var(--ease-standard);
+}
+.topic-rail__card.is-open {
+  opacity: 1;
+  transform: translateX(0);
+}
+.topic-rail__card-title {
+  margin: 0 0 2px;
+  font-size: var(--type-caption);
+  font-weight: 600;
+  color: var(--ink);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.topic-rail__card-preview {
+  margin: 0;
+  font-size: var(--type-caption);
+  color: var(--muted-3);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+@media (prefers-reduced-motion: reduce) {
+  .topic-rail,
+  .topic-rail__line,
+  .topic-rail__card,
+  /* The rail's gutter appears instantly rather than easing the column over. */
+  .conversation-flow {
+    transition: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .conversation-shell > .conversation {
+    transition: none;
+  }
+  /* The hover reveal still works; it just snaps instead of fading. */
+  .message-actions {
+    transition: none;
+  }
+  /* No withdraw lift under reduced motion (the rewind handler also skips it). */
+  .message-row.is-withdrawing,
+  .activity-line-group.is-withdrawing {
+    animation: none;
+  }
+  .jump-to-latest {
+    transition: none;
+  }
+}
+.user-bubble {
+  max-width: 430px;
+  padding: 16px 20px 12px;
+  border-radius: 20px;
+  background: var(--bubble-user);
+  box-shadow: inset 0 1px 0 var(--glass-a62);
+  font-size: var(--type-reading);
+  line-height: var(--leading-reading);
+}
+.status-row {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 14px;
+  width: 78%;
+  margin: 6px auto 24px;
+  color: var(--muted-2);
+  font-size: var(--type-reading);
+  letter-spacing: 0.16em;
+}
+.status-row:before,
+.status-row:after {
+  content: "";
+  height: 1px;
+  background: var(--ink-a11);
+}
+.status-core {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  white-space: nowrap;
+}
+.transfer-icon {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  opacity: 0.68;
+  filter: grayscale(1) brightness(0.82);
+  letter-spacing: 0;
+}
+.transfer-text {
+  letter-spacing: 0.16em;
+}
+@media (max-width: 1200px) {
+  .status-row {
+    width: 90%;
+  }
+}
+/* Slice 3 additions — Conversation message rows and bubbles */
+.message-row {
+  position: relative; /* anchor for the hover-reveal timestamp below the bubble */
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  margin: 0 0 24px;
+}
+/* Long-session layout cost (user 2026-07-12: toggling the sidebar on a
+   240-block session lagged visibly vs short ones — the 200ms grid-column
+   animation re-lays-out and re-WRAPS every row on every frame, and the
+   same storm hits the connect morph and composer-height moves). With
+   content-visibility, off-screen rows skip layout and paint entirely, so
+   each animation frame costs only the ~dozen visible rows regardless of
+   session length. `auto` intrinsic sizing remembers a row's REAL height
+   after its first layout — scroll geometry stays honest; the size below is
+   only the pre-first-layout estimate for rows that have never been on screen.
+   Chromium-only app, fully supported.
+
+   The estimate is one collapsed group line, 23px (2026-10-08). It was 72px,
+   a message row's height kept when the rule narrowed to activity groups, and
+   every NEW group — mounting at the bottom of a live turn — laid out 49px
+   too tall for one frame, then shrank to its line: under held turn room the
+   conversation dipped 49px (the scroll engine now also re-syncs on shrink).
+
+   ACTIVITY GROUPS ONLY — not .message-row: content-visibility imposes
+   paint containment, which clips descendants to the row's padding box,
+   and a bubble row's hover-reveal action row (.message-actions, absolute
+   at top:100%) lives BELOW that box in the inter-row margin — the clip
+   silently killed the hover timestamp + rewind tooltip (user 2026-07-12).
+   Bubble rows are shallow (one wrapped paragraph) and the real toggle
+   cost was scripting (fixed by memoizing the row tree), so they can
+   afford per-frame layout; activity groups are the tall multi-line
+   subtrees and have no overflowing hover UI, so they stay skipped. The one
+   thing of theirs that does overflow is a focus ring at the group's edge
+   (2px at a 2px offset): the clip margin lets it paint (slice 7). */
+.activity-line-group {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 23px;
+  overflow-clip-margin: 4px;
+}
+.user-row {
+  justify-content: flex-end;
+}
+.herta-row {
+  /* Left edge shared with the activity rows (--record-left). This was 34px —
+     the avatar gutter of the lifted UX_v5 stylesheet, kept after the avatars
+     went (bubbles.test.tsx pins that there are none), which left her bubbles
+     indented 26px past the 差分协处理器 line right under them. */
+  margin: 24px 0 32px var(--record-left, 8px);
+}
+/* Bubble STACK (slice 5): one multi-paragraph utterance renders as several
+   stacked bubbles over ONE record block. Non-final bubbles of a stack sit
+   tight (intra-stack gap ≪ inter-message gap) so the stack reads as one
+   speaker sending several messages in a burst. */
+.herta-row.is-stack-mid {
+  margin-bottom: 10px;
+}
+.message-bubble {
+  /* common bubble shell */
+  border-radius: 20px;
+  font-size: var(--type-reading);
+  line-height: var(--leading-reading);
+}
+/* .user-bubble already defined in minified block above; supplement here */
+.herta-bubble {
+  /* FIXED wrap measure (bug 2026-07-09): this was min(76%, 630px), but the
+     conversation column's width ANIMATES (the 800ms rail slide-in on
+     connect, the 200ms sidebar collapse — both transition
+     grid-template-columns), and a %-based max-width makes the text
+     re-wrap live through the whole animation ("lines changing" on cold
+     start / sidebar toggle). A fixed measure keeps the wrap stable
+     whenever the column is ≥ the cap — same trick as the sidebar's
+     pinned content width. On columns narrower than the cap the flex row
+     still constrains the bubble naturally. Within the 880px flow this
+     tops out at ~630px (user feedback 2026-07-06). */
+  max-width: 630px;
+  padding: 20px 24px 16px;
+  border-radius: 20px;
+  border: 1px solid var(--bubble-border);
+  background: var(--bubble-herta);
+  box-shadow:
+    var(--shadow-2),
+    inset 0 1px 0 var(--glass-a72);
+  font-size: var(--type-reading);
+  line-height: var(--leading-reading);
+}
+.message-text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+/* Leaked fenced code (slice 5 Q1): a frosted evidence card in the flow —
+   the same glass language as the herta bubble (translucent white, hairline
+   border, inset top highlight, soft shadow) so it reads as part of the UX,
+   with a slim header carrying the fence's lang tag as a slate chip. The
+   CONTENT stays deliberately unrewarding (no highlighting, no copy
+   affordance — the record is the prompt; heavy content belongs in the 板砖
+   evidence lane). Renders OUTSIDE the speech bubble (user feedback
+   2026-07-06: code is not speech) as its own row in the stack. */
+.code-standalone {
+  min-width: 0;
+  /* Wider than a speech bubble (code wants line length), still bounded.
+     FIXED (not %) for the same wrap-stability reason as .herta-bubble. */
+  max-width: 720px;
+  border-radius: 14px;
+  border: 1px solid var(--ink-a09);
+  background: var(--glass-a55);
+  box-shadow:
+    var(--shadow-2),
+    inset 0 1px 0 var(--glass-a72);
+  overflow: hidden; /* clip the scrolling body to the card radius */
+}
+.code-card__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--ink-a05);
+  background: var(--strip-bg);
+}
+/* Every monospace rule names one stack, --font-mono (tokens.css), in the
+   platform review's order (2026-09-23): `ui-monospace` is Safari's alone —
+   Chromium on a Mac skips it — so "SF Mono" / Menlo come next, then Cascadia
+   Mono / Consolas on Windows, then a sans for Chinese. */
+.code-card__lang {
+  font-family: var(--font-mono);
+  letter-spacing: 0.04em;
+}
+.code-block {
+  margin: 0;
+  padding: 12px 16px 14px;
+  border: 0;
+  background: transparent;
+  color: var(--ink-2);
+  font-family: var(--font-mono);
+  font-size: var(--type-ui);
+  line-height: var(--leading-code);
+  white-space: pre;
+  overflow-x: auto;
+}
+/* Match the conversation's slim scrollbar (user feedback 2026-07-06) — the
+   default chunky OS bar broke the glass card. Same pill-thumb treatment,
+   horizontal orientation. */
+.code-block::-webkit-scrollbar {
+  height: 10px;
+}
+.code-block::-webkit-scrollbar-track {
+  background: transparent;
+}
+.code-block::-webkit-scrollbar-thumb {
+  background: var(--ink-a13);
+  border-radius: 999px;
+  border: 3px solid transparent;
+  background-clip: padding-box;
+}
+.code-block::-webkit-scrollbar-thumb:hover {
+  background: var(--ink-a22);
+  background-clip: padding-box;
+}
+/* Inline `code` spans: monospace, backticks left visible (the streamed and
+   committed characters are identical — only the styling changes). */
+.message-text .inline-code {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+  background: var(--ink-a05);
+  border-radius: 6px;
+  padding: 0 4px;
+}
+/* Hover-revealed action row — Codex/Claude-style: [rewind] … timestamp. It sits
+   just below the bubble in the inter-message gap and stays hidden until the
+   bubble (or the row itself) is hovered. Absolute so it never adds height or
+   shifts the thread; opacity (not display:none) keeps the time in the
+   accessibility tree. padding-top (not margin) keeps the row's box TOUCHING the
+   bubble bottom, so there's no dead zone when the cursor travels down onto the
+   rewind button. */
+.message-actions {
+  position: absolute;
+  top: 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: 4px;
+  opacity: 0;
+  pointer-events: none; /* hidden row never intercepts gap clicks/scroll */
+  transition: opacity var(--dur-fast) var(--ease-standard);
+}
+.user-row .message-actions {
+  right: 0;
+}
+.herta-row .message-actions {
+  left: 0;
+}
+.message-actions__time {
+  font-size: var(--type-caption);
+  color: var(--text-3);
+  white-space: nowrap;
+}
+.message-rewind {
+  margin: -2px 0;
+}
+/* No rewinding a turn that is still running (2026-07-30). This was a withheld
+   prop, which made the turn's status an input to every row's render — one
+   send re-rendered the whole session for a control that lives on one row. The
+   handler holds the real guard (it re-checks the store on click); this is only
+   the affordance. `display: none` and not opacity, so it also leaves the tab
+   order while it cannot be used. */
+.conversation-flow.is-busy .message-rewind {
+  display: none;
+}
+.message-rewind-svg {
+  width: 15px;
+  height: 15px;
+  stroke-width: 1.8;
+  /* Point the u-turn arrow leftward (back/rewind) rather than down. */
+  transform: rotate(90deg);
+}
+/* Copy a reply (ADR 0072 §3) — Herta's action row, dressed as the user
+   bubble's rewind. Stays usable while a turn runs: copying disturbs nothing. */
+.message-copy {
+  margin: -2px 0;
+}
+.message-copy.is-copied {
+  color: var(--accent);
+}
+.message-copy-svg {
+  width: 15px;
+  height: 15px;
+  stroke-width: 1.8;
+}
+/* Revealed while hovering the bubble OR the row itself (so the cursor can land
+   on the rewind button), or while a key in it holds the focus (Tab reached
+   it while it was invisible; slice 7); the row turns interactive only while
+   revealed. A reply that ends on a code card reveals it from the card. */
+.message-bubble:hover + .message-actions,
+.code-standalone:hover + .message-actions,
+.message-actions:hover,
+.message-actions:focus-within {
+  opacity: 1;
+  pointer-events: auto;
+}
+.message-row.is-withdrawing,
+.activity-line-group.is-withdrawing {
+  animation: rewind-withdraw var(--dur-base) var(--ease-in) forwards;
+  pointer-events: none;
+}
+/* The same chip in a sent bubble — a real element there, so it pads. */
+.message-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 1px;
+  padding: 0 6px 0 4px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--wash-2);
+  color: var(--mention-ink);
+  font: inherit;
+  line-height: var(--leading-ui);
+  vertical-align: baseline;
+  cursor: default;
+}
+button.message-chip {
+  cursor: pointer;
+}
+button.message-chip:hover {
+  background: var(--wash-3);
+}
+.message-chip__icon {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+.message-chip .file-icon {
+  color: var(--mention-ink);
+}
+/* Attachment take-back (ADR 0033). Hidden until the row is hovered or the
+   button itself is focused — a persistent ✕ on every attachment row would
+   make a destructive action the most eye-catching thing in the history, and
+   keyboard users still reach it via :focus-visible. */
+.activity-step__remove {
+  flex: none;
+  align-self: flex-start;
+  /* `* { box-sizing: border-box }` is set globally, so the UA's default
+     button padding (1px 6px) is subtracted from the 20px box rather than
+     added to it: the content box collapses to 8px wide and the glyph centres
+     on THAT, sitting visibly off-centre in the hover square (owner
+     2026-08-10). Zero the padding and the border-box IS the content box. */
+  /* Buttons inherit a text line-height that adds phantom leading around an
+     inline SVG child; `display: block` on the icon plus 0 here removes it. */
+  opacity: 0;
+}
+/* The take-back hides while a turn runs, as the rewind does (2026-09-03):
+   its factory used to be withheld mid-turn, which re-rendered every
+   historical activity group at each turn boundary. The handler now checks
+   the live status; the control just is not shown. */
+.conversation-flow.is-busy .activity-step__remove {
+  display: none;
+}
+.activity-step:hover .activity-step__remove,
+.activity-step__remove:focus-visible {
+  opacity: 1;
+}
+.activity-step__remove:hover {
+  color: var(--danger);
+}
+/* The ✕ shares a row with the BODY, not with the whole text column (owner
+   2026-08-10). The first cut shrank `.activity-step__text` instead, which
+   worked until the detail pane opened — the column then sized to the pane's
+   width and carried the ✕ rightward with it. Pairing the control with the
+   headline makes it track the filename in both states, and the toggle and
+   detail below keep the column's full width. */
+.activity-step__headline {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+/* The headline body is one line (the filename is middle-truncated in JS), so
+   the ✕ never gets pushed onto a wrap. `.activity-step__body` is pre-wrap for
+   command output and diffs, which must keep their newlines — so this override
+   is scoped to the headline of a REMOVABLE row rather than loosened there. */
+.activity-step__headline:has(.activity-step__remove) .activity-step__body {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  /* It clips, so it reaches 4px above and below its line and takes the 4px
+     back in its margin: the file name's focus ring is drawn whole and the
+     row keeps its height (slice 7). */
+  padding-block: 4px;
+  margin-block: -4px;
+}
+/* The pending row of an attach in flight (2026-10-01, the owner's pick
+   "Hairline" from the live gallery): the count at the right of the file
+   name, and a 2px line under it filling as main reads the pages and
+   transcribes the pictures. The name gives way first, like the ✕ row. */
+.activity-step__headline:has(.activity-step__progress-label)
+.activity-step__body {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.activity-step__progress-label {
+  flex: none;
+  margin-left: auto;
+  padding-left: 10px;
+  font-size: var(--type-micro);
+  line-height: 18px;
+  color: var(--muted-4);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.activity-step__progress {
+  height: 2px;
+  margin-top: 4px;
+  border-radius: 999px;
+  background: var(--ink-a06);
+  overflow: hidden;
+}
+.activity-step__progress-fill {
+  height: 100%;
+  width: 0;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--banzhuan-led) 78%, transparent);
+  transition: width var(--dur-base) var(--ease-standard);
+}
+/* The real row that replaced a placeholder: the full line fades AND folds,
+   so the row settles at its final height instead of losing 5px later. */
+.activity-step__progress.is-finishing {
+  animation: attach-progress-finish var(--dur-slow) var(--ease-standard)
+    forwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .activity-step__progress-fill {
+    transition: none;
+  }
+  .activity-step__progress.is-finishing {
+    animation: none;
+    height: 0;
+    margin-top: 0;
+    opacity: 0;
+  }
+}
+/* Composing caret on the live streaming bubble: a soft pulsing bar at the
+   text tail. Its job is to keep a verdict-gated HOLD (the paced stream parks
+   near the end while the supervisor thinks) reading as "still composing"
+   rather than frozen. Inline-block rides the text baseline; the pulse is
+   opacity-only (composited, no layout). */
+.streaming-caret {
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin-left: 2px;
+  /* Baseline-relative, NOT text-bottom: text-bottom pinned the bar's foot to
+     the font's descender line, so next to CJK glyphs (which fill roughly
+     -0.12em…0.88em of the em square) it hung too low and fell short at the
+     top (user 2026-07-04). Dropping the 1em bar 0.12em below the baseline
+     centers it on the ideograph's visual box. */
+  vertical-align: -0.12em;
+  background: currentColor;
+  opacity: 0.6;
+  animation: streaming-caret-pulse var(--loop-pulse) ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .streaming-caret {
+    animation: none;
+    opacity: 0.4;
+  }
+}
+/* Per-row render-crash fallback (audit 2026-07-13 T2.2): one broken block
+   costs a muted line, not the conversation. */
+.row-render-error {
+  align-self: center;
+  margin: 0.35rem 0;
+  padding: 0.3rem 0.9rem;
+  border-radius: 999px;
+  background: var(--soft-gray);
+  font-size: var(--type-ui);
+  font-style: italic;
+  opacity: 0.75;
+}
+/* Galaxy transfer entrance. Opacity is deliberately LATE-weighted (user
+   2026-07-31): a fast first token loud-cuts the row 100–300ms into its
+   entrance, and with a linear-ish curve that cut read as a flash. With the
+   ease-in curve the row is still nearly invisible at that age, so an early
+   cut shows almost nothing — while a real wait still reaches full presence
+   by ~450ms. */
+.status-row {
+  opacity: 0;
+  transform: translateY(8px);
+  transition:
+    opacity 0.45s cubic-bezier(0.55, 0, 0.8, 0.3),
+    transform 0.45s var(--ease-standard);
+}
+.status-row.is-shown {
+  opacity: 1;
+  transform: translateY(0);
+}
+/* Quiet-hide exit fade (user 2026-07-31): rendered alongside is-shown so the
+   row fades where it stands — later rule wins the opacity — then unmounts
+   after IN_FLIGHT_EXIT_MS. Keep the duration in sync with that constant. */
+.status-row.is-exiting {
+  opacity: 0;
+  transition: opacity var(--dur-base) var(--ease-in);
+}
+.status-row::before,
+.status-row::after {
+  transform: scaleX(0);
+  transition: transform 0.42s var(--ease-standard) 0.06s;
+}
+.status-row.is-shown::before,
+.status-row.is-shown::after {
+  transform: scaleX(1);
+}
+/* A live-attached document's group rides the SAME adopted entrance (ADR 0033,
+   owner 2026-08-10: the row popped in with no motion). One keyframe, one feel;
+   the class is set only for a mount whose newest block is seconds old, so a
+   session switch never double-animates (its stagger targets the row wrapper,
+   this targets the group — and the recency gate keeps them apart anyway). */
+.activity-line-group.is-attach-enter {
+  animation: conv-switch-in 350ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .status-row,
+  .status-row::before,
+  .status-row::after {
+    /* biome-ignore lint/complexity/noImportantStyles: reduced motion must beat every state's transition, whatever its selector */
+    transition: none !important;
+  }
+  .activity-line-group.is-pending {
+    animation: none;
+  }
+  .transfer-text.is-shimmer,
+  .activity-step.is-active .activity-step__body,
+  .activity-line__summary.is-shimmer,
+  .swap-text__in.is-shimmer:not(.is-entering) {
+    animation: none;
+    background: none;
+    -webkit-text-fill-color: currentColor;
+  }
+}
+/* ── Collapsible diff disclosure ──────────────────────────────────── */
+.collapsible-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.diff-disclosure {
+  align-self: flex-start;
+}
+/* ── 板砖 live status line (2026-06-12 seamless-workbench §6) ─────── */
+.activity-line-group {
+  margin: 10px 0 14px;
+}
+/* The row owns the full width and the right-anchored duration; the BUTTON
+   inside it shrinks to its content (2026-07-27). Before this the button was
+   `width: 100%`, so the wide gap between the summary and the right edge was
+   a click target with nothing in it — the cursor turned into a pointer over
+   empty space and clicking there expanded the row. */
+.activity-line-row {
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+.activity-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  /* Shrink to content, but yield when the summary is long: `min-width: 0`
+     lets the flex item shrink below its content size so
+     .activity-line__summary's ellipsis still engages instead of pushing the
+     duration off the row. */
+  flex: 0 1 auto;
+  min-width: 0;
+  /* Glow clearance: the LED's pulse glow reaches 7px (6px blur + 1px
+     spread) past the dot, and two edges clip it — .conversation clips at
+     overflow-x (hence 8px left), and the group's content-visibility
+     imposes paint containment clipping at ITS padding box (top/bottom).
+     At 2px vertical padding the LED sat 6px from the group edge (measured
+     2026-07-12) — 1px of blur tail shaved; 3px gave the full reach, and
+     4px (the scale's step) keeps it with a pixel to spare.
+     The left clearance IS the record's left edge (--record-left): the
+     bubbles align to it, so it can't be retuned here alone. */
+  padding: 4px 0 4px var(--record-left, 8px);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+  font-size: var(--type-caption);
+  color: var(--text-3);
+}
+.activity-line-group.is-pending .activity-line {
+  cursor: default;
+}
+/* 处理中… entrance (user 2026-07-31): the placeholder used to pop in the same
+   commit the galaxy row left — a hard swap. Now the galaxy exits through its
+   fade first (Conversation defers this mount), and this fades in where it
+   stood. Also softens the placeholder's arrival on backend starts that never
+   showed a galaxy at all. */
+.activity-line-group.is-pending {
+  animation: pending-activity-in var(--dur-slow) var(--ease-out) both;
+}
+/* A terminal-marker-only group (e.g. 完成 · 1 file) has nothing to reveal —
+   the line isn't a toggle, so it shouldn't look clickable (bug 1). */
+.activity-line.is-static {
+  cursor: default;
+}
+.activity-line__led {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--led-off);
+}
+.activity-line-group.is-active .activity-line__led {
+  background: var(--banzhuan-led);
+}
+.activity-line__led.is-pulsing {
+  animation: led-pulse var(--loop-shimmer) ease-in-out infinite;
+}
+.activity-line__label {
+  flex: none;
+  font-weight: 500;
+  color: var(--text-3);
+}
+.activity-line__summary {
+  /* Shrink-to-text, never stretch: a stretched summary shoved the chevron
+     to the far edge of the row, detached from the content it toggles
+     (user 2026-07-07). It still ellipsizes under pressure. */
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.activity-line__duration {
+  flex: none;
+  /* The ONLY right-anchored element (2026-06 decision preserved); the
+     chevron now sits inline after the summary. Since 2026-07-27 it is a
+     sibling of the button rather than its last child — the `auto` margin
+     now pushes it against the ROW's right edge, which is why the button no
+     longer needs to span the row (and no longer swallows the gap). */
+  margin-left: auto;
+  padding-left: 8px;
+  font-size: var(--type-micro);
+  color: var(--text-3);
+}
+/* 撤销 (ADR 0074 §4): a quiet text chip on the latest turn's finished card,
+   right of the summary and before the duration — the shape of the reference
+   the owner picked (Claude Desktop's per-turn Undo). The user's alone: it
+   is not in the record. */
+.activity-undo {
+  flex: none;
+  margin-left: auto;
+  font-size: var(--type-micro);
+  line-height: 18px;
+}
+.activity-undo.is-done {
+  padding: 1px 0;
+  background: transparent;
+  color: var(--text-4);
+  cursor: default;
+}
+/* The chip takes the row's auto margin; the duration follows it. */
+.activity-undo + .activity-line__duration {
+  margin-left: 0;
+}
+/* A run of 板砖's (ADR 0085 §9): one row under her dispatching bubble. The
+   state words and the step count sit after the label, the live word
+   swapping in place. */
+.run-row__live {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+}
+/* 完整记录 ›: the run's every row, in a viewer tab — a quiet link right
+   after the line it opens, on every run however old (the rail's card has
+   left by then). */
+.run-row__record {
+  flex: none;
+  margin-left: 10px;
+  padding: 1px 2px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  font: inherit;
+  font-size: var(--type-micro);
+  line-height: 18px;
+  color: var(--text-3);
+  cursor: pointer;
+  transition: color var(--dur-fast) var(--ease-standard);
+}
+.run-row__record:hover {
+  color: var(--ink-2);
+}
+/* 停止运行 on the row only while the rail — and the card that carries it —
+   is out of sight: a narrow window, or the viewer docked over the rail. */
+.run-row__steer,
+.run-row__stop {
+  display: none;
+  flex: none;
+  margin-left: auto;
+}
+.run-row__stop + .activity-line__duration {
+  margin-left: 0;
+}
+.run-row__steer + .run-row__stop {
+  margin-left: 6px;
+}
+.workspace-body.viewer-docked .run-row__steer,
+.workspace-body.viewer-docked .run-row__stop {
+  display: inline-block;
+}
+@media (max-width: 900px) {
+  .run-row__steer,
+  .run-row__stop {
+    display: inline-block;
+  }
+}
+/* A speaker's avatar on a steer row (ADR 0085 amendment 2026-11-04): 18 px,
+   ringed in their colour. */
+.speaker-avatar {
+  flex: none;
+  box-sizing: border-box;
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1.5px solid var(--speaker-color);
+  overflow: hidden;
+}
+.speaker-avatar.is-trailblazer {
+  --speaker-color: var(--speaker-trailblazer);
+}
+.speaker-avatar.is-herta {
+  --speaker-color: var(--speaker-herta);
+}
+.speaker-avatar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.activity-line__chevron {
+  flex: none;
+  color: var(--text-5);
+}
+.activity-line__history {
+  /* Animated reveal (bug 2): clipped to max-height so a measured height
+     transition pushes the blocks below DOWN smoothly instead of jumping.
+     The px target is set by the JS in ActivityBlock; the conversation
+     scroller's overflow-anchor:none keeps the growth pointing downward.
+     `clip` rather than `hidden`, so a focus ring at the panel's edge may
+     paint 4px past it; `flow-root` keeps the inner's top margin inside, as
+     `hidden` did, so the measured scrollHeight is the same (slice 7). */
+  display: flow-root;
+  overflow: clip;
+  overflow-clip-margin: 4px;
+  max-height: 0;
+  opacity: 0;
+  transition:
+    max-height var(--dur-base) var(--ease-standard),
+    opacity var(--dur-fast) var(--ease-standard);
+}
+.activity-line__history.is-open {
+  opacity: 1;
+}
+.activity-line__history-inner {
+  /* The LED's centre: the row's left edge + half the 7px dot (≈11px at the
+     default --record-left). Derived, so the gutter tracks the edge. */
+  margin: 2px 0 0 calc(var(--record-left, 8px) + 3px);
+  padding-left: 12px;
+  border-left: 1px solid var(--hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .activity-line__led.is-pulsing {
+    animation: none;
+    opacity: 1;
+  }
+  .activity-line__history {
+    transition: none;
+  }
+}
+.activity-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--muted-strong);
+}
+.activity-step.is-continuation {
+  padding-left: 24px;
+  color: var(--muted);
+}
+.activity-step__icon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--text-5);
+  display: inline-flex;
+}
+.activity-step__text {
+  min-width: 0;
+  flex: 1;
+}
+/* biome-ignore lint/style/noDescendingSpecificity: a removable row's headline keeps its body on one line (its rule, above, outranks this one); every other body keeps its newlines */
+.activity-step__body {
+  margin: 0;
+  font-size: var(--type-caption);
+  line-height: var(--leading-code);
+  color: var(--muted-strong);
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: var(--font-mono);
+}
+/* Failure rows (tool-fail digest, incl. tool_crashed containment results,
+   2026-07-23): the same amber the armed-switch warning badge uses, so a
+   crash reads as a warning at a glance instead of a dim success twin. */
+.activity-step.is-failure .activity-step__body,
+.activity-step.is-failure .activity-step__icon {
+  color: var(--warning);
+}
+/* Diff magnitude (2026-08-25) — the `↳ +96 −5` a write finally answers with.
+   Desaturated on purpose: this sits in a column of muted monospace, and a
+   saturated git-green would shout louder than the failure amber above, which
+   is the one colour in this block that must win. */
+.diff-stat {
+  display: inline-flex;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+/* The entrance belongs to a LIVE append only — DiffStat stamps this class off
+   the block's own `at`, the same recency gate as the live-attach entrance, so
+   a reloaded session's history renders settled instead of replaying every
+   dispatch's count-up at once (2026-08-25). */
+.diff-stat--live {
+  animation: diffStatIn var(--dur-base) var(--ease-out) both;
+}
+.diff-stat__n {
+  /* Fixed-width digits do not reflow the row as the count climbs. */
+  font-variant-numeric: tabular-nums;
+}
+.diff-stat__n--add {
+  color: var(--success);
+}
+.diff-stat__n--del {
+  color: var(--danger);
+}
+/* The roll-up on the done marker: the same shape as the rows it sums, one
+   step stronger so it reads as their total rather than another row. */
+.diff-stat--rollup {
+  font-weight: 500;
+  animation-delay: 90ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  /* The digits also stop counting — see useCountUp. */
+  .diff-stat--live {
+    animation: none;
+  }
+}
+/* ── A write's row, with its diff folded in (2026-08-25 evening) ──────────
+   `patch.preview` is published by the permission RULE, which runs BEFORE the
+   tool — so the record holds the diff and THEN the `写入` that produced it,
+   and the history read backwards (owner). The row folds them back together:
+   the action and its magnitude on one line, the evidence one click below.
+
+   The whole headline is the control, not a separate "expand" link: the thing
+   the reader wants to open is the file row itself. */
+.activity-step__fold-head {
+  appearance: none;
+  border: none;
+  background: none;
+  /* Negative margin against the padding, so the text still lines up with the
+     rows above and below while the hit area is comfortably larger. */
+  margin: 0 -6px;
+  padding: 1px 6px;
+  width: calc(100% + 12px);
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  text-align: left;
+  font-size: var(--type-caption);
+  color: inherit;
+  cursor: pointer;
+  border-radius: 6px;
+  transition: background var(--dur-fast) var(--ease-standard);
+}
+.activity-step__fold-head:hover {
+  background: color-mix(in srgb, var(--muted-faint) 14%, transparent);
+}
+/* biome-ignore lint/style/noDescendingSpecificity: sets only the body's flex; the removable row's headline rule above sets its line */
+.activity-step__fold-head .activity-step__body {
+  flex: 1;
+  min-width: 0;
+}
+.activity-step__fold-head .diff-stat {
+  flex: none;
+  line-height: var(--leading-code);
+}
+.activity-step__fold-chevron {
+  flex: none;
+  margin-top: 4px;
+  color: var(--text-5);
+  transition:
+    transform var(--dur-base) var(--ease-standard),
+    color var(--dur-fast) var(--ease-standard);
+}
+.activity-step__fold-head:hover .activity-step__fold-chevron {
+  color: var(--muted-strong);
+}
+.activity-step__fold-head.is-open .activity-step__fold-chevron {
+  transform: rotate(90deg);
+}
+/* Measured max-height reveal, same as the activity history panel: the px
+   target is set by the JS in ActivityStep (a transition needs a length, and
+   `auto` is not one). Shared by the folded patch and the evidence-detail
+   pane (2026-08-26 — the 明细 used to pop with no animation while the diff
+   beside it eased). */
+.activity-step__fold {
+  overflow: hidden;
+  max-height: 0;
+  opacity: 0;
+  transition:
+    max-height var(--dur-base) var(--ease-standard),
+    opacity var(--dur-fast) var(--ease-standard);
+}
+.activity-step__fold.is-open {
+  opacity: 1;
+}
+/* ── Rendered diff (2026-08-25 evening) ───────────────────────────────────
+   Was a single <pre> of the raw fenced body — every line the same weight,
+   the `+`/`-` doing all the work, and the ``` fences on screen (owner: "the
+   diff block is plain"). Now one row per line, tinted by role, with the sign
+   lifted out of the text into a fixed gutter.
+
+   The tints are the SAME desaturated pair as .diff-stat above, at low alpha:
+   a full-strength git-green block would out-shout the failure amber, which is
+   the one colour in this panel that must win. */
+.diff-body {
+  margin: 6px 0 2px;
+  border: 1px solid var(--hairline);
+  border-radius: 10px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--muted-faint) 6%, transparent);
+  font-family: var(--font-mono);
+  font-size: var(--type-caption);
+  line-height: var(--leading-code);
+}
+.diff-body__line {
+  display: flex;
+  gap: 8px;
+  padding-right: 8px;
+  /* A blank line is still a line: without this it collapses to nothing and
+     the diff appears to skip rows it did not skip. */
+  min-height: 1.55em;
+}
+.diff-body__gutter {
+  flex: none;
+  width: 18px;
+  text-align: center;
+  color: var(--muted-4);
+  background: color-mix(in srgb, var(--muted-faint) 9%, transparent);
+  user-select: none;
+}
+.diff-body__text {
+  flex: 1;
+  min-width: 0;
+  color: var(--muted-3);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.diff-body__line.is-add {
+  background: var(--diff-add);
+}
+.diff-body__line.is-add .diff-body__gutter {
+  color: color-mix(in oklab, var(--success) 72%, var(--text-1));
+  background: var(--diff-add-gutter);
+}
+.diff-body__line.is-add .diff-body__text {
+  color: var(--muted-strong);
+}
+.diff-body__line.is-del {
+  background: var(--diff-del);
+}
+.diff-body__line.is-del .diff-body__gutter {
+  color: color-mix(in oklab, var(--danger) 72%, var(--text-1));
+  background: var(--diff-del-gutter);
+}
+.diff-body__line.is-del .diff-body__text {
+  color: var(--muted-strong);
+}
+.diff-body__line.is-hunk .diff-body__text,
+.diff-body__line.is-file .diff-body__text {
+  color: var(--muted-4);
+}
+.diff-body__line.is-hunk {
+  background: color-mix(in srgb, var(--muted-faint) 12%, transparent);
+}
+/* `\ 412 unchanged lines omitted` — a statement ABOUT the diff, not part of
+   it, so it reads as an aside rather than as content. */
+.diff-body__line.is-meta .diff-body__text {
+  color: var(--muted-4);
+  font-style: italic;
+}
+/* Inside the approval card's dark preview well: the well supplies the box, so
+   this drops its own chrome, and its colours are FIXED — that well is var(--terminal)
+   in both themes, so theme-token tints would wash out in light mode. Written
+   after the dark overrides above so it wins in either theme. */
+.diff-body--on-dark {
+  margin: 0;
+  border: none;
+  border-radius: 0;
+  background: none;
+  font-size: var(--type-caption);
+}
+.diff-body--on-dark .diff-body__text {
+  color: var(--terminal-ink-2);
+  /* A path or a minified line has no spaces to break at; the well is narrow
+     and must never scroll sideways. */
+  word-break: break-all;
+}
+.diff-body--on-dark .diff-body__gutter {
+  color: var(--terminal-ink-3);
+  background: color-mix(in srgb, var(--terminal-ink) 5%, transparent);
+}
+.diff-body--on-dark .diff-body__line.is-add {
+  background: color-mix(in srgb, var(--terminal-add) 11%, transparent);
+}
+.diff-body--on-dark .diff-body__line.is-add .diff-body__gutter {
+  color: var(--terminal-add);
+  background: color-mix(in srgb, var(--terminal-add) 18%, transparent);
+}
+.diff-body--on-dark .diff-body__line.is-del {
+  background: color-mix(in srgb, var(--terminal-del) 11%, transparent);
+}
+.diff-body--on-dark .diff-body__line.is-del .diff-body__gutter {
+  color: var(--terminal-del);
+  background: color-mix(in srgb, var(--terminal-del) 18%, transparent);
+}
+.diff-body--on-dark .diff-body__line.is-add .diff-body__text,
+.diff-body--on-dark .diff-body__line.is-del .diff-body__text {
+  color: var(--terminal-ink);
+}
+.diff-body--on-dark .diff-body__line.is-hunk {
+  background: color-mix(in srgb, var(--terminal-ink) 7%, transparent);
+}
+.diff-body--on-dark .diff-body__line.is-hunk .diff-body__text,
+.diff-body--on-dark .diff-body__line.is-file .diff-body__text,
+.diff-body--on-dark .diff-body__line.is-meta .diff-body__text {
+  color: var(--terminal-ink-3);
+}
+@media (prefers-reduced-motion: reduce) {
+  .activity-step__fold,
+  .activity-step__fold-chevron,
+  .activity-step__fold-head {
+    transition: none;
+  }
+}
+/* Evidence-detail expander (2026-07-23): the block's evidenceDetail —
+   command-output tail, 改动文件 / 风险 / 待办 roll-ups, what Herta's prompt
+   reads — collapsed by default to keep the screen terse. */
+.activity-step__detail-toggle {
+  appearance: none;
+  border: none;
+  background: none;
+  padding: 0;
+  margin-top: 2px;
+  font-size: var(--type-micro);
+  color: var(--muted-4);
+  cursor: pointer;
+  text-decoration: underline dotted;
+}
+.activity-step__detail-toggle:hover {
+  color: var(--muted-strong);
+}
+.activity-step__detail {
+  margin: 4px 0 2px;
+  padding: 6px 8px;
+  font-size: var(--type-micro);
+  line-height: var(--leading-code);
+  color: var(--muted-3);
+  background: color-mix(in srgb, var(--muted-faint) 12%, transparent);
+  border-radius: 6px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: var(--font-mono);
+}
+/* ── SwapText: in-place line swap (2026-06-12 seamless-workbench §6.2) ── */
+.swap-text {
+  position: relative;
+  display: block;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.swap-text__in,
+.swap-text__out {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+.swap-text__in.is-entering {
+  animation: swap-in var(--dur-base) var(--ease-out);
+}
+/* The live 板砖 working step shimmers — continuous with the pending 处理中…
+   shimmer — so the line reads as active even when the step text is static
+   between backend events (the LED pulse alone wasn't enough; live
+   verification 2026-06-13). `:not(.is-entering)` yields to the in-place
+   swap, then the shimmer resumes once the new step settles. */
+.swap-text__in.is-shimmer:not(.is-entering) {
+  background: linear-gradient(
+    90deg,
+    var(--muted-strong) 0%,
+    var(--muted-deep) 35%,
+    var(--muted-faint) 50%,
+    var(--muted-deep) 65%,
+    var(--muted-strong) 100%
+  );
+  background-size: 250% 100%;
+  background-position: 150% 0;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: text-shimmer var(--loop-breathe) linear infinite;
+}
+.swap-text__out {
+  position: absolute;
+  left: 0;
+  top: 0;
+  animation: swap-out var(--dur-fast) var(--ease-in) forwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .swap-text__in.is-entering {
+    animation: none;
+  }
+  .swap-text__out {
+    display: none;
+  }
+}
+.activity-step.is-active .activity-step__body {
+  background: linear-gradient(
+    90deg,
+    var(--muted-strong) 0%,
+    var(--muted-deep) 35%,
+    var(--muted-faint) 50%,
+    var(--muted-deep) 65%,
+    var(--muted-strong) 100%
+  );
+  background-size: 250% 100%;
+  background-position: 150% 0;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: text-shimmer var(--loop-breathe) linear infinite;
+}
+.transfer-text.is-shimmer {
+  background: linear-gradient(
+    90deg,
+    var(--muted-2) 0%,
+    var(--shimmer-1) 35%,
+    var(--shimmer-2) 50%,
+    var(--shimmer-1) 65%,
+    var(--muted-2) 100%
+  );
+  background-size: 250% 100%;
+  background-position: 150% 0;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: text-shimmer var(--loop-breathe) linear infinite reverse;
+}
+.activity-line__summary.is-shimmer {
+  background: linear-gradient(
+    90deg,
+    var(--muted-strong) 0%,
+    var(--muted-deep) 35%,
+    var(--muted-faint) 50%,
+    var(--muted-deep) 65%,
+    var(--muted-strong) 100%
+  );
+  background-size: 250% 100%;
+  background-position: 150% 0;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: text-shimmer var(--loop-breathe) linear infinite;
+}
+/* ── @板砖 mention chip (bubbles — full pill; spec 2026-06-16) ─────────
+   Metric-safe pill: padding draws the pill, the matching negative margin
+   cancels its contribution to inline advance width, and the weight is left
+   inherited (400). So when `@板砖` swaps from plain streaming text to the
+   finalized chip, the token's layout width is unchanged — no line reflow,
+   no bubble-height jump (2026-06-28). The pill background bleeds ~6px into
+   the adjacent whitespace/punctuation on each side, which is the intended
+   look. */
+.banzhuan-mention {
+  background: var(--wash-2);
+  color: var(--mention-ink);
+  border-radius: 6px;
+  padding: 1px 6px;
+  margin: 0 -6px;
+  white-space: nowrap;
+}
+/* A picked element's crosshair takes the chip's ink, not a file's colour. */
+.message-chip--pick .message-chip__icon {
+  color: var(--mention-ink);
+}
+.app.is-window-hidden .streaming-caret,
+.app.is-window-hidden .activity-line__led.is-pulsing,
+.app.is-window-hidden .swap-text__in.is-shimmer,
+.app.is-window-hidden .activity-step.is-active .activity-step__body,
+.app.is-window-hidden .transfer-text.is-shimmer,
+.app.is-window-hidden .activity-line__summary.is-shimmer {
+  animation-play-state: paused;
+}
+/* ── Sent images, above their bubble (ADR 0048 §4) ───────────────────────
+   The record holds these blocks AFTER the user block (inside the turn's span,
+   so a rewind takes both); the screen reads better with the picture above the
+   words, the way the 开拓者 sent it. Same record, different overlay — D7. */
+/* `.message-row` is a flex ROW (bubble, then the hover action row), so an
+   images div dropped in becomes a COLUMN beside the bubble — which is what it
+   did on first live run: the picture sat to the left of the text instead of
+   above it. Wrapping the row and claiming a full basis puts the pictures on
+   their own line; `order: -1` puts that line first whatever the DOM order. */
+.user-row:has(.message-images) {
+  flex-wrap: wrap;
+}
+.message-images {
+  order: -1;
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end; /* user side of the thread */
+  gap: 8px;
+  margin-bottom: 6px;
+}
+/* THUMBNAILS, the composer strip's own design (owner 2026-08-27): the first
+   cut rendered natural-size images up to 320×240, and a few of them ate the
+   whole pane. The sent row now reads like the strip it lifted off from —
+   fixed cover-cropped squares — and with the five-picture cap it is always
+   one quiet line over the bubble. The pixels stay one click away in the
+   store; the caption (alt/title below) is the record's textual truth. */
+.message-images__thumb {
+  width: 56px;
+  height: 56px;
+  border-radius: 10px;
+  border: 1px solid var(--ink-a10);
+  background: var(--ink-a05);
+  display: block;
+  object-fit: cover;
+  user-select: none;
+}
+/* The sent thumb's click surface (click-to-enlarge, ADR 0048 §4a). */
+.message-images__open {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  border-radius: 10px;
+  cursor: zoom-in;
+}
+/* A quote in the sent bubble (ADR 0078 §7): its label opens the file at
+   those lines; the first lines of the source under it. */
+.message-quote {
+  margin: 0 0 8px;
+  padding: 6px 10px 8px;
+  border-radius: 10px;
+  background: var(--ink-a05);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+}
+.message-quote__label {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-family: var(--font-mono);
+  font-size: var(--type-caption);
+  color: var(--accent);
+  text-align: left;
+}
+button.message-quote__label {
+  cursor: pointer;
+}
+button.message-quote__label:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.message-quote__text {
+  margin: 4px 0 0;
+  font-family: var(--font-mono);
+  font-size: var(--type-caption);
+  line-height: var(--leading-ui);
+  color: var(--muted-slate);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 4.5em;
+  overflow: hidden;
+}
+/* Sending moves the focus here (the textarea is disabled for the turn):
+   the arrows and PgUp/PgDn scroll the conversation. A programmatic focus,
+   so no ring (§11). */
+.conversation:focus {
+  outline: none;
+}
+/* A screenshot 板砖 took (ADR 0083 §11; owner's pick A): a small thumbnail at
+   the row's end, the lightbox on a click. Bounded to the row's scale — a
+   phone shot stands about 30x64, a desktop one about 64x48. */
+.activity-step__thumb {
+  flex: none;
+  margin-left: 8px;
+  padding: 0;
+  border: 1px solid var(--hairline);
+  border-radius: 6px;
+  background: var(--ink-a05);
+  overflow: hidden;
+  line-height: 0;
+  cursor: zoom-in;
+  -webkit-app-region: no-drag;
+}
+.activity-step__thumb img {
+  display: block;
+  max-width: 64px;
+  max-height: 64px;
+  width: auto;
+  height: auto;
+}
+.activity-step__thumb:hover {
+  border-color: var(--ink-a22);
+}
+/* Withdraw animation (rewind): the latest user turn + everything below it fades
+   and lifts just before the record truncation unmounts the rows. */
+@keyframes rewind-withdraw {
+  to {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.985);
+  }
+}
+@keyframes attach-progress-finish {
+  from {
+    opacity: 1;
+    height: 2px;
+    margin-top: 4px;
+  }
+  to {
+    opacity: 0;
+    height: 0;
+    margin-top: 0;
+  }
+}
+@keyframes streaming-caret-pulse {
+  0%,
+  100% {
+    opacity: 0.65;
+  }
+  50% {
+    opacity: 0.15;
+  }
+}
+/* Session-switch stagger entrance (SPEC 2026-06-20-session-switch-transition).
+   Visible rows of a newly switched-to conversation settle in; the 12px drift is
+   the adopted value — keep it in sync with ENTRANCE_DRIFT_PX. Driven imperatively
+   per-row (duration + staggered delay) from Conversation.tsx; reduced motion is
+   handled there by skipping the effect entirely. */
+@keyframes conv-switch-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes pending-activity-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes led-pulse {
+  0%,
+  100% {
+    opacity: 0.45;
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--banzhuan-led) 0%, transparent);
+  }
+  50% {
+    opacity: 1;
+    box-shadow: 0 0 6px 1px
+      color-mix(in srgb, var(--banzhuan-led) 55%, transparent);
+  }
+}
+@keyframes diffStatIn {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes swap-in {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes swap-out {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-5px);
+  }
+}
+/* ── Shared text shimmer (active backend step + galaxy text) ──────── */
+@keyframes text-shimmer {
+  0% {
+    background-position: 150% 0;
+  }
+  100% {
+    background-position: -150% 0;
+  }
+}

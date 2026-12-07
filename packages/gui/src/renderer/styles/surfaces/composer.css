@@ -1,0 +1,1309 @@
+/* The composer: the field, its chips and predictions, attach and send,
+   the mentions menu, held and staged items, quotes, and the send, disconnect
+   and reconnect morphs. */
+
+.composer {
+  height: calc(78px + var(--composer-grow, 0px));
+  margin-bottom: 0;
+  border-radius: 20px;
+  border: 1px solid var(--hairline);
+  background: var(--composer-bg);
+  box-shadow:
+    0 2px 8px color-mix(in srgb, var(--shade) 10%, transparent),
+    inset 0 1px 0 var(--glass-a78);
+  padding: 0 20px 0 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+@media (max-width: 1200px) {
+  .composer {
+    height: calc(104px + var(--composer-grow, 0px));
+  }
+}
+/* Slice 3 additions — Composer textarea + send button */
+.composer-input-wrap {
+  position: relative;
+  flex: 1;
+  display: flex;
+}
+.composer-input {
+  flex: 1;
+  resize: none;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: var(--type-reading);
+  color: transparent;
+  caret-color: var(--ink);
+  line-height: var(--composer-line, 22.5px);
+  outline: none;
+  padding: 0;
+  /* Always-reserved gutter (overflow-y: scroll), never auto: the highlight
+     layer below paints the visible text at the SAME wrap width, so the
+     scrollbar must not appear/disappear and shift the textarea's content
+     box out from under it — the highlight compensates with a constant
+     padding-right matching the 10px gutter. Track is transparent; nothing
+     paints until the input actually overflows. */
+  overflow-y: scroll;
+  overflow-x: hidden;
+  /* Two lines (its rows), plus the draft's growth, on the composer's own
+     curve so the two edges move together. */
+  height: calc(2 * var(--composer-line, 22.5px) + var(--composer-grow, 0px));
+  transition: height 0.44s var(--ease-signature);
+}
+/* Resting shrunk, the composer shows its two lines whatever the draft. */
+.composer.is-shrunk .composer-input {
+  height: calc(2 * var(--composer-line, 22.5px));
+}
+/* The draft as the textarea wraps it, unseen (Composer.tsx measureLines):
+   the highlight's wrap width and type. Anchored at the bottom so a tall
+   draft reaches up over the record, never below the window. */
+.composer-measure {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  visibility: hidden;
+  pointer-events: none;
+  font: inherit;
+  font-size: var(--type-reading);
+  line-height: var(--composer-line, 22.5px);
+  white-space: pre-wrap;
+  word-break: break-word;
+  padding-right: 10px;
+}
+/* Match the conversation's slim scrollbar (user feedback 2026-07-23) — the
+   default chunky OS bar (arrow buttons and all) sat inside the glass
+   composer on multi-line input. Same pill-thumb treatment. */
+.composer-input::-webkit-scrollbar {
+  width: 10px;
+}
+.composer-input::-webkit-scrollbar-track {
+  background: transparent;
+}
+.composer-input::-webkit-scrollbar-thumb {
+  background: var(--ink-a13);
+  border-radius: 999px;
+  border: 3px solid transparent;
+  background-clip: padding-box;
+}
+.composer-input::-webkit-scrollbar-thumb:hover {
+  background: var(--ink-a22);
+  background-clip: padding-box;
+}
+/* The textarea text is transparent (the highlight layer below shows it), so the
+   browser's default selection paints an opaque band over that dark highlight
+   text and muddies it. Paint a light translucent band + visible ink ON the
+   textarea selection so the selected text stays legible. (Bubbles keep the
+   browser default — their dark text IS the selected element.) */
+.composer-input::selection {
+  background: color-mix(in srgb, var(--mark-2) 26%, transparent);
+  color: var(--ink);
+}
+.composer-highlight {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  font: inherit;
+  font-size: var(--type-reading);
+  line-height: var(--composer-line, 22.5px);
+  color: var(--ink);
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow: hidden;
+  pointer-events: none;
+  /* Wrap-parity with the textarea's always-reserved 10px scrollbar gutter
+     (see .composer-input) — without this the two layers wrap long lines at
+     different columns and the caret drifts off the visible glyphs. */
+  padding-right: 10px;
+}
+.composer-mention {
+  background: var(--wash-2);
+  color: var(--mention-ink);
+  border-radius: 6px;
+  /* no padding; weight inherited (400) — metric-safe so the caret aligns */
+}
+.composer-ghost {
+  color: var(--text-4);
+}
+/* A file chip (ADR 0072 amendment 2026-10-20): the token `@<name>` drawn as
+   a chip WITHOUT changing a glyph's width — the textarea above holds the
+   same characters, so any padding would walk the caret off its letters.
+   The tint's spread shadow is the chip's visible padding; the `@` goes
+   transparent and the type icon sits centred over it. */
+.composer-chip {
+  background: var(--wash-2);
+  color: var(--mention-ink);
+  border-radius: 6px;
+  box-shadow: 0 0 0 2px var(--wash-2);
+}
+.composer-chip__at {
+  position: relative;
+  color: transparent;
+}
+.composer-chip__icon {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  transform: translate(-50%, -52%);
+}
+/* The chip's menu: the app's menu card, opening above the chip. */
+.composer-chip-menu {
+  position: absolute;
+  z-index: 8;
+  min-width: 172px;
+  animation: mentions-in var(--dur-base) var(--ease-out) both;
+}
+.composer-chip-menu--sub {
+  left: 100%;
+  top: -5px;
+  margin-left: 4px;
+  animation: none;
+}
+.composer-chip-menu__sub-wrap {
+  position: relative;
+}
+.composer-chip-menu__chevron {
+  margin-left: auto;
+  padding-left: 14px;
+  color: var(--muted-slate);
+}
+/* File-type glyph colours (the @ list, the chips). A badge's letters are
+   drawing, not text: they never ride a selection. */
+.file-icon {
+  color: var(--muted-slate);
+  user-select: none;
+}
+.file-icon--folder {
+  color: var(--file-folder);
+}
+.file-icon--ts {
+  color: var(--file-ts);
+}
+.file-icon--js {
+  color: var(--file-js);
+}
+.file-icon--md {
+  color: var(--file-md);
+}
+.file-icon--json {
+  color: var(--file-json);
+}
+.file-icon--config {
+  color: var(--file-config);
+}
+.file-icon--git {
+  color: var(--file-git);
+}
+.file-icon--image {
+  color: var(--file-image);
+}
+.file-icon--pdf {
+  color: var(--file-pdf);
+}
+.file-icon--web {
+  color: var(--file-web);
+}
+.file-icon--py {
+  color: var(--file-py);
+}
+/* In a chip the glyph takes the chip's ink, as the name does — named, not
+   inherited, in the composer: the `@` it sits over is transparent. */
+.composer-chip .composer-chip__icon {
+  color: var(--mention-ink);
+}
+.composer-input::placeholder {
+  color: var(--muted-4);
+}
+/* Composer predictions (owner 2026-10-10): the suggestion reads as the
+   placeholder; this is the key that takes it, at the box's right edge while
+   one shows. Clear of the 10px scrollbar gutter. */
+.composer-prediction-key {
+  position: absolute;
+  right: 14px;
+  bottom: 2px;
+  font-family: var(--font-mono);
+  font-size: var(--type-micro);
+  line-height: 1;
+  color: var(--muted-4);
+  border: 1px solid var(--ink-a13);
+  border-radius: 6px;
+  padding: 2px 4px;
+  pointer-events: none;
+}
+/* Attach (ADR 0033). A quiet ghost button, not a second primary: attaching is
+   an occasional act beside an every-message one, and two filled circles either
+   side of the input would read as a choice between them. Positioned for the
+   same reason as .composer-send — the .composer-wave layer is a positioned
+   first child, and non-positioned in-flow content slips beneath it. */
+.composer-attach {
+  position: relative;
+  flex-shrink: 0;
+}
+/* The attach key touches the send key (no gap), so its ring is drawn inside
+   its own circle; outside, it lay 4px over the send key (owner 2026-12-07). */
+.composer-attach:focus-visible {
+  outline-offset: -2px;
+}
+.composer-attach svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/* Drop target. Only the border and a faint wash change — the composer is a
+   text field first, and a full-surface overlay during a drag would hide the
+   draft the user is about to attach a file to. */
+.composer.is-dragover {
+  border-color: var(--focus);
+  box-shadow: 0 0 0 1px var(--focus) inset;
+}
+.composer-send {
+  /* Positioned so it paints above the .composer-wave layer (a positioned
+     first child); non-positioned in-flow content would slip beneath it. */
+  position: relative;
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--action);
+  color: var(--on-action);
+  line-height: 1;
+  cursor: pointer;
+  /* background included: the disabled grey ↔ active dark change rides the
+     send ↔ stop morph (turn start re-enables the button), so it must ease
+     with the glyph cross-fade rather than snap. */
+  transition:
+    opacity var(--dur-fast) var(--ease-standard),
+    background var(--dur-base) var(--ease-standard);
+}
+/* The arrow is DRAWN (SendArrowIcon), not the ↑ text character — font
+   metrics rendered the character thin and small inside the circle and
+   varied per font (same failure mode as the stop square below; owner
+   2026-08-19 against Codex's button). 23px box + 2.1 viewBox-unit stroke
+   are the owner's pick from the design-gallery playground (2026-08-20).
+   Shared by the two morph clones that impersonate this button so the glyph
+   cannot drift between them; the smaller connect-clone circle scales it
+   down below (30/38 of the real button — the stroke, in viewBox units,
+   scales with it). */
+.composer-send__glyph--send svg,
+.connect-morph-clone-send svg,
+.reconnect-morph-clone-arrow svg {
+  display: block;
+  width: 23px;
+  height: 23px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.connect-morph-clone-send svg {
+  width: 18px;
+  height: 18px;
+}
+.composer-send:disabled {
+  background: var(--control-off);
+  cursor: default;
+}
+/* SEND ↔ STOP morph: one persistent button; the ↑ arrow and the stop square
+   are stacked in the same grid cell and cross-fade + scale on `.is-stop`, so
+   the mode change reads as the button transforming instead of an abrupt
+   element swap (user 2026-07-04). */
+.composer-send__glyph {
+  grid-area: 1 / 1;
+  display: grid;
+  place-items: center;
+  transition:
+    opacity var(--dur-base) var(--ease-standard),
+    transform var(--dur-base) var(--ease-standard);
+}
+.composer-send__glyph--send {
+  opacity: 1;
+  transform: scale(1);
+}
+.composer-send.is-stop .composer-send__glyph--send {
+  opacity: 0;
+  transform: scale(0.4);
+}
+/* A sized box, not a ■ text glyph — the glyph's font metrics rendered it
+   tiny (12px font ≈ a 7px square) and varied per font; 13px reads as the
+   conventional stop icon inside the 38px circle. */
+.composer-send__glyph--stop {
+  width: 13px;
+  height: 13px;
+  border-radius: 3px;
+  background: currentColor;
+  opacity: 0;
+  transform: scale(0.4);
+}
+.composer-send.is-stop .composer-send__glyph--stop {
+  opacity: 1;
+  transform: scale(1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .composer-send,
+  .composer-send__glyph {
+    transition: none;
+  }
+}
+/* ── Message morph (composer_send_morph_demo) ─────────────────────── */
+:root {
+  --morph-shadow-rest: 0 8px 22px
+    color-mix(in srgb, var(--shade) 4.5%, transparent);
+  --morph-shadow-float: 0 18px 42px
+    color-mix(in srgb, var(--shade) 8%, transparent);
+  --morph-shadow-duration: 320ms;
+}
+/* Herta's tide wave living at the composer's floor (glass-wave merge,
+   2026-07-05). Inside the composer it tracks composer width when the
+   sidebars change and leaves the area above free for approval/notification
+   pop-ups. Clips itself (the composer can't clip — its rewind notice floats
+   above via bottom:100%). Behind the positioned input-wrap/send/notice. */
+.composer-wave {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+}
+/* Skip the INVISIBLE composer's per-frame layout while the disconnect grid
+   collapse animates (user 2026-07-13: fullscreen frame drops in the morph's
+   final stage — the 400–1200ms grid-template-columns transition re-lays-out
+   the workspace every frame, and the trace showed the hidden footer/rail
+   subtrees paying for it). content-visibility goes on .composer, NOT the
+   footer wrapper: the morph measures the COMPOSER's rect on the disconnect
+   edge, and CV keeps the element's own box (explicit height) measurable
+   while skipping its contents (textarea, wave canvas, highlight). Instant
+   application is safe for the same reason. Reconnect removes the class and
+   the contents lay out again before the footer slides up. */
+.app.is-disconnected .composer {
+  content-visibility: hidden;
+}
+/* A flying clone reuses the bubble look but is absolutely positioned and
+   flown by a transform. Width is fixed by inline style at mount. */
+.morph-clone {
+  position: absolute;
+  left: 0;
+  top: 0;
+  opacity: 0;
+  box-shadow: var(--morph-shadow-rest);
+  transition: opacity 0.12s linear;
+  will-change: auto;
+}
+.morph-clone.is-visible {
+  opacity: 1;
+}
+/* The lift is a second shadow CROSS-FADING in, not the first one being
+   interpolated (perf 2026-07-30). box-shadow cannot be composited, so
+   transitioning it repainted the flying clone's whole box every frame for
+   320ms of the 860ms flight — the one main-thread cost the transform
+   migration left behind on the clone itself. An overlay pseudo-element
+   whose OPACITY fades is composited, and reads the same: soft shadows sum
+   rather than crossing, so the lift looks marginally fuller mid-fade and
+   identical at both ends. */
+.morph-clone::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: var(--morph-shadow-float);
+  opacity: 0;
+  transition: opacity var(--morph-shadow-duration) var(--ease-signature);
+  pointer-events: none;
+}
+.morph-clone.is-moving::after {
+  opacity: 1;
+  will-change: opacity;
+}
+.morph-clone.is-moving {
+  /* The flight animates TRANSFORM (2026-07-30, useRiseAnimation's FLIP
+     inversion). The old `will-change: left, top` was worse than useless:
+     neither property can be composited, so it promoted nothing and only
+     hinted at the properties that were forcing layout every frame. */
+  will-change: transform;
+}
+.morph-clone.is-settled {
+  will-change: auto;
+  /* The landing (owner 2026-08-27): the swap is HELD for SHADOW_SETTLE_MS
+     (Conversation.tsx) while the parked clone fades its flight shadows —
+     unmounting on the settle commit popped them off with no transition.
+     The float (::after) fades because is-moving left; box-shadow joins the
+     transition list here so the user-variant rule below can fade the rest
+     shadow too. Animating box-shadow is fine HERE: the element is parked
+     and small, unlike the per-frame flight repaint the ::after cross-fade
+     exists to avoid. */
+  transition:
+    opacity 0.12s linear,
+    box-shadow var(--morph-shadow-duration) var(--ease-signature);
+}
+/* The real user bubble carries NO drop shadow (only its inset highlight),
+   so the user clone's rest shadow fades to a zero-alpha twin — a same-
+   geometry shadow, because `none` does not interpolate. The herta clone
+   keeps its rest shadow: the real herta bubble wears one just like it. */
+.morph-clone.user-bubble.is-settled {
+  box-shadow: 0 8px 22px transparent;
+}
+/* ── Disconnect morph: the composer rises + morphs into the connect button.
+   The clone starts styled like the .composer (frosted, 20px radius) and CARRIES
+   the composer's content (placeholder + send), so the rise reads as the
+   composer itself becoming the button. The `.is-target` toggle transitions its
+   shape/colour to the ink .connect-station button over MORPH_MS (800ms) while
+   useConnectMorph drives left/top via rAF; over the same window the composer
+   content (`-input`) cross-fades OUT and the centred label cross-fades IN.
+   Reconnect never mounts this (A5's fade-through owns the connected direction).
+   NOTE: the clone label deliberately never shimmers (only fades) — the looping
+   shimmer lives on the STATIC .connect-station-label, which mounts post-morph. */
+.connect-morph-clone {
+  position: absolute;
+  left: 0;
+  top: 0;
+  box-sizing: border-box;
+  display: grid;
+  /* Single cell: the `-input` row and the `-label` overlap so they cross-fade
+     in place. The `-input` lays itself out (placeholder left / send right);
+     the label centres. */
+  grid-template-areas: "stack";
+  place-items: center;
+  opacity: 0;
+  /* Composer start look. */
+  border-radius: 20px;
+  border: 1px solid var(--hairline);
+  background: var(--composer-bg);
+  color: transparent;
+  box-shadow:
+    0 2px 8px color-mix(in srgb, var(--shade) 10%, transparent),
+    inset 0 1px 0 var(--glass-a78);
+  transition:
+    width var(--dur-morph) var(--ease-signature),
+    height var(--dur-morph) var(--ease-signature),
+    border-radius var(--dur-morph) var(--ease-signature),
+    border-color 480ms var(--ease-standard),
+    background 560ms var(--ease-standard),
+    box-shadow 560ms var(--ease-standard),
+    opacity 0.16s linear;
+  will-change: left, top, width, height;
+}
+.connect-morph-clone.is-visible {
+  opacity: 1;
+}
+.connect-morph-clone.is-target {
+  /* Button target look (mirrors .connect-station). */
+  border-radius: 28px;
+  border-color: transparent;
+  background: var(--action);
+  box-shadow: var(--shadow-3);
+}
+/* Composer content the clone carries at the start (placeholder left, send
+   right) — mirrors .composer's `display:flex; justify-content:space-between`
+   with its ~16-22px horizontal padding. Fades OUT as the morph targets. */
+.connect-morph-clone-input {
+  grid-area: stack;
+  align-self: stretch;
+  justify-self: stretch;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 20px 0 24px;
+  opacity: 1;
+  transition: opacity 360ms var(--ease-standard);
+}
+.connect-morph-clone.is-target .connect-morph-clone-input {
+  opacity: 0;
+}
+.connect-morph-clone-placeholder {
+  font-size: var(--type-reading);
+  line-height: var(--leading-ui);
+  color: var(--muted-4);
+}
+/* Mirror .composer-send: a ~30px dark circle with a white ↑ arrow. (Slightly
+   smaller than the real 38px send so it reads proportionate inside the rising
+   clone as it shrinks toward the button.) */
+.connect-morph-clone-send {
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--ink-a72);
+  color: var(--ink-inverse);
+}
+/* Centred button label — hidden at the start, fades IN as the morph targets
+   (cross-fading with the `-input` row). Slightly delayed so the label appears
+   as the shape settles into the button. */
+.connect-morph-clone-label {
+  grid-area: stack;
+  font-size: var(--type-reading);
+  font-weight: 500;
+  letter-spacing: 0.5px;
+  /* Uniformly dimmed while rising — FLAT 0.55 white with NO bright highlight,
+     matching the dim regions of the settled label's shimmer so the text weight
+     is consistent. There is no shimmer on the riser; the bright sweep only
+     appears once the settled `.connect-station-label` mounts and animates
+     (user 2026-06-17: the rising text should be dimmed WITHOUT a frozen
+     highlight; the shimmer appears when it lands).
+     Rendering parity by CONSTRUCTION (user bugs 2026-07-06): the label uses
+     the exact clip-fill technique of the settled `.connect-station-label`
+     (anything else renders CJK strokes at a different weight — plain text
+     takes Windows subpixel AA and lands visibly bolder; font-smoothing is
+     macOS-only and can't equalize). The clip-fill's squash-in-flight is
+     prevented positionally, in the spirit of useRiseAnimation's "never
+     transform text" rule: the label is pinned to the clone's box (inset:0 —
+     by settle that IS the button's 240×56 footprint, TARGET_W/H in
+     useConnectMorph) on its OWN compositor layer, so its raster never
+     resizes and never paints into the clone's stretching texture. It fades
+     in from 220ms, by which time the clone is already near that footprint.
+     Centering mirrors .connect-station exactly (same grid + line-height):
+     inset:0 sits on the padding box (+1px each side inside the 1px border),
+     and for CENTERED content that offset cancels — the text center equals
+     the station's, so the hand-off is coordinate-exact (user 2026-07-06:
+     the label hopped ~1px up-left at landing). */
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  line-height: 20px;
+  transform: translateZ(0);
+  background: var(--connect-dim);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  opacity: 0;
+  transition: opacity 380ms var(--ease-standard) 220ms;
+}
+.connect-morph-clone.is-target .connect-morph-clone-label {
+  opacity: 1;
+}
+/* The reconnect clone STARTS as the connect button (240x56 ink pill) and is
+   animated by useReconnectMorph (WAAPI) down to the 38px send button. Children
+   cross-fade: the label out during the shrink, the ↑ arrow in over the descent.
+   The base left/top is set once; the TRAVEL is a compositor-driven transform
+   (main-thread session-open work must not stutter it — 2026-07-13) with
+   size/radius/backgroundColor in separate imperative animations, so only the
+   static look lives here. */
+/* The layout-anchored flight frame (user insight 2026-07-14): sized and
+   inset inline by useReconnectMorph to the send button's CONSTANT offsets
+   from the overlay's right/bottom corner. Because the composer always spans
+   the workspace column, those insets hold in every state — so the frame
+   (and the flight/landing/reveal inside it) rides grid collapses, sidebar
+   toggles, and window resizes exactly like the real button, with no
+   pre-shift or correction machinery. */
+.reconnect-morph-anchor {
+  position: absolute;
+  pointer-events: none;
+}
+.reconnect-morph-clone {
+  position: absolute;
+  left: 0;
+  top: 0;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: var(--action);
+  box-shadow: var(--shadow-3);
+}
+.reconnect-morph-clone-label,
+.reconnect-morph-clone-arrow {
+  grid-area: 1 / 1;
+  color: var(--ink-inverse);
+  white-space: nowrap;
+}
+.reconnect-morph-clone-label {
+  font-size: var(--type-reading);
+  font-weight: 500;
+  letter-spacing: 0.5px;
+}
+.reconnect-morph-clone-arrow {
+  opacity: 0;
+}
+/* During the reconnect morph the traveling clone IS the only send affordance —
+   hold the real send button invisible until the clone hands off (see
+   useReconnectMorph). The rest of the composer fades in normally. */
+/* Hidden only while the clone is in FLIGHT; during the hand-off cross-fade
+   (`.is-revealing`) the real send button is un-hidden and fades in (its own
+   fast opacity transition above) beneath the fading clone. */
+.workspace.is-reconnecting:not(.is-revealing) .composer-send {
+  opacity: 0;
+}
+/* Hand-off cross-fade: the landed clone fades out — taking its drop-shadow with
+   it — while the real send button fades in beneath, so the connect button
+   dissolves into the send button instead of being swapped instantly. */
+.workspace.is-revealing .reconnect-morph-clone {
+  opacity: 0;
+  transition: opacity 0.26s var(--ease-standard);
+}
+.reconnect-morph-clone.is-waiting {
+  animation: reconnect-wait-pulse var(--loop-pulse) ease-in-out 250ms infinite;
+}
+/* Composer glass + shrink (toggled imperatively during a morph). */
+.composer {
+  /* Anchor for the rewind file-edit spill (.composer-notice) that floats above. */
+  position: relative;
+  /* Bottom-anchored lines (ADR 0048 §4): the composer grows UPWARD when the
+     staged-image strip is up, and the input row must not move while it does.
+     With wrap already on (the strip rule below), align-content applies even
+     to the single-line state — flex-end pins the line(s) to the bottom, and
+     the padding-bottom values reproduce what align-items:center gave at each
+     fixed height (78/104/60px), so the resting look is unchanged. */
+  align-content: flex-end;
+  padding-bottom: 15px;
+  /* A long draft grows the composer upward a line at a time (owner
+     2026-11-03): the Composer sets the lines past two, up to six more, and
+     every height below adds them — the input row stays where it is. */
+  --composer-grow: calc(
+    var(--composer-extra-lines, 0) *
+    var(--composer-line, 22.5px)
+  );
+  transition:
+    height 0.44s var(--ease-signature),
+    padding 0.44s var(--ease-signature),
+    opacity var(--dur-base) var(--ease-standard),
+    border-color var(--dur-base) var(--ease-standard),
+    box-shadow var(--dur-base) var(--ease-standard),
+    transform var(--dur-base) var(--ease-out);
+}
+/* Rewind file-edit warning — a frosted spill that emerges from the composer and
+   settles just above it (not an inline flex child, which read as cramped beside
+   the input). Absolute so it never reflows the composer row; dismissed on the
+   next keystroke. */
+.composer-notice {
+  position: absolute;
+  left: 50%;
+  bottom: 100%;
+  /* Centered fit-content pill (base transform also centers it under reduced
+     motion, where the emerge animation is off). */
+  transform: translateX(-50%);
+  max-width: calc(100% - 24px);
+  margin-bottom: 12px;
+  padding: 8px 20px;
+  border-radius: 14px;
+  /* Frosted glass: low white opacity so the conversation tints through, with a
+     strong blur + saturate keeping the short text legible. */
+  background: var(--glass-a34);
+  border: 1px solid var(--glass-a50);
+  box-shadow: var(--shadow-3);
+  backdrop-filter: var(--blur-thick);
+  font-size: var(--type-ui);
+  line-height: var(--leading-ui);
+  color: var(--muted-slate);
+  white-space: nowrap;
+  text-align: center;
+  pointer-events: none;
+  z-index: 6;
+  /* Enter: rise from behind the composer's top edge while fading in. */
+  animation: notice-in var(--dur-slow) var(--ease-out) both;
+}
+/* Exit (held mounted by the Composer through the animation): slide back down
+   into the composer and fade out. */
+.composer-notice.is-exiting {
+  animation: notice-out var(--dur-base) var(--ease-in) both;
+}
+/* 撤销改动 (ADR 0074 §4): the pill lets clicks through to the record; its
+   one action does not. */
+.composer-notice__action {
+  pointer-events: auto;
+  margin-left: 10px;
+}
+/* @-file mentions (ADR 0072 §2): the workspace's matching files, floating
+   above the composer like the rewind notice — absolute, so the input row
+   never reflows. Dressed as the app's other menu (the Settings select): a
+   solid card that reads over the conversation in either theme. */
+.composer-mentions {
+  position: absolute;
+  left: 12px;
+  bottom: 100%;
+  width: min(520px, calc(100% - 24px));
+  overflow: hidden;
+  margin: 0 0 10px;
+  padding: 4px 0 4px 4px;
+  z-index: 7;
+  animation: mentions-in var(--dur-base) var(--ease-out) both;
+}
+/* The rows scroll inside the card (ADR 0072 amendment 2026-10-20): the
+   card's edge stays whole while the rows fade at whichever edge has more
+   behind it — a hard cut read as a broken list. The scrollbar is the app's
+   slim pill, as in the conversation and the composer. */
+.composer-mentions__scroll {
+  max-height: 286px;
+  overflow-y: auto;
+  padding-right: 4px;
+  --fade-top: 0px;
+  --fade-bottom: 0px;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 var(--fade-top),
+    #000 calc(100% - var(--fade-bottom)),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 var(--fade-top),
+    #000 calc(100% - var(--fade-bottom)),
+    transparent 100%
+  );
+}
+.composer-mentions__scroll[data-above="1"] {
+  --fade-top: 26px;
+}
+.composer-mentions__scroll[data-below="1"] {
+  --fade-bottom: 26px;
+}
+.composer-mentions__scroll::-webkit-scrollbar {
+  width: 10px;
+}
+.composer-mentions__scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.composer-mentions__scroll::-webkit-scrollbar-thumb {
+  background: var(--ink-a13);
+  border-radius: 999px;
+  border: 3px solid transparent;
+  background-clip: padding-box;
+}
+.composer-mentions__scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--ink-a22);
+  background-clip: padding-box;
+}
+.composer-mentions__icon {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  align-self: center;
+}
+.composer-mentions__item {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  overflow: hidden;
+}
+.composer-mentions__name {
+  flex: none;
+  font-weight: 600;
+}
+/* The folder, muted, ellipsized at its START so the part nearest the file
+   stays readable. */
+.composer-mentions__dir {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  direction: rtl;
+  text-align: left;
+  color: var(--muted-slate);
+  font-size: var(--type-caption);
+}
+/* The delegation token's row (owner 2026-10-08): first while the query can
+   still become it, in the chip's ink, with what it does beside it. */
+.composer-mentions__item.is-brick .composer-mentions__name {
+  color: var(--mention-ink);
+}
+.composer-mentions__desc {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted-slate);
+  font-size: var(--type-caption);
+}
+/* What the rows below it are: the list names its files. */
+.composer-mentions__section {
+  padding: 8px 10px 4px;
+  font-size: var(--type-micro);
+  line-height: var(--leading-tight);
+  color: var(--muted-3);
+}
+@media (prefers-reduced-motion: reduce) {
+  .composer-mentions {
+    animation: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .composer-notice,
+  .composer-notice.is-exiting {
+    animation: none;
+  }
+}
+.composer.is-suppressed {
+  transform: translateY(120%);
+  opacity: 0;
+  pointer-events: none;
+  /* Focusability kill (audit 2026-07-10, finding 9): opacity:0 alone left
+     the textarea and the ENABLED stop button in the tab order — during a
+     permission gate, Shift+Tab reached the invisible stop button and Enter
+     aborted the gated turn (the same teardown mainNavigationBlock exists to
+     prevent). visibility flips as a step AFTER the slide-out (base) via the
+     restated transition below (`transition` is not additive — keep the list
+     in sync with .composer's). Un-suppressing falls back to the base
+     .composer transition, which has no visibility entry, so the composer is
+     focusable again instantly while it slides back in. */
+  visibility: hidden;
+  transition:
+    height 0.44s var(--ease-signature),
+    padding 0.44s var(--ease-signature),
+    opacity var(--dur-base) var(--ease-in),
+    border-color var(--dur-base) var(--ease-in),
+    box-shadow var(--dur-base) var(--ease-in),
+    transform var(--dur-base) var(--ease-in),
+    visibility 0s var(--dur-base);
+}
+.composer.is-glass {
+  opacity: 0.42;
+  border-color: var(--ink-a06);
+  box-shadow:
+    var(--shadow-2),
+    inset 0 1px 0 var(--glass-a55);
+}
+.composer.is-glass .composer-input {
+  opacity: 0;
+}
+/* Focus-keyed height (owner 2026-08-20, superseding shrink-after-send):
+   the composer RESTS at this height and holds the full 78px only while
+   focus is inside the form or a file drag is over it (Composer.tsx
+   `shrunk`). The disable-blur at turn start shrinks it for the whole
+   reply; the turn-end auto-refocus expands it again. Rides .composer's
+   0.44s signature height transition both ways. */
+.composer.is-shrunk {
+  height: 60px;
+  /* (58 − line)/2 — see the bottom-anchored note on .composer. */
+  padding-bottom: 6px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .morph-clone,
+  .connect-morph-clone,
+  .connect-morph-clone-label,
+  .composer,
+  .composer-input {
+    /* biome-ignore lint/complexity/noImportantStyles: reduced motion must beat every state's transition, whatever its selector */
+    transition: none !important;
+  }
+  .composer-staged {
+    animation: none;
+  }
+}
+.composer-chip .pick-icon {
+  color: var(--mention-ink);
+}
+@media (prefers-reduced-motion: reduce) {
+  .connect-morph-clone-label {
+    animation: none;
+    -webkit-text-fill-color: var(--ink-inverse);
+  }
+}
+.app.is-window-hidden .reconnect-morph-clone.is-waiting {
+  animation-play-state: paused;
+}
+/* ── Staged images (ADR 0048 §4) ─────────────────────────────────────────
+   Pictures waiting in the composer for the message they belong to. The strip
+   sits ABOVE the input, inside the composer's own box, and the composer GROWS
+   to hold it (.has-staged below) — the picture and the sentence about it stay
+   one object.
+
+   The composer is a flex ROW (attach · input · send); this strip is a full-
+   width sibling, so the row is wrapped and the strip claims its own line.
+   The lines are bottom-anchored (see .composer's align-content), so the
+   growth extends the top edge upward and the input row never moves. */
+.composer {
+  flex-wrap: wrap;
+}
+/* 78px base + 56px thumbs + 10px strip gap. Owner report 2026-08-27: without
+   this the fixed 78px box kept its height and the strip painted OVER the
+   input. Rides the 0.44s signature height transition both ways; the strip
+   itself fades in under the grow (below). */
+.composer.has-staged {
+  height: calc(144px + var(--composer-grow, 0px));
+}
+@media (max-width: 1200px) {
+  /* The 104px media height, same growth. And the bottom-anchor padding that
+     reproduces centering at 104px — (102 − line)/2. */
+  .composer {
+    padding-bottom: 28px;
+  }
+  .composer.has-staged {
+    height: calc(170px + var(--composer-grow, 0px));
+  }
+}
+/* ── The held message (ADR 0063) ─────────────────────────────────────────
+   A message sent while 板砖 works waits here: a card BEHIND the composer,
+   its bottom tucked under the composer's top edge (owner 2026-09-15, after
+   Codex: "another card behind the composer card, its bottom about 20%
+   hidden by it"). It is a sibling of the composer in the footer, in flow,
+   so the footer grows by the card's visible height and the record above
+   moves up instead of being covered — the first cut lived INSIDE the
+   composer, whose height is a fixed animated value, and overflowed over
+   the coprocessor rows. Nothing in it is in the record. Icon, text, and
+   the three answers Codex gives such a message: interject it into the
+   running work now, take it back to edit, or discard it. Doing nothing
+   sends it as the next turn — flying from THIS card (the outgoing morph
+   takes the card's rect as its lift-off). The composer's translucent
+   glass lets the tucked strip show through faintly, which is the point:
+   the card reads as sitting behind. */
+.composer-held {
+  /* Positioned so the paint order is the tree order: the composer, later
+     in the footer, paints over this card's tucked bottom. No z-index above
+     the composer — ever. */
+  position: relative;
+  z-index: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  /* The stack's geometry: a card the composer's material and radius,
+     inset 12px a side so it reads as the next card down, its bottom 14px
+     under the composer's top edge (≈ a quarter of its 60px). */
+  margin: 0 12px -14px;
+  padding: 8px 10px 24px 16px;
+  border-radius: 20px;
+  border: 1px solid var(--hairline);
+  /* The composer's glass, dimmed a step: the card behind is the same
+     material, one layer further from the light. */
+  background:
+    linear-gradient(var(--ink-a05), var(--ink-a05)), var(--composer-bg);
+  /* Less lift than the composer's own shadow, which falls onto this card
+     and does the depth. */
+  box-shadow:
+    0 1px 4px color-mix(in srgb, var(--shade) 6%, transparent),
+    inset 0 1px 0 var(--glass-a55);
+  /* Its OWN entrance: the notice pill's `notice-in` ends on a
+     translate(-50%, 0) for a centered absolute pill, and borrowed here it
+     parked the strip half its width to the left (seen live 2026-09-15).
+     Rises out from behind the composer. */
+  animation: held-in var(--dur-base) var(--ease-out) both;
+}
+.composer-held__icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  color: var(--muted-3);
+}
+.composer-held__icon svg {
+  width: 14px;
+  height: 14px;
+}
+.composer-held__text {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--type-reading);
+  line-height: 28px;
+  color: var(--ink-2);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  user-select: text;
+}
+.composer-held__actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+/* The interject is the one that changes the running work: it reads as
+   the primary of the three — a quiet pill, the others plain text. */
+.composer-held__action--steer {
+  margin-right: 4px;
+}
+.composer-held__action--steer svg {
+  width: 11px;
+  height: 11px;
+}
+.composer-held__action--discard svg {
+  width: 10px;
+  height: 10px;
+}
+/* An approval gate drops the composer below the footer (see
+   .composer.is-suppressed); the card behind it goes the same way, or it
+   would sit alone above the approval panel. */
+.composer-held.is-suppressed {
+  transform: translateY(120%);
+  opacity: 0;
+  pointer-events: none;
+  visibility: hidden;
+  transition:
+    opacity var(--dur-base) var(--ease-in),
+    transform var(--dur-base) var(--ease-in),
+    visibility 0s var(--dur-base);
+}
+@media (prefers-reduced-motion: reduce) {
+  .composer-held {
+    animation: none;
+  }
+}
+.composer-staged {
+  order: -1; /* before the attach button, whatever the DOM order */
+  flex-basis: 100%;
+  display: flex;
+  /* ONE row, always: wrapping would make the composer's grown height depend
+     on the count, and the 0.44s height transition needs a fixed target.
+     Overflow pans horizontally, Codex-style. */
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  max-width: 100%;
+  gap: 8px;
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+  /* Above .composer-wave, which is a positioned first child — non-positioned
+     in-flow content slips beneath it (same reason .composer-attach is
+     positioned). */
+  position: relative;
+  /* The strip mounts at its final slot while the box is still growing over
+     it — fading in under the grow keeps the first frames from showing
+     thumbnails outside the glass. */
+  animation: staged-strip-in var(--dur-slow) var(--ease-out) var(--dur-fast)
+    both;
+}
+/* Same slim pill scrollbar as .composer-input, for the overflow pan. */
+.composer-staged::-webkit-scrollbar {
+  height: 8px;
+}
+.composer-staged::-webkit-scrollbar-track {
+  background: transparent;
+}
+.composer-staged::-webkit-scrollbar-thumb {
+  background: var(--ink-a13);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+.composer-staged__item {
+  position: relative;
+  flex: 0 0 auto; /* nowrap strip: never squeezed by its siblings */
+  width: 56px;
+  height: 56px;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--ink-a10);
+  background: var(--ink-a05);
+}
+/* The thumb's click surface (click-to-enlarge, ADR 0048 §4a): a reset
+   button filling the item; the × floats above it. */
+.composer-staged__open {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+}
+.composer-staged__open:focus-visible {
+  outline-offset: -2px;
+}
+.composer-staged__thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  /* A staged picture is not a link and not draggable content — dragging one
+     out of the strip would start a file drag back into the composer. */
+  user-select: none;
+}
+/* The ✕ that truly un-happens it. Always visible rather than hover-revealed:
+   this is the ONLY moment the picture can be taken back before it enters an
+   append-only record, so the control must not be a discovery. */
+.composer-staged__remove {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--media-shade) 62%, transparent);
+  color: var(--on-media);
+  cursor: pointer;
+  opacity: 0.86;
+  transition:
+    opacity var(--dur-fast) var(--ease-standard),
+    background var(--dur-fast) var(--ease-standard);
+}
+.composer-staged__remove:hover {
+  opacity: 1;
+  background: color-mix(in srgb, var(--media-shade) 82%, transparent);
+}
+.composer-staged__remove svg {
+  width: 10px;
+  height: 10px;
+}
+/* The send morph's copy of the strip (ADR 0048 §4): the pictures fly WITH
+   the bubble. Absolutely hung off the clone's top edge so the flight
+   geometry — which aims the BUBBLE at its measured slot — is untouched;
+   right-aligned to the bubble's right edge, which is exactly where the
+   landed row's strip sits (the row justifies its images flex-end against
+   the same edge). bottom:100% + the 6px margin reproduce the row strip's
+   6px gap, so the settle swap is seamless. */
+.morph-clone-images {
+  position: absolute;
+  bottom: 100%;
+  right: 0;
+  /* The landed row separates its wrapped lines by .message-row's row-gap
+     (the 14px `gap` shorthand) PLUS the strip's own 6px margin — the clone
+     must hang its strip at the same 20px, or the pictures jump upward by
+     the row-gap at the swap (owner 2026-08-27: "suddenly moving upwards").
+     Keep in sync with .message-row's gap and .message-images' margin. */
+  margin: 0 0 20px;
+  /* Width comes inline, measured off the hidden pending row's strip, so the
+     clone wraps its pictures exactly like the row it swaps for. Wrapping and
+     flex-end justification are inherited from .message-images. */
+}
+/* ── Quotes in the composer (ADR 0078 §6) ────────────────────────────────
+   Pieces quoted from the viewer's page wait here as chips, above the input
+   like the staged pictures, and grow the composer by one row the same way.
+   × takes one back; the source rides the message when it is sent. */
+.composer.has-quotes {
+  height: calc(112px + var(--composer-grow, 0px));
+}
+.composer.has-staged.has-quotes {
+  height: calc(178px + var(--composer-grow, 0px));
+}
+@media (max-width: 1200px) {
+  .composer.has-quotes {
+    height: calc(138px + var(--composer-grow, 0px));
+  }
+  .composer.has-staged.has-quotes {
+    height: calc(204px + var(--composer-grow, 0px));
+  }
+}
+.composer-quotes {
+  order: -1;
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  max-width: 100%;
+  gap: 6px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+  position: relative;
+  animation: staged-strip-in var(--dur-slow) var(--ease-out) var(--dur-fast)
+    both;
+}
+.composer-quote {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  max-width: 340px;
+  height: 24px;
+  padding: 0 4px 0 8px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent-blue) 9%, transparent);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in srgb, var(--accent-blue) 22%, transparent);
+  font-size: var(--type-caption);
+  color: var(--ink-3);
+}
+.composer-quote__icon {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  color: var(--accent-blue);
+}
+.composer-quote__label {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: var(--type-caption);
+  color: var(--accent-deep);
+  white-space: nowrap;
+}
+/* The composer's 插话 tag (ADR 0085 §9, owner 2026-11-05): a quote chip, on
+   the quotes' row inside the composer. Its label is words, not a path, so it
+   takes the interface's type. */
+.composer-steer-tag .composer-quote__label {
+  font-family: inherit;
+  font-size: var(--type-caption);
+}
+.composer-quote__preview {
+  min-width: 0;
+  color: var(--muted-slate);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.composer-quote__remove {
+  flex: none;
+}
+.composer-quote__remove svg {
+  width: 9px;
+  height: 9px;
+}
+/* Waiting pulse (2026-07-13): the landed clone breathes while a slow session
+   load holds the hand-off — "still connecting", not frozen. Delayed 250ms so
+   a normal fast load never flashes a cycle; the hook strips the class before
+   the reveal so this animation can't override the cross-fade's opacity
+   transition. Paused with the other ambience loops when the window hides. */
+@keyframes reconnect-wait-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.72;
+  }
+}
+@keyframes mentions-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes notice-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 22px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+@keyframes notice-out {
+  from {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate(-50%, 18px) scale(0.98);
+  }
+}
+@keyframes held-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes staged-strip-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

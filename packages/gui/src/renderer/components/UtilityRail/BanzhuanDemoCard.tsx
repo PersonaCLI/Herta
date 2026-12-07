@@ -41,7 +41,7 @@ const DETAILS =
  * the ring. Inline SVG and CSS only: the pane opens no WebGL context and
  * loads no image. `state` is driven by `useDemoDeviceCycle` in the parent
  * pane and picks the motion (`.settings-bz-card[data-state]` in
- * reference-ux.css). The card is `aria-hidden`: the synced caption and the
+ * surfaces/settings.css). The card is `aria-hidden`: the synced caption and the
  * legend carry the meaning for AT.
  */
 export function BanzhuanDemoCard({

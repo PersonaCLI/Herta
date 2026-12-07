@@ -10,7 +10,7 @@
  * The pass samples that layer, tints it by the state colour, scales it by
  * the state's strength and breath, and adds a soft halo where the 3D's
  * bloom pass puts one. Everything is LIGHT: the canvas composites with
- * `mix-blend-mode: plus-lighter` (reference-ux.css) and the fragment is
+ * `mix-blend-mode: plus-lighter` (surfaces/rail.css) and the fragment is
  * premultiplied, so the layer adds to whatever is under it — the device
  * art, the shadow, the card — the way emission adds in the scene.
  *

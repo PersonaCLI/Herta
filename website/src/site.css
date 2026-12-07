@@ -1,7 +1,7 @@
 /**
  * Landing-page styles. The demo app lives in its OWN iframe viewport
  * (demo.html + demo-main.tsx) — this page never loads the app stylesheet.
- * The body wallpaper below is copied verbatim from reference-ux.css
+ * The body wallpaper below is copied verbatim from the app's base.css
  * (body + body:before) so the site and the product remain one visual world.
  */
 body {
@@ -56,7 +56,7 @@ html {
 
 /* ── shared tokens ─────────────────────────────────────────────────── */
 /* Light values here; the dark block at the end of this file overrides them
-   with the APP's dark palette (reference-ux.css :root[data-theme="dark"]) —
+   with the APP's dark palette (aliases.css :root[data-theme="dark"]) —
    same "one visual world" rule as the wallpaper. */
 .site {
   --site-ink: #111417;
@@ -952,7 +952,7 @@ html {
    Stamped as <html data-theme="dark"> by Site.tsx (follow-OS default, nav
    toggle persisted — the same mechanism as the language toggle). The
    wallpaper is the APP's dark wallpaper copied verbatim from
-   reference-ux.css :root[data-theme="dark"] --app-bg / --app-bg-bloom, and
+   aliases.css :root[data-theme="dark"] --app-bg / --app-bg-bloom, and
    the token values below reuse the app's dark palette — the site and the
    product remain one visual world in both themes. The embedded demo follows
    via ?theme= (demo-main.tsx). */

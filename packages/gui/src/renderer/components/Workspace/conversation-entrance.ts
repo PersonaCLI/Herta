@@ -18,7 +18,7 @@ export const ENTRANCE_DURATION_MS = 350;
 /** Delay added per successive visible row, so they cascade in (ms). */
 export const ENTRANCE_STAGGER_MS = 70;
 /** Upward drift the row travels as it fades in (px). The `conv-switch-in`
- *  keyframe in reference-ux.css hard-codes this value — keep them in sync. */
+ *  keyframe in surfaces/conversation.css hard-codes this value — keep them in sync. */
 export const ENTRANCE_DRIFT_PX = 12;
 
 export interface RowBounds {

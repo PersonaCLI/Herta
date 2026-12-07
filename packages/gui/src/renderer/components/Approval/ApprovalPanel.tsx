@@ -16,7 +16,7 @@ import {
   RISK_KEY,
 } from "./risk-label.js";
 
-/** Exit-animation duration; must match .approval-panel.is-out in reference-ux.css. */
+/** Exit-animation duration; must match .approval-panel.is-out in surfaces/approval.css. */
 const EXIT_MS = DUR.base;
 
 /** How long the card must be in view, with no typing, before its number

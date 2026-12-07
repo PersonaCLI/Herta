@@ -31,7 +31,7 @@ export function hexToRgb(hex: string, fallback: Rgb): Rgb {
 }
 
 /** The light theme's values — mirrors :root's --aura-* tokens in
- *  reference-ux.css (slate 700 and 600, royal 700 in tokens.css, ADR 0089),
+ *  aliases.css (slate 700 and 600, royal 700 in tokens.css, ADR 0089),
  *  used when a token is missing (jsdom, a stripped sheet). */
 export const LIGHT_AURA_PALETTE: AuraPalette = {
   color: hexToRgb("#494c6a", [0, 0, 0]),

@@ -18,6 +18,7 @@
   "exclude": [
     "src/**/*.test.ts",
     "src/**/*.test.tsx",
-    "src/renderer/setup-tests.ts"
+    "src/renderer/setup-tests.ts",
+    "src/renderer/test-utils/style-sheet.ts"
   ]
 }

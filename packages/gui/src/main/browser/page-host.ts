@@ -31,7 +31,7 @@ export const PAGE_PARTITION = "persist:herta-browser";
  *  page least recently shown is closed and only its address kept. */
 export const MAX_LIVE_PAGES = 3;
 
-/** The page's corner radius, the page tab body's own (reference-ux.css). */
+/** The page's corner radius, the page tab body's own (styles/surfaces/viewer.css). */
 const PAGE_RADIUS_PX = 10;
 
 /** The page's scrollbars in the app's own shape — a thin rounded thumb on
@@ -539,7 +539,7 @@ export class PageHost {
         nodeIntegration: false,
       },
     });
-    // The same corners as the page tab's body (reference-ux.css).
+    // The same corners as the page tab's body (surfaces/viewer.css).
     view.setBorderRadius(PAGE_RADIUS_PX);
     const wc = view.webContents;
     // A new window loads in the same tab, under the same rules (§8).

@@ -1,6 +1,6 @@
 /**
- * Demo-only overrides, loaded AFTER reference-ux.css (demo-main.tsx import
- * order). Website-specific presentation choices — never renderer edits.
+ * Demo-only overrides, loaded AFTER the renderer's styles/index.css
+ * (demo-main.tsx import order), outside its layers, so they win. Website-specific presentation choices — never renderer edits.
  */
 
 /* No ASCII boot splash on the web (user decision 2026-07-06): visitors land
@@ -8,6 +8,6 @@
    a glitch rather than a hello. The overlay's timing logic still runs —
    it just never paints; the app proceeds straight to the shell. */
 .opening-ascii {
-  /* biome-ignore lint/complexity/noImportantStyles: must beat the renderer's own .opening-ascii rules without editing reference-ux.css */
+  /* biome-ignore lint/complexity/noImportantStyles: must beat the renderer's own .opening-ascii rules without editing the renderer's sheet */
   display: none !important;
 }

@@ -13,20 +13,21 @@ import { describe, expect, it } from "vitest";
  * BELOW its ceiling fails too, asking to lower it, so the win is locked in.
  *
  * What is left, on purpose:
- * - the stylesheet: the device card's glows and spill (`.agent-ring`,
- *   `.agent-spill`, `devError` / `devSuccess`, `--bz-led`), which wait on the
- *   device picture's decision (ADR 0089, "Not decided yet"), and Flow's
+ * - the stylesheet: the flat device card's lamp, its glows and spill
+ *   (`.agent-ring`, `.agent-spill`, `devError` / `devSuccess`), a drawing of
+ *   the lamp like the 3D scene that draws it where a GPU can, kept as drawn
+ *   with the device's picture (ADR 0089 amendment 2026-12-09); and Flow's
  *   placeholder pictures, tinted per post by `hsl(var(--hue))`;
- * - the code: the same device ring and 板砖's state dots, colours a canvas
- *   or WebGL pass needs as numbers (the opening, the composer's tide, the
+ * - the code: the same lamp's ring (`DeviceRing.tsx`), colours a canvas or
+ *   WebGL pass needs as numbers (the opening, the composer's tide, the
  *   reconnect morph's fallback), SVG masks and a paint hack.
  *
  * Not counted: `tokens.css` itself; alpha masks (`mask-image`, whose colour
  * is only its alpha); a document's own colours (`FileViewer/renderers`) and
  * the device's 3D scene (`device-scene`), which are content, not interface.
  */
-const CSS_CEILING = 51;
-const CODE_CEILING = 36;
+const CSS_CEILING = 50;
+const CODE_CEILING = 31;
 
 const HEX = /#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})\b/g;
 const FN = /\b(?:rgba?|hsla?)\(/g;

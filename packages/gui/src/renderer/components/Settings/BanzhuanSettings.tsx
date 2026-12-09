@@ -21,8 +21,9 @@ type DemoState =
 interface StateMeta {
   readonly stateKey: MessageKey;
   readonly legendKey: MessageKey;
-  /** The state's colour: the legend's swatch, and what the ring in the
-   *  drawing takes while the demo shows this state. Decorative. */
+  /** The state's colour (a `--device-*` token): the legend's swatch, and
+   *  what the ring in the drawing takes while the demo shows this state.
+   *  Decorative. */
   readonly dot: string;
 }
 
@@ -30,27 +31,27 @@ const STATE_META: Record<DemoState, StateMeta> = {
   idle: {
     stateKey: "device.state.idle",
     legendKey: "banzhuan.legend.idle",
-    dot: "#7ba3f0",
+    dot: "var(--device-idle)",
   },
   delegated: {
     stateKey: "device.state.working",
     legendKey: "banzhuan.legend.delegated",
-    dot: "#4d86ff",
+    dot: "var(--device-working)",
   },
   waitingApproval: {
     stateKey: "device.state.awaitingApproval",
     legendKey: "banzhuan.legend.waitingApproval",
-    dot: "#f0b34a",
+    dot: "var(--device-waiting)",
   },
   succeeded: {
     stateKey: "device.state.done",
     legendKey: "banzhuan.legend.succeeded",
-    dot: "#5fd093",
+    dot: "var(--device-done)",
   },
   failed: {
     stateKey: "device.state.error",
     legendKey: "banzhuan.legend.failed",
-    dot: "#f2655f",
+    dot: "var(--device-error)",
   },
 };
 

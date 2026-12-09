@@ -61,20 +61,17 @@ describe("BanzhuanSettings", () => {
       // drift from the legend under it.
       const { container } = renderPane();
       const card = container.querySelector(".settings-bz-card") as HTMLElement;
-      const led = (): string => {
-        const hex = card.style.getPropertyValue("--bz-led");
-        const [r, g, b] = [1, 3, 5].map((i) =>
-          Number.parseInt(hex.slice(i, i + 2), 16),
-        );
-        return `rgb(${r}, ${g}, ${b})`;
-      };
+      // Both name the state's token (tokens.css, `--device-*`).
+      const led = (): string => card.style.getPropertyValue("--bz-led");
       const swatch = (label: string): string => {
         const item = [
           ...container.querySelectorAll(".settings-bz-legend-item"),
         ].find((el) => el.textContent === label);
-        return (item?.querySelector(".settings-bz-dot") as HTMLElement).style
-          .backgroundColor;
+        const style =
+          item?.querySelector(".settings-bz-dot")?.getAttribute("style") ?? "";
+        return /var\(--device-[a-z]+\)/.exec(style)?.[0] ?? style;
       };
+      expect(led()).toBe("var(--device-idle)");
       expect(led()).toBe(swatch("Idle"));
       act(() => vi.advanceTimersByTime(1600));
       expect(card.getAttribute("data-state")).toBe("delegated");

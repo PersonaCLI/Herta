@@ -279,6 +279,17 @@
     var(--text-1)
   );
 
+  /* 板砖's states as swatches: the legend in Settings → 板砖 and the ring of
+     its demo card, the same in both themes. Not the 3D lamp's colours
+     (`STATE_TARGETS`, lighting.ts): a lamp tells idle from working by its
+     brightness and breath, and as swatches its two blues read the same
+     (shown 2026-12-09). */
+  --device-idle: #7ba3f0;
+  --device-working: #4d86ff;
+  --device-waiting: #f0b34a;
+  --device-done: #5fd093;
+  --device-error: #f2655f;
+
   /* Content colours, not the interface's: the file-type glyphs (the owner
      kept them by type, 2026-12-03) and code highlighting in the viewer. */
   --file-folder: #6f7f92;

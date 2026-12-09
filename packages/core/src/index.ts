@@ -264,6 +264,7 @@ export {
   V2RecordPersister,
 } from "./session-io/v2-record-persister.js";
 export {
+  compareNarrativeFiles,
   defaultWorkspaceFor,
   dreamDirFor,
   harnessHomeDir,

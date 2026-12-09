@@ -213,6 +213,75 @@ describe("serializeActorPrompt — meta-think splice", () => {
     expect(userPos).toBeLessThan(openTagPos);
   });
 
+  it("the speech prompt folds a document as the plain and thought prompts do: one decision for both halves (review 2026-12-09)", () => {
+    const doc: TerminalRecordBlock = {
+      kind: "system",
+      label: "系统",
+      body: "附件 doc.txt",
+      digest: {
+        kind: "attachment",
+        name: "doc.txt",
+        path: ".herta/attachments/doc.txt",
+        lines: 10,
+        chars: 100,
+      },
+      evidence: [
+        {
+          kind: "attachment",
+          name: "doc.txt",
+          path: ".herta/attachments/doc.txt",
+          text: "DOCHEAD",
+          clipped: false,
+        },
+      ],
+    };
+    const record: TerminalRecordBlock[] = [
+      { kind: "user", text: "hi" },
+      { kind: "herta", surface: "speech", text: "yo" },
+      doc,
+      { kind: "user", text: "看看这个" },
+      { kind: "herta", surface: "speech", text: "看了" },
+    ];
+    for (let t = 0; t < 4; t++) {
+      record.push({ kind: "user", text: `别的话题${t}` });
+      record.push({ kind: "herta", surface: "speech", text: `嗯${t}` });
+    }
+    record.push({ kind: "user", text: "现在呢" });
+    const base: ActorPrompt = {
+      staticPrefix: mkPrefix(),
+      record,
+      priorTurnLength: record.length,
+      openTag: "（我 说）",
+    };
+    const meta = mkAttachment({
+      beforeThinkIndex: record.length - 1,
+      // A speak anchor a few turns old: the split falls before the document.
+      beforeSpeakIndex: 4,
+    });
+    const heads = (out: string): number => out.split("DOCHEAD").length - 1;
+    // Anti-vacuous: the document is old enough that the whole record folds it.
+    expect(heads(serializeActorPrompt(base))).toBe(0);
+    expect(
+      heads(
+        serializeActorPrompt({
+          ...base,
+          attachedMetaThink: meta,
+          metaThinkSurface: "thought",
+          openTag: "（我 想）",
+        }),
+      ),
+    ).toBe(0);
+    expect(
+      heads(
+        serializeActorPrompt({
+          ...base,
+          attachedMetaThink: meta,
+          metaThinkSurface: "speech",
+        }),
+      ),
+    ).toBe(0);
+  });
+
   it("for speech surface: splices preSpeakText at beforeSpeakIndex (after thought)", () => {
     const prompt: ActorPrompt = {
       staticPrefix: mkPrefix(),

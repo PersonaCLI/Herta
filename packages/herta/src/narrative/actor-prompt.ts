@@ -2,7 +2,7 @@ import type { TerminalRecord, TerminalRecordBlock } from "@herta/core";
 import type { AttachedMetaThink } from "./meta-think.js";
 import { buildMetaThinkSection } from "./meta-think.js";
 import type { PromptLang } from "./prompt-lang.js";
-import { serializeTerminalRecord } from "./serialize.js";
+import { attachmentFoldsFor, serializeTerminalRecord } from "./serialize.js";
 
 /**
  * Typed sub-sections of the static Herta prefix. Built once at session
@@ -299,9 +299,17 @@ function serializeRecordWithAttachment(opts: {
   }
   const before = filtered.slice(0, filteredIndex);
   const after = filtered.slice(filteredIndex);
+  // One attachment fold decision over the whole record serves both halves
+  // (review 2026-12-09). Each half deciding alone, a document both the
+  // thought prompt and the plain one fold came back verbatim here, while
+  // her thought was told it was not at hand (ADR 0033 §6g).
+  const halfOpts = {
+    ...serializeOpts,
+    attachmentFolds: attachmentFoldsFor(filtered),
+  };
   const beforeStr =
-    before.length > 0 ? serializeTerminalRecord(before, serializeOpts) : "";
-  const afterStr = serializeTerminalRecord(after, serializeOpts);
+    before.length > 0 ? serializeTerminalRecord(before, halfOpts) : "";
+  const afterStr = serializeTerminalRecord(after, halfOpts);
   if (beforeStr.length === 0) {
     return `${section}\n\n${afterStr}`;
   }

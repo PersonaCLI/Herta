@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { createBrowserTools } from "./browser/index.js";
 import { createMinimalTools } from "./index.js";
+import { createDevServer } from "./launcher/tool.js";
 
 /**
  * Every tool's model-facing JSON schema describes every field (2026-09-18).
@@ -46,14 +48,21 @@ describe("every tool schema describes every field", () => {
   // A non-existent bash is fine here: the schema builder only spells example
   // paths with it, and shellPathsFor falls back to an identity mapping when
   // the probe cannot run.
-  const tools = createMinimalTools({
-    bashPath: "/nonexistent/bash",
-    workspaceShellPath: () => "/ws",
-    digestModel: null,
-    vision: true,
-    lang: "zh",
-    webClient,
-  });
+  const tools = [
+    ...createMinimalTools({
+      bashPath: "/nonexistent/bash",
+      workspaceShellPath: () => "/ws",
+      digestModel: null,
+      vision: true,
+      lang: "zh",
+      webClient,
+    }),
+    // The desktop's page steps and dev servers (ADR 0083) mount beside the
+    // set where main hands the session a page and a launcher; their schemas
+    // need no host to build (review 2026-12-09: they were never checked).
+    ...createBrowserTools({ host: {} as never, eyes: true }),
+    createDevServer({ host: {} as never }).tool,
+  ];
 
   it("covers the whole set, with every optional tool mounted", () => {
     const names = new Set(tools.map((t) => t.name));
@@ -66,6 +75,11 @@ describe("every tool schema describes every field", () => {
     expect(names).toContain("view_image");
     expect(names).toContain("web_search");
     expect(names).toContain("web_fetch");
+    expect(names).toContain("browser_navigate");
+    expect(names).toContain("browser_read");
+    expect(names).toContain("browser_act");
+    expect(names).toContain("browser_screenshot");
+    expect(names).toContain("dev_server");
   });
 
   for (const tool of tools) {

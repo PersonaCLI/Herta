@@ -1387,10 +1387,16 @@ export class SessionImpl implements Session {
       // Reachable via a crash-left orphan plus a non-retryable HTTP
       // failure (a 402, say).
       //
-      // Deliberately NOT calling recordTurnEnd here: leaving `lastTurnEnd`
-      // undefined is what makes the orphan retry on the next open, which
-      // is the documented intent of this recovery path.
-      onFailed: () => this.reconcileRecordAfterFailure(),
+      // `recordTurnEnd` only for a Stop: leaving `lastTurnEnd` undefined is
+      // what makes the orphan retry on the next open, the documented intent
+      // of this recovery path for a provider failure. A Stop is the user
+      // refusing this very call, so it ends the turn as a submitted one's
+      // Stop does; unrecorded, every later open ran it again (review
+      // 2026-12-09).
+      onFailed: (err) => {
+        this.reconcileRecordAfterFailure();
+        if (isAbortError(err)) this.recordTurnEnd("interrupted");
+      },
       // Not rethrown — background recovery must not crash the open handler;
       // the orphan persists and retries on the next resume.
       rethrow: false,

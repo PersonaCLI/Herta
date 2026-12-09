@@ -1077,7 +1077,7 @@ export class V2ActorDriver {
    * withdraws the record only (see 2026-06-21-rewind-last-turn spec, D-Record-only).
    * The one carve-out lives a layer up: SessionImpl garbage-collects the harness's
    * own stored attachment copies for attachment blocks in the withdrawn span
-   * (`cleanUpWithdrawnAttachments`, amendment 2026-08-26) — user project files
+   * (`SessionAttachments.cleanUpWithdrawn`, amendment 2026-08-26) — user project files
    * stay untouched.
    */
   rewindLastUserTurn(): { userText: string; withdrawn: TerminalRecord } | null {
@@ -1169,10 +1169,15 @@ export class V2ActorDriver {
    */
   replaceBlockAt(index: number, block: SystemBlock): boolean {
     if (index < 0 || index >= this.record.length) return false;
+    // Disk first, as rewind does (review 2026-12-09): a rewrite that throws
+    // (the rename over the session file refused while another program holds
+    // it) leaves this record as the disk is. Memory first meant a removed
+    // document read 已移除 here while the file kept its excerpt, which came
+    // back into her prompt at the next open.
+    this.persister?.replaceBlockAt(index, block);
     const next = [...this.record];
     next[index] = block;
     this.record = next;
-    this.persister?.replaceBlockAt(index, block);
     return true;
   }
 

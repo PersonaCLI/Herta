@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  compareNarrativeFiles,
   defaultWorkspaceFor,
   dreamDirFor,
   narrativeDirFor,
@@ -65,5 +66,37 @@ describe("workspace-paths", () => {
       join("/w", ".herta", "narrative-en"),
     );
     expect(dreamDirFor("/w", "en")).toBe(join("/w", ".herta", "dream-en"));
+  });
+});
+
+describe("compareNarrativeFiles (review 2026-12-09)", () => {
+  it("orders numbered 废案 by number, then unnumbered 废案, then the 记录 page", () => {
+    const files = [
+      "### 记录：关于开拓者.txt",
+      "### 废案_10：b.txt",
+      "### 废案：legacy.txt",
+      "### 废案_100：d.txt",
+      "### 废案_09：a.txt",
+      "### 废案_99：c.txt",
+    ];
+    expect([...files].sort(compareNarrativeFiles)).toEqual([
+      "### 废案_09：a.txt",
+      "### 废案_10：b.txt",
+      "### 废案_99：c.txt",
+      "### 废案_100：d.txt",
+      "### 废案：legacy.txt",
+      "### 记录：关于开拓者.txt",
+    ]);
+  });
+
+  it("below 100 it is the plain sort, so no workspace's prefix moves", () => {
+    const files = [
+      "### 记录：关于开拓者.txt",
+      "### 废案_03：c.txt",
+      "### 废案：x.txt",
+      "### 废案_00：a.txt",
+      "### 废案_03：b.txt",
+    ];
+    expect([...files].sort(compareNarrativeFiles)).toEqual([...files].sort());
   });
 });

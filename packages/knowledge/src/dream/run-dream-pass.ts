@@ -1,6 +1,11 @@
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
-import { dreamDirFor, narrativeDirFor, type TerminalRecord } from "@herta/core";
+import {
+  compareNarrativeFiles,
+  dreamDirFor,
+  narrativeDirFor,
+  type TerminalRecord,
+} from "@herta/core";
 import { promptAssetsFor } from "@herta/herta";
 import type { DeepSeekClient } from "../llm/types.js";
 import { resolveDreamConfig } from "./config.js";
@@ -374,7 +379,7 @@ function safeReaddir(dir: string): string[] {
 function listFeianFiles(narrativeDir: string): string[] {
   return safeReaddir(narrativeDir)
     .filter((f) => f.startsWith("### 废案") && f.endsWith(".txt"))
-    .sort();
+    .sort(compareNarrativeFiles);
 }
 
 // ---------------------------------------------------------------------------

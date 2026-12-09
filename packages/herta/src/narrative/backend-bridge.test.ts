@@ -1076,6 +1076,52 @@ describe("bridge drain — steers and the live views (2026-07-23)", () => {
     });
   });
 
+  it("a block the drain cannot write stops the run, and the write's error fails the turn (review 2026-12-09)", async () => {
+    const bus = new InMemoryEventBus<AgentEvent>();
+    let sawStop = false;
+    const runtime = {
+      runBrief: async (
+        brief: HertaToAgentBrief,
+        opts: { signal: AbortSignal },
+      ) => {
+        publishWithLayer(bus, "backend", {
+          type: "tool.call.started",
+          id: "c1",
+          tool: "str_replace_editor",
+          inputSummary: "view a.ts",
+        } as never);
+        // A real run goes on calling the model; this one waits to be told.
+        await new Promise<void>((resolve) => {
+          const stopped = (): void => {
+            sawStop = true;
+            resolve();
+          };
+          if (opts.signal.aborted) return stopped();
+          opts.signal.addEventListener("abort", stopped, { once: true });
+          setTimeout(resolve, 2_000);
+        });
+        return emptyReport(brief.taskId);
+      },
+    } as unknown as CodingAgentRuntime;
+    const sink: ActorStreamingSink = {
+      beginHertaStream: () => {},
+      streamHertaToken: () => {},
+      endHertaStream: () => {},
+      flushBlocks: () => {
+        throw new Error("EBUSY: resource busy or locked");
+      },
+    };
+    await expect(
+      invokeBanzhuanBridge([], [], {
+        bus,
+        runtimeFactory: () => runtime,
+        signal: new AbortController().signal,
+        sink,
+      }),
+    ).rejects.toThrow("EBUSY");
+    expect(sawStop).toBe(true);
+  });
+
   it("a steer's picked elements ride its user block (ADR 0083 §4)", async () => {
     const bus = new InMemoryEventBus<AgentEvent>();
     const pick = {

@@ -218,8 +218,9 @@ export interface ActorTurnDeps {
    * (which are in the serialized record) to maintain Herta's voice.
    *
    * The driver creates a new attachment when the routed state changes
-   * or when the same-state attachment has gone stale (per
-   * `META_THINK_REFRESH_INTERVAL` in `V2ActorDriver`). Same-state
+   * or when the same-state attachment has gone stale (the speak anchor,
+   * per `SPEAK_ANCHOR_REFRESH_INTERVAL` in `V2ActorDriver`; the think
+   * anchor refreshes every turn). Same-state
    * non-refresh turns keep the existing attachment in place; the model
    * sees the meta-think at its original position earlier in the record.
    *

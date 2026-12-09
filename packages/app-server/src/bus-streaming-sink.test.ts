@@ -504,6 +504,39 @@ describe("BusActorStreamingSink.flushBlocks (canonical-diff record emit)", () =>
     ]);
   });
 
+  it("a persist that throws part-way through a batch keeps what it wrote (review 2026-12-09)", () => {
+    const bus = new InMemoryEventBus<AgentEvent>();
+    const emitted: RecordEvent[] = [];
+    const sink = new BusActorStreamingSink(
+      bus,
+      () => undefined,
+      (ev) => emitted.push(ev),
+      () => 0.5,
+      () => "2026-12-09T08:00:00.000Z",
+    );
+    const a = { kind: "user" as const, text: "a" };
+    sink.seedEmittedCount(1, [a]);
+    let writes = 0;
+    sink.setPersistHook(() => {
+      writes += 1;
+      if (writes === 2) throw new Error("EBUSY");
+    });
+    const b = { kind: "user" as const, text: "b" };
+    const c = { kind: "user" as const, text: "c" };
+    expect(() => sink.flushBlocks([a, b, c])).toThrow("EBUSY");
+    // `b` was written and shown: the sink's view still holds it, so the
+    // failure reconcile keeps it instead of reseeding without it.
+    expect(emitted).toHaveLength(1);
+    expect(sink.flushedRecord()).toEqual([
+      a,
+      { ...b, at: "2026-12-09T08:00:00.000Z" },
+    ]);
+    // The next flush starts at `c`, not at `b` again.
+    sink.flushBlocks([a, b, c]);
+    expect(writes).toBe(3);
+    expect(emitted).toHaveLength(2);
+  });
+
   it("seedEmittedCount skips pre-existing blocks (resume / opening seed)", () => {
     const bus = new InMemoryEventBus<AgentEvent>();
     const emitted: RecordEvent[] = [];

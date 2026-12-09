@@ -15,10 +15,12 @@
  * estimates over it is not one worth a request to find out.
  */
 
-/** The actor model's context window, in tokens. The actor is DeepSeek's
- *  completion model and no other (D8). The recap's `contextWindowTokens` is
- *  the same number by default, but it is the knob for when to compact and a
- *  host may lower it; this is what the model can read. */
+/** The actor model's context window, in tokens: DeepSeek's, the default
+ *  actor's (D8). Herta on a chat model (ADR 0088) is held to the same line;
+ *  no other model's window is in the catalog yet. The recap's
+ *  `contextWindowTokens` is the same number by default, but it is the knob
+ *  for when to compact and a host may lower it; this is what the model can
+ *  read. */
 export const ACTOR_WINDOW_TOKENS = 1_000_000;
 
 export class PromptTooLargeError extends Error {

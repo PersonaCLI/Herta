@@ -147,6 +147,28 @@ describe("prepareTurnRecap", () => {
     expect(summarize).not.toHaveBeenCalled();
   });
 
+  it("never moves the boundary behind the cached one: too few turns after it is a reuse, not a roll over nothing (review 2026-12-09)", async () => {
+    const rec = manyTurns(10);
+    const config = { ...TIGHT, minRecentTurns: 4 };
+    const selected = selectBoundary(rec, config);
+    // A cache two turns from the end, as a rewind that cut above it leaves.
+    const cached = rec.length - 4;
+    expect(rec[cached]?.kind).toBe("user");
+    expect(selected).toBeLessThan(cached);
+    const { rt, summarize } = makeRT({
+      config,
+      cache: {
+        boundaryIndex: cached,
+        recapText: "旧回忆",
+        lang: "zh",
+        advancesSinceRederive: 1,
+      },
+    });
+    const res = await prepareTurnRecap(rec, PREFIX, rt, false, SIGNAL);
+    expect(summarize).not.toHaveBeenCalled();
+    expect(res).toEqual({ recap: "旧回忆", recapBoundaryIndex: cached });
+  });
+
   it("rolls from an aged cache: the model writes the ADDENDUM, the runtime concatenates (2026-08-11)", async () => {
     const rec = manyTurns(5);
     const boundary = selectBoundary(rec, TIGHT);

@@ -345,22 +345,34 @@ export class SessionAttachments {
       return { ok: false, reason: "turn_in_progress" };
     }
 
-    for (const { index, block } of targets) {
-      const d = block.digest;
-      if (d?.kind !== "attachment") continue;
-      // Drop the head excerpt with the file. Keeping prompt-visible content
-      // for a document the user just took back would be the opposite of what
-      // they asked for.
-      const { evidenceDetail: _d, evidence: _e, ...rest } = block;
-      // The outline citation goes too: its sidecar was just unlinked, and a
-      // digest pointing at it would be a path to nothing. Same for the
-      // original's copy.
-      const { outline: _o, source: _s, ...digest } = d;
-      this.deps.driver.replaceBlockAt(index, {
-        ...rest,
-        body: `附件 ${d.name} · 已移除`,
-        digest: { ...digest, lines: 0, chars: 0, unreadable: "removed" },
-      });
+    // A rewrite of the session file that throws (review 2026-12-09) leaves
+    // that block and the ones after it as they were, on disk and in memory
+    // (the driver writes first); the error reaches the user as a failed
+    // removal, and a retry finds the copies already gone (`force`) and
+    // marks the rest. The blocks marked before it still go to the renderer.
+    let replaced = 0;
+    try {
+      for (const { index, block } of targets) {
+        const d = block.digest;
+        if (d?.kind !== "attachment") continue;
+        // Drop the head excerpt with the file. Keeping prompt-visible content
+        // for a document the user just took back would be the opposite of
+        // what they asked for.
+        const { evidenceDetail: _d, evidence: _e, ...rest } = block;
+        // The outline citation goes too: its sidecar was just unlinked, and
+        // a digest pointing at it would be a path to nothing. Same for the
+        // original's copy.
+        const { outline: _o, source: _s, ...digest } = d;
+        this.deps.driver.replaceBlockAt(index, {
+          ...rest,
+          body: `附件 ${d.name} · 已移除`,
+          digest: { ...digest, lines: 0, chars: 0, unreadable: "removed" },
+        });
+        replaced += 1;
+      }
+    } catch (err) {
+      if (replaced > 0) this.deps.onReplaced();
+      throw err;
     }
 
     // The sink streams by a monotonic cursor and mirrors block REFERENCES, so

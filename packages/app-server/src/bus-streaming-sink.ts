@@ -611,6 +611,14 @@ export class BusActorStreamingSink implements ActorStreamingSink {
       if (this.beatGate !== null) this.queuedRecord.push(ev);
       else this.emitRecord(ev);
       this.mirror.push(stamped);
+      // The cursor follows each block, not the batch (review 2026-12-09): a
+      // persist that throws part-way through a batch has already written,
+      // shown and mirrored the blocks before it. Advancing only after the
+      // loop left `mirror.length > emittedCount`, so `flushedRecord()` read
+      // null and the failure reconcile reseeded to the pre-turn record,
+      // dropping a block that is on disk and on screen; the next rewind then
+      // cut one block more than it reported.
+      this.emittedCount = i + 1;
     }
     this.emittedCount = record.length;
   }

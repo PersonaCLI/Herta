@@ -290,7 +290,12 @@ export async function prepareTurnRecap(
 
     // Over the high-water mark (or forced) → advance the boundary down to the
     // low-water target and refresh the recap.
-    const boundaryIndex = selectBoundary(record, cfg);
+    // Never behind the recap already held (review 2026-12-09): with fewer
+    // than `minRecentTurns` turns after it (a rewind cut above it) the
+    // selection lands before it, and the roll then asked the summarizer for
+    // an addendum over an empty span — it wrote one anyway, and the turns in
+    // between were both in the recap and verbatim. Held there, it is a reuse.
+    const boundaryIndex = Math.max(selectBoundary(record, cfg), stickyBoundary);
     // Whole record fits even the low-water tail — nothing more to compact.
     if (boundaryIndex <= 0) return held;
 

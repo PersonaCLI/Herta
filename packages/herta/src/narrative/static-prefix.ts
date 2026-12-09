@@ -20,8 +20,8 @@
  * - The 废案/记录 few-shots are LIVING MEMORY — still loaded from the
  *   workspace's `.herta/narrative/` because the Dream system writes new
  *   废案 there and cap-eviction archives them. Files whose name starts
- *   with `### 废案` or `### 记录` load in ascending NN order (00, 01, …)
- *   via the lexical `.sort()` below (zero-padded numbers). A fresh
+ *   with `### 废案` or `### 记录` load in ascending NN order (00, 01, …,
+ *   99, 100, …) via `compareNarrativeFiles`, the 记录 page last. A fresh
  *   workspace is materialized with the canonical seeds first — see
  *   `materializeSeedFeian`.
  *
@@ -39,7 +39,7 @@
  * `/resume` picker — it does not belong inside Herta's in-voice prompt
  * context. See Slice 8 design doc §3 decision E.
  */
-import { narrativeDirName } from "@herta/core";
+import { compareNarrativeFiles, narrativeDirName } from "@herta/core";
 import type { StaticHertaPrefix } from "./actor-prompt.js";
 import { checkFewShot } from "./few-shot-guard.js";
 import { promptAssetsFor } from "./prompt-assets.js";
@@ -104,7 +104,7 @@ export async function buildStaticHertaPrefix(
     )
     .filter((name) => excluded === undefined || !excluded.has(name))
     .slice()
-    .sort();
+    .sort(compareNarrativeFiles);
   // Read the few-shots in PARALLEL (arch audit 2026-07-15) — the previous
   // loop awaited each file before starting the next. Ordering still comes
   // from the sorted filename list (`allSettled` preserves input order, not

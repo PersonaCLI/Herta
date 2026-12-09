@@ -152,8 +152,8 @@ export interface BeatPolicyOpts {
 }
 
 /**
- * Throttle + dedup state for in-turn beats. Mirrors `MicroburstNarrator`
- * policy. Lifetime: per `invokeBanzhuanBridge` call — a fresh `BeatPolicy`
+ * Throttle + dedup state for in-turn beats. Lifetime: per
+ * `invokeBanzhuanBridge` call — a fresh `BeatPolicy`
  * is constructed each time the actor turn loop fires `@板砖`.
  *
  * Staging and firing are separate moments (the bridge defers beats across

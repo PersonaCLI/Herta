@@ -993,6 +993,39 @@ describe("V2ActorDriver", () => {
     });
   });
 
+  describe("replaceBlockAt (review 2026-12-09)", () => {
+    it("writes the disk first: a rewrite that throws leaves the record as it was", () => {
+      const driver = new V2ActorDriver({
+        provider: mkProvider([]),
+        model: "test-model",
+        staticPrefix: { bio: "[prefix]", env: "", fewShots: [] },
+        bus: new InMemoryEventBus<AgentEvent>(),
+        runtimeFactory: () => ({}) as unknown as CodingAgentRuntime,
+        persister: {
+          sessionFile: "/tmp/fake.jsonl",
+          appendBlock: () => {},
+          replaceBlockAt: () => {
+            throw new Error("EPERM: operation not permitted, rename");
+          },
+        } as unknown as V2RecordPersister,
+        routerProvider: mkNoopRouter(),
+        metaThinkCorpus: mkEmptyCorpusForHelper(),
+      });
+      const before: TerminalRecord = [
+        { kind: "system", label: "系统", body: "附件 a.md" },
+      ];
+      driver.loadRecord(before);
+      expect(() =>
+        driver.replaceBlockAt(0, {
+          kind: "system",
+          label: "系统",
+          body: "附件 a.md · 已移除",
+        }),
+      ).toThrow("EPERM");
+      expect(driver.getRecord()).toEqual(before);
+    });
+  });
+
   describe("loadRecord", () => {
     it("replaces internal record state", async () => {
       const provider = mkProvider([[{ type: "finish", reason: "stop" }]]);

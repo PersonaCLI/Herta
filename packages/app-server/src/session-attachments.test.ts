@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { TerminalRecord, TerminalRecordBlock } from "@herta/core";
 import { afterEach, describe, expect, it } from "vitest";
-import type { ImageCaptioner } from "./attachments.js";
+import { attachmentDirFor, type ImageCaptioner } from "./attachments.js";
 import { SessionAttachments } from "./session-attachments.js";
 import { makePdf } from "./testing/document-fixtures.js";
 import { removeTmpDir } from "./testing/tmp-workspace.js";
@@ -129,6 +129,55 @@ describe("SessionAttachments — the PDF-picture switch (2026-10-01)", () => {
     expect(calls).toHaveLength(1);
     expect(storedText(on.files[0]?.path ?? "")).toContain(
       "自动转写：\\mathbf{w}",
+    );
+  });
+});
+
+describe("SessionAttachments — a removal whose record write fails (review 2026-12-09)", () => {
+  it("throws, and the blocks marked before it still reach the renderer", async () => {
+    const ws = mkdtempSync(join(tmpdir(), "herta-attach-remove-"));
+    dirs.push(ws);
+    const path = `${attachmentDirFor("s1")}/notes.md`;
+    const doc = (): TerminalRecordBlock => ({
+      kind: "system",
+      label: "系统",
+      body: "附件 notes.md",
+      digest: {
+        kind: "attachment",
+        name: "notes.md",
+        path,
+        lines: 1,
+        chars: 8,
+      },
+    });
+    const record: TerminalRecordBlock[] = [doc(), doc()];
+    let writes = 0;
+    let resynced = 0;
+    const attachments = new SessionAttachments({
+      sessionId: "s1",
+      lang: "zh",
+      wsHolder: { current: ws },
+      captionImage: null,
+      turnInFlight: () => false,
+      driver: {
+        getRecord: () => record as TerminalRecord,
+        appendSystemBlock: () => {},
+        replaceBlockAt: (i: number, b: TerminalRecordBlock) => {
+          writes += 1;
+          if (writes === 2) throw new Error("EPERM: operation not permitted");
+          record[i] = b;
+        },
+      } as never,
+      onAppended: () => {},
+      onReplaced: () => {
+        resynced += 1;
+      },
+    });
+    await expect(attachments.removeAttachment(path)).rejects.toThrow("EPERM");
+    expect(resynced).toBe(1);
+    expect(record[0]?.kind === "system" && record[0].body).toContain("已移除");
+    expect(record[1]?.kind === "system" && record[1].body).toBe(
+      "附件 notes.md",
     );
   });
 });

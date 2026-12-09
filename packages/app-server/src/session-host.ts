@@ -719,12 +719,17 @@ class SessionHostImpl implements SessionHost {
     // file throws here with the currently-open session fully intact. Closing
     // first left the host with no active session on a failed open — the app
     // looked alive but every submit dead-ended until another session opened.
-    let loaded = readSessionFile(sessionFile);
+    //
+    // Off the event loop (review 2026-12-09): the whole transcript is read
+    // and parsed here, and a synchronous read held the desktop's main thread
+    // for its length — 0.3–0.8 s at 22 MB, measured — at launch and at every
+    // open. The window the renderer gets is already a tail; the read was not.
+    let loaded = await readSessionFileAsync(sessionFile);
     const reopeningActive = this._active?.sessionId === opts.sessionId;
     await this.closeActiveInner();
     // Closing can flush an interrupted turn's blocks into this same file, so
     // a self-reopen re-reads to resume from the final on-disk record.
-    if (reopeningActive) loaded = readSessionFile(sessionFile);
+    if (reopeningActive) loaded = await readSessionFileAsync(sessionFile);
     const { meta, latestWorkspaceSet } = loaded;
     let { record, lastTurnEnd } = loaded;
     const persister = V2RecordPersister.forResume({ sessionFile });

@@ -70,8 +70,8 @@ export const BASH_DESCRIPTION = [
   "* Please run long lived commands in the background, e.g. 'sleep 10 &' or start a server in the background.",
 ].join("\n");
 
-/** Per-command timeout: the trained runtime's 300 s (inside the shell
- *  policy's 600 s foreground cap). */
+/** Per-command timeout: the trained runtime's 300 s, the one limit (no
+ *  per-call timeout in the schema). */
 export const BASH_TIMEOUT_MS = 300_000;
 /** What the MODEL sees per call: head + tail of the merged output. */
 const MODEL_HEAD_CHARS = 12_000;

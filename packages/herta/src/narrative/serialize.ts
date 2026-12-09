@@ -100,6 +100,35 @@ export interface SerializeOptions {
    * omitting this changes nothing structural. Default `zh`.
    */
   readonly lang?: PromptLang;
+  /**
+   * The attachment folds decided over a larger record this one is a piece
+   * of (`attachmentFoldsFor`). A projection that serializes the record in
+   * pieces passes the whole record's decision to each, as the beat path
+   * does internally (ADR 0033 §6g amendment); without it each piece decides
+   * from what it alone can see (review 2026-12-09: the speech prompt's two
+   * halves showed a document both other prompts folded).
+   */
+  readonly attachmentFolds?: AttachmentFolds;
+}
+
+/** Blocks whose label is canonical: the forged-label guard below. */
+function withCanonicalLabels(record: TerminalRecord): TerminalRecord {
+  return record.filter(
+    (b) => b.kind !== "system" || isSystemBlockLabel(b.label),
+  );
+}
+
+/**
+ * The attachment folds `serializeTerminalRecord` decides for `record` as a
+ * whole, for a caller that serializes it in pieces and passes the result in
+ * `SerializeOptions.attachmentFolds`. Decided over the same guarded,
+ * grouped record the serializer reads; keyed by block, so the decision
+ * holds for whichever piece a block lands in.
+ */
+export function attachmentFoldsFor(record: TerminalRecord): AttachmentFolds {
+  return decideAttachmentFolds(
+    groupRunsForHerta(withCanonicalLabels(record)).record,
+  );
 }
 
 /**
@@ -215,18 +244,17 @@ export function serializeTerminalRecord(
   // its body into a compaction summary either. (This guard used to live in
   // @herta/core's projectForHerta, which nothing called — moved here, to the
   // funnel, 2026-07-04.)
-  const guarded = record.filter(
-    (b) => b.kind !== "system" || isSystemBlockLabel(b.label),
-  );
+  const guarded = withCanonicalLabels(record);
   // Each run right after the bubble that dispatched it, the talk during it
   // after it (ADR 0085 §3) — with no talk during a run, `guarded` itself.
   const { record: grouped, live } = groupRunsForHerta(guarded);
-  if (live === null) return renderView(grouped, opts);
+  if (live === null) return renderView(grouped, opts, opts?.attachmentFolds);
   // A run still working, with talk after it: the view up to it as always,
   // the run in its live form, then the talk. One fold decision over the
   // whole record serves the three, as it serves a beat's two halves.
   const lang = opts?.lang ?? "zh";
-  const attachmentFolds = decideAttachmentFolds(grouped);
+  const attachmentFolds =
+    opts?.attachmentFolds ?? decideAttachmentFolds(grouped);
   const compress =
     opts?.verbatimSinceLastDispatch === true
       ? false

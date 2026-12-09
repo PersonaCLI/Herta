@@ -112,11 +112,10 @@ export interface BanzhuanBridgeDeps {
  * `current: TerminalRecord` via `let`-reassignment (not array mutation),
  * the final value reflects all appends in chronological order.
  *
- * Filters the input record to user-only messages for the backend's
- * `userMessages` parameter (matches the existing `run_coding_task`
- * contract; SPEC §7.2 full TerminalRecord pass-through is deferred).
- *
- * SPEC v0.2 §5.6, §7.
+ * Hands the backend the user's messages (`userMessages`), the recent
+ * dialogue and the working history since the last dispatch — never the whole
+ * TerminalRecord — or, for 继续, only where the new segment begins
+ * (`resumeBrief`, ADR 0071).
  */
 export async function invokeBanzhuanBridge(
   record: TerminalRecord,
@@ -208,7 +207,14 @@ async function invokeBanzhuanBridgeInner(
     eventQueue.push(event);
   });
 
-  const signal = deps.signal ?? new AbortController().signal;
+  // The run's own stop: the turn's, or the drain's when a record write fails
+  // (below). A drain that dies can project nothing more, so 板砖 must not go
+  // on working and spending with no row of it recorded (review 2026-12-09).
+  const drainStop = new AbortController();
+  const signal =
+    deps.signal === undefined
+      ? drainStop.signal
+      : AbortSignal.any([deps.signal, drainStop.signal]);
   const policy = deps.beatPolicy;
   const fire = deps.fireBeat;
   const beatsEnabled = policy !== undefined && fire !== undefined;
@@ -577,10 +583,18 @@ async function invokeBanzhuanBridgeInner(
     }
   })();
 
-  // Defensive: mark the drain handled so an unexpected drain rejection while
-  // runBrief is still pending can never crash the process as an unhandled
-  // rejection. The real outcome still surfaces at `await drainTask` below.
-  drainTask.catch(() => undefined);
+  // A drain that rejects — a block it could not write (D1: the sink persists
+  // before it shows) — stops the run. Before, the rejection was only marked
+  // handled here and surfaced after runBrief returned: 板砖 worked on to the
+  // end of the run with none of it recorded, and Herta's next prompt held
+  // none of its edits (review 2026-12-09). Also marks the rejection handled,
+  // so it can never crash the process while runBrief is pending; the error
+  // itself still surfaces at `await drainTask` below.
+  let drainError: unknown;
+  drainTask.catch((err: unknown) => {
+    drainError = err;
+    drainStop.abort(err);
+  });
 
   let report: AgentExecutionReport | undefined;
   try {
@@ -635,6 +649,12 @@ async function invokeBanzhuanBridgeInner(
     staged = [];
     runBriefDone = true;
     await drainTask.catch(() => undefined);
+    // The run threw because the drain stopped it: the record write is the
+    // failure, and a marker would only meet the same disk.
+    if (drainError !== undefined) {
+      unsubscribe();
+      throw drainError;
+    }
     // Unsubscribe BEFORE publishing turn.failed so the settled queue never
     // receives it (idempotent — the finally below re-runs it harmlessly).
     unsubscribe();

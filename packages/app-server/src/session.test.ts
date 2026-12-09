@@ -13,14 +13,15 @@ import {
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import type {
-  LaunchEntry,
-  RepoContextSnapshot,
-  ServerHost,
-  ServerStatus,
-  TerminalRecord,
-  TerminalRecordBlock,
-  UndoFileResult,
+import {
+  abortError,
+  type LaunchEntry,
+  type RepoContextSnapshot,
+  type ServerHost,
+  type ServerStatus,
+  type TerminalRecord,
+  type TerminalRecordBlock,
+  type UndoFileResult,
 } from "@herta/core";
 import type { OpeningChoice } from "@herta/herta";
 import type { RepoContextOutcome } from "@herta/tools";
@@ -1127,6 +1128,39 @@ describe("Session — D2 resume regenerate (orphaned reply recovery)", () => {
       surface: "thought",
     });
     expect(session.record[3]).toMatchObject({ kind: "herta", text: "你好。" });
+    await cleanup();
+  });
+
+  it("a Stop during the regenerate records the turn's end, so the next open does not run it again (review 2026-12-09)", async () => {
+    const cfg = mkConfig();
+    const { session, cleanup } = await mkStubSession(cfg, [
+      { kind: "herta", surface: "speech", text: "你来了。" },
+      { kind: "user", text: "在吗" },
+    ]);
+    // The seam: the driver's regenerate, stopped by the user.
+    const driver = (
+      session as unknown as {
+        driver: { regenerateLastReply: (s: AbortSignal) => Promise<void> };
+      }
+    ).driver;
+    let runs = 0;
+    driver.regenerateLastReply = async () => {
+      runs += 1;
+      throw abortError("stopped");
+    };
+    await session.regenerateLastReplyIfOrphaned();
+    expect(runs).toBe(1);
+    const lines = readFileSync(
+      join(cfg.transcriptDir, `${session.sessionId}.jsonl`),
+      "utf8",
+    )
+      .split("\n")
+      .filter((l) => l.includes('"turn_end"'));
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain('"interrupted"');
+    // Opening the session again asks the same question: nothing to redo.
+    await session.regenerateLastReplyIfOrphaned();
+    expect(runs).toBe(1);
     await cleanup();
   });
 

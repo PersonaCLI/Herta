@@ -115,6 +115,12 @@ export interface DreamManifest {
    *  keeps its hash and the reopen filter keeps matching its 废案. Absent =
    *  no pass has run with v2 yet: the old rules everywhere. */
   segmentationV2Since?: string;
+  /** Episodes a provider refused (ADR 0008 amendment 2026-12-10), keyed
+   *  `sessionId:episodeHash`: how many passes it was refused in, counted
+   *  only when a later call of the same pass succeeded. At
+   *  `EPISODE_REFUSALS_TO_ARCHIVE` the episode is ledgered `archived` and
+   *  its key leaves. Absent = none counted. */
+  refusals?: Record<string, number>;
 }
 
 export interface DreamConfig {

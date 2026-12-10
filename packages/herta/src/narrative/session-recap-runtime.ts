@@ -3,6 +3,7 @@ import type {
   ProviderAdapter,
   ProviderEvent,
   TerminalRecord,
+  UserBlock,
 } from "@herta/core";
 import {
   type StaticHertaPrefix,
@@ -55,6 +56,15 @@ export interface RecapRuntime {
    *  drives the half-open probe cadence (`breakerProbeEveryNSkips`). Only
    *  consulted while the breaker is open. */
   skippedWhileOpen: number;
+  /** The boundary a failed or skipped summarizer call moved the prompt to,
+   *  with the user block it indexed (ADR 0009 amendment 2026-12-10). Held
+   *  until the prompt measured at it crosses the high-water mark again, as a
+   *  recap's own boundary is; the span between the recap's end and it is
+   *  tried again on the breaker's cadence. Memory only: the sidecar's
+   *  boundary still says where the recap ends. */
+  heldBoundary?:
+    | { readonly index: number; readonly block: UserBlock }
+    | undefined;
 }
 
 export interface PreparedRecap {
@@ -174,6 +184,26 @@ function distrustCachedRecapText(
   return safe === raw.recapText ? raw : { ...raw, recapText: safe };
 }
 
+/** Whether `record` still has the held boundary's block at its index. By
+ *  content, not object: the driver's record is rebuilt across a turn. A
+ *  rewind or a reload that changed the block lets the hold go, which costs
+ *  one more move of the boundary, never a wrong one. */
+function holdsAt(
+  record: TerminalRecord,
+  held: NonNullable<RecapRuntime["heldBoundary"]>,
+): boolean {
+  const b = record[held.index];
+  return (
+    b !== undefined &&
+    (b === held.block ||
+      (b.kind === "user" &&
+        b.text === held.block.text &&
+        b.at === held.block.at &&
+        b.duringRun === held.block.duringRun &&
+        b.steer === held.block.steer))
+  );
+}
+
 function countDroppedTurns(record: TerminalRecord, boundary: number): number {
   let n = 0;
   const end = Math.min(boundary, record.length);
@@ -263,30 +293,58 @@ export async function prepareTurnRecap(
     const stickyRecap = cache?.recapText;
     const highWater = compactThreshold(cfg);
 
+    // An outage's boundary (ADR 0009 amendment 2026-12-10). A failed or
+    // skipped summarizer call writes no cache, and the prompt used to be
+    // sized at the cached boundary every turn: each turn of an outage was
+    // over the mark, the boundary moved a turn further, and the verbatim
+    // tail began at a different block every turn — about 60K tokens a turn
+    // uncached, against about 600 between crossings (review 2026-12-09).
+    // The failure path now records where it moved to, and the prompt is
+    // sized there, as after a success.
+    const prior = rt.heldBoundary;
+    const outage =
+      prior !== undefined &&
+      prior.index > stickyBoundary &&
+      holdsAt(record, prior)
+        ? prior.index
+        : undefined;
+    if (outage === undefined) rt.heldBoundary = undefined;
+    const promptBoundary = outage ?? stickyBoundary;
+    // The recap still ends at the cached boundary; with none yet, the
+    // placeholder counts up to the held one, so it changes only when the
+    // boundary does.
+    const promptRecap =
+      outage === undefined
+        ? stickyRecap
+        : (stickyRecap ?? placeholder(countDroppedTurns(record, outage), lang));
+
     // "Hold" result: reuse the sticky boundary + recap when something is
     // already compacted, else no compaction. A written cache always has
     // boundaryIndex > 0 and a defined recap, so the `<= 0`/undefined case is
     // exactly "no cache yet".
     const held: PreparedRecap =
-      stickyRecap === undefined || stickyBoundary <= 0
+      promptRecap === undefined || promptBoundary <= 0
         ? { recapBoundaryIndex: 0 }
-        : { recap: stickyRecap, recapBoundaryIndex: stickyBoundary };
+        : { recap: promptRecap, recapBoundaryIndex: promptBoundary };
 
     const effectiveTokens = estimatePromptTokens(
       serializeActorPrompt({
         staticPrefix,
         record,
         priorTurnLength: record.length,
-        ...(stickyRecap !== undefined ? { recap: stickyRecap } : {}),
-        recapBoundaryIndex: stickyBoundary,
+        ...(promptRecap !== undefined ? { recap: promptRecap } : {}),
+        recapBoundaryIndex: promptBoundary,
         openTag: "（我 说）",
         lang,
       }),
     );
 
     // Under the high-water mark (and not forced): hold the sticky boundary —
-    // reuse the recap, let the verbatim tail grow.
-    if (effectiveTokens <= highWater && !forceCompact) return held;
+    // reuse the recap, let the verbatim tail grow. During an outage the
+    // boundary holds too, and the span the recap misses is tried again on
+    // the breaker's cadence below, the boundary staying where it is.
+    const over = effectiveTokens > highWater || forceCompact;
+    if (!over && outage === undefined) return held;
 
     // Over the high-water mark (or forced) → advance the boundary down to the
     // low-water target and refresh the recap.
@@ -295,9 +353,20 @@ export async function prepareTurnRecap(
     // selection lands before it, and the roll then asked the summarizer for
     // an addendum over an empty span — it wrote one anyway, and the turns in
     // between were both in the recap and verbatim. Held there, it is a reuse.
-    const boundaryIndex = Math.max(selectBoundary(record, cfg), stickyBoundary);
+    const boundaryIndex = over
+      ? Math.max(selectBoundary(record, cfg), promptBoundary)
+      : promptBoundary;
     // Whole record fits even the low-water tail — nothing more to compact.
     if (boundaryIndex <= 0) return held;
+    // Where the prompt goes when this turn's call fails or is skipped: held
+    // from the next turn on (the block, so a rewind can let it go).
+    const holdHere = (): void => {
+      const b = record[boundaryIndex];
+      rt.heldBoundary =
+        boundaryIndex > stickyBoundary && b?.kind === "user"
+          ? { index: boundaryIndex, block: b }
+          : undefined;
+    };
 
     const droppedTurns = countDroppedTurns(record, boundaryIndex);
     let action: RecapAction = decideRecap(
@@ -353,6 +422,7 @@ export async function prepareTurnRecap(
     if (rt.consecutiveFailures >= cfg.maxConsecutiveRecapFailures) {
       if (rt.skippedWhileOpen < cfg.breakerProbeEveryNSkips) {
         rt.skippedWhileOpen += 1;
+        holdHere();
         return {
           recap: cache?.recapText ?? placeholder(droppedTurns, lang),
           recapBoundaryIndex: boundaryIndex,
@@ -429,6 +499,7 @@ export async function prepareTurnRecap(
       const stored = bounded.text;
       rt.consecutiveFailures = 0;
       rt.skippedWhileOpen = 0;
+      rt.heldBoundary = undefined;
       let advancesSinceRederive = isRederive
         ? 0
         : (cache?.advancesSinceRederive ?? 0) + 1;
@@ -457,6 +528,7 @@ export async function prepareTurnRecap(
       // call, which an open breaker prevents, so three interrupts would
       // permanently freeze compaction for the session.
       if (!signal.aborted) rt.consecutiveFailures += 1;
+      holdHere();
       return {
         recap: cache?.recapText ?? placeholder(droppedTurns, lang),
         recapBoundaryIndex: boundaryIndex,

@@ -109,7 +109,18 @@ function parseManifest(raw: string): DreamManifest | null {
     ...(typeof parsed.segmentationV2Since === "string"
       ? { segmentationV2Since: parsed.segmentationV2Since }
       : {}),
+    ...refusalsOf(parsed.refusals),
   };
+}
+
+/** The refusal counts in a parsed manifest, numbers only. */
+function refusalsOf(raw: unknown): { refusals?: Record<string, number> } {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return {};
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (typeof v === "number" && Number.isInteger(v) && v > 0) out[k] = v;
+  }
+  return Object.keys(out).length > 0 ? { refusals: out } : {};
 }
 
 /** The segmenter option that agrees with this manifest's ledger:

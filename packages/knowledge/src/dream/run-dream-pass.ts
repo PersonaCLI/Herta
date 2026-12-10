@@ -160,10 +160,20 @@ export interface RunDreamPassResult {
   lockBusy?: boolean;
   /** True when the pass reached `maxEpisodes` and left the rest for later. */
   budgetStopped?: boolean;
+  /** Episodes the provider refused this pass and the pass went on past
+   *  (ADR 0008 amendment 2026-12-10): not ledgered, retried by a later pass
+   *  until the refusal has been counted `EPISODE_REFUSALS_TO_ARCHIVE`
+   *  times. Absent when none was. */
+  refused?: number;
   /** True when `shouldYield` said the user came back and the pass stepped
    *  aside; `lastRunAt` did not advance. */
   yielded?: boolean;
 }
+
+/** Passes an episode may be refused in, each counted (`DreamManifest.
+ *  refusals`), before it is ledgered `archived` and not tried again (ADR
+ *  0008 amendment 2026-12-10). */
+export const EPISODE_REFUSALS_TO_ARCHIVE = 3;
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -439,6 +449,51 @@ export async function runDreamPass(
       segmentationV2SinceMs: segmentationV2SinceMs(manifest),
     };
 
+    // An episode the provider refuses (ADR 0008 amendment 2026-12-10). The
+    // abort contract kept every failed episode for the next pass, so one the
+    // provider turns away every time stopped dreaming in the workspace for
+    // good: each pass aborted on it, `lastRunAt` never moved, and each
+    // attempt still paid for the end-of-pass calls. Now it is set aside and
+    // the pass goes on. Its refusal is counted only once a LATER call of this
+    // pass succeeds — a malformed request, a refused key or an outage fails
+    // every call and so counts nothing — and a second refusal before that
+    // success aborts the pass as before.
+    let callsOk = 0;
+    const client: DeepSeekClient = {
+      chatJson: async (input) => {
+        const reply = await opts.client.chatJson(input);
+        callsOk += 1;
+        return reply;
+      },
+    };
+    let setAside:
+      | {
+          readonly ep: {
+            readonly sessionId: string;
+            readonly episodeHash: string;
+          };
+          readonly okAt: number;
+          readonly detail: string;
+        }
+      | undefined;
+    const countRefusal = (): void => {
+      if (setAside === undefined || callsOk <= setAside.okAt) return;
+      const { ep, detail } = setAside;
+      setAside = undefined;
+      const key = `${ep.sessionId}:${ep.episodeHash}`;
+      const refusals = { ...(manifest.refusals ?? {}) };
+      const n = (refusals[key] ?? 0) + 1;
+      if (n >= EPISODE_REFUSALS_TO_ARCHIVE) {
+        delete refusals[key];
+        recordEpisode(manifest, ep, "archived", `refused: ${detail}`, now);
+        res.archived++;
+      } else {
+        refusals[key] = n;
+      }
+      if (Object.keys(refusals).length > 0) manifest.refusals = refusals;
+      else delete manifest.refusals;
+    };
+
     // Crash recovery: make the on-disk state and the ledger consistent before
     // the cap + dedup run — sweep stale temp files from an interrupted
     // promotion and prune phantom live records whose file has vanished. Does
@@ -618,7 +673,7 @@ export async function runDreamPass(
             retellsKnownEvent?: boolean;
             mixedTopics?: boolean;
           }>(
-            opts.client,
+            client,
             buildWorthinessPrompt(digest, steerSummaries(), env, lang),
             cfg.model,
             cfg.gateEffort,
@@ -649,7 +704,7 @@ export async function runDreamPass(
                 sameOccasion: boolean;
                 matchedId?: string;
               }>(
-                opts.client,
+                client,
                 buildReactivationGatePrompt(
                   {
                     digest,
@@ -728,7 +783,7 @@ export async function runDreamPass(
             feian: string;
             situationTag: string;
           }>(
-            opts.client,
+            client,
             buildGenerationPrompt(
               digest,
               pickExemplars(narrativeDir, manifest, now().getTime(), cfg),
@@ -782,7 +837,7 @@ export async function runDreamPass(
               feian: string;
               situationTag?: string;
             }>(
-              opts.client,
+              client,
               buildRefinePrompt(gen.feian, valid.errors, guide, lang),
               cfg.model,
               cfg.gateEffort,
@@ -823,7 +878,7 @@ export async function runDreamPass(
             // rewrite; only a second failure archives, and the ledger names
             // the colliding title (a bare "duplicate title" was undiagnosable).
             const retitled = await jsonCall<{ title?: string }>(
-              opts.client,
+              client,
               buildRetitlePrompt(opening, title, existingTitles(), lang),
               cfg.model,
               cfg.gateEffort,
@@ -873,7 +928,7 @@ export async function runDreamPass(
                   matchedId?: string;
                   reason?: string;
                 }>(
-                  opts.client,
+                  client,
                   buildReactivationGatePrompt(
                     {
                       digest,
@@ -917,7 +972,7 @@ export async function runDreamPass(
             // record).
             const outcome = await runReconsolidationJunction(
               {
-                client: opts.client,
+                client,
                 cfg,
                 manifest,
                 narrativeDir,
@@ -943,7 +998,7 @@ export async function runDreamPass(
           // (2026-07-19 — the ADR 0024 acceptance run caught a grief
           // occasion retold as unrelated fiction).
           const scoresResult = await jsonCall<CritiqueScores>(
-            opts.client,
+            client,
             buildCritiquePrompt(gen.feian, guide, lang, digest, focus),
             cfg.model,
             cfg.gateEffort,
@@ -1058,8 +1113,20 @@ export async function runDreamPass(
             // The LLM call itself failed (network/HTTP/shape) — abort the pass
             // WITHOUT recording a ledger entry: the episode stays undreamed and
             // is retried next pass. Recording it here would let a transient
-            // outage permanently consume material.
-            res.aborted = err.detail;
+            // outage permanently consume material. A refusal of THIS episode
+            // is set aside instead, unless one is already waiting to be
+            // counted (above).
+            countRefusal();
+            if (err.refused && setAside === undefined) {
+              setAside = {
+                ep: { sessionId: ep.sessionId, episodeHash: ep.episodeHash },
+                okAt: callsOk,
+                detail: err.detail,
+              };
+              res.refused = (res.refused ?? 0) + 1;
+            } else {
+              res.aborted = err.detail;
+            }
           } else if (isFileSystemError(err)) {
             // The disk refused a write — the promotion rename under an AV
             // scan, an indexer or OneDrive on `.herta/narrative`. The same
@@ -1078,6 +1145,9 @@ export async function runDreamPass(
             res.archived++;
           }
         } finally {
+          // A refusal set aside earlier is counted once this episode's calls
+          // succeeded.
+          countRefusal();
           // Persist this episode's outcome immediately (atomic write) so a
           // power-off mid-pass loses at most the in-flight episode — every
           // promotion stays tracked and dedup advances incrementally.
@@ -1151,8 +1221,12 @@ export async function runDreamPass(
     // notes page (this pass's per-language narrativeDir + notesFileFor/
     // notesHeaderFor selected by `lang`); the `### 记录` prefix stays CN in
     // both so the static-prefix loader still matches.
+    // An aborted pass leaves the fold and the audit for the next full pass,
+    // as one that yields does (ADR 0008 amendment 2026-12-10): the pending
+    // list is on disk, and the calls would be paid again at every retry.
     if (
       res.yielded !== true &&
+      res.aborted === undefined &&
       (evictedForNotes.length > 0 || stabilizedTexts.length > 0)
     ) {
       const outcome = await semanticizeEvictions({
@@ -1160,7 +1234,7 @@ export async function runDreamPass(
         // Enables the pre-overwrite backup of the notes page — the one corpus
         // artifact that had no recovery path (audit 2026-07-24, 2.1).
         dreamDir,
-        client: opts.client,
+        client,
         cfg,
         evicted: evictedForNotes,
         stabilized: stabilizedTexts,
@@ -1193,7 +1267,7 @@ export async function runDreamPass(
     if (res.yielded !== true && opts.shouldYield?.() === true) {
       res.yielded = true;
     }
-    if (res.yielded !== true) {
+    if (res.yielded !== true && res.aborted === undefined) {
       const living = [...liveDreamRecords(manifest)]
         .sort(
           (a, b) =>
@@ -1209,7 +1283,7 @@ export async function runDreamPass(
       const audit = await auditTrailblazerNotes({
         narrativeDir,
         dreamDir,
-        client: opts.client,
+        client,
         cfg,
         living,
         guide,
@@ -1226,6 +1300,9 @@ export async function runDreamPass(
     if (res.aborted === undefined && res.yielded !== true) {
       manifest.lastRunAt = now().toISOString();
     }
+    // A refusal of the last episode is counted by the end-of-pass calls'
+    // success.
+    countRefusal();
     writeManifest(dreamDir, manifest);
     return res;
   } finally {

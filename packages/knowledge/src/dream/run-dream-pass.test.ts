@@ -12,6 +12,7 @@ import { join } from "node:path";
 import type { TerminalRecord } from "@herta/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DeepSeekClient } from "../llm/types.js";
+import { isRefusal } from "./llm-json.js";
 import * as manifestModule from "./manifest.js";
 import { readManifest } from "./manifest.js";
 import * as promoteModule from "./promote.js";
@@ -2836,5 +2837,189 @@ describe("runDreamPass durability (dream review 2026-09-22, findings 7, 8, 14)",
     expect(
       readFileSync(join(narrativeDir, "### 记录：关于开拓者.txt"), "utf8"),
     ).toContain(notes);
+  });
+});
+
+describe("runDreamPass — an episode the provider refuses (ADR 0008 amendment 2026-12-10)", () => {
+  let ws: string;
+  let narrativeDir: string;
+  let dreamDir: string;
+  const NOTES = "### 记录：关于开拓者.txt";
+  beforeEach(() => {
+    ws = mkdtempSync(join(tmpdir(), "dream-refused-"));
+    narrativeDir = join(ws, ".herta", "narrative");
+    dreamDir = join(ws, ".herta", "dream");
+    mkdirSync(narrativeDir, { recursive: true });
+    mkdirSync(dreamDir, { recursive: true });
+    // A notes page and a living dream, so a full pass ends with the audit.
+    writeFileSync(
+      join(narrativeDir, NOTES),
+      `### 记录：关于开拓者
+
+他对并发一窍不通。
+`,
+      "utf8",
+    );
+    const file = "### 废案_08：他修好了.txt";
+    writeFileSync(
+      join(narrativeDir, file),
+      `### 废案_08：他修好了
+这次他自己把并发 bug 修掉了。`,
+      "utf8",
+    );
+    const m0 = manifestModule.emptyManifest();
+    m0.created.push({
+      id: "r0:cccc",
+      file,
+      nn: 8,
+      state: "live",
+      sourceSessionId: "s0",
+      sourceEpisodeHash: "cccc",
+      sourceEpisodes: ["cccc"],
+      runId: "r0",
+      model: "deepseek-v4-pro",
+      generatedAt: "2026-12-01T00:00:00.000Z",
+      situationTag: "t",
+      summary: "s",
+      critiqueScores: { voice: 0.9, format: 1, novelty: 1 },
+      validateFeianPassed: true,
+      reactivationCount: 0,
+    });
+    manifestModule.writeManifest(dreamDir, m0);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    rmSync(ws, { recursive: true, force: true });
+  });
+
+  const t0 = Date.parse("2026-12-08T00:00:00Z");
+  const episode = (base: number, label: string): TerminalRecord => [
+    {
+      kind: "user",
+      text: `${label} 阮·梅又在搞事，你怎么看。`,
+      at: new Date(base).toISOString(),
+    },
+    {
+      kind: "herta",
+      surface: "speech",
+      text: `${label} 我看她乐在其中。`,
+      at: new Date(base + 1000).toISOString(),
+    },
+    {
+      kind: "herta",
+      surface: "speech",
+      text: `${label} 至于我，懒得掺和。`,
+      at: new Date(base + 2000).toISOString(),
+    },
+  ];
+  // Two episodes an hour apart: the refused one first.
+  const record: TerminalRecord = [
+    ...episode(t0, "POISON"),
+    ...episode(t0 + 3_600_000, "GOOD"),
+  ];
+  const refusal = (): Error =>
+    Object.assign(new Error("DeepSeek API HTTP 400: refused"), {
+      status: 400,
+    });
+  /** Refuses any call about the POISON episode; the rest as `fakeClient`. */
+  function refusingClient(): DeepSeekClient & { payloads: string[] } {
+    const base = fakeClient();
+    const payloads: string[] = [];
+    return {
+      payloads,
+      chatJson: vi.fn(async (input) => {
+        payloads.push(input.userPayload);
+        if (input.userPayload.includes("POISON")) throw refusal();
+        return base.chatJson(input);
+      }) as DeepSeekClient["chatJson"],
+    };
+  }
+  const pass = (client: DeepSeekClient, day: number) =>
+    runDreamPass({
+      workspaceRoot: ws,
+      sessions: [{ sessionId: "s1", record }],
+      client,
+      runId: `day${day}`,
+      config: { minEpisodeChars: 10 },
+      now: () => new Date(t0 + 86_400_000 * day),
+    });
+
+  it("sets the refused episode aside and goes on; the refusal counts once a later call succeeded", async () => {
+    const client = refusingClient();
+    const res = await pass(client, 1);
+    expect(res.refused).toBe(1);
+    expect(res.aborted).toBeUndefined();
+    expect(res.promoted).toBe(1); // the episode after it was dreamed
+    const m = readManifest(dreamDir);
+    expect(Object.values(m.refusals ?? {})).toEqual([1]);
+    // Not ledgered: a later pass tries it again.
+    expect(m.episodes.filter((e) => e.outcome === "promoted")).toHaveLength(1);
+    expect(m.episodes).toHaveLength(1);
+    expect(m.lastRunAt).toBeDefined();
+  });
+
+  it("at the third counted refusal the episode is ledgered archived and never sent again", async () => {
+    const client = refusingClient();
+    for (let day = 1; day <= 3; day++) await pass(client, day);
+    const m = readManifest(dreamDir);
+    expect(m.refusals).toBeUndefined();
+    const refused = m.episodes.filter((e) =>
+      (e.reason ?? "").startsWith("refused:"),
+    );
+    expect(refused).toHaveLength(1);
+    expect(refused[0]?.outcome).toBe("archived");
+    const before = client.payloads.length;
+    await pass(client, 4);
+    expect(
+      client.payloads.slice(before).some((p) => p.includes("POISON")),
+    ).toBe(false);
+  });
+
+  it("a pass whose every call is refused counts nothing: the second refusal aborts as before", async () => {
+    const all: DeepSeekClient = {
+      chatJson: vi.fn(async () => {
+        throw refusal();
+      }),
+    };
+    const res = await pass(all, 1);
+    expect(res.refused).toBe(1);
+    expect(res.aborted).toContain("400");
+    const m = readManifest(dreamDir);
+    expect(m.refusals).toBeUndefined();
+    expect(m.episodes).toHaveLength(0);
+    expect(m.lastRunAt).toBeUndefined();
+  });
+
+  it("an outage still aborts on the first episode, consumes nothing, and skips the fold and the audit", async () => {
+    const down: DeepSeekClient = {
+      chatJson: vi.fn(async () => {
+        throw new Error("ECONNRESET");
+      }),
+    };
+    const res = await pass(down, 1);
+    expect(res.aborted).toContain("ECONNRESET");
+    expect(res.refused).toBeUndefined();
+    expect(res.notesAudit).toBeUndefined();
+    // The one call that failed; no audit after it.
+    expect(down.chatJson).toHaveBeenCalledTimes(1);
+    const m = readManifest(dreamDir);
+    expect(m.episodes).toHaveLength(0);
+    expect(m.refusals).toBeUndefined();
+  });
+
+  it("reads a refusal from the error's status or code, through its cause, and nothing else", () => {
+    const withStatus = (status: number) =>
+      Object.assign(new Error(`HTTP ${status}`), { status });
+    expect(isRefusal(withStatus(400))).toBe(true);
+    expect(isRefusal(withStatus(422))).toBe(true);
+    expect(isRefusal({ code: "refusal" })).toBe(true);
+    expect(isRefusal(new Error("wrapped", { cause: withStatus(400) }))).toBe(
+      true,
+    );
+    for (const s of [401, 402, 403, 404, 408, 429, 500, 503]) {
+      expect(isRefusal(withStatus(s))).toBe(false);
+    }
+    expect(isRefusal(new Error("ECONNRESET"))).toBe(false);
+    expect(isRefusal(undefined)).toBe(false);
   });
 });

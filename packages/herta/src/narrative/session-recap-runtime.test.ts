@@ -696,6 +696,144 @@ describe("prepareTurnRecap — boundary hysteresis", () => {
   });
 });
 
+describe("prepareTurnRecap — an outage holds its boundary (ADR 0009 amendment 2026-12-10)", () => {
+  const turn = (k: number): TerminalRecordBlock[] => [
+    { kind: "user", text: `新问题${k}${"啊".repeat(8)}` },
+    { kind: "herta", surface: "speech", text: `新回答${k}${"哦".repeat(8)}` },
+  ];
+  // The driver rebuilds its record across a turn: the hold is read by
+  // content, not by object.
+  const copied = (rec: TerminalRecord): TerminalRecord =>
+    rec.map((b) => ({ ...b }));
+  const OLD: RecapCache = {
+    boundaryIndex: 2,
+    recapText: "旧回忆",
+    lang: "zh",
+    advancesSinceRederive: 1,
+  };
+
+  it("a failed roll moves the boundary once; the next turns hold it and try the span again, the prompt unchanged up to the tail", async () => {
+    const { rt, summarize } = makeRT({
+      config: BAND,
+      cache: OLD,
+      throws: true,
+    });
+    let rec: TerminalRecord = manyTurns(16);
+    const first = await prepareTurnRecap(rec, PREFIX, rt, false, SIGNAL);
+    expect(first.recapBoundaryIndex).toBe(selectBoundary(rec, BAND));
+    expect(first.recap).toBe("旧回忆");
+    for (let k = 0; k < 2; k++) {
+      rec = copied([...rec, ...turn(k)]);
+      // Without the hold the boundary would follow the record.
+      expect(selectBoundary(rec, BAND)).toBeGreaterThan(
+        first.recapBoundaryIndex,
+      );
+      const next = await prepareTurnRecap(rec, PREFIX, rt, false, SIGNAL);
+      expect(next.recapBoundaryIndex).toBe(first.recapBoundaryIndex);
+      expect(next.recap).toBe("旧回忆");
+    }
+    // Each turn tried the span the recap misses (breaker still closed).
+    expect(summarize).toHaveBeenCalledTimes(3);
+    expect(rt.consecutiveFailures).toBe(3);
+  });
+
+  it("with no recap yet, the placeholder keeps its count while the boundary holds", async () => {
+    const { rt } = makeRT({ config: BAND, throws: true });
+    let rec: TerminalRecord = manyTurns(16);
+    const first = await prepareTurnRecap(rec, PREFIX, rt, false, SIGNAL);
+    expect(first.recap).toContain("段对话");
+    rec = copied([...rec, ...turn(0)]);
+    const next = await prepareTurnRecap(rec, PREFIX, rt, false, SIGNAL);
+    expect(next.recapBoundaryIndex).toBe(first.recapBoundaryIndex);
+    expect(next.recap).toBe(first.recap);
+  });
+
+  it("an open breaker holds the boundary through its skips, and its probe writes the recap at the held boundary", async () => {
+    let fail = true;
+    const { rt, summarize, getCache } = makeRT({
+      config: BAND,
+      cache: OLD,
+      failures: 3,
+    });
+    summarize.mockImplementation(async () => {
+      if (fail) throw new Error("down");
+      return "补上断档。";
+    });
+    let rec: TerminalRecord = manyTurns(16);
+    const first = await prepareTurnRecap(rec, PREFIX, rt, false, SIGNAL);
+    expect(summarize).not.toHaveBeenCalled(); // skipped: breaker open
+    for (let k = 0; k < 2; k++) {
+      rec = copied([...rec, ...turn(k)]);
+      const r = await prepareTurnRecap(rec, PREFIX, rt, false, SIGNAL);
+      expect(r.recapBoundaryIndex).toBe(first.recapBoundaryIndex);
+    }
+    expect(summarize).not.toHaveBeenCalled();
+    expect(rt.skippedWhileOpen).toBe(3);
+    fail = false;
+    rec = copied([...rec, ...turn(2)]);
+    const probe = await prepareTurnRecap(rec, PREFIX, rt, false, SIGNAL);
+    expect(summarize).toHaveBeenCalledTimes(1);
+    expect(probe.recapBoundaryIndex).toBe(first.recapBoundaryIndex);
+    expect(probe.recap).toContain("旧回忆");
+    expect(probe.recap).toContain("补上断档。");
+    expect(getCache()?.boundaryIndex).toBe(first.recapBoundaryIndex);
+    expect(rt.heldBoundary).toBeUndefined();
+  });
+
+  it("through a long outage the boundary moves only when the prompt at it crosses the mark again", async () => {
+    const { rt } = makeRT({ config: BAND, cache: OLD, throws: true });
+    let rec: TerminalRecord = manyTurns(16);
+    const seen: number[] = [];
+    const turns = 60;
+    for (let k = 0; k < turns; k++) {
+      const prior = rt.heldBoundary?.index;
+      const r = await prepareTurnRecap(rec, PREFIX, rt, false, SIGNAL);
+      if (prior !== undefined && r.recapBoundaryIndex !== prior) {
+        // It moved: the prompt held at the old boundary was over the mark.
+        const atPrior = estimatePromptTokens(
+          serializeActorPrompt({
+            staticPrefix: PREFIX,
+            record: rec,
+            priorTurnLength: rec.length,
+            recap: "旧回忆",
+            recapBoundaryIndex: prior,
+            openTag: "（我 说）",
+          }),
+        );
+        expect(atPrior).toBeGreaterThan(compactThreshold(BAND));
+      }
+      if (seen.at(-1) !== r.recapBoundaryIndex) seen.push(r.recapBoundaryIndex);
+      rec = copied([...rec, ...turn(k)]);
+    }
+    // A handful of moves in 60 turns, not one a turn.
+    expect(seen.length).toBeGreaterThan(1);
+    expect(seen.length).toBeLessThan(turns / 4);
+  });
+
+  it("a rewind that cut at or below the held boundary lets the hold go", async () => {
+    const { rt } = makeRT({ config: BAND, cache: OLD, throws: true });
+    const rec = manyTurns(16);
+    const first = await prepareTurnRecap(rec, PREFIX, rt, false, SIGNAL);
+    const h = first.recapBoundaryIndex;
+    const heldBlock = rt.heldBoundary?.block;
+    expect(heldBlock).toBe(rec[h]);
+    // Cut at the held block; a different message now sits at its index.
+    const rewound: TerminalRecord = [
+      ...rec.slice(0, h),
+      { kind: "user", text: "重新问一次别的事" },
+      { kind: "herta", surface: "speech", text: "好。" },
+    ];
+    const next = await prepareTurnRecap(rewound, PREFIX, rt, false, SIGNAL);
+    expect(rt.heldBoundary?.block).not.toBe(heldBlock);
+    const at = rewound[next.recapBoundaryIndex];
+    expect(next.recapBoundaryIndex === 0 || at?.kind === "user").toBe(true);
+    if (next.recapBoundaryIndex === h) {
+      // Chosen again over the new record, not inherited.
+      expect(rt.heldBoundary?.block.text).toBe("重新问一次别的事");
+    }
+  });
+});
+
 describe("prepareTurnRecap — hardening (abort, stale cache, re-derive scaling)", () => {
   it("a user abort does not count toward the circuit breaker", async () => {
     // The summarizer runs on the TURN's signal: ESC mid-compaction rejects the

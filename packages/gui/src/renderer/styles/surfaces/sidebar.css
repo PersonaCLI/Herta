@@ -171,10 +171,14 @@
   align-items: center;
   gap: 8px;
   width: 100%;
-  /* Reserve the height of the tallest right-slot control (the 确认删除 pill)
-     so swapping trash → pill — or a single-line card showing the pill — never
-     changes the row height. */
-  min-height: 22px;
+  /* Reserve the height of the tallest right-slot control, the trash (the
+     small icon button, 24px; the 确认删除 pill is 20) so swapping trash →
+     pill — or a single-line card showing the pill — never changes the row
+     height. It was 22px, the pill's height before the 0.2 look made the
+     trash an icon button: the card lost 2px as the pill came and got them
+     back as the trash returned (owner 2026-12-10).
+     session-card-floors.test.ts holds this to `.icon-btn--sm`. */
+  min-height: 24px;
 }
 .session-item:hover {
   background: var(--wash-1);
@@ -567,12 +571,15 @@ button.session-item__badge--dismiss {
    min-width floors the slot at the trash's width, so every "visually empty"
    state measures identically; wider controls (open pill/badges) still grow
    past it and squeeze the title as designed. flex-end keeps the shrinking
-   pill hugging the right edge, exactly as before. */
+   pill hugging the right edge, exactly as before. The floor is the small
+   icon button's width (24px since the 0.2 look; it was the old trash's 19,
+   so the end of a pill's exit snapped the title 5px narrower as the trash
+   mounted, seen 2026-12-10). session-card-floors.test.ts holds it there. */
 .session-item__action-slot {
   flex: none;
   display: flex;
   justify-content: flex-end;
-  min-width: 19px;
+  min-width: 24px;
 }
 .session-item__trash {
   flex: none;

@@ -7,7 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { usePresence } from "../../hooks/usePresence.js";
 import type { MessageKey } from "../../i18n/keys.js";
 import { type TFn, useT } from "../../i18n/LocaleProvider.js";
@@ -20,6 +20,7 @@ import { OVERLAY_Z, useModalOverlay } from "../../lib/overlay-stack.js";
 import { PROVIDER_AVATARS } from "../../lib/provider-avatar.js";
 import { afterMotion, DUR } from "../../styles/motion.js";
 import { Button, IconButton } from "../ui/index.js";
+import { headsInto, type Point } from "./pointer-aim.js";
 
 const PROVIDER_ORDER: readonly ProviderId[] = [
   "deepseek",
@@ -44,9 +45,16 @@ const SUB_GAP = 4;
 /** The flyout's top sits this far above its provider's row, so the row
  *  and the flyout's first model line up: the menu's padding and border. */
 const SUB_LIFT = 5;
-/** Hover intent: moving across another provider on the way into an open
- *  flyout does not swap it. */
+/** Hover intent: a move across another provider on its way into the open
+ *  flyout does not swap it. Every this often it is looked at again: still
+ *  heading there, it waits on; resting, or turned away, the provider opens.
+ *  A move up or down the menu swaps at once (ADR 0088 amendment 2026-12-10:
+ *  the wait on every row left the flyout and its lit row behind the
+ *  pointer). */
 const HOVER_SWITCH_MS = 140;
+/** The pointer's last few positions over the provider menu, the oldest of
+ *  them where a move is read from. */
+const TRAIL = 3;
 
 export interface ModelPickerProps {
   readonly value: string;
@@ -234,6 +242,9 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
   const t = useT();
   const [open, setOpen] = useState(false);
   const [sub, setSub] = useState<ProviderId | null>(null);
+  // The provider the pointer is crossing on its way into the open flyout:
+  // not lit, and opened only if the pointer rests on it.
+  const [passing, setPassing] = useState<ProviderId | null>(null);
   const [form, setForm] = useState(false);
   const [name, setName] = useState("");
   const [checking, setChecking] = useState(false);
@@ -252,6 +263,7 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
   const subRef = useRef<HTMLElement | null>(null);
   const rowRefs = useRef(new Map<ProviderId, HTMLButtonElement>());
   const hoverTimer = useRef<number | undefined>(undefined);
+  const trailRef = useRef<Point[]>([]);
   const focusSubRef = useRef(false);
   const aliveRef = useRef(true);
   useEffect(
@@ -279,6 +291,8 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
   useEffect(() => {
     if (open) return;
     setSub(null);
+    setPassing(null);
+    trailRef.current = [];
     setForm(false);
     setName("");
     setFailure(null);
@@ -286,6 +300,7 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
 
   const openSub = (p: ProviderId, focus: boolean): void => {
     window.clearTimeout(hoverTimer.current);
+    setPassing(null);
     focusSubRef.current = focus;
     if (p !== sub) {
       setForm(false);
@@ -293,6 +308,21 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
       setFailure(null);
     }
     setSub(p);
+  };
+  // The pointer crosses `p` toward the open flyout, from `from`: looked at
+  // again after a while, from where it has got to since.
+  const waitWhileAimed = (p: ProviderId, from: Point): void => {
+    hoverTimer.current = window.setTimeout(() => {
+      const trail = trailRef.current;
+      const now = trail[trail.length - 1];
+      const box = subRef.current?.getBoundingClientRect();
+      const moved = now !== undefined && (now.x !== from.x || now.y !== from.y);
+      if (moved && box !== undefined && headsInto(from, now, box)) {
+        waitWhileAimed(p, now);
+        return;
+      }
+      openSub(p, false);
+    }, HOVER_SWITCH_MS);
   };
   const backToProviders = (): void => {
     const p = sub;
@@ -513,6 +543,11 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
             // A menu on its way out is not one to use.
             aria-hidden={open ? undefined : true}
             onKeyDown={onListKey}
+            onMouseMove={(e) => {
+              const trail = trailRef.current;
+              trail.push({ x: e.clientX, y: e.clientY });
+              if (trail.length > TRAIL) trail.shift();
+            }}
           >
             {providers.map((p) => {
               const isOpen = sub === p;
@@ -527,19 +562,37 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
                   role="menuitem"
                   aria-haspopup="menu"
                   aria-expanded={isOpen}
-                  className="menu-item model-menu__provider"
-                  onMouseEnter={() => {
+                  className={`menu-item model-menu__provider${
+                    passing === p ? " is-passing" : ""
+                  }`}
+                  onMouseEnter={(e) => {
                     if (form) return;
                     window.clearTimeout(hoverTimer.current);
-                    if (sub === null) openSub(p, false);
-                    else if (sub !== p) {
-                      hoverTimer.current = window.setTimeout(
-                        () => openSub(p, false),
-                        HOVER_SWITCH_MS,
-                      );
+                    if (sub === p) return;
+                    // The boundary events come before the move's own, so the
+                    // trail holds only where the pointer was.
+                    const from = trailRef.current[0];
+                    const box = subRef.current?.getBoundingClientRect();
+                    const aimed =
+                      sub !== null &&
+                      from !== undefined &&
+                      box !== undefined &&
+                      headsInto(from, { x: e.clientX, y: e.clientY }, box);
+                    // In the pointer's own frame: the browser lights the
+                    // row it is over at once, and a mouseenter's update
+                    // otherwise lands a frame later, two rows lit meanwhile
+                    // (seen 2026-12-10).
+                    if (!aimed) {
+                      flushSync(() => openSub(p, false));
+                      return;
                     }
+                    flushSync(() => setPassing(p));
+                    waitWhileAimed(p, { x: e.clientX, y: e.clientY });
                   }}
-                  onMouseLeave={() => window.clearTimeout(hoverTimer.current)}
+                  onMouseLeave={() => {
+                    window.clearTimeout(hoverTimer.current);
+                    setPassing((was) => (was === p ? null : was));
+                  }}
                   onClick={() => openSub(p, false)}
                   onKeyDown={(e) => {
                     if (

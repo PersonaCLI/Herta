@@ -841,6 +841,12 @@
 .model-menu__provider .settings-select__option-hint {
   margin-left: 0;
 }
+/* A provider the pointer crosses on its way into the open flyout stays
+   unlit: one row is lit, the one whose models are showing (ADR 0088
+   amendment 2026-12-10). It lights, and opens, if the pointer rests on it. */
+.model-menu__provider.is-passing:hover {
+  background: transparent;
+}
 .model-menu__chevron {
   flex: none;
   width: 12px;

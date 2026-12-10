@@ -1,5 +1,11 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 import { HertaBridgeProvider } from "../../context/HertaBridgeContext.js";
 import { renderWithLocale } from "../../i18n/test-util.js";
 import {
@@ -41,6 +47,19 @@ function openProvider(role: string, provider: string): HTMLElement {
   );
   return screen.getByRole("menu", { name: `${provider} models` });
 }
+
+/** A provider's row in a role's open picker. */
+const providerRow = (role: string, provider: string): HTMLElement => {
+  const row = within(providersOf(role))
+    .getAllByRole("menuitem")
+    .find(
+      (r) =>
+        r.querySelector(".settings-select__option-label")?.textContent ===
+        provider,
+    );
+  if (row === undefined) throw new Error(`no ${provider} row`);
+  return row;
+};
 
 /** Every model a role's picker offers, provider by provider. */
 function everyModel(role: string): string[] {
@@ -401,6 +420,83 @@ describe("ModelSettings — Settings → 模型 (ADR 0088 §21): one row a role,
     );
     await waitFor(() => expect(queryByText(/Could not save/)).toBeTruthy());
     expect(brick.textContent).toContain("Flash");
+  });
+
+  it("a move down the providers opens each one's models at once, and only that row is lit (amended 2026-12-10)", async () => {
+    const { getByLabelText } = renderPane(createMockHertaBridge());
+    const brick = getByLabelText("Brick model");
+    await waitFor(() => expect(brick.textContent).toContain("Flash"));
+    fireEvent.click(brick);
+    const list = providersOf("Brick");
+    const deepseek = providerRow("Brick", "DeepSeek");
+    fireEvent.mouseMove(list, { clientX: 100, clientY: 10 });
+    fireEvent.mouseEnter(deepseek, { clientX: 100, clientY: 12 });
+    expect(screen.getByRole("menu", { name: "DeepSeek models" })).toBeTruthy();
+    // Straight down onto Claude: no wait. Before, the flyout stayed on
+    // DeepSeek, lit beside Claude, until the pointer rested 140 ms.
+    fireEvent.mouseMove(list, { clientX: 100, clientY: 20 });
+    const claude = providerRow("Brick", "Claude");
+    fireEvent.mouseEnter(claude, { clientX: 100, clientY: 42 });
+    expect(screen.getByRole("menu", { name: "Claude models" })).toBeTruthy();
+    expect(claude.getAttribute("aria-expanded")).toBe("true");
+    expect(deepseek.getAttribute("aria-expanded")).toBe("false");
+    expect(claude.classList.contains("is-passing")).toBe(false);
+  });
+
+  it("a move across a provider on its way into the open flyout keeps that flyout and leaves the row unlit while it heads there; resting there opens it (amended 2026-12-10)", async () => {
+    const { getByLabelText } = renderPane(createMockHertaBridge());
+    const brick = getByLabelText("Brick model");
+    await waitFor(() => expect(brick.textContent).toContain("Flash"));
+    fireEvent.click(brick);
+    const list = providersOf("Brick");
+    const deepseek = providerRow("Brick", "DeepSeek");
+    fireEvent.mouseEnter(deepseek, { clientX: 100, clientY: 12 });
+    const flyout = screen.getByRole("menu", { name: "DeepSeek models" });
+    // The flyout on the menu's right, its near edge at x 204.
+    vi.spyOn(flyout, "getBoundingClientRect").mockReturnValue({
+      left: 204,
+      right: 404,
+      top: 0,
+      bottom: 160,
+      x: 204,
+      y: 0,
+      width: 200,
+      height: 160,
+      toJSON: () => ({}),
+    });
+    vi.useFakeTimers();
+    try {
+      fireEvent.mouseMove(list, { clientX: 100, clientY: 20 });
+      const claude = providerRow("Brick", "Claude");
+      // Down and to the right, toward the flyout's rows.
+      fireEvent.mouseEnter(claude, { clientX: 130, clientY: 42 });
+      expect(
+        screen.getByRole("menu", { name: "DeepSeek models" }),
+      ).toBeTruthy();
+      fireEvent.mouseMove(list, { clientX: 130, clientY: 42 });
+      expect(deepseek.getAttribute("aria-expanded")).toBe("true");
+      expect(claude.classList.contains("is-passing")).toBe(true);
+      // Still heading for the flyout when it is looked at again: it waits on.
+      act(() => {
+        vi.advanceTimersByTime(100);
+      });
+      fireEvent.mouseMove(list, { clientX: 150, clientY: 60 });
+      act(() => {
+        vi.advanceTimersByTime(40);
+      });
+      expect(
+        screen.getByRole("menu", { name: "DeepSeek models" }),
+      ).toBeTruthy();
+      expect(claude.classList.contains("is-passing")).toBe(true);
+      // The pointer rests on Claude: its models open.
+      act(() => {
+        vi.advanceTimersByTime(140);
+      });
+      expect(screen.getByRole("menu", { name: "Claude models" })).toBeTruthy();
+      expect(claude.classList.contains("is-passing")).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("hides the rows when the host has no model setting", () => {

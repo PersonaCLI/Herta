@@ -97,6 +97,19 @@ export const Conversation = memo(function Conversation(): JSX.Element {
   } = liveEndView(session, recordLive);
   const { bridge, sessionStore } = useHertaBridge();
   const reduced = useReducedMotion();
+  // The render where the chat comes back to the live end of the same session
+  // (the chip, or a page of later entries that joins it). Her reply, if one
+  // is under way, was streaming all along: it appears where it stands, with
+  // no rise and no second typing (ADR 0085 amendment 2026-12-10; before it,
+  // it rose for a second and typed itself again from the first character).
+  const lastLiveRef = useRef({ live: recordLive, sessionId });
+  const resumed =
+    recordLive &&
+    !lastLiveRef.current.live &&
+    lastLiveRef.current.sessionId === sessionId;
+  useEffect(() => {
+    lastLiveRef.current = { live: recordLive, sessionId };
+  }, [recordLive, sessionId]);
   // No clock here: adaptive timestamps ("just now" → "N min ago") refresh via
   // the shared coarse tick each BubbleTime leaf subscribes to (lib/now-tick,
   // perf 2026-08-25). Keeping `now` in this component put the tick in the row
@@ -170,6 +183,7 @@ export const Conversation = memo(function Conversation(): JSX.Element {
   });
   useIncomingMorphDetection(incoming, {
     visibleStreamingText: inFlight.visibleStreamingText,
+    resumed,
     reduced,
     retracting,
     composerRef,
@@ -416,6 +430,7 @@ export const Conversation = memo(function Conversation(): JSX.Element {
               retractKeepLen={retractKeepLen}
               reduced={reduced}
               hideStreaming={hideStreaming}
+              resumed={resumed}
               showIncomingClone={incomingClone}
               streamingBubbleRef={streamingBubbleRef}
               incomingCloneRef={incomingCloneRef}

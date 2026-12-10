@@ -29,6 +29,11 @@ export interface StreamingReplyProps {
   /** True while the incoming-rise MorphClone should render (mounted by the
    *  parent's streamingText null→value edge detection). */
   readonly showIncomingClone: boolean;
+  /** True on the render where the chat comes back to the live end with her
+   *  reply under way: it appears where it stands, its text so far shown at
+   *  once (ADR 0085 amendment 2026-12-10). Read on the stream's null→value
+   *  edge only. */
+  readonly resumed: boolean;
   /** The flow streaming bubble — the parent's rise animation measures it. */
   readonly streamingBubbleRef: RefObject<HTMLDivElement>;
   /** The flying clone — the parent's rise animation drives it. */
@@ -94,7 +99,12 @@ export function StreamingReply(props: StreamingReplyProps): JSX.Element | null {
     () => d.retry.next(props.retryText),
     (r) => r.scanned,
   ).text;
-  const revealed = useRevealedText(streamingText, props.reduced, props.lang);
+  const revealed = useRevealedText(
+    streamingText,
+    props.reduced,
+    props.lang,
+    props.resumed,
+  );
   const morph = useRetractMorph({
     retracting: props.retracting,
     vetoed: streamingText,

@@ -164,14 +164,24 @@ export function useIncomingMorphDetection(
   opts: {
     /** The stream as the FLOW shows it (useInFlightIndicator). */
     readonly visibleStreamingText: string | null;
+    /** The chat is coming back to the live end on this render: a stream that
+     *  appears now was under way all along and does not rise (ADR 0085
+     *  amendment 2026-12-10). */
+    readonly resumed: boolean;
     readonly reduced: boolean;
     readonly retracting: boolean;
     readonly composerRef: RefObject<HTMLFormElement>;
     readonly overlayRef: RefObject<HTMLDivElement>;
   },
 ): void {
-  const { visibleStreamingText, reduced, retracting, composerRef, overlayRef } =
-    opts;
+  const {
+    visibleStreamingText,
+    resumed,
+    reduced,
+    retracting,
+    composerRef,
+    overlayRef,
+  } = opts;
   const {
     rise: incomingRise,
     prevStreaming,
@@ -204,7 +214,7 @@ export function useIncomingMorphDetection(
     }
     // `retracting` is defensive: retry deltas buffer in retryText, so
     // streamingText can't do a null→value edge mid-retract.
-    if (!appeared || retracting) return;
+    if (!appeared || retracting || resumed) return;
     const composer = composerRef.current;
     const overlay = overlayRef.current;
     if (composer === null || overlay === null || reduced) return;

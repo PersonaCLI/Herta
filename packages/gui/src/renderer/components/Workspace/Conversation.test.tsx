@@ -13,6 +13,7 @@ import { HertaBridgeProvider } from "../../context/HertaBridgeContext.js";
 import { renderWithLocale } from "../../i18n/test-util.js";
 import { createMockHertaBridge } from "../../ipc/mock-bridge.js";
 import { mockRecord } from "../../mocks/record.js";
+import { afterMotion, DUR } from "../../styles/motion.js";
 import { Composer } from "./Composer.js";
 import {
   Conversation,
@@ -425,6 +426,80 @@ describe("Conversation", () => {
     });
     expect(screen.queryByText(GALAXY)).not.toBeInTheDocument();
     expect(screen.getByTestId("pending-activity")).toBeInTheDocument();
+    vi.useRealTimers();
+  });
+
+  it("a talk sent while her line streams keeps the line on screen; its row waits for the line to end (review 2026-12-09, seen live 2026-12-10)", () => {
+    // The armed row used to come up at the talk's settle and hold her line
+    // back for its minimum: the line vanished for a second, then rose and
+    // typed itself again from the first character. Every send still travels
+    // (owner 2026-08-17): the talk's row comes once her line is done.
+    vi.useFakeTimers();
+    const mock = createMockHertaBridge();
+    renderWithLocale(
+      <WorkspaceRefsProvider>
+        <HertaBridgeProvider bridge={mock.bridge}>
+          <Conversation />
+          <Composer />
+        </HertaBridgeProvider>
+      </WorkspaceRefsProvider>,
+    );
+    act(() => {
+      mock.emitReset({
+        sessionId: "s",
+        workspaceRoot: "/r",
+        record: [
+          { kind: "user", text: "the task" },
+          { kind: "herta", surface: "speech", text: "@板砖 go" },
+        ],
+        overlay: null,
+        backendWorkspace: "/r",
+        backendWorkspaceIsDefault: true,
+      });
+      mock.emitTurn({ kind: "started", turnId: "t1" });
+      mock.emitAgent({
+        kind: "agent",
+        event: {
+          type: "turn.started",
+          layer: "backend",
+          userText: "",
+        } as never,
+      });
+    });
+    // Her line, streaming while 板砖 works…
+    act(() => {
+      mock.emitAgent({
+        kind: "agent",
+        event: {
+          type: "assistant.delta",
+          layer: "actor",
+          text: "第一句还没说完",
+        } as never,
+      });
+    });
+    const line = screen.getByTestId("streaming-bubble");
+    // …a talk goes in mid-line, and the line stays where it is: no row in
+    // its place, now or after the row's minimum would have run.
+    act(() => {
+      sendViaComposer("还有一件事。");
+    });
+    expect(mock.calls.talkText).toEqual(["还有一件事。"]);
+    expect(screen.getByTestId("streaming-bubble")).toBe(line);
+    expect(screen.queryByText(GALAXY)).not.toBeInTheDocument();
+    act(() => {
+      vi.advanceTimersByTime(IN_FLIGHT_MIN_VISIBLE_MS + IN_FLIGHT_EXIT_MS);
+    });
+    expect(screen.getByTestId("streaming-bubble")).toBe(line);
+    expect(screen.queryByText(GALAXY)).not.toBeInTheDocument();
+    // Her line ends: now the talk travels.
+    act(() => {
+      mock.emitRecord({
+        kind: "block",
+        blockId: "h2",
+        block: { kind: "herta", surface: "speech", text: "第一句还没说完" },
+      });
+    });
+    expect(screen.getByText(GALAXY)).toBeInTheDocument();
     vi.useRealTimers();
   });
 
@@ -3379,9 +3454,14 @@ describe("Conversation jump-to-latest chip", () => {
     });
     expect(chip.className).not.toContain("is-open");
     expect(chip).toBeInTheDocument();
-    // …and unmounts once the slide-fade completes.
+    // …and unmounts once the slide-fade completes: it leaves at fast, one
+    // step quicker than it came (ADR 0089 amendment 2026-12-10).
     act(() => {
-      vi.advanceTimersByTime(300);
+      vi.advanceTimersByTime(afterMotion(DUR.fast) - 1);
+    });
+    expect(chip).toBeInTheDocument();
+    act(() => {
+      vi.advanceTimersByTime(1);
     });
     expect(screen.queryByText("Back to bottom")).not.toBeInTheDocument();
     delete (Element.prototype as unknown as { scrollTo?: unknown }).scrollTo;

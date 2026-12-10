@@ -106,6 +106,7 @@ function StreamHarness(props: { renders: { count: number } }): JSX.Element {
       retractKeepLen={snap.retractKeepLen}
       reduced={false}
       hideStreaming={false}
+      resumed={false}
       showIncomingClone={false}
       streamingBubbleRef={bubbleRef}
       incomingCloneRef={cloneRef}

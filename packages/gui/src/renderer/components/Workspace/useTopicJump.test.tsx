@@ -14,8 +14,9 @@ import {
 import { renderWithLocale } from "../../i18n/test-util.js";
 import { createMockHertaBridge } from "../../ipc/mock-bridge.js";
 import { type SessionStore, shownWindow } from "../../store/session-store.js";
+import { Composer } from "./Composer.js";
 import { Conversation } from "./Conversation.js";
-import { WorkspaceRefsProvider } from "./WorkspaceRefs.js";
+import { useWorkspaceRefs, WorkspaceRefsProvider } from "./WorkspaceRefs.js";
 
 // A chat of plain messages: each weighs ten and opens a turn, so a window's
 // weight (2 000) is 200 of them.
@@ -25,9 +26,17 @@ const blocks = (from: number, to: number): TerminalRecord =>
     text: `m${from + i}`,
   }));
 
+/** The overlay the morphs fly in: without it (and a composer) no rise flies. */
+function MorphOverlay(): JSX.Element {
+  const { overlayRef } = useWorkspaceRefs();
+  return <div ref={overlayRef} className="morph-overlay" />;
+}
+
 /** A session of `total` messages whose window opens on its last ten. With
- *  `answers` false main has nothing to say to a jump (a fake, the demo). */
-function open(total = 1000, answers = true) {
+ *  `answers` false main has nothing to say to a jump (a fake, the demo).
+ *  With `motion` a composer and the overlay are there, so her reply can
+ *  rise. */
+function open(total = 1000, answers = true, motion = false) {
   const full: Array<TerminalRecord[number]> = [...blocks(0, total)];
   const mock = createMockHertaBridge(answers ? { fullRecord: full } : {});
   let store: SessionStore | null = null;
@@ -40,6 +49,8 @@ function open(total = 1000, answers = true) {
       <HertaBridgeProvider bridge={mock.bridge}>
         <Probe />
         <Conversation />
+        {motion && <Composer />}
+        {motion && <MorphOverlay />}
       </HertaBridgeProvider>
     </WorkspaceRefsProvider>,
   );
@@ -230,6 +241,43 @@ describe("a jump outside the loaded window", () => {
       await new Promise((r) => setTimeout(r, 0));
     });
     await screen.findByTestId("streaming-bubble");
+  });
+
+  it("back at the latest her reply is where it stands: no rise, its text so far there at once (ADR 0085 amendment 2026-12-10)", async () => {
+    vi.stubGlobal("matchMedia", () => ({
+      matches: false,
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    // No frame runs: what is on screen is what was drawn at once.
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation(() => 1);
+    const s = open(1000, true, true);
+    const delta = (text: string): void => {
+      act(() => {
+        s.mock.emitAgent({
+          kind: "agent",
+          event: { type: "assistant.delta", layer: "actor", text } as never,
+        });
+      });
+    };
+    act(() => s.mock.emitTurn({ kind: "started", turnId: "t1" }));
+    delta("She is mid-sentence");
+    // The control: a reply that starts on screen rises, typed from nothing.
+    const first = await screen.findByTestId("streaming-bubble");
+    expect(document.querySelector(".morph-clone.herta-bubble")).not.toBeNull();
+    expect(first.textContent).not.toContain("She is");
+    s.jump(40);
+    await waitFor(() => expect(s.live()).toBe(false));
+    delta(", and goes on.");
+    await act(async () => {
+      fireEvent.click(screen.getByText("Back to latest"));
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    const back = await screen.findByTestId("streaming-bubble");
+    expect(document.querySelector(".morph-clone")).toBeNull();
+    expect(back.style.visibility).toBe("");
+    expect(back.textContent).toContain("She is mid-sentence, and goes on.");
+    vi.unstubAllGlobals();
   });
 
   it("a block already in the window asks main for nothing", async () => {

@@ -144,9 +144,17 @@ export function useInFlightIndicator(opts: {
     }
   }, [sendArmed, pendingUser, status, turnFailed]);
   /** The armed row may appear: the send morph has settled (or there was
-   *  none) and the turn is real — in flight, or already failed. */
+   *  none), the turn is real — in flight, or already failed — and she is not
+   *  mid-line. A talk sent while her line streams (ADR 0085) keeps its row,
+   *  but the row waits for that line to end: shown at once, it held her line
+   *  back (`visibleStreamingText`), so the line vanished for the row's
+   *  minimum and then rose and typed itself again from the first character
+   *  (review 2026-12-09, seen live 2026-12-10). */
   const armedShow =
-    sendArmed && outgoingClone === null && (status !== "idle" || turnFailed);
+    sendArmed &&
+    outgoingClone === null &&
+    streamingText === null &&
+    (status !== "idle" || turnFailed);
   useEffect(() => {
     const showNow = (): void => {
       inFlightShownAtRef.current = Date.now();

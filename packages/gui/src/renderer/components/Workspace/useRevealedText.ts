@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 /** Per-frame ceiling on revealed characters. Chosen so 60fps × this exceeds
  *  the fastest INTENDED sink cadence — steady streaming at ~12 chars/s
@@ -40,17 +40,35 @@ export const EN_MAX_REVEAL_PER_FRAME = 48;
  * speech into whole-word deltas, so the renderer reveals up to
  * EN_MAX_REVEAL_PER_FRAME code points per frame (a normal word pops in one
  * frame) instead of the 1/4-gap letter fill. zh / omitted `lang` is unchanged.
+ *
+ * `startFull`, read on the target's null→value edge only, shows a target that
+ * is already under way at its length so far, and types only what arrives
+ * after: the chat coming back to the live end mid-reply (ADR 0085 amendment
+ * 2026-12-10) finds her reply where it stands instead of typing it again.
  */
 export function useRevealedText(
   target: string | null,
   reduced: boolean,
   lang?: "zh" | "en",
+  startFull = false,
 ): string | null {
   const [len, setLen] = useState(0);
   const targetRef = useRef("");
   targetRef.current = target ?? "";
   const lenRef = useRef(0);
   const rafRef = useRef<number | null>(null);
+  const prevTargetRef = useRef<string | null>(null);
+
+  // Before paint and before the fill below starts its frames, so the seeded
+  // length is the first thing drawn and the fill starts from it.
+  useLayoutEffect(() => {
+    const appeared = prevTargetRef.current === null && target !== null;
+    prevTargetRef.current = target;
+    if (appeared && startFull && target !== null) {
+      lenRef.current = target.length;
+      setLen(target.length);
+    }
+  }, [target, startFull]);
 
   useEffect(() => {
     if (target === null) {

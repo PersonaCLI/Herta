@@ -48,9 +48,10 @@ export function useJumpChip(opts: {
   // Presence-managed chip: the entrance transition arms one frame after
   // mount, and hiding (click, manual scroll-back, re-pin) plays the reverse
   // slide-fade before the unmount (user 2026-07-11 — it used to vanish with
-  // no motion). Unmounts once the CSS's base transition has finished.
+  // no motion). Unmounts once the CSS's exit has finished: it enters at
+  // base and leaves at fast (ADR 0089 amendment 2026-12-10).
   return usePresence(
     away || (!scroll.pinnedState && scroll.newBelow),
-    afterMotion(DUR.base),
+    afterMotion(DUR.fast),
   );
 }

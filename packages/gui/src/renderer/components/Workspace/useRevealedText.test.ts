@@ -89,6 +89,58 @@ describe("useRevealedText burst cap", () => {
   });
 });
 
+describe("useRevealedText — a reply already under way (ADR 0085 amendment 2026-12-10)", () => {
+  type P = { readonly t: string | null; readonly full: boolean };
+
+  it("startFull on the null→value edge shows the text so far at once, then types what arrives after", () => {
+    vi.useFakeTimers();
+    mockAsyncRaf();
+    const so = "她说到一半，".repeat(20);
+    const { result, rerender } = renderHook(
+      (p: P) => useRevealedText(p.t, false, "zh", p.full),
+      { initialProps: { t: null, full: false } as P },
+    );
+    rerender({ t: so, full: true });
+    // No frame has run: the whole text so far is there.
+    expect(result.current).toBe(so);
+    // The flag is for that edge only; what arrives next is typed.
+    rerender({ t: `${so}接着说`, full: false });
+    expect(result.current).toBe(so);
+    act(() => {
+      vi.advanceTimersByTime(16);
+    });
+    expect(result.current).toBe(`${so}接`);
+  });
+
+  it("startFull read mid-stream does not jump an under-way reveal", () => {
+    vi.useFakeTimers();
+    mockAsyncRaf();
+    const { result, rerender } = renderHook(
+      (p: P) => useRevealedText(p.t, false, "zh", p.full),
+      { initialProps: { t: null, full: false } as P },
+    );
+    rerender({ t: "x".repeat(40), full: false });
+    act(() => {
+      vi.advanceTimersByTime(16);
+    });
+    const typed = (result.current ?? "").length;
+    expect(typed).toBeLessThanOrEqual(MAX_REVEAL_PER_FRAME);
+    rerender({ t: "x".repeat(41), full: true });
+    expect((result.current ?? "").length).toBe(typed);
+  });
+
+  it("without startFull a fresh stream types from the first character, as before", () => {
+    vi.useFakeTimers();
+    mockAsyncRaf();
+    const { result, rerender } = renderHook(
+      (p: P) => useRevealedText(p.t, false, "zh", p.full),
+      { initialProps: { t: null, full: false } as P },
+    );
+    rerender({ t: "x".repeat(40), full: false });
+    expect(result.current).toBe("");
+  });
+});
+
 describe("useRevealedText — EN word-stream rule", () => {
   it("reveals a server-paced word delta promptly (whole word in one frame, not letter-by-letter)", () => {
     vi.useFakeTimers();

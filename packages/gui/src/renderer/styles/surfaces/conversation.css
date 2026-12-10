@@ -152,14 +152,17 @@
   opacity: 0;
   transform: translate(-50%, 8px);
   pointer-events: none;
+  /* The exit: one step faster than the entry, easing in (ADR 0089). */
   transition:
-    opacity var(--dur-base) var(--ease-out),
-    transform var(--dur-base) var(--ease-out);
+    opacity var(--dur-fast) var(--ease-in),
+    transform var(--dur-fast) var(--ease-in);
 }
 .jump-to-latest.is-open {
   opacity: 1;
   transform: translate(-50%, 0);
   pointer-events: auto;
+  transition-duration: var(--dur-base);
+  transition-timing-function: var(--ease-out);
 }
 .jump-to-latest__arrow {
   font-size: var(--type-caption);

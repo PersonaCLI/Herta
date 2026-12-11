@@ -21,6 +21,7 @@ import type { PreparedRecap, RecapRuntime } from "./session-recap-runtime.js";
 import * as recapRuntime from "./session-recap-runtime.js";
 import type { ActorStreamingSink } from "./streaming-sink.js";
 import {
+  orphanedUserTurn,
   type StaticPrefixRebuilder,
   V2ActorDriver,
   type V2ActorDriverDeps,
@@ -298,6 +299,113 @@ describe("V2ActorDriver", () => {
       surface: "speech",
       text: "迟到的答复。",
     });
+  });
+
+  it("D2: regenerateLastReply re-runs the message as it was sent — its pictures after it, its @ paths and picked elements on it (review 2026-12-09)", async () => {
+    const provider = mkProvider([
+      [
+        { type: "text-delta", text: "看到了。" },
+        { type: "finish", reason: "stop" },
+      ],
+    ]);
+    const driver = mkDriver(provider);
+    const picture: TerminalRecordBlock = {
+      kind: "system",
+      label: "系统",
+      body: "附件 shot.png · 图片 PNG",
+      digest: {
+        kind: "attachment",
+        name: "shot.png",
+        path: ".herta/attachments/s/shot.png",
+        lines: 0,
+        chars: 0,
+        image: { format: "png", width: 10, height: 10 },
+      },
+    };
+    const user: TerminalRecordBlock = {
+      kind: "user",
+      text: "看看这个",
+      mentions: ["src/a.ts"],
+      picks: [
+        {
+          line: 'localhost:5173/ · button "Go" · <button>Go</button>',
+          element: 'button "Go"',
+          route: "localhost:5173/",
+        },
+      ],
+    };
+    // The record ended on the picture: the reply was lost after it.
+    driver.loadRecord([
+      { kind: "herta", surface: "speech", text: "开场白" },
+      user,
+      picture,
+    ]);
+    const record = await driver.regenerateLastReply(
+      new AbortController().signal,
+    );
+    // The message and its picture stand as they were, once each…
+    expect(record.slice(0, 3)).toEqual([
+      { kind: "herta", surface: "speech", text: "开场白" },
+      user,
+      picture,
+    ]);
+    // …and the reply follows them.
+    expect(record.slice(3)).toEqual([
+      AUTO_THOUGHT_BLOCK,
+      { kind: "herta", surface: "speech", text: "看到了。" },
+    ]);
+  });
+
+  it("orphanedUserTurn: the last message with only its pictures after it", () => {
+    const picture: TerminalRecordBlock = {
+      kind: "system",
+      label: "系统",
+      body: "附件 a.png",
+      digest: {
+        kind: "attachment",
+        name: "a.png",
+        path: ".herta/attachments/s/a.png",
+        lines: 0,
+        chars: 0,
+        image: { format: "png", width: 1, height: 1 },
+      },
+    };
+    const document: TerminalRecordBlock = {
+      kind: "system",
+      label: "系统",
+      body: "附件 a.md",
+      digest: {
+        kind: "attachment",
+        name: "a.md",
+        path: ".herta/attachments/s/a.md",
+        lines: 3,
+        chars: 30,
+      },
+    };
+    const user: TerminalRecordBlock = { kind: "user", text: "在吗" };
+    const reply: TerminalRecordBlock = {
+      kind: "herta",
+      surface: "speech",
+      text: "在。",
+    };
+    expect(orphanedUserTurn([reply, user])).toEqual({
+      index: 1,
+      block: user,
+      pictures: [],
+    });
+    expect(orphanedUserTurn([reply, user, picture, picture])).toEqual({
+      index: 1,
+      block: user,
+      pictures: [picture, picture],
+    });
+    // Answered, or followed by something that is not its picture: a
+    // document is attached between turns, not sent with a message.
+    expect(orphanedUserTurn([user, reply])).toBeNull();
+    expect(orphanedUserTurn([user, document])).toBeNull();
+    expect(orphanedUserTurn([user, picture, reply])).toBeNull();
+    // No message at all.
+    expect(orphanedUserTurn([])).toBeNull();
+    expect(orphanedUserTurn([picture])).toBeNull();
   });
 
   it("particle: forwards onPrimarySpeechStart for runTurn but omits it for regenerate", async () => {

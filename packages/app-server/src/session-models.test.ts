@@ -170,4 +170,24 @@ describe("SessionHost.setModels (ADR 0081)", () => {
     });
     host.dispose();
   });
+
+  it("has the open session work its 继续 offer out again: a run goes on only on its own provider (review 2026-12-09)", () => {
+    const host = createSessionHost(mkConfig());
+    let asked = 0;
+    const slot = host as unknown as { _active: unknown };
+    slot._active = {
+      refreshResumable: async () => {
+        asked += 1;
+      },
+    };
+    host.setModels({ backendModel: "claude-opus-5-5" });
+    expect(asked).toBe(1);
+    // A host with no session open, or a session without an offer, is fine.
+    slot._active = {};
+    host.setModels({ backendModel: "deepseek-flash" });
+    slot._active = null;
+    host.setModels({ backendModel: "deepseek-v4-pro" });
+    expect(asked).toBe(1);
+    host.dispose();
+  });
 });

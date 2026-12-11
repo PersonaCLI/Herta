@@ -232,6 +232,7 @@ export {
 export { buildSupervisorVetoHint } from "./narrative/thought-hint.js";
 export {
   type DriverSessionScope,
+  orphanedUserTurn,
   type StaticPrefixRebuilder,
   V2ActorDriver,
   type V2ActorDriverDeps,

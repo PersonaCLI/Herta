@@ -1131,6 +1131,63 @@ describe("Session — D2 resume regenerate (orphaned reply recovery)", () => {
     await cleanup();
   });
 
+  it("regenerates the reply for a message sent with pictures, and keeps what the message carried (review 2026-12-09)", async () => {
+    const cfg = mkConfig();
+    const picture = {
+      kind: "system" as const,
+      label: "系统" as const,
+      body: "附件 shot.png · 图片 PNG",
+      digest: {
+        kind: "attachment" as const,
+        name: "shot.png",
+        path: ".herta/attachments/s/shot.png",
+        lines: 0,
+        chars: 0,
+        image: { format: "png" as const, width: 4, height: 4 },
+      },
+    };
+    const user = {
+      kind: "user" as const,
+      text: "看看这个",
+      mentions: ["src/a.ts"],
+    };
+    // The reply was lost after the picture block: the record ends on it,
+    // which used to read as answered.
+    const { session, cleanup } = await mkStubSession(cfg, [
+      { kind: "herta", surface: "speech", text: "你来了。" },
+      user,
+      picture,
+    ]);
+    const blocks: Extract<RecordEvent, { kind: "block" }>["block"][] = [];
+    const recordConsumer = (async () => {
+      for await (const ev of session.subscribeRecord()) {
+        if (ev.kind === "block") {
+          blocks.push(ev.block);
+          if (blocks.length >= 2) break;
+        }
+      }
+    })();
+    await session.regenerateLastReplyIfOrphaned();
+    await recordConsumer;
+    // Only the reply streams: the message and its picture are on disk and
+    // on screen already.
+    expect(blocks.map((b) => b.kind)).toEqual(["herta", "herta"]);
+    expect(session.record).toHaveLength(5);
+    expect(session.record[1]).toEqual(user);
+    expect(session.record[2]).toEqual(picture);
+    expect(session.record[4]).toMatchObject({ kind: "herta", text: "你好。" });
+    // Nothing of the message is written again (this stub session's file
+    // holds only what the process itself wrote, not the loaded record).
+    const lines = readFileSync(
+      join(cfg.transcriptDir, `${session.sessionId}.jsonl`),
+      "utf8",
+    )
+      .split("\n")
+      .filter((l) => l.includes('"看看这个"') || l.includes('"shot.png"'));
+    expect(lines).toHaveLength(0);
+    await cleanup();
+  });
+
   it("a Stop during the regenerate records the turn's end, so the next open does not run it again (review 2026-12-09)", async () => {
     const cfg = mkConfig();
     const { session, cleanup } = await mkStubSession(cfg, [

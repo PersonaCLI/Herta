@@ -574,6 +574,11 @@ class SessionHostImpl implements SessionHost {
    *  is the caller's job. */
   setModels(models: Partial<SessionModels>): void {
     this.modelsHolder.current = { ...this.modelsHolder.current, ...models };
+    // A 继续 goes on only on the provider its run began on (ADR 0088 §6):
+    // the open session's offer is worked out again, so a change of 板砖's
+    // model takes the chip away (or brings it back) now, not at the next
+    // turn's end (review 2026-12-09).
+    void this._active?.refreshResumable?.();
   }
 
   models(): SessionModels {

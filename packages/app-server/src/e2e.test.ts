@@ -570,6 +570,98 @@ describe("@herta/app-server — taking the latest turn's edits back (ADR 0074 §
   );
 
   it(
+    "closing waits for an undo in flight, so a delete after it cannot race the undo's writes (review 2026-12-09)",
+    async () => {
+      const cfg = mkConfig();
+      const { session, cleanup } = await mkE2eSession(cfg);
+      try {
+        await runScriptedTurn(session);
+        let landed = false;
+        // Same tick: the undo has passed its guard when the close arrives —
+        // the delete's order (close, then remove the files).
+        const undo = session.undoLastTurnEdits("latest").then((r) => {
+          landed = true;
+          return r;
+        });
+        await session.close();
+        expect(landed).toBe(true);
+        expect(await undo).toMatchObject({ ok: true });
+      } finally {
+        await cleanup();
+      }
+    },
+    SESSION_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "a send while ⟲ runs waits for it, and an undo or an attachment meanwhile is refused: the record is cut first (review 2026-12-09)",
+    async () => {
+      const cfg = mkConfig();
+      const { session, cleanup } = await mkE2eSession(cfg);
+      try {
+        await runScriptedTurn(session);
+        const doc = join(cfg.workspaceRoot, "notes.md");
+        writeFileSync(doc, "# notes\n");
+        // Same tick: the rewind has passed its guard and holds the record.
+        const rewind = session.rewindLastTurn();
+        expect(await session.undoLastTurnEdits("withdrawn")).toEqual({
+          ok: false,
+          reason: "turn_in_progress",
+        });
+        expect(await session.attachFiles([doc])).toEqual({
+          ok: false,
+          reason: "turn_in_progress",
+        });
+        // The script has nothing more to say; the turn may fail — the send
+        // happened all the same.
+        const send = session.submitText("换个说法").catch(() => undefined);
+        expect(await rewind).toMatchObject({ ok: true });
+        await send;
+        const users = session.record.filter((b) => b.kind === "user");
+        expect(users.map((b) => (b as { text: string }).text)).toEqual([
+          "换个说法",
+        ]);
+        // And disk agrees: the withdrawn message is gone, the new one saved.
+        const disk = readFileSync(
+          join(cfg.transcriptDir, `${session.sessionId}.jsonl`),
+          "utf8",
+        );
+        expect(disk).not.toContain("写一行到 a.ts");
+        expect(disk).toContain("换个说法");
+      } finally {
+        await cleanup();
+      }
+    },
+    SESSION_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "a launcher's note while ⟲ runs lands after the cut, saved and shown (review 2026-12-09)",
+    async () => {
+      const cfg = mkConfig();
+      const { session, cleanup } = await mkE2eSession(cfg);
+      try {
+        await runScriptedTurn(session);
+        const rewind = session.rewindLastTurn();
+        session.noteServer({ kind: "stopped", name: "web-dev" });
+        expect(await rewind).toMatchObject({ ok: true });
+        const last = session.record.at(-1);
+        expect(last).toMatchObject({ kind: "system" });
+        expect((last as { body: string }).body).toContain("web-dev");
+        expect(session.record.some((b) => b.kind === "user")).toBe(false);
+        const disk = readFileSync(
+          join(cfg.transcriptDir, `${session.sessionId}.jsonl`),
+          "utf8",
+        );
+        expect(disk).toContain("web-dev");
+      } finally {
+        await cleanup();
+      }
+    },
+    SESSION_TEST_TIMEOUT_MS,
+  );
+
+  it(
     "⟲ keeps the withdrawn turn's edits undoable from its notice, writing no line; the card offer is for the record's own latest turn",
     async () => {
       const cfg = mkConfig();

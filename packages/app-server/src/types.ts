@@ -898,6 +898,10 @@ export interface Session {
   continueInterrupted?(): Promise<ContinueInterruptedResult>;
   /** The offer's changes (see `resumable`). Optional with the above. */
   subscribeResume?(): AsyncIterable<ResumeEvent>;
+  /** Work the offer out again — the host asks when the models change: a
+   *  run continues only on the provider it began on (ADR 0088 §6).
+   *  Optional with the above. */
+  refreshResumable?(): Promise<void>;
   /**
    * Rewind the latest 开拓者 (user) turn: withdraw it and everything below it
    * (Herta reply, 板砖 system blocks, beats, markers) from every record store,

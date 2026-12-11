@@ -312,6 +312,45 @@ export interface V2ActorDriverDeps {
    */
 }
 
+/** A picture the message came with (ADR 0048 §4): its block sits right
+ *  after the user block, inside the turn's span. The screen's test too
+ *  (`group-record.ts`). */
+function isPictureBlock(block: TerminalRecordBlock): block is SystemBlock {
+  return (
+    block.kind === "system" &&
+    block.digest?.kind === "attachment" &&
+    block.digest.image !== undefined
+  );
+}
+
+/**
+ * The message a lost reply belongs to (resume recovery, D2): the record's
+ * last user block, followed by nothing but the pictures sent with it. Null
+ * when anything else follows it — a reply, a note, a document attached
+ * between turns — or there is no user block. A message sent with pictures
+ * used to count as answered: the record ended on its picture block, so its
+ * reply was never regenerated (review 2026-12-09).
+ */
+export function orphanedUserTurn(record: TerminalRecord): {
+  readonly index: number;
+  readonly block: Extract<TerminalRecordBlock, { kind: "user" }>;
+  readonly pictures: readonly SystemBlock[];
+} | null {
+  let i = record.length - 1;
+  while (i >= 0) {
+    const b = record[i];
+    if (b === undefined || !isPictureBlock(b)) break;
+    i -= 1;
+  }
+  const block = record[i];
+  if (block === undefined || block.kind !== "user") return null;
+  return {
+    index: i,
+    block,
+    pictures: record.slice(i + 1).filter(isPictureBlock),
+  };
+}
+
 /**
  * Thin stateful wrapper around `runActorCompletionTurn`. Holds the
  * growing `TerminalRecord` across REPL turns so the CLI can render
@@ -878,44 +917,52 @@ export class V2ActorDriver {
     };
   }
 
-  /**
-   * D2 (resume recovery): regenerate the reply for an ORPHANED trailing user
-   * block — a turn whose reply was lost to a mid-stream app-close, leaving the
-   * user message on disk with no following Herta block. Pops the user block and
-   * re-runs a full turn for its text, so the actor regenerates the reply with
-   * normal compaction / routing / meta-think. No-op (returns the record
-   * unchanged, no model call) when the last block is not a user block — i.e. a
-   * session that ended on a Herta reply, the common case.
-   *
-   * GUI resume path only: it relies on the sink's seeded cursor sitting at the
-   * loaded record length (set by the factory right after `loadRecord`), so the
-   * re-appended user block lands BELOW the cursor — neither re-streamed nor
-   * re-persisted (it is already on disk and already shown via the onReset
-   * snapshot) — while only the regenerated reply, landing AT the cursor, is.
-   * Call once, immediately after the session is pointed at (before any user
-   * turn), so that invariant holds.
-   */
   /** The completion model as it stands now (ADR 0081). */
   private modelNow(): string {
     const m = this.deps.model;
     return typeof m === "function" ? m() : m;
   }
 
+  /**
+   * D2 (resume recovery): regenerate the reply for an ORPHANED trailing user
+   * block — a turn whose reply was lost to a mid-stream app-close, leaving the
+   * user message on disk with no following Herta block (`orphanedUserTurn`:
+   * the pictures sent with it may follow it). Pops the message and its
+   * pictures and re-runs a full turn for them, so the actor regenerates the
+   * reply with normal compaction / routing / meta-think. No-op (returns the
+   * record unchanged, no model call) when there is no such message — i.e. a
+   * session that ended on a Herta reply, the common case.
+   *
+   * GUI resume path only: it relies on the sink's seeded cursor sitting at the
+   * loaded record length (set by the factory right after `loadRecord`), so the
+   * re-appended user block and pictures land BELOW the cursor — neither
+   * re-streamed nor re-persisted (they are already on disk and already shown
+   * via the onReset snapshot) — while only the regenerated reply, landing AT
+   * the cursor, is. Call once, immediately after the session is pointed at
+   * (before any user turn), so that invariant holds.
+   */
   async regenerateLastReply(signal: AbortSignal): Promise<TerminalRecord> {
-    const last = this.record[this.record.length - 1];
-    if (last === undefined || last.kind !== "user") return this.record;
-    this.record = this.record.slice(0, -1);
+    const orphan = orphanedUserTurn(this.record);
+    if (orphan === null) return this.record;
+    const { block } = orphan;
+    this.record = this.record.slice(0, orphan.index);
     // voiceEligible=false: a regenerate (resume-recovery redo) must not re-play
     // the particle interjection or the veto catching-herself line. A 继续 the
     // app died under before its run began is re-run as a 继续 (ADR 0071
-    // §1.4), not handed to Herta as a message saying "continue".
-    return this.runTurn(
-      last.text,
-      signal,
-      false,
-      [],
-      last.resume === true ? { resume: true } : {},
-    );
+    // §1.4), not handed to Herta as a message saying "continue". The message
+    // goes back as it was sent: its pictures after it, its `@` paths and its
+    // picked elements on it — re-run as bare text, Herta read less than the
+    // user sent and this session's record differed from disk until the next
+    // open (review 2026-12-09).
+    return this.runTurn(block.text, signal, false, orphan.pictures, {
+      ...(block.resume === true ? { resume: true as const } : {}),
+      ...(block.mentions !== undefined && block.mentions.length > 0
+        ? { mentions: block.mentions }
+        : {}),
+      ...(block.picks !== undefined && block.picks.length > 0
+        ? { picks: block.picks }
+        : {}),
+    });
   }
 
   /**

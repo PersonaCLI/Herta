@@ -46,6 +46,7 @@ import {
 import {
   type MetaThinkCorpus,
   type OpeningChoice,
+  orphanedUserTurn,
   type PromptLang,
   type ServerNote,
   type StaticHertaPrefix,
@@ -482,6 +483,14 @@ export class SessionImpl implements Session {
    *  before the message, never inside its turn (release review 2026-10-13:
    *  only the undo checked for a turn, not a turn for the undo). */
   private undoSettled: Promise<void> = Promise.resolve();
+  /** A rewind is running. From its first await to its last it holds the
+   *  record — the driver's cut, the undo marks and the sink's cursor move
+   *  in steps — so a send or a 继续 waits for it, and an undo, a note, an
+   *  attachment or a workspace switch refuses as it would mid-turn (review
+   *  2026-12-09). */
+  private rewinding = false;
+  /** Settles when the running rewind has landed. */
+  private rewindSettled: Promise<void> = Promise.resolve();
 
   /** The session title and its topic history — generation after a user
    *  turn, the rewind fence, the sidecar (session-titler.ts). */
@@ -587,7 +596,7 @@ export class SessionImpl implements Session {
       wsHolder: this.wsHolder,
       captionImage: opts.captionImage,
       transcribePdfPictures: opts.transcribePdfPictures,
-      turnInFlight: () => this.currentTurn !== null,
+      turnInFlight: () => this.recordHeld,
       driver: this.driver,
       onAppended: () => {
         this._record = this.driver.getRecord();
@@ -635,8 +644,7 @@ export class SessionImpl implements Session {
   }
 
   private flushProviderNotes(): void {
-    if (this.pendingProviderNotes.length === 0 || this.currentTurn !== null)
-      return;
+    if (this.pendingProviderNotes.length === 0 || this.recordHeld) return;
     for (const body of this.pendingProviderNotes.splice(0)) {
       this.driver.appendSystemBlock(
         sanitizeSystemBlock({ kind: "system", label: "系统", body }),
@@ -682,6 +690,15 @@ export class SessionImpl implements Session {
       : providerOf(this.standDown.modelFor("herta", chosen));
   }
 
+  /** The provider 板砖's next dispatch runs on, as the stand-down leaves
+   *  it — the one a 继续 would be handed to. */
+  private backendProviderNow(): ProviderId {
+    const chosen = this.chosenModels?.().backendModel;
+    return chosen === undefined
+      ? "deepseek"
+      : providerOf(this.standDown.modelFor("banzhuan", chosen));
+  }
+
   noteServer(note: ServerNote): void {
     this.pendingServerNotes.push(note);
     this.flushServerNotes();
@@ -694,7 +711,7 @@ export class SessionImpl implements Session {
   private flushServerNotes(): void {
     if (
       this.pendingServerNotes.length === 0 ||
-      this.currentTurn !== null ||
+      this.recordHeld ||
       this.undoing ||
       this.pendingOpening !== null
     )
@@ -879,6 +896,12 @@ export class SessionImpl implements Session {
     return this.currentTurn !== null;
   }
 
+  /** A turn or a rewind holds the record: a write between turns (a note,
+   *  an attachment, a workspace switch) is refused or held back meanwhile. */
+  private get recordHeld(): boolean {
+    return this.currentTurn !== null || this.rewinding;
+  }
+
   /** Stage pictures in the composer (ADR 0048 §4) — see SessionAttachments. */
   stageImages(
     inputs: readonly {
@@ -961,14 +984,20 @@ export class SessionImpl implements Session {
     // The same contract AND the same workspace: a run continued after a
     // workspace_set would run in the new one with the old one's paths in
     // its closers and journal (review 2026-09-30). A journal that names no
-    // workspace is taken as this one's.
+    // workspace is taken as this one's. And the same provider: the runtime
+    // continues a run only on the API it began on (ADR 0088 §6), so after a
+    // change in Settings or a stand-down a 继续 offered here only recorded
+    // its refusal and cost Herta a turn commenting on it (review
+    // 2026-12-09). A journal that names no provider ran on DeepSeek, as the
+    // runtime reads it.
     return (
       run !== null &&
       run.recordLength !== undefined &&
       run.recordLength <= marker &&
       run.start.contract === this.contract &&
       (run.start.workspaceRoot ?? this.backendWorkspace) ===
-        this.backendWorkspace
+        this.backendWorkspace &&
+      (run.start.provider ?? "deepseek") === this.backendProviderNow()
     );
   }
 
@@ -1075,7 +1104,7 @@ export class SessionImpl implements Session {
    * nothing is written there. Idle-only.
    */
   async undoLastTurnEdits(target: UndoTarget): Promise<UndoTurnEditsResult> {
-    if (this.currentTurn !== null || this.undoing) {
+    if (this.recordHeld || this.undoing) {
       return { ok: false, reason: "turn_in_progress" };
     }
     this.undoing = true;
@@ -1129,11 +1158,14 @@ export class SessionImpl implements Session {
     }
   }
 
-  /** Wait for an undo in flight to land (see `undoSettled`). Callers check
-   *  `undoing` first: with none running, a turn still takes its slot in the
-   *  call's own tick. */
-  private async undoLanded(): Promise<void> {
-    while (this.undoing) await this.undoSettled;
+  /** Wait for an undo or a rewind in flight to land (see `undoSettled`,
+   *  `rewindSettled`; each refuses while the other runs). Callers check
+   *  `undoing || rewinding` first: with neither running, a turn still takes
+   *  its slot in the call's own tick. */
+  private async idleOpsLanded(): Promise<void> {
+    while (this.undoing || this.rewinding) {
+      await (this.undoing ? this.undoSettled : this.rewindSettled);
+    }
   }
 
   /**
@@ -1145,7 +1177,7 @@ export class SessionImpl implements Session {
    */
   async continueInterrupted(): Promise<ContinueInterruptedResult> {
     if (this.deepSeekKey().trim() === "") return { needsKey: true };
-    if (this.undoing) await this.undoLanded();
+    if (this.undoing || this.rewinding) await this.idleOpsLanded();
     if (this.currentTurn !== null) return { unavailable: true };
     // Checked against the journal now, not trusted from the last answer.
     await this.refreshResumable();
@@ -1204,7 +1236,7 @@ export class SessionImpl implements Session {
     // gate, so a duplicate IPC / renderer-reload race could otherwise run two
     // turns concurrently on the single-threaded driver and corrupt the shared
     // record + persist cursor.
-    if (this.undoing) await this.undoLanded();
+    if (this.undoing || this.rewinding) await this.idleOpsLanded();
     if (this.currentTurn !== null) {
       throw new Error("a turn is already in progress");
     }
@@ -1353,11 +1385,13 @@ export class SessionImpl implements Session {
   }
 
   async regenerateLastReplyIfOrphaned(): Promise<void> {
-    const last = this.driver.getRecord().at(-1);
-    if (last === undefined || last.kind !== "user") return;
+    // The last message with nothing after it but the pictures sent with it
+    // (the driver's own test, so the two agree on what is popped).
+    const orphan = orphanedUserTurn(this.driver.getRecord());
+    if (orphan === null) return;
     // Talk during a run is not a message to re-run as a turn (ADR 0085): it
     // fell inside a run whose own ending decides what reopening does.
-    if (last.duringRun === true) return;
+    if (orphan.block.duringRun === true) return;
     // A trailing user block is NOT proof of a crash (audit 2026-07-24, 1.6).
     // An interrupted turn — and a provider-failed one — leaves a byte-identical
     // file: the user block is flushed at the actor loop's head and persisted
@@ -1596,9 +1630,32 @@ export class SessionImpl implements Session {
     // D-Idle-only: never rewind across an in-flight turn (mirrors submitText's
     // single-turn invariant). The button is also hidden client-side while busy,
     // but enforce it here so an IPC race can't truncate mid-stream.
-    if (this.currentTurn !== null || this.undoing) {
+    if (this.recordHeld || this.undoing) {
       return { ok: false, reason: "turn_in_progress" };
     }
+    // Held to the end (see `rewinding`): the guard above was checked once, at
+    // entry, and the awaits below let a send, an undo or a note in between —
+    // an append after the cut but before the cursor's reseed sat in memory,
+    // never saved or shown (review 2026-12-09). The renderer's own lock does
+    // not stop an IPC race or a launcher's note.
+    this.rewinding = true;
+    let landed: () => void = () => {};
+    this.rewindSettled = new Promise((resolve) => {
+      landed = resolve;
+    });
+    try {
+      return await this.rewindHeld();
+    } finally {
+      this.rewinding = false;
+      landed();
+      // What arrived meanwhile lands now, after the cut.
+      this.flushServerNotes();
+      this.flushProviderNotes();
+    }
+  }
+
+  /** `rewindLastTurn`'s work, run while the rewind holds the record. */
+  private async rewindHeld(): Promise<RewindResult> {
     // The composer's suggestion is for the exchange this withdraws. One in
     // flight is stopped here, before the first await: a rewind is allowed
     // exactly while it runs, and it used to land after the cut (review
@@ -1811,7 +1868,7 @@ export class SessionImpl implements Session {
    * so enforce it here rather than trusting the renderer.
    */
   async setWorkspace(workspace: string): Promise<WorkspaceSetResult> {
-    if (this.currentTurn !== null) {
+    if (this.recordHeld) {
       return { ok: false, reason: "turn_in_progress" };
     }
     // Attachments follow the session, not the folder (owner 2026-08-10). The
@@ -1830,7 +1887,7 @@ export class SessionImpl implements Session {
     // in-flight dispatch a half-switched holder. Refuse — and move the files
     // BACK first, because a refusal that leaves them under the new root while
     // the holder stays old would break every citation in the record.
-    if (this.currentTurn !== null) {
+    if (this.recordHeld) {
       await migrateAttachments({
         fromRoot: workspace,
         toRoot: fromRoot,
@@ -1884,7 +1941,7 @@ export class SessionImpl implements Session {
    * Idle-only, same guard and rationale as setWorkspace (finding 13).
    */
   async resetWorkspace(): Promise<WorkspaceSetResult> {
-    if (this.currentTurn !== null) {
+    if (this.recordHeld) {
       return { ok: false, reason: "turn_in_progress" };
     }
     const def = defaultWorkspaceFor(homedir(), this.sessionId);
@@ -1897,7 +1954,7 @@ export class SessionImpl implements Session {
     });
     // Same far-side re-check as setWorkspace (review 2026-08-10) — and the
     // same move-back on refusal, so the citations keep resolving.
-    if (this.currentTurn !== null) {
+    if (this.recordHeld) {
       await migrateAttachments({
         fromRoot: def,
         toRoot: resetFrom,
@@ -2007,6 +2064,12 @@ export class SessionImpl implements Session {
     this.repository.stopRepoTracking();
     // Capture BEFORE interrupt: the turn's finally clears currentTurn.
     const inFlight = this.currentTurn?.settled ?? null;
+    // An undo or a rewind in flight is not a turn, and the wait below missed
+    // it (review 2026-12-09): the delete that follows close() then raced its
+    // writes — the undo's mark recreated the undo directory, its `→ 系统`
+    // line recreated `<id>.jsonl` with no header, its restore wrote files
+    // back into the managed workspace being removed. Captured here too.
+    const idleOp = this.undoing || this.rewinding ? this.idleOpsLanded() : null;
     // Cancel any in-flight turn first. interrupt() is a no-op when
     // currentTurn is null, so this is always safe to call.
     await this.interrupt();
@@ -2023,13 +2086,14 @@ export class SessionImpl implements Session {
     // unlistable zombie that half-undid the delete. Bounded so a
     // pathologically hung turn can never wedge app quit (the before-quit
     // session-flush hold awaits close()).
-    if (inFlight !== null) {
+    if (inFlight !== null || idleOp !== null) {
       let timer: NodeJS.Timeout | undefined;
       const cap = new Promise<void>((resolve) => {
         timer = setTimeout(resolve, CLOSE_SETTLE_CAP_MS);
       });
       try {
-        await Promise.race([inFlight, cap]);
+        // One cap for both: a turn and an undo never run at once.
+        await Promise.race([Promise.all([inFlight, idleOp]), cap]);
       } finally {
         if (timer !== undefined) clearTimeout(timer);
       }

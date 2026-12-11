@@ -23,7 +23,7 @@ import {
   stubCompletionProvider,
 } from "./testing/stub-providers.js";
 import { removeTmpDir } from "./testing/tmp-workspace.js";
-import type { AppServerConfig, ResumeEvent } from "./types.js";
+import type { AppServerConfig, ResumeEvent, SessionModels } from "./types.js";
 
 const tmpDirs: string[] = [];
 afterEach(async () => {
@@ -80,7 +80,12 @@ function capturing(inner: ProviderAdapter): ProviderAdapter & {
  *  the 中断 state), with its journal — or not — beside it. */
 async function stoppedSession(
   cfg: AppServerConfig,
-  journal: { contract: string; workspaceRoot?: string } | null,
+  journal: {
+    contract: string;
+    workspaceRoot?: string;
+    provider?: string;
+  } | null,
+  models?: () => SessionModels,
 ): Promise<SessionImpl> {
   const sessionId = "stopped";
   const persister = V2RecordPersister.forNewSession({
@@ -126,6 +131,9 @@ async function stoppedSession(
           ...(journal.workspaceRoot !== undefined
             ? { workspaceRoot: journal.workspaceRoot }
             : {}),
+          ...(journal.provider !== undefined
+            ? { provider: journal.provider }
+            : {}),
           brief: { taskId: "t" },
           frame: {
             userMessages: [{ text: "跑一下测试" }],
@@ -156,6 +164,7 @@ async function stoppedSession(
     ...(loaded.lastTurnEnd !== undefined
       ? { lastTurnEnd: loaded.lastTurnEnd }
       : {}),
+    ...(models !== undefined ? { models } : {}),
     deps: {
       providerOverrides: {
         actor: stubCompletionProvider([]),
@@ -200,6 +209,49 @@ describe("the 继续 offer (ADR 0071 §1.4)", () => {
       await old.close();
       await other.close();
       await moved.close();
+    }
+  });
+
+  it("is made only while 板砖 is on the provider the run began on, and is worked out again when the models change (review 2026-12-09)", async () => {
+    // The runtime continues a run only on its own API (ADR 0088 §6): offered
+    // after a change, 继续 recorded the refusal and cost Herta a turn.
+    const models: { current: SessionModels } = {
+      current: {
+        actorModel: "deepseek-v4-pro",
+        backendModel: "claude-opus-5-5",
+      },
+    };
+    const onClaude = await stoppedSession(
+      mkConfig(),
+      { contract: "minimal", provider: "anthropic" },
+      () => models.current,
+    );
+    // A journal that names no provider ran on DeepSeek.
+    const unnamed = await stoppedSession(
+      mkConfig(),
+      { contract: "minimal" },
+      () => models.current,
+    );
+    try {
+      expect(onClaude.resumable).toBe(true);
+      expect(unnamed.resumable).toBe(false);
+      const offers: ResumeEvent[] = [];
+      void (async () => {
+        for await (const e of onClaude.subscribeResume()) offers.push(e);
+      })();
+      models.current = { ...models.current, backendModel: "deepseek-v4-pro" };
+      await onClaude.refreshResumable();
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      expect(onClaude.resumable).toBe(false);
+      expect(offers.at(-1)).toEqual({ kind: "offer", resumable: false });
+      expect(await onClaude.continueInterrupted()).toEqual({
+        unavailable: true,
+      });
+      await unnamed.refreshResumable();
+      expect(unnamed.resumable).toBe(true);
+    } finally {
+      await onClaude.close();
+      await unnamed.close();
     }
   });
 });

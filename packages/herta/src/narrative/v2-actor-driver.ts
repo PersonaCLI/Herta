@@ -32,6 +32,7 @@ import {
   trailblazerNotesOf,
 } from "./next-message-prediction.js";
 import type { PromptLang } from "./prompt-lang.js";
+import { validRecapBoundary } from "./session-recap.js";
 import {
   type PreparedRecap,
   prepareTurnRecap,
@@ -773,6 +774,9 @@ export class V2ActorDriver {
         provider: this.deps.provider,
         model,
         ...(chat !== undefined ? { chat } : {}),
+        ...(chat?.windowTokens !== undefined
+          ? { promptWindowTokens: chat.windowTokens }
+          : {}),
         staticPrefix: this.staticPrefix,
         bus: this.deps.bus,
         runtimeFactory: this.deps.runtimeFactory,
@@ -1171,8 +1175,7 @@ export class V2ActorDriver {
       const cached = recap.cacheRead();
       if (
         cached !== null &&
-        (cached.boundaryIndex >= this.record.length ||
-          this.record[cached.boundaryIndex]?.kind !== "user")
+        validRecapBoundary(cached, this.record, recap.lang ?? "zh") === 0
       ) {
         recap.cacheInvalidate?.();
       }
@@ -1225,6 +1228,17 @@ export class V2ActorDriver {
     const next = [...this.record];
     next[index] = block;
     this.record = next;
+    // A block the recap read is gone from it too (review 2026-12-09, ADR
+    // 0033 amendment 2026-12-12): a document taken back behind the recap's
+    // boundary was summarized while it was there, and a roll keeps every
+    // earlier recap whole, so its content stayed in every prompt until a
+    // re-derive, up to six crossings later. The sidecar goes, and the next
+    // turn derives the recap again from the record as it now reads.
+    const recap = this.recap;
+    const cached = recap?.cacheRead() ?? null;
+    if (cached !== null && index < cached.boundaryIndex) {
+      recap?.cacheInvalidate?.();
+    }
     return true;
   }
 

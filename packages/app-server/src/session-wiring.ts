@@ -77,6 +77,7 @@ import {
   type StaticPrefixRebuilder,
   supervisorReferenceFor,
   type V2ActorDriverDeps,
+  validRecapBoundary,
 } from "@herta/herta";
 // The narrow entry, NOT the package root: the root is the whole knowledge
 // package — ingest, voice tooling, the SQLite store and its native addon —
@@ -106,6 +107,7 @@ import {
   claudeEffort as catalogClaudeEffort,
   geminiThinkingLevel as catalogGeminiThinkingLevel,
   gptEffort as catalogGptEffort,
+  estimatedWindowOf,
   type ProviderId,
   providerOf,
   readsImages,
@@ -559,7 +561,10 @@ export function liveActorChat(opts: {
     const want = `${model}|${key}`;
     if (built === undefined || want !== builtFor) {
       const adapter = build({ model, site: opts.site, keys });
-      built = adapter !== undefined ? { provider: adapter, form } : undefined;
+      built =
+        adapter !== undefined
+          ? { provider: adapter, form, windowTokens: estimatedWindowOf(model) }
+          : undefined;
       builtFor = want;
     }
     return built;
@@ -1144,7 +1149,7 @@ export async function createActorStack(
 
   const prefixRecapBoundary =
     initialRecord.length > 0
-      ? cachedRecapBoundary(workspaceRoot, sessionId, initialRecord)
+      ? cachedRecapBoundary(workspaceRoot, sessionId, initialRecord, lang)
       : 0;
   const staticPrefix: StaticHertaPrefix =
     overrides.staticPrefix ??
@@ -1245,7 +1250,9 @@ export async function createActorStack(
     record: TerminalRecord,
   ): Promise<DriverSessionScope> => {
     const boundary =
-      record.length > 0 ? cachedRecapBoundary(workspaceRoot, sid, record) : 0;
+      record.length > 0
+        ? cachedRecapBoundary(workspaceRoot, sid, record, lang)
+        : 0;
     const rebuild = rebuilderFor(sid);
     return {
       staticPrefix:
@@ -1282,8 +1289,9 @@ export async function createActorStack(
 
 /**
  * The recap boundary a session's prompt starts from: the cached sidecar
- * boundary, validated the way the recap runtime validates it — it must index
- * a user block inside this record, else the runtime treats the session as
+ * boundary, validated by the recap runtime's own predicate
+ * (`validRecapBoundary`: a turn's user block inside this record, in a recap
+ * of the session's language), else the runtime treats the session as
  * uncompacted and so must everything that follows the runtime's view (the
  * own-dream filter, and the open session's dreamable span, ADR 0069 §2).
  * 0 = no recap engaged: the whole record is verbatim.
@@ -1292,11 +1300,13 @@ export function cachedRecapBoundary(
   workspaceRoot: string,
   sessionId: string,
   record: TerminalRecord,
+  lang: PromptLang,
 ): number {
-  const cached = readRecapCache(workspaceRoot, sessionId)?.boundaryIndex ?? 0;
-  return cached > 0 && cached < record.length && record[cached]?.kind === "user"
-    ? cached
-    : 0;
+  return validRecapBoundary(
+    readRecapCache(workspaceRoot, sessionId),
+    record,
+    lang,
+  );
 }
 
 /**
@@ -1320,7 +1330,12 @@ export function ownDreamExclusions(opts: {
   try {
     const recapBoundaryIndex =
       opts.recapBoundaryIndex ??
-      cachedRecapBoundary(opts.workspaceRoot, opts.sessionId, opts.record);
+      cachedRecapBoundary(
+        opts.workspaceRoot,
+        opts.sessionId,
+        opts.record,
+        opts.lang,
+      );
     const excluded = selectPromptExclusions({
       manifest: readManifest(dreamDirFor(opts.workspaceRoot, opts.lang)),
       sessionId: opts.sessionId,

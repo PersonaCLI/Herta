@@ -49,7 +49,7 @@ export interface BuildRecapRuntimeOpts {
  * session; the live recap lab caught it (2026-07-17). `enabled` defaults
  * to `false` for direct/test callers, but BOTH app bootstraps pass
  * `enabled: true` — automatic compaction is live, engaging at the
- * chat-first working-set threshold (~200K estimated tokens, ADR 0009
+ * chat-first working-set threshold (~300K estimated tokens, ADR 0009
  * amendment 2026-07-17). The manual `/compact` path (CLI only — the GUI
  * deliberately has no manual trigger; compaction is invisible
  * infrastructure there) bypasses `enabled` either way.

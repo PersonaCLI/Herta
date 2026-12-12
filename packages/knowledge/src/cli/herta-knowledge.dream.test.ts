@@ -270,7 +270,7 @@ describe("dream --model: the pass on GPT or Gemini (ADR 0088 amendment items 23,
       return { ...empty, aborted: "dream: LLM call failed: declined" };
     });
     const code = await runKnowledgeCli(
-      ["dream", "--workspace", ws, "--model", "gpt-6.2-astra"],
+      ["dream", "--workspace", ws, "--model", "gpt-6.3-astra"],
       { cwd: ws, log: () => {}, err: (l) => errs.push(l) },
       {
         runDreamPass: dreamPassSpy,
@@ -285,7 +285,7 @@ describe("dream --model: the pass on GPT or Gemini (ADR 0088 amendment items 23,
 
   it("the cost cap prices the model the pass runs on (item 29)", () => {
     const pro = planDreamRun({ episodeCount: 10, model: "deepseek-v4-pro" });
-    const astra = planDreamRun({ episodeCount: 10, model: "gpt-6.2-astra" });
+    const astra = planDreamRun({ episodeCount: 10, model: "gpt-6.3-astra" });
     const hydrogen = planDreamRun({
       episodeCount: 10,
       model: "gemini-4-hydrogen",
@@ -295,7 +295,7 @@ describe("dream --model: the pass on GPT or Gemini (ADR 0088 amendment items 23,
     expect(
       planDreamRun({
         episodeCount: 10,
-        model: "gpt-6.2-astra",
+        model: "gpt-6.3-astra",
         budgetCapUsd: 1,
       }).withinBudget,
     ).toBe(false);

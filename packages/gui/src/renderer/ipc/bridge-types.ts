@@ -253,9 +253,9 @@ export interface ModelCatalog {
    *  Sonnet included. Absent on a bridge from before it had a choice. */
   readonly prediction?: readonly ModelOption[];
   readonly banzhuan: readonly ModelOption[];
-  /** The dream pass (ADR 0088 amendment item 23): DeepSeek Pro, GPT-6.2
-   *  Astra and Sol, Gemini 4 Carbon, Neon and Hydrogen. Absent on a bridge
-   *  from before it had a choice. */
+  /** The dream pass (ADR 0088 amendment item 23): DeepSeek Pro, GPT-6.3
+   *  Astra, GPT-6.2 Sol, Gemini 4 Carbon, Neon and Hydrogen. Absent on a
+   *  bridge from before it had a choice. */
   readonly dream?: readonly ModelOption[];
   /** DeepSeek always; another provider once its key is stored. */
   readonly keyed: readonly ProviderId[];

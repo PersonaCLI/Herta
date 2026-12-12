@@ -78,6 +78,10 @@ function groups(n: number, payloadChars: number): Message[] {
 }
 
 describe("fitMessagesToBudget", () => {
+  it("板砖's working set is 300K estimated tokens a call (owner 2026-12-12)", () => {
+    expect(DEFAULT_BACKEND_PROMPT_BUDGET.budgetTokens).toBe(300_000);
+  });
+
   it("passes an under-budget frame through untouched", () => {
     const messages = groups(3, 100);
     const fit = fitMessagesToBudget({

@@ -151,6 +151,29 @@ describe("ownDreamExclusions", () => {
     expect(excluded).toEqual(new Set(["### 废案_07：x.txt"]));
   });
 
+  it("treats a recap written in the other language as no recap, as the runtime does (review 2026-12-09)", () => {
+    const [ep1] = episodeHashes();
+    writeDreamManifest(workspaceRoot, [
+      { file: "### 废案_07：x.txt", sourceEpisodes: [ep1 ?? ""] },
+    ]);
+    // Boundary 2 indexes a user block, but the recap is English and the
+    // session Chinese: the turn discards it, so the open must too.
+    writeRecapCache(workspaceRoot, SESSION_ID, {
+      boundaryIndex: 2,
+      recapText: "recap",
+      lang: "en",
+      advancesSinceRederive: 0,
+    });
+    const excluded = ownDreamExclusions({
+      workspaceRoot,
+      sessionId: SESSION_ID,
+      record: RECORD,
+      dream: undefined,
+      lang: "zh",
+    });
+    expect(excluded).toEqual(new Set(["### 废案_07：x.txt"]));
+  });
+
   it("returns undefined when nothing matches (other-session dream) or no manifest exists", () => {
     // No .herta/dream at all.
     expect(

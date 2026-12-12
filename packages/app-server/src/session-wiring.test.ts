@@ -349,6 +349,17 @@ describe("liveActorChat — Herta's chat model, per model and key (ADR 0088 §11
     ]);
   });
 
+  it("carries each model's window in estimated tokens (ADR 0088 amendment 2026-12-12)", () => {
+    const chat = liveActorChat({
+      site: "actor",
+      providerKeys: () => ({ openai: "k-o", gemini: "k-g", anthropic: "k-a" }),
+      build: () => new FakeProvider({ turns: [] }),
+    });
+    expect(chat("claude-opus-5-5")?.windowTokens).toBe(606_060);
+    expect(chat("gpt-6.3-astra")?.windowTokens).toBe(737_600);
+    expect(chat("gemini-4-neon")?.windowTokens).toBe(953_250);
+  });
+
   it("keeps the provider while nothing changes, and builds again for a new key", () => {
     const keys: { openai?: string } = { openai: "k-1" };
     let n = 0;

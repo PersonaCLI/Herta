@@ -239,7 +239,7 @@ describe("ModelSettings — Settings → 模型 (ADR 0088 §21): one row a role,
       "DeepSeek Flash",
       "Claude Fable 5.2",
       "Claude Opus 5.5",
-      "GPT-6.2 Astra",
+      "GPT-6.3 Astra",
       "GPT-6.2 Sol",
       "GPT-6.1 Terra",
       "Gemini 4 Carbon",
@@ -274,7 +274,7 @@ describe("ModelSettings — Settings → 模型 (ADR 0088 §21): one row a role,
     ).toBeNull();
     expect(everyModel("Dream")).toEqual([
       "DeepSeek Pro",
-      "GPT-6.2 Astra",
+      "GPT-6.3 Astra",
       "GPT-6.2 Sol",
       "Gemini 4 Carbon",
       "Gemini 4 Neon",
@@ -305,7 +305,7 @@ describe("ModelSettings — Settings → 模型 (ADR 0088 §21): one row a role,
     fireEvent.click(within(gpt).getByRole("menuitem", { name: "Other…" }));
     const form = screen.getByRole("form", { name: "GPT models" });
     expect(form.querySelector(".model-menu__prefix")?.textContent).toBe("gpt-");
-    expect(within(form).getByText(/e\.g\. gpt-6\.2-astra/)).toBeTruthy();
+    expect(within(form).getByText(/e\.g\. gpt-6.3-astra/)).toBeTruthy();
     const field = within(form).getByLabelText("GPT model name");
     const check = within(form).getByRole("button", { name: "Check" });
     expect((check as HTMLButtonElement).disabled).toBe(true);

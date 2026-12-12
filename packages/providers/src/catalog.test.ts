@@ -7,12 +7,14 @@ import {
   DEFAULT_DREAM_MODEL,
   DEFAULT_HERTA_MODEL,
   DEFAULT_PREDICTION_MODEL,
+  estimatedWindowOf,
   geminiThinkingLevel,
   listedModel,
   MODEL_CATALOG,
   MODEL_PREFIX,
   modelsFor,
   normalizeModel,
+  PROVIDER_WINDOWS,
   PROVIDERS,
   providerOf,
   readsImages,
@@ -62,10 +64,10 @@ describe("the model catalog (ADR 0088 §3)", () => {
     ]);
   });
 
-  it("the dream pass: DeepSeek Pro, GPT-6.2 Astra and Sol, Gemini's three; no Claude, Flash or Terra (ADR 0088 amendment)", () => {
+  it("the dream pass: DeepSeek Pro, GPT-6.3 Astra and GPT-6.2 Sol, Gemini's three; no Claude, Flash or Terra (ADR 0088 amendment)", () => {
     expect(modelsFor("dream").map((m) => m.id)).toEqual([
       "deepseek-v4-pro",
-      "gpt-6.2-astra",
+      "gpt-6.3-astra",
       "gpt-6.2-sol",
       "gemini-4-carbon",
       "gemini-4-neon",
@@ -92,6 +94,8 @@ describe("the model catalog (ADR 0088 §3)", () => {
       "deepseek-flash",
     );
     expect(normalizeModel("gpt-6.1-sol", "banzhuan")).toBe("gpt-6.2-sol");
+    expect(normalizeModel("gpt-6.2-astra", "dream")).toBe("gpt-6.3-astra");
+    expect(normalizeModel("gpt-6-astra", "herta")).toBe("gpt-6.3-astra");
     expect(normalizeModel("claude-sonnet-5-5", "herta")).toBeUndefined();
     expect(normalizeModel("claude-sonnet-5", "prediction")).toBe(
       "claude-sonnet-5-5",
@@ -256,6 +260,22 @@ describe("a model the table does not list yet (ADR 0088 amendment 2026-12-04)", 
     expect(typedModels("gpt-7")).toEqual([]);
     expect(listedModel("gpt-6.1-sol")).toBe("gpt-6.2-sol");
     expect(listedModel("gpt-6.3-sol")).toBeUndefined();
+  });
+
+  it("holds each provider to its own window, in estimated tokens (amendment 2026-12-12)", () => {
+    expect(estimatedWindowOf("deepseek-v4-pro")).toBe(1_000_000);
+    expect(estimatedWindowOf("claude-opus-5-5")).toBe(606_060);
+    expect(estimatedWindowOf("claude-sonnet-5-5")).toBe(606_060);
+    expect(estimatedWindowOf("gpt-6.3-astra")).toBe(737_600);
+    expect(estimatedWindowOf("gpt-6.1-terra")).toBe(737_600);
+    expect(estimatedWindowOf("gemini-4-carbon")).toBe(953_250);
+    // A name typed under 其他… takes its provider's.
+    expect(estimatedWindowOf("claude-opus-6")).toBe(606_060);
+    expect(estimatedWindowOf("gpt-6.4-astra")).toBe(737_600);
+    // Every one holds the compaction mark and 板砖's working set (300K).
+    for (const p of Object.values(PROVIDER_WINDOWS)) {
+      expect(p.inputTokens / p.perEstimatedToken).toBeGreaterThan(300_000);
+    }
   });
 
   it("is named as the table names its rows", () => {

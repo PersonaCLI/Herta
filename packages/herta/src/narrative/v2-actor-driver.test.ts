@@ -13,6 +13,7 @@ import {
   type V2RecordPersister,
 } from "@herta/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { loadChatHints } from "./actor-chat.js";
 import type { StaticHertaPrefix } from "./actor-prompt.js";
 import * as actorTurn from "./actor-turn.js";
 import * as intentRouter from "./intent-router.js";
@@ -2421,6 +2422,62 @@ describe("V2ActorDriver — recap dependency", () => {
     expect(invalidate).not.toHaveBeenCalled();
   });
 
+  it("rewind drops a recap whose boundary the cut leaves on a steer (one predicate, review 2026-12-09)", () => {
+    const invalidate = vi.fn();
+    const driver = mkRecapDriver({
+      ...mkRecapRuntime(),
+      cacheRead: () => ({
+        boundaryIndex: 2,
+        recapText: "回忆",
+        lang: "zh",
+        advancesSinceRederive: 0,
+      }),
+      cacheInvalidate: invalidate,
+    });
+    driver.loadRecord([
+      { kind: "user", text: "u1" },
+      { kind: "herta", surface: "speech", text: "h1" },
+      { kind: "user", text: "先别动", steer: true },
+      { kind: "herta", surface: "speech", text: "好" },
+      { kind: "user", text: "u3" },
+      { kind: "herta", surface: "speech", text: "h3" },
+    ]);
+    expect(driver.rewindLastUserTurn()).not.toBeNull();
+    expect(invalidate).toHaveBeenCalledTimes(1);
+  });
+
+  it("a block replaced behind the recap's boundary drops the recap; one after it keeps it (review 2026-12-09)", () => {
+    const invalidate = vi.fn();
+    const driver = mkRecapDriver({
+      ...mkRecapRuntime(),
+      cacheRead: () => ({
+        boundaryIndex: 2,
+        recapText: "回忆里有 a.md 的内容",
+        lang: "zh",
+        advancesSinceRederive: 0,
+      }),
+      cacheInvalidate: invalidate,
+    });
+    driver.loadRecord([
+      { kind: "user", text: "u1" },
+      { kind: "system", label: "系统", body: "附件 a.md" },
+      { kind: "user", text: "u2" },
+      { kind: "system", label: "系统", body: "附件 b.md" },
+    ]);
+    driver.replaceBlockAt(3, {
+      kind: "system",
+      label: "系统",
+      body: "附件 b.md · 已移除",
+    });
+    expect(invalidate).not.toHaveBeenCalled();
+    driver.replaceBlockAt(1, {
+      kind: "system",
+      label: "系统",
+      body: "附件 a.md · 已移除",
+    });
+    expect(invalidate).toHaveBeenCalledTimes(1);
+  });
+
   it("calls prepareTurnRecap with rt undefined when no recap runtime is configured", async () => {
     const recapSpy = vi.spyOn(recapRuntime, "prepareTurnRecap");
     const seen: Array<PreparedRecap | undefined> = [];
@@ -2810,5 +2867,41 @@ describe("V2ActorDriver.predictNextUserMessage — not after the opening (owner 
       await driver.predictNextUserMessage(new AbortController().signal),
     ).toBeNull();
     expect(calls).toBe(0);
+  });
+});
+
+describe("V2ActorDriver — a chat model's own window (ADR 0088 amendment 2026-12-12)", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("a turn on a chat model is held to that model's window; a completion turn to DeepSeek's", async () => {
+    const seen: Array<number | undefined> = [];
+    vi.spyOn(actorTurn, "runActorCompletionTurn").mockImplementation(
+      async (state, _userText, deps) => {
+        seen.push(deps.promptWindowTokens);
+        return { record: state.record };
+      },
+    );
+    const chat = {} as unknown as ProviderAdapter;
+    let model = "claude-opus-5-5";
+    const driver = new V2ActorDriver({
+      provider: mkProvider([]),
+      model: () => model,
+      chat: (m) =>
+        m.startsWith("claude-")
+          ? { provider: chat, form: "speech-only", windowTokens: 606_060 }
+          : undefined,
+      chatHints: loadChatHints("zh"),
+      staticPrefix: { bio: "[prefix]", env: "", fewShots: [] },
+      bus: new InMemoryEventBus<AgentEvent>(),
+      runtimeFactory: () => ({}) as unknown as CodingAgentRuntime,
+      routerProvider: mkNoopRouter(),
+      metaThinkCorpus: mkEmptyCorpusForHelper(),
+    });
+    await driver.runTurn("在吗", new AbortController().signal);
+    model = "deepseek-v4-pro";
+    await driver.runTurn("在吗", new AbortController().signal);
+    expect(seen).toEqual([606_060, undefined]);
   });
 });

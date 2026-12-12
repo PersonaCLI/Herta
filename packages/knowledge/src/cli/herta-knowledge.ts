@@ -168,7 +168,7 @@ Options:
   --budget-cap-usd <N>        Abort if estimated cost exceeds N USD
   --dry-run                   Print estimate only; make no API calls
   --model <name>              The dream pass's model: deepseek-v4-pro (default),
-                              gpt-6.2-sol, gpt-6.2-astra, gemini-4-hydrogen,
+                              gpt-6.2-sol, gpt-6.3-astra, gemini-4-hydrogen,
                               gemini-4-neon or gemini-4-carbon. GPT reads its key
                               from HERTA_OPENAI_API_KEY, Gemini from
                               HERTA_GEMINI_API_KEY. A refusal stops the pass.
@@ -1345,7 +1345,7 @@ async function runDreamSubcommand(
       const named = normalizeModel(next, "dream");
       if (named === undefined) {
         io.err(
-          `dream: --model takes deepseek-v4-pro, gpt-6.2-sol, gpt-6.2-astra, gemini-4-hydrogen, gemini-4-neon or gemini-4-carbon; got: ${next}`,
+          `dream: --model takes deepseek-v4-pro, gpt-6.2-sol, gpt-6.3-astra, gemini-4-hydrogen, gemini-4-neon or gemini-4-carbon; got: ${next}`,
         );
         return 2;
       }

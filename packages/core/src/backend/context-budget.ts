@@ -45,8 +45,12 @@ export interface BackendPromptBudget {
  */
 export const DEFAULT_TRIM_BOUNDARY_STEP = 8;
 
+/** 300K estimated tokens a call (200K until the owner raised it with
+ *  Herta's compaction mark, 2026-12-12; ADR 0025 amendment). On Claude
+ *  that is about 490K of its own tokens in Chinese, still inside every
+ *  provider's window (the catalog's `PROVIDER_WINDOWS`). */
 export const DEFAULT_BACKEND_PROMPT_BUDGET: BackendPromptBudget = {
-  budgetTokens: 200_000,
+  budgetTokens: 300_000,
   keepRecentToolPayloads: 8,
   boundaryStep: DEFAULT_TRIM_BOUNDARY_STEP,
 };

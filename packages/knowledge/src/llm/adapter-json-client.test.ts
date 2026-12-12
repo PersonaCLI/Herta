@@ -79,7 +79,7 @@ describe("the dream pass on GPT or Gemini (ADR 0088 amendment items 24, 27, 28)"
     const refusal = Object.assign(new Error("declined"), { code: "refusal" });
     const a = adapter(refusal);
     const client = new AdapterJsonClient({
-      model: "gpt-6.2-astra",
+      model: "gpt-6.3-astra",
       keys: {},
       adapterFor: () => a,
     });

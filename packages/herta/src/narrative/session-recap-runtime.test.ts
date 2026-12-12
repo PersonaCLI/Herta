@@ -1012,3 +1012,24 @@ describe("makeRecapSummarize", () => {
     expect(f.messages[0]?.text).toBe("USR");
   });
 });
+
+describe("her thoughts never reach the summarizer (review 2026-12-09)", () => {
+  it("the aged span goes to it as her prompt had it: speech, no （我 想）", async () => {
+    const rec: TerminalRecordBlock[] = [];
+    for (let k = 0; k < 6; k++) {
+      rec.push({ kind: "user", text: `问题${k}${"啊".repeat(8)}` });
+      rec.push({
+        kind: "herta",
+        surface: "thought",
+        text: `打算先骗他说修好了${k}`,
+      });
+      rec.push({ kind: "herta", surface: "speech", text: `回答${k}` });
+    }
+    const { rt, summarize } = makeRT();
+    const res = await prepareTurnRecap(rec, PREFIX, rt, false, SIGNAL);
+    expect(res.recapBoundaryIndex).toBeGreaterThan(0);
+    const user = summarize.mock.calls[0]?.[0].user ?? "";
+    expect(user).toContain("回答0");
+    expect(user).not.toContain("打算先骗他");
+  });
+});

@@ -164,6 +164,7 @@ export {
   type CompactionConfig,
   DEFAULT_COMPACTION_CONFIG,
   type RecapCache,
+  validRecapBoundary,
 } from "./narrative/session-recap.js";
 export {
   makeRecapSummarize,

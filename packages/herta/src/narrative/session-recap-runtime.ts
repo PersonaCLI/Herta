@@ -18,11 +18,13 @@ import {
   compactThreshold,
   decideRecap,
   estimatePromptTokens,
+  isThoughtBlock,
   type RecapAction,
   type RecapCache,
   recordSpanTokens,
   selectBoundary,
   tailWithinTokenBudget,
+  validRecapBoundary,
 } from "./session-recap.js";
 
 /**
@@ -262,31 +264,17 @@ export async function prepareTurnRecap(
     // verbatim window — dropping even the fresh user message from the prompt —
     // or split an exchange mid-turn. Discarding costs one re-derive call.
     const rawCache = rt.cacheRead();
-    // Discard predicate kept IDENTICAL to the two other consumers of a
-    // persisted boundary — cli/src/app/main.ts and app-server/src/session.ts
-    // (and prompt-exclusions' reopen filter): a valid boundary is 0 < i <
-    // record.length indexing a 开拓者 (user) block. The `<= 0` lower bound
-    // was previously only implicit here (masked by the `stickyBoundary <= 0`
-    // check below); making it explicit removes an unproven cross-module
-    // coupling the recap-boundary fuzz now asserts (2026-07-09). 0 is
-    // selectBoundary's "no compaction" sentinel, never a real cached boundary.
-    // A lang-mismatched cache (zh recap resumed into an en session or vice
-    // versa) is discarded like a stale boundary: replaying wrong-language
-    // "memory" into every prompt costs more than the one re-derive.
-    const atBoundary =
-      rawCache === null ? undefined : record[rawCache.boundaryIndex];
-    const boundaryValid =
-      rawCache !== null &&
-      rawCache.lang === lang &&
-      rawCache.boundaryIndex > 0 &&
-      rawCache.boundaryIndex < record.length &&
-      atBoundary?.kind === "user" &&
-      atBoundary.duringRun !== true &&
-      atBoundary.steer !== true;
-    // Text distrust is symmetric with the boundary distrust above — see
+    // One predicate with every other reader of a persisted boundary
+    // (`validRecapBoundary`: the open's prefix, the own-dream filter, the
+    // open session's dreamable span, rewind). 0 is selectBoundary's "no
+    // compaction" sentinel, never a real cached boundary. A lang-mismatched
+    // cache (zh recap resumed into an en session or vice versa) is discarded
+    // like a stale boundary: replaying wrong-language "memory" into every
+    // prompt costs more than the one re-derive.
+    // Text distrust is symmetric with the boundary distrust — see
     // distrustCachedRecapText.
     const cache =
-      boundaryValid && rawCache !== null
+      rawCache !== null && validRecapBoundary(rawCache, record, lang) > 0
         ? distrustCachedRecapText(rawCache, cfg)
         : null;
     const stickyBoundary = cache?.boundaryIndex ?? 0;
@@ -432,10 +420,13 @@ export async function prepareTurnRecap(
     }
 
     const isRederive = action.kind === "rederive";
-    const agedBlocks =
+    // Her thoughts stay out (`isThoughtBlock`): a discarded plan read by
+    // the summarizer as fact would land in the recap for good.
+    const agedBlocks = (
       action.kind === "rederive"
         ? record.slice(0, action.upTo)
-        : record.slice(action.agedFrom, action.agedTo);
+        : record.slice(action.agedFrom, action.agedTo)
+    ).filter((b) => !isThoughtBlock(b));
     // Deterministic input bound: however the action was chosen, the raw-turns
     // payload never exceeds the summarizer budget — keep the newest tail and
     // note the elision (reachable on a first engage over an already-huge

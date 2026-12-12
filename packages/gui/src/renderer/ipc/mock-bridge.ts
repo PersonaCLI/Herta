@@ -92,9 +92,9 @@ const MOCK_HERTA: readonly ModelOption[] = [
     preferred: true,
   },
   {
-    id: "gpt-6.2-astra",
+    id: "gpt-6.3-astra",
     provider: "openai",
-    label: "GPT-6.2 Astra",
+    label: "GPT-6.3 Astra",
     preferred: false,
   },
   {
@@ -161,7 +161,7 @@ export const MOCK_CATALOG: Omit<ModelCatalog, "keyed"> = {
   dream: MOCK_HERTA.filter(
     (m) =>
       m.id === "deepseek-v4-pro" ||
-      m.id === "gpt-6.2-astra" ||
+      m.id === "gpt-6.3-astra" ||
       m.id === "gpt-6.2-sol" ||
       m.provider === "gemini",
   ),
@@ -197,9 +197,9 @@ export const MOCK_CATALOG: Omit<ModelCatalog, "keyed"> = {
       preferred: false,
     },
     {
-      id: "gpt-6.2-astra",
+      id: "gpt-6.3-astra",
       provider: "openai",
-      label: "GPT-6.2 Astra",
+      label: "GPT-6.3 Astra",
       preferred: false,
     },
     {

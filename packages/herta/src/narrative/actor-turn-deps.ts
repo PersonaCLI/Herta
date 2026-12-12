@@ -188,8 +188,9 @@ export interface ActorTurnDeps {
    * prompt larger than the model's window (`prompt-size.ts`).
    */
   readonly onCompletionPrompt?: (prompt: string) => void;
-  /** The most a completion prompt may estimate to. Absent, the model's own
-   *  window (`ACTOR_WINDOW_TOKENS`); a test sets a small one. Not the
+  /** The most a completion prompt may estimate to: the chat model's own
+   *  window when the turn is on one (`ActorChat.windowTokens`), else
+   *  DeepSeek's (`ACTOR_WINDOW_TOKENS`); a test sets a small one. Not the
    *  recap's `contextWindowTokens`: that one is a knob for when to compact. */
   readonly promptWindowTokens?: number;
   /**

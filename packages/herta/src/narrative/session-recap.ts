@@ -44,29 +44,31 @@ export interface CompactionConfig {
 // 1M-token window (retuned 2026-07-17; the original window-derived budgets
 // engaged at ~800K, which in practice meant compaction never ran — and a
 // prompt that large is a cost/latency/attention problem long before it is
-// an overflow problem). Sizing rationale: engage at ~200K estimated tokens
-// (window × 0.2 — bufferFraction is the fraction of the window kept FREE),
-// keep ~60K of recent conversation verbatim (the tail is *why* the
-// in-voice recap can be loose), and fold the older span into a ~6K-char
-// recap. The recent window (target AND cap) MUST stay well below the
-// compact threshold, with room for the static prefix + recap on top, or
-// compaction can't bring the prompt back under budget and would re-roll
-// every turn.
+// an overflow problem). Sizing rationale: engage at ~300K estimated tokens
+// (window × 0.3 — bufferFraction is the fraction of the window kept FREE;
+// 200K until the owner raised it, 2026-12-12), keep ~90K of recent
+// conversation verbatim (the tail is *why* the in-voice recap can be
+// loose), and fold the older span into a ~6K-char recap. The recent
+// window (target AND cap) MUST stay well below the compact threshold, with
+// room for the static prefix + recap on top, or compaction can't bring the
+// prompt back under budget and would re-roll every turn.
 //
 // These are ESTIMATED tokens, and since 2026-09-21 the estimate is
 // calibrated for Chinese (a Han ideograph 0.65 token, measured against the
 // API — ADR 0068 §9). Until then a zh session's estimate ran ~1.35× the
 // real count, so "200K" engaged near 130–150K real tokens and the 60K tail
-// kept ~40K. The numbers below did not change; what they MEAN did: in a
-// Chinese session they are now within a few percent of real tokens, as
-// they always were in an English one.
+// kept ~40K. The numbers did not change then; what they MEAN did: in a
+// Chinese session they are within a few percent of DeepSeek's real count,
+// as they always were in an English one. Other providers count the same
+// text higher (the catalog's `PROVIDER_WINDOWS`): on Claude, 300K
+// estimated is about 490K of its tokens in Chinese.
 export const DEFAULT_COMPACTION_CONFIG: CompactionConfig = {
   enabled: true,
   contextWindowTokens: 1_000_000,
-  bufferFraction: 0.8, // engage at ~200K tokens (80% of the window kept free)
-  recentWindowTokens: 60_000, // ~60K recent kept verbatim
+  bufferFraction: 0.7, // engage at ~300K tokens (70% of the window kept free)
+  recentWindowTokens: 90_000, // ~90K recent kept verbatim
   minRecentTurns: 4,
-  maxRecentWindowTokens: 100_000, // hard cap on the verbatim tail
+  maxRecentWindowTokens: 150_000, // hard cap on the verbatim tail
   maxRecapChars: 6_000, // recap of the summarized older span
   maxBioChars: 1_000, // HertaBio head excerpt (序 + the self-intro line) as a voice anchor
   rederiveEveryNAdvances: 6,
@@ -84,15 +86,29 @@ export function compactThreshold(cfg: CompactionConfig): number {
 // recap-side importer keeps working unchanged.
 export { estimatePromptTokens };
 
+/**
+ * A （我 想） block: her scratchpad for the turn it was written in. The
+ * recap is decided at a turn's start, when every block is a prior turn's,
+ * and no prior turn's thought reaches her prompt (`recordForPrompt`) — so
+ * none is counted in a span here, and none reaches the summarizer (spec
+ * 2026-06-19 §3: the thought filter comes before the boundary split and the
+ * recap; review 2026-12-09, where every thought of a session did, read as
+ * fact, and counted as much as speech in the verbatim tail).
+ */
+export function isThoughtBlock(b: TerminalRecordBlock): boolean {
+  return b.kind === "herta" && b.surface === "thought";
+}
+
 function blockText(b: TerminalRecordBlock): string {
   if (b.kind === "user") return b.text;
-  if (b.kind === "herta") return b.text;
+  if (b.kind === "herta") return isThoughtBlock(b) ? "" : b.text;
   return b.body + (b.evidenceDetail ?? "");
 }
 
-/** Estimated tokens of the raw blocks in `[start, end)`. Raw text (no
- *  thought-filter / diff-compression), so it slightly over-counts vs the
- *  prompt view — the conservative direction for every consumer. */
+/** Estimated tokens of the blocks in `[start, end)` as her prompt has them,
+ *  less what the prompt compresses: thoughts count nothing (`isThoughtBlock`),
+ *  diffs count in full, so it slightly over-counts vs the prompt view — the
+ *  conservative direction for every consumer. */
 export function recordSpanTokens(
   record: TerminalRecord,
   start: number,
@@ -183,6 +199,37 @@ export interface RecapCache {
    *  field read as "zh": every pre-lang cache was written by a zh session. */
   readonly lang: PromptLang;
   readonly advancesSinceRederive: number;
+}
+
+/**
+ * Where a persisted recap may be trusted to end in `record`, or 0 when it
+ * may not (no recap: the whole record verbatim). One predicate for every
+ * reader of a sidecar (review 2026-12-09): the turn's own recap, and what
+ * follows the turn's view at an open — the prefix's boundary, the own-dream
+ * filter, the open session's dreamable span (ADR 0069). The open used to
+ * check the block's kind alone, so after a language switch it held a
+ * boundary the turn then discarded.
+ *
+ * A valid boundary indexes, inside the record and past its first block, a
+ * 开拓者 block that opens a turn — not talk or a steer during a run (ADR
+ * 0085), where a cut would split the run — in a recap written in the
+ * session's language.
+ */
+export function validRecapBoundary(
+  cache: RecapCache | null,
+  record: TerminalRecord,
+  lang: PromptLang,
+): number {
+  if (cache === null || cache.lang !== lang) return 0;
+  const i = cache.boundaryIndex;
+  const at = record[i];
+  return i > 0 &&
+    i < record.length &&
+    at?.kind === "user" &&
+    at.duringRun !== true &&
+    at.steer !== true
+    ? i
+    : 0;
 }
 
 export type RecapAction =

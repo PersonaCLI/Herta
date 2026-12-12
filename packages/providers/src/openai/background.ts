@@ -7,9 +7,10 @@ import { providerFetch } from "../transport.js";
  * A Responses call in background mode with a completion window (ADR 0088
  * amendment items 30, 32, 34): OpenAI's cheaper tier for work that can
  * wait — 40% off with the `8h` window, 30% with `2h`, on GPT-6.2 Astra and
- * Sol. The call is created (`background: true`), then polled until it is
- * done; what it ends as is handed back as the finished response object, for
- * the stream reader's own completed / incomplete / failed handling.
+ * Sol when it was built (6.3 Astra, its successor, was not checked). The
+ * call is created (`background: true`), then polled until it is done; what
+ * it ends as is handed back as the finished response object, for the stream
+ * reader's own completed / incomplete / failed handling.
  *
  * Seen live (2026-12-03): the create answers at once with `status: "queued"`
  * and `service_tier: "default"`, `store: false` accepted; one poll of the

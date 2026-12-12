@@ -17,8 +17,9 @@ export const MODEL_RATES = {
   },
   // The dream pass's other models (ADR 0088 amendment item 29: the manual
   // pass's cap prices the model it runs), at the rates the providers' pages
-  // gave on 2026-11-29 for the actor bake-off, uncached.
-  "gpt-6.2-astra": { inputUsdPerMTok: 8.0, outputUsdPerMTok: 40.0 },
+  // gave on 2026-11-29 for the actor bake-off, uncached (GPT-6.3 Astra kept
+  // 6.2's rates, 2026-12-12).
+  "gpt-6.3-astra": { inputUsdPerMTok: 8.0, outputUsdPerMTok: 40.0 },
   "gpt-6.2-sol": { inputUsdPerMTok: 2.0, outputUsdPerMTok: 10.0 },
   "gemini-4-carbon": { inputUsdPerMTok: 2.0, outputUsdPerMTok: 10.0 },
   "gemini-4-neon": { inputUsdPerMTok: 3.0, outputUsdPerMTok: 15.0 },

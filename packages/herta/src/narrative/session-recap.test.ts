@@ -5,8 +5,10 @@ import {
   DEFAULT_COMPACTION_CONFIG,
   decideRecap,
   estimatePromptTokens,
+  recordSpanTokens,
   selectBoundary,
   tailWithinTokenBudget,
+  validRecapBoundary,
 } from "./session-recap.js";
 
 describe("estimatePromptTokens", () => {
@@ -194,5 +196,86 @@ describe("decideRecap", () => {
       kind: "rederive",
       upTo: 18,
     });
+  });
+});
+
+describe("the defaults (owner 2026-12-12)", () => {
+  it("engage at 300K estimated tokens, keep 90K verbatim, cap the tail at 150K", () => {
+    expect(compactThreshold(DEFAULT_COMPACTION_CONFIG)).toBe(300_000);
+    expect(DEFAULT_COMPACTION_CONFIG.recentWindowTokens).toBe(90_000);
+    expect(DEFAULT_COMPACTION_CONFIG.maxRecentWindowTokens).toBe(150_000);
+  });
+});
+
+describe("her thoughts in a span (review 2026-12-09)", () => {
+  function t(text: string): TerminalRecordBlock {
+    return { kind: "herta", surface: "thought", text };
+  }
+
+  it("count nothing: a span is measured as her prompt has it", () => {
+    const plain: TerminalRecord = [u("问题"), s("回答")];
+    const thinking: TerminalRecord = [
+      u("问题"),
+      t("想".repeat(500)),
+      s("回答"),
+    ];
+    expect(recordSpanTokens(thinking, 0, 3)).toBe(
+      recordSpanTokens(plain, 0, 2),
+    );
+  });
+
+  it("do not move the boundary", () => {
+    const plain: TerminalRecordBlock[] = [];
+    const thinking: TerminalRecordBlock[] = [];
+    for (let k = 0; k < 5; k++) {
+      plain.push(u(`问题${k}${"啊".repeat(6)}`), s(`回答${"哦".repeat(6)}`));
+      thinking.push(
+        u(`问题${k}${"啊".repeat(6)}`),
+        t("先想想".repeat(60)),
+        s(`回答${"哦".repeat(6)}`),
+      );
+    }
+    // A 40-token tail holds four plain turns; counted, one thought alone
+    // would fill it.
+    const wide = {
+      ...cfg,
+      recentWindowTokens: 40,
+      maxRecentWindowTokens: 1000,
+    };
+    const at = plain[selectBoundary(plain, wide)];
+    expect(at).toEqual(plain[2]);
+    expect(thinking[selectBoundary(thinking, wide)]).toEqual(at);
+  });
+});
+
+describe("validRecapBoundary: one predicate for every reader (review 2026-12-09)", () => {
+  const rec: TerminalRecord = [
+    u("a"),
+    s("b"),
+    u("c"),
+    s("d"),
+    { kind: "user", text: "e", steer: true },
+    { kind: "user", text: "f", duringRun: true },
+    s("g"),
+  ];
+  const cache = (boundaryIndex: number, lang: "zh" | "en" = "zh") => ({
+    boundaryIndex,
+    recapText: "旧事。",
+    lang,
+    advancesSinceRederive: 0,
+  });
+
+  it("trusts a turn's 开拓者 block inside the record, in the session's language", () => {
+    expect(validRecapBoundary(cache(2), rec, "zh")).toBe(2);
+  });
+
+  it("not the first block, a speech, a steer, talk during a run, past the end, another language, or no recap", () => {
+    expect(validRecapBoundary(cache(0), rec, "zh")).toBe(0);
+    expect(validRecapBoundary(cache(3), rec, "zh")).toBe(0);
+    expect(validRecapBoundary(cache(4), rec, "zh")).toBe(0);
+    expect(validRecapBoundary(cache(5), rec, "zh")).toBe(0);
+    expect(validRecapBoundary(cache(7), rec, "zh")).toBe(0);
+    expect(validRecapBoundary(cache(2, "en"), rec, "zh")).toBe(0);
+    expect(validRecapBoundary(null, rec, "zh")).toBe(0);
   });
 });

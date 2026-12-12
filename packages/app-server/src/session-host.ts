@@ -417,6 +417,7 @@ class SessionHostImpl implements SessionHost {
                     open.workspaceRoot,
                     meta.sessionId,
                     record,
+                    lang,
                   )
                 : undefined;
             },

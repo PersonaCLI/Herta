@@ -13,8 +13,8 @@ export type ProviderId = "deepseek" | "anthropic" | "openai" | "gemini";
 
 /** What a model may be chosen for: Herta's own replies, the composer's
  *  prediction, 板砖's runs, or the dream pass (ADR 0088 amendment items
- *  23–29: DeepSeek Pro, GPT-6.2 Astra and Sol, Gemini 4 Carbon, Neon and
- *  Hydrogen; no Claude, item 25; not Flash or Terra). Sonnet 5.5 is not offered for Herta (ADR
+ *  23–29: DeepSeek Pro, GPT-6.3 Astra and GPT-6.2 Sol, Gemini 4 Carbon,
+ *  Neon and Hydrogen; no Claude, item 25; not Flash or Terra). Sonnet 5.5 is not offered for Herta (ADR
  *  0088 §12: it refused a plain dispatch with nothing about her thought in
  *  its prompt); it is offered for the prediction, whose prompt carries none
  *  of her prefix, and which its guarded test answered with no refusal
@@ -72,9 +72,9 @@ export const MODEL_CATALOG: readonly CatalogModel[] = [
     vision: true,
   },
   {
-    id: "gpt-6.2-astra",
+    id: "gpt-6.3-astra",
     provider: "openai",
-    label: "GPT-6.2 Astra",
+    label: "GPT-6.3 Astra",
     roles: ALL_AND_DREAM,
     vision: true,
   },
@@ -200,7 +200,8 @@ const SUCCESSORS: Readonly<Record<string, string>> = {
   "claude-fable-5-1": "claude-fable-5-2",
   "claude-opus-5": "claude-opus-5-5",
   "claude-sonnet-5": "claude-sonnet-5-5",
-  "gpt-6-astra": "gpt-6.2-astra",
+  "gpt-6-astra": "gpt-6.3-astra",
+  "gpt-6.2-astra": "gpt-6.3-astra",
   "gpt-6-sol": "gpt-6.2-sol",
   "gpt-6.1-sol": "gpt-6.2-sol",
 };
@@ -406,6 +407,41 @@ export function providerOf(model: string): ProviderId {
   if (model.startsWith("gpt-")) return "openai";
   if (model.startsWith("gemini-")) return "gemini";
   return "deepseek";
+}
+
+/**
+ * What one request to a provider's models may carry, in the provider's own
+ * tokens, and how many of them one token of the harness's estimate comes to
+ * at most (ADR 0088 amendment 2026-12-12). The estimate is DeepSeek's count
+ * (ADR 0068 §9); the others count the same text higher. Measured 2026-12-12
+ * on each provider's own model lookup and token counter, over Herta's bio
+ * and guide in both languages: Claude 1.63–1.64 in Chinese and 1.37–1.42 in
+ * English, GPT 1.20–1.21 and 0.90–0.95, Gemini 1.07–1.08 and 0.93–1.01.
+ * Every model of a provider has its provider's window — Claude Opus 5.5,
+ * Fable 5.2 and Sonnet 5.5 read 1 000 000; GPT-6.3 Astra, 6.2 Sol and 6.1
+ * Terra take 922 000 of a 1 050 000 context; Gemini 4 Carbon, Neon and
+ * Hydrogen 1 048 576 — so a name typed under 其他… is held to its
+ * provider's.
+ */
+export const PROVIDER_WINDOWS: Readonly<
+  Record<
+    ProviderId,
+    { readonly inputTokens: number; readonly perEstimatedToken: number }
+  >
+> = {
+  deepseek: { inputTokens: 1_000_000, perEstimatedToken: 1 },
+  anthropic: { inputTokens: 1_000_000, perEstimatedToken: 1.65 },
+  openai: { inputTokens: 922_000, perEstimatedToken: 1.25 },
+  gemini: { inputTokens: 1_048_576, perEstimatedToken: 1.1 },
+};
+
+/** `model`'s window in the harness's estimated tokens: the line a prompt's
+ *  estimate is held to before it is sent. The rate is the higher language's,
+ *  rounded up, so an English prompt is held a little short of what would
+ *  fit: refused here, with words for it, rather than by the provider. */
+export function estimatedWindowOf(model: string): number {
+  const w = PROVIDER_WINDOWS[providerOf(model)];
+  return Math.floor(w.inputTokens / w.perEstimatedToken);
 }
 
 /** A persisted or typed model name as the app should read it for a role: a

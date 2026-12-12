@@ -544,7 +544,7 @@ describe("settings IPC — models and effort apply live (ADR 0081)", () => {
     expect(read.dream).toBe("gpt-6.2-sol");
     expect(read.catalog.dream.map((m) => m.id)).toEqual([
       "deepseek-v4-pro",
-      "gpt-6.2-astra",
+      "gpt-6.3-astra",
       "gpt-6.2-sol",
       "gemini-4-carbon",
       "gemini-4-neon",

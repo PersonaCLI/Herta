@@ -54,6 +54,11 @@ export interface ChatHints {
 export interface ActorChat {
   readonly provider: ProviderAdapter;
   readonly form: ChatForm;
+  /** Its window in the harness's estimated tokens (`estimatedWindowOf`,
+   *  ADR 0088 amendment 2026-12-12): Claude counts her Chinese at 1.6 times
+   *  DeepSeek's count, so DeepSeek's 1M line let through a prompt Claude
+   *  refuses. Absent: `ACTOR_WINDOW_TOKENS`. */
+  readonly windowTokens?: number;
 }
 
 /** The same, with the hints the turn needs: what `ActorTurnDeps.chat`

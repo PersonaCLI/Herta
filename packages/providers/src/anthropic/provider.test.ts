@@ -191,6 +191,58 @@ describe("AnthropicProvider", () => {
     }
   });
 
+  it("sends Herta's record, a chat frame's one message, in marked pieces without the automatic breakpoint, and remembers them for the next call", async () => {
+    const seen: Seen[] = [];
+    const p = new AnthropicProvider({
+      apiKey: "test-key",
+      model: "claude-opus-5-5",
+      fetchImpl: fakeFetch(ok, seen),
+    });
+    const record = (n: number) =>
+      Array.from(
+        { length: n },
+        (_, i) => `turn ${i} ${"字".repeat(1_500)}\n\n`,
+      ).join("");
+    const chat = (text: string) => ({
+      stableSystem: "frame and prefix",
+      memoryContext: "",
+      retrievedLore: "",
+      messages: [{ role: "user" as const, text, ts: T }],
+      toolSchemas: [],
+    });
+    for (const n of [12, 14]) {
+      for await (const _ of p.streamChat(
+        chat(`${record(n)}hint`),
+        new AbortController().signal,
+      )) {
+        // drained
+      }
+    }
+    // Where each marked piece ends, counted in characters of the record.
+    const marksOf = (body: Record<string, unknown>) => {
+      const content =
+        (body.messages as Array<{ content: Array<Record<string, unknown>> }>)[0]
+          ?.content ?? [];
+      let at = 0;
+      const out: number[] = [];
+      for (const b of content) {
+        at += String(b.text).length;
+        if (b.cache_control !== undefined) out.push(at);
+      }
+      return out;
+    };
+    expect(seen).toHaveLength(2);
+    for (const { body } of seen)
+      expect(body).not.toHaveProperty("cache_control");
+    const first = marksOf((seen[0] as Seen).body);
+    const second = marksOf((seen[1] as Seen).body);
+    expect(first).toHaveLength(1);
+    // The second reads where the first marked, and marks its own last cut.
+    expect(second).toHaveLength(2);
+    expect(second[0]).toBe(first[0]);
+    expect(second[1]).toBeGreaterThan(first[0] ?? 0);
+  });
+
   it("no key is a missing-key error before any request", async () => {
     const seen: Seen[] = [];
     const p = new AnthropicProvider({

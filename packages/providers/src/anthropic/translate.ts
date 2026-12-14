@@ -7,6 +7,7 @@ import {
   type ToolSchema,
   toolMessageContent,
 } from "@herta/core";
+import type { DocumentCachePlanner } from "./document-cache.js";
 
 type MessageParam = Anthropic.Beta.Messages.BetaMessageParam;
 type ContentBlockParam = Anthropic.Beta.Messages.BetaContentBlockParam;
@@ -36,6 +37,10 @@ export interface AnthropicRequestParts {
   system: TextBlockParam[];
   tools: ToolParam[];
   messages: MessageParam[];
+  /** Whether the request sets the top-level automatic breakpoint. A
+   *  document planned in pieces marks its own (`document-cache.ts`), and
+   *  four is the API's limit. */
+  autoCache: boolean;
 }
 
 /**
@@ -43,7 +48,10 @@ export interface AnthropicRequestParts {
  *
  * Cache: one breakpoint on the last system block caches the tools and the
  * system text (rendered in that order); the request's top-level automatic
- * breakpoint covers the messages.
+ * breakpoint covers the messages. A frame that is one document (Herta's
+ * record, a chat model's one user message) goes in pieces instead, with
+ * the planner's marks and no automatic breakpoint (ADR 0088 amendment
+ * 2026-12-14).
  *
  * The backend frame's `trailingState` goes last as a mid-conversation system
  * message, where these models take an operator's note after a user message.
@@ -51,6 +59,7 @@ export interface AnthropicRequestParts {
 export function toAnthropicRequest(
   frame: ProviderPromptFrame,
   model: string,
+  documents?: DocumentCachePlanner,
 ): AnthropicRequestParts {
   const systemTexts =
     "backendSystem" in frame
@@ -61,6 +70,24 @@ export function toAnthropicRequest(
     .map((text) => ({ type: "text", text }));
   const last = system.at(-1);
   if (last !== undefined) last.cache_control = { type: "ephemeral" };
+
+  const document = documents !== undefined ? documentText(frame) : undefined;
+  if (document !== undefined && documents !== undefined) {
+    const key = system.map((b) => b.text).join("\n\n");
+    const content: TextBlockParam[] = documents
+      .plan(key, document)
+      .map((p) =>
+        p.mark
+          ? { type: "text", text: p.text, cache_control: { type: "ephemeral" } }
+          : { type: "text", text: p.text },
+      );
+    return {
+      system,
+      tools: [],
+      messages: [{ role: "user", content }],
+      autoCache: false,
+    };
+  }
 
   const messages = toAnthropicMessages(frame.messages, model);
   // The API wants the conversation to open with a user turn. 板砖's first
@@ -83,7 +110,27 @@ export function toAnthropicRequest(
       messages.push({ role: "user", content: trailing });
     }
   }
-  return { system, tools: frame.toolSchemas.map(toTool), messages };
+  return {
+    system,
+    tools: frame.toolSchemas.map(toTool),
+    messages,
+    autoCache: true,
+  };
+}
+
+/**
+ * The frame's one document, or undefined: an actor frame (no backend
+ * system) of one user message with text and no tools — a chat model's
+ * completion of Herta's record, Flow's word, the prediction. 板砖's frames
+ * grow by whole messages and keep the automatic breakpoint.
+ */
+function documentText(frame: ProviderPromptFrame): string | undefined {
+  if ("backendSystem" in frame) return undefined;
+  if (frame.toolSchemas.length > 0 || frame.messages.length !== 1) {
+    return undefined;
+  }
+  const only = frame.messages[0];
+  return only?.role === "user" && only.text.length > 0 ? only.text : undefined;
 }
 
 function toTool(s: ToolSchema): ToolParam {

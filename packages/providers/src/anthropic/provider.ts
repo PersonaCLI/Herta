@@ -8,6 +8,7 @@ import { ProviderError } from "../errors.js";
 import { abortError, throwIfAborted } from "../openai-compat/abort.js";
 import { isTlsOrProxyFailure, providerFetch } from "../transport.js";
 import { observedCall, type ProviderUsage } from "../usage.js";
+import { DocumentCachePlanner } from "./document-cache.js";
 import { mapAnthropicStream } from "./stream.js";
 import { ANTHROPIC, toAnthropicRequest } from "./translate.js";
 
@@ -57,6 +58,9 @@ export interface AnthropicProviderOpts {
 export class AnthropicProvider implements ProviderAdapter {
   readonly provider = ANTHROPIC;
   private readonly client: Anthropic;
+  /** Where this provider's documents are cut and marked for the cache:
+   *  from the calls it sent before (`document-cache.ts`). */
+  private readonly documents = new DocumentCachePlanner();
 
   constructor(private readonly opts: AnthropicProviderOpts) {
     this.client = new Anthropic({
@@ -103,7 +107,7 @@ export class AnthropicProvider implements ProviderAdapter {
       });
     }
     const { model } = this.opts;
-    const parts = toAnthropicRequest(frame, model);
+    const parts = toAnthropicRequest(frame, model, this.documents);
 
     // One controller per call, linked to the caller's signal for the call's
     // life only, so a run of a hundred calls leaves no listeners behind.
@@ -148,7 +152,7 @@ export class AnthropicProvider implements ProviderAdapter {
           ...(this.opts.effort !== undefined
             ? { output_config: { effort: this.opts.effort } }
             : {}),
-          cache_control: { type: "ephemeral" },
+          ...(parts.autoCache ? { cache_control: { type: "ephemeral" } } : {}),
           betas: ANTHROPIC_BETAS,
           stream: true,
         },

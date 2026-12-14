@@ -1,5 +1,6 @@
 import type { BackendPromptFrame, Message } from "@herta/core";
 import { describe, expect, it } from "vitest";
+import { DocumentCachePlanner } from "./document-cache.js";
 import { toAnthropicMessages, toAnthropicRequest } from "./translate.js";
 
 const MODEL = "claude-opus-5-5";
@@ -90,6 +91,74 @@ describe("toAnthropicRequest", () => {
       role: "user",
       content: "3 steps left",
     });
+  });
+});
+
+describe("toAnthropicRequest, one document (ADR 0088 amendment 2026-12-14)", () => {
+  const actor = (text: string) => ({
+    stableSystem: "frame and prefix",
+    memoryContext: "",
+    retrievedLore: "",
+    messages: [{ role: "user" as const, text, ts: T }],
+    toolSchemas: [],
+  });
+  const doc = (n: number) =>
+    Array.from(
+      { length: n },
+      (_, i) => `turn ${i} ${"字".repeat(1_500)}\n\n`,
+    ).join("");
+  const marks = (req: ReturnType<typeof toAnthropicRequest>) =>
+    [
+      ...req.system,
+      ...req.messages.flatMap((m) =>
+        typeof m.content === "string" ? [] : m.content,
+      ),
+    ].filter(
+      (b) =>
+        b !== null &&
+        typeof b === "object" &&
+        "cache_control" in b &&
+        b.cache_control != null,
+    ).length;
+
+  it("sends a chat model's one message in pieces that join back to it, marked by the planner, with no automatic breakpoint and four marks at most", () => {
+    const planner = new DocumentCachePlanner();
+    const first = toAnthropicRequest(actor(`${doc(12)}hint`), MODEL, planner);
+    expect(first.autoCache).toBe(false);
+    expect(first.system).toEqual([
+      {
+        type: "text",
+        text: "frame and prefix",
+        cache_control: { type: "ephemeral" },
+      },
+    ]);
+    const content = first.messages[0]?.content;
+    expect(Array.isArray(content) && content.length).toBeGreaterThan(2);
+    const texts = (content as Array<{ text: string }>).map((b) => b.text);
+    expect(texts.join("")).toBe(`${doc(12)}hint`);
+    const second = toAnthropicRequest(actor(`${doc(20)}hint`), MODEL, planner);
+    expect(marks(first)).toBe(2);
+    expect(marks(second)).toBeGreaterThan(2);
+    expect(marks(second)).toBeLessThanOrEqual(4);
+  });
+
+  it("leaves 板砖's frames and a frame of several messages as they were: whole messages and the automatic breakpoint", () => {
+    const planner = new DocumentCachePlanner();
+    const backend = frame([{ role: "user", text: doc(12), ts: T }]);
+    expect(toAnthropicRequest(backend, MODEL, planner)).toEqual(
+      toAnthropicRequest(backend, MODEL),
+    );
+    expect(toAnthropicRequest(backend, MODEL, planner).autoCache).toBe(true);
+    const two = {
+      ...actor(doc(12)),
+      messages: [
+        { role: "user" as const, text: doc(12), ts: T },
+        { role: "assistant" as const, text: "ok", toolCalls: [], ts: T },
+      ],
+    };
+    const req = toAnthropicRequest(two, MODEL, planner);
+    expect(req.autoCache).toBe(true);
+    expect(req.messages[0]?.content).toEqual([{ type: "text", text: doc(12) }]);
   });
 });
 

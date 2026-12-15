@@ -146,10 +146,12 @@ function runPass(host: unknown): Promise<void> {
   ).runDreamPassDetached();
 }
 
-function dreamable(input: DreamSessionInput | undefined): number | undefined {
+async function dreamable(
+  input: DreamSessionInput | undefined,
+): Promise<number | undefined> {
   if (input === undefined) throw new Error("session not handed to the pass");
   const record =
-    typeof input.record === "function" ? input.record() : input.record;
+    typeof input.record === "function" ? await input.record() : input.record;
   return input.dreamableEnd?.(record);
 }
 
@@ -170,12 +172,12 @@ describe("the host's dream pass and the open session (ADR 0069)", () => {
     await runPass(host);
     const open = pass.inputs.find((s) => s.sessionId === "open-1");
     const closed = pass.inputs.find((s) => s.sessionId === "closed-1");
-    expect(dreamable(open)).toBe(2);
-    expect(dreamable(closed)).toBeUndefined();
+    expect(await dreamable(open)).toBe(2);
+    expect(await dreamable(closed)).toBeUndefined();
     // Judged when the pass loads the record: once the window closes the
     // session, it dreams as a closed one.
     await host.closeActiveSession();
-    expect(dreamable(open)).toBeUndefined();
+    expect(await dreamable(open)).toBeUndefined();
     host.dispose();
   });
 
@@ -185,9 +187,9 @@ describe("the host's dream pass and the open session (ADR 0069)", () => {
     const host = createSessionHost(cfg);
     await host.openSession({ sessionId: "open-1" });
     await runPass(host);
-    expect(dreamable(pass.inputs.find((s) => s.sessionId === "open-1"))).toBe(
-      0,
-    );
+    expect(
+      await dreamable(pass.inputs.find((s) => s.sessionId === "open-1")),
+    ).toBe(0);
     await host.closeActiveSession();
     host.dispose();
   });

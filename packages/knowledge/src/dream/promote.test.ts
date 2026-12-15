@@ -14,6 +14,7 @@ import {
   archiveLiveRecord,
   assertUnderDreamRoot,
   promoteCandidate,
+  restoreArchivedRecord,
 } from "./promote.js";
 
 describe("promote", () => {
@@ -86,6 +87,44 @@ describe("promote", () => {
     expect(readFileSync(join(archive, "### 废案_01：x (2).txt"), "utf8")).toBe(
       "the second memory",
     );
+  });
+
+  it("restoreArchivedRecord moves an archived file back to its live name, and never over a live file (ADR 0011 amendment 2026-12-15)", () => {
+    const file = "### 废案_01：旧案.txt";
+    writeFileSync(join(narrative, file), "旧");
+    const archivedAs = archiveLiveRecord({
+      narrativeDir: narrative,
+      dreamDir,
+      file,
+      reason: "test",
+    });
+    restoreArchivedRecord({
+      narrativeDir: narrative,
+      dreamDir,
+      archivedAs,
+      file,
+    });
+    expect(readFileSync(join(narrative, file), "utf8")).toBe("旧");
+    expect(existsSync(join(dreamDir, "archive", archivedAs))).toBe(false);
+    // Archived again, then a new file takes the live name: the undo refuses
+    // and both files stay as they are.
+    const again = archiveLiveRecord({
+      narrativeDir: narrative,
+      dreamDir,
+      file,
+      reason: "test",
+    });
+    writeFileSync(join(narrative, file), "新");
+    expect(() =>
+      restoreArchivedRecord({
+        narrativeDir: narrative,
+        dreamDir,
+        archivedAs: again,
+        file,
+      }),
+    ).toThrow(/taken/);
+    expect(readFileSync(join(narrative, file), "utf8")).toBe("新");
+    expect(readFileSync(join(dreamDir, "archive", again), "utf8")).toBe("旧");
   });
 
   describe("assertUnderDreamRoot", () => {

@@ -617,55 +617,55 @@ function writeDreamManifest(
   );
 }
 
-function materialGate(cfg: AppServerConfig): boolean {
+function materialGate(cfg: AppServerConfig): Promise<boolean> {
   const host = createSessionHost(cfg) as unknown as {
-    hasEnoughDreamMaterial(): boolean;
+    hasEnoughDreamMaterial(): Promise<boolean>;
   };
   return host.hasEnoughDreamMaterial();
 }
 
 describe("hasEnoughDreamMaterial (host wiring)", () => {
-  it("fires on one long-enough session modified since the last pass", () => {
+  it("fires on one long-enough session modified since the last pass", async () => {
     const cfg = mkConfig();
     writeDreamManifest(cfg, "2026-06-10T00:00:00.000Z");
     writeSession(cfg, "long-new", 25, new Date("2026-06-15T00:00:00.000Z"));
-    expect(materialGate(cfg)).toBe(true);
+    expect(await materialGate(cfg)).toBe(true);
   });
 
-  it("excludes a long session last modified BEFORE the last pass", () => {
+  it("excludes a long session last modified BEFORE the last pass", async () => {
     const cfg = mkConfig();
     writeDreamManifest(cfg, "2026-06-10T00:00:00.000Z");
     writeSession(cfg, "long-old", 25, new Date("2026-06-05T00:00:00.000Z"));
-    expect(materialGate(cfg)).toBe(false);
+    expect(await materialGate(cfg)).toBe(false);
   });
 
-  it("treats every session as new when no manifest exists (since = 0)", () => {
+  it("treats every session as new when no manifest exists (since = 0)", async () => {
     const cfg = mkConfig();
     for (let i = 0; i < 5; i++) {
       writeSession(cfg, `short-${i}`, 1, new Date("2026-06-15T00:00:00.000Z"));
     }
-    expect(materialGate(cfg)).toBe(true); // 5 new sessions ≥ minNewSessions
+    expect(await materialGate(cfg)).toBe(true); // 5 new sessions ≥ minNewSessions
   });
 
-  it("with no key it is closed before anything is read — the pass could not run (dream review 2026-09-22, finding 11)", () => {
+  it("with no key it is closed before anything is read — the pass could not run (dream review 2026-09-22, finding 11)", async () => {
     const cfg = mkConfig();
     writeDreamManifest(cfg, "2026-06-10T00:00:00.000Z");
     writeSession(cfg, "long-new", 25, new Date("2026-06-15T00:00:00.000Z"));
     expect(
-      materialGate({
+      await materialGate({
         ...cfg,
         providers: { ...cfg.providers, deepseekApiKey: "" },
       }),
     ).toBe(false);
   });
 
-  it("does not fire on too few short new sessions", () => {
+  it("does not fire on too few short new sessions", async () => {
     const cfg = mkConfig();
     writeDreamManifest(cfg, "2026-06-10T00:00:00.000Z");
     for (let i = 0; i < 4; i++) {
       writeSession(cfg, `few-${i}`, 3, new Date("2026-06-15T00:00:00.000Z"));
     }
-    expect(materialGate(cfg)).toBe(false); // 4 < 5 and none ≥ 25 turns
+    expect(await materialGate(cfg)).toBe(false); // 4 < 5 and none ≥ 25 turns
   });
 });
 

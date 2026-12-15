@@ -1189,6 +1189,54 @@ describe("runDreamPass reconsolidation junction", () => {
     expect(merged?.file.startsWith("### 废案_02：")).toBe(true);
   });
 
+  it("a merge the disk refuses puts OLD back from the archive and stops the pass; the next pass reconsolidates (ADR 0011 amendment 2026-12-15)", async () => {
+    const dreamDir = join(ws, ".herta", "dream");
+    const spy = vi
+      .spyOn(promoteModule, "promoteCandidate")
+      .mockImplementationOnce(() => {
+        throw Object.assign(
+          new Error("EPERM: operation not permitted, rename"),
+          { code: "EPERM" },
+        );
+      });
+    const first = await runDreamPass({
+      workspaceRoot: ws,
+      sessions: [{ sessionId: "s1", record }],
+      client: junctionClient({ addsUnderstanding: true, pairwise: "merged" }),
+      runId: "rr-back-1",
+      config: testConfig,
+      now: () => new Date("2026-07-01T00:00:00Z"),
+    });
+    spy.mockRestore();
+    expect(first.aborted).toBe("write failed: EPERM");
+    expect(first.reconsolidated).toBe(0);
+    // OLD is live again, its file back under its own name, the archive
+    // empty, and the ledger holds neither the supersede nor the episode.
+    const m = readManifest(dreamDir);
+    expect(m.created.find((r) => r.id === "old-1")?.state).toBe("live");
+    expect(m.created.some((r) => r.supersedes === "old-1")).toBe(false);
+    expect(
+      readFileSync(join(ws, ".herta", "narrative", OLD_FILE), "utf8"),
+    ).toBe(OLD_BODY);
+    expect(existsSync(join(dreamDir, "archive", OLD_FILE))).toBe(false);
+    expect(m.episodes).toEqual([]);
+    // The retry finds OLD in place and reconsolidates.
+    const second = await runDreamPass({
+      workspaceRoot: ws,
+      sessions: [{ sessionId: "s1", record }],
+      client: junctionClient({ addsUnderstanding: true, pairwise: "merged" }),
+      runId: "rr-back-2",
+      config: testConfig,
+      now: () => new Date("2026-07-01T01:00:00Z"),
+    });
+    expect(second.reconsolidated).toBe(1);
+    const after = readManifest(dreamDir);
+    expect(after.created.find((r) => r.id === "old-1")?.state).toBe("archived");
+    expect(after.created.find((r) => r.supersedes === "old-1")?.state).toBe(
+      "live",
+    );
+  });
+
   it("resolves the match by ID, not title: reinforces exactly the matched record even when titles collide", async () => {
     // A second live record with the SAME title but its own id. Under the old
     // title join this was ambiguous; the id join is exact (ADR 0021).
@@ -1719,6 +1767,98 @@ describe("runDreamPass hardening", () => {
     expect(second.skipped).toBe(1);
     expect(second.considered).toBe(2);
     expect(readManifest(dreamDir).lastRunAt).toBe("2026-06-18T11:30:00.000Z");
+  });
+
+  it("counts the ceiling across passes the user interrupted, and a completed pass starts it afresh (ADR 0008 amendment 2026-12-15)", async () => {
+    const sessions = ["a", "b", "c", "d"].map((id) => ({
+      sessionId: id,
+      record: record.map((b) =>
+        b.kind === "user" ? { ...b, text: `${b.text}（${id}）` } : b,
+      ),
+    }));
+    const dreamDir = join(ws, ".herta", "dream");
+    let asked = 0;
+    // The user comes back during the first episode.
+    const first = await runDreamPass({
+      workspaceRoot: ws,
+      sessions,
+      client: fakeClient(),
+      runId: "spent-1",
+      config: testConfig,
+      maxEpisodes: 2,
+      now: () => new Date("2026-06-18T09:30:00Z"),
+      shouldYield: () => {
+        asked += 1;
+        return asked > 1;
+      },
+    });
+    expect(first.yielded).toBe(true);
+    expect(first.considered).toBe(1);
+    expect(readManifest(dreamDir).episodesSinceRun).toBe(1);
+    // The next idle window has one episode of the ceiling left, not two.
+    const second = await runDreamPass({
+      workspaceRoot: ws,
+      sessions,
+      client: fakeClient(),
+      runId: "spent-2",
+      config: testConfig,
+      maxEpisodes: 2,
+      now: () => new Date("2026-06-18T11:30:00Z"),
+      shouldYield: () => false,
+    });
+    expect(second.considered).toBe(1);
+    expect(second.budgetStopped).toBe(true);
+    const after = readManifest(dreamDir);
+    expect(after.lastRunAt).toBe("2026-06-18T11:30:00.000Z");
+    expect(after.episodesSinceRun).toBeUndefined();
+    // A week on, the ceiling is whole again.
+    const third = await runDreamPass({
+      workspaceRoot: ws,
+      sessions,
+      client: fakeClient(),
+      runId: "spent-3",
+      config: testConfig,
+      maxEpisodes: 2,
+      now: () => new Date("2026-06-26T09:30:00Z"),
+      shouldYield: () => false,
+    });
+    expect(third.considered).toBe(2);
+    expect(third.skipped).toBe(2);
+  });
+
+  it("gives the event loop a turn before each session, and takes a record from a thunk that answers with a promise (ADR 0008 amendment 2026-12-15)", async () => {
+    let immediateRan = false;
+    let seenBeforeSecond: boolean | undefined;
+    const second = record.map((b) =>
+      b.kind === "user" ? { ...b, text: `${b.text}（b）` } : b,
+    );
+    const res = await runDreamPass({
+      workspaceRoot: ws,
+      sessions: [
+        {
+          sessionId: "a",
+          record: () => {
+            setImmediate(() => {
+              immediateRan = true;
+            });
+            return record;
+          },
+        },
+        {
+          sessionId: "b",
+          record: async () => {
+            seenBeforeSecond = immediateRan;
+            return second;
+          },
+        },
+      ],
+      client: fakeClient(),
+      runId: "turns-1",
+      config: testConfig,
+      now: () => new Date("2026-06-18T09:30:00Z"),
+    });
+    expect(res.considered).toBe(2);
+    expect(seenBeforeSecond).toBe(true);
   });
 
   it("records the verdict cut's cutover at the first pass that runs with it, and never moves it (ADR 0069 §4)", async () => {
@@ -2308,6 +2448,46 @@ describe("runDreamPass retrieval-echo reinforcement (ADR 0023)", () => {
     expect(m.created.find((r) => r.id === "echo-src")?.reactivationCount).toBe(
       1,
     );
+  });
+
+  it("an episode that aborts strengthens nothing; the pass that settles it strengthens once (ADR 0008 amendment 2026-12-15)", async () => {
+    seedEchoRecord();
+    const failing: DeepSeekClient = {
+      chatJson: vi.fn(async () => {
+        throw new Error("ECONNRESET");
+      }) as DeepSeekClient["chatJson"],
+    };
+    const first = await runDreamPass({
+      workspaceRoot: ws,
+      sessions: [{ sessionId: "s1", record: echoingRecord }],
+      client: failing,
+      runId: "re5",
+      config: testConfig,
+      now: () => new Date("2026-07-01T00:00:00Z"),
+    });
+    expect(first.aborted).toContain("ECONNRESET");
+    expect(first.echoReinforced).toBe(0);
+    const dreamDir = join(ws, ".herta", "dream");
+    expect(
+      readManifest(dreamDir).created.find((r) => r.id === "echo-src")
+        ?.reactivationCount,
+    ).toBe(0);
+    // Two days on, past the spacing guard: the retry settles the episode
+    // and its echo strengthens the memory once.
+    const second = await runDreamPass({
+      workspaceRoot: ws,
+      sessions: [{ sessionId: "s1", record: echoingRecord }],
+      client: unworthyClient(),
+      runId: "re6",
+      config: testConfig,
+      now: () => new Date("2026-07-03T00:00:00Z"),
+    });
+    expect(second.skipped).toBe(1);
+    expect(second.echoReinforced).toBe(1);
+    expect(
+      readManifest(dreamDir).created.find((r) => r.id === "echo-src")
+        ?.reactivationCount,
+    ).toBe(1);
   });
 
   it("echoMinChars 0 disables the whole stage", async () => {

@@ -72,8 +72,17 @@ export interface DreamSessionInput {
    *
    * A plain record still works: callers that already have one in hand (tests,
    * the CLI lab) pass it directly.
+   *
+   * The thunk may answer with a promise (ADR 0008 amendment 2026-12-15): the
+   * desktop reads the file off the event loop, and the pass gives the event
+   * loop a turn before each session. A pass that found nothing new read
+   * every transcript back to back in one synchronous stretch — 0.6 s for
+   * forty 2 MB sessions, measured — on the Electron main thread.
    */
-  record: TerminalRecord | (() => TerminalRecord);
+  record:
+    | TerminalRecord
+    | (() => TerminalRecord)
+    | (() => Promise<TerminalRecord>);
   /**
    * How far this session is dreamable, as a block index into its record:
    * only an episode that ENDS at or before it is considered this pass
@@ -581,10 +590,19 @@ export async function runDreamPass(
     const dreamedKeys = new Set(
       manifest.episodes.map((e) => `${e.sessionId}\u0000${e.episodeHash}`),
     );
+    // Episodes the passes since the last completed one already sent through
+    // the model: the ceiling below is theirs too (ADR 0008 amendment
+    // 2026-12-15).
+    const spentBefore = manifest.episodesSinceRun ?? 0;
 
     for (const s of opts.sessions) {
+      // The event loop's turn between sessions: a session with nothing new
+      // to dream has no await of its own, and the whole history used to be
+      // read and segmented in one stretch.
+      await new Promise<void>((resolve) => setImmediate(resolve));
       // Resolved here, not up front, so one record is resident at a time.
-      const record = typeof s.record === "function" ? s.record() : s.record;
+      const record =
+        typeof s.record === "function" ? await s.record() : s.record;
       // Pass-time clock threaded for trailing-silence settling (ADR 0024):
       // a markerless session's final episode settles once the silence after
       // its last block exceeds episodeGapMs.
@@ -624,17 +642,24 @@ export async function runDreamPass(
         }
         // The spend ceiling (dream review 2026-09-22, finding 3): checked
         // before the episode is marked seen, so what the pass leaves is
-        // simply undreamed — the next pass takes it up.
+        // simply undreamed — the next pass takes it up. It counts what the
+        // passes since the last completed one spent (ADR 0008 amendment
+        // 2026-12-15): one the user interrupted no longer hands the next a
+        // fresh ceiling.
         if (
           opts.maxEpisodes !== undefined &&
-          res.considered >= opts.maxEpisodes
+          spentBefore + res.considered >= opts.maxEpisodes
         ) {
           res.budgetStopped = true;
           break;
         }
         dreamedKeys.add(`${ep.sessionId}\u0000${ep.episodeHash}`);
+        let echoes: readonly { readonly id: string }[] = [];
+        const ledgerBefore = manifest.episodes.length;
         try {
           res.considered++;
+          // Flushed with the episode's outcome below.
+          manifest.episodesSinceRun = spentBefore + res.considered;
           const digest = buildEpisodeDigest(ep.blocks, lang);
 
           // ── 0. Retrieval-echo reinforcement (ADR 0023) ────────────────────
@@ -648,21 +673,17 @@ export async function runDreamPass(
           // own ledger outcome is unchanged. Self-source guards (a 废案
           // trivially echoes the session it was distilled from) live in
           // findEchoedRecords; the ADR 0022 spacing guard rides along.
+          // Found here, applied once the episode is ledgered (ADR 0008
+          // amendment 2026-12-15): an episode that aborts or is refused is
+          // retried by a later pass, which found the same echoes again and
+          // strengthened the same memories a second time.
           if (cfg.echoMinChars > 0) {
-            for (const echoed of findEchoedRecords(
+            echoes = findEchoedRecords(
               ep,
               liveDreamRecords(manifest),
               narrativeDir,
               cfg.echoMinChars,
-            )) {
-              const r = reinforceRecord(
-                manifest,
-                echoed.id,
-                now().toISOString(),
-                cfg.reinforceSpacingMs,
-              );
-              if (r !== undefined && !r.spaced) res.echoReinforced++;
-            }
+            );
           }
 
           // ── 1. Worthiness gate (also extracts the episode's occasion) ─────
@@ -1145,6 +1166,35 @@ export async function runDreamPass(
             res.archived++;
           }
         } finally {
+          // The episode's echoes (stage 0), now that it has an outcome in
+          // the ledger. One that aborted or was set aside has none: the pass
+          // that settles it applies them. A memory the episode itself took
+          // out of the corpus meanwhile (superseded by a merge, evicted for
+          // room) is not strengthened: only live ones were echoed.
+          if (
+            echoes.length > 0 &&
+            manifest.episodes
+              .slice(ledgerBefore)
+              .some(
+                (e) =>
+                  e.sessionId === ep.sessionId &&
+                  e.episodeHash === ep.episodeHash,
+              )
+          ) {
+            const liveIds = new Set(
+              liveDreamRecords(manifest).map((r) => r.id),
+            );
+            for (const echoed of echoes) {
+              if (!liveIds.has(echoed.id)) continue;
+              const r = reinforceRecord(
+                manifest,
+                echoed.id,
+                now().toISOString(),
+                cfg.reinforceSpacingMs,
+              );
+              if (r !== undefined && !r.spaced) res.echoReinforced++;
+            }
+          }
           // A refusal set aside earlier is counted once this episode's calls
           // succeeded.
           countRefusal();
@@ -1299,6 +1349,8 @@ export async function runDreamPass(
     // A pass that stepped aside for the user resumes the same way.
     if (res.aborted === undefined && res.yielded !== true) {
       manifest.lastRunAt = now().toISOString();
+      // A completed pass starts the next one's ceiling afresh.
+      delete manifest.episodesSinceRun;
     }
     // A refusal of the last episode is counted by the end-of-pass calls'
     // success.

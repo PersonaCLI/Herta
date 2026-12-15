@@ -110,6 +110,11 @@ function parseManifest(raw: string): DreamManifest | null {
       ? { segmentationV2Since: parsed.segmentationV2Since }
       : {}),
     ...refusalsOf(parsed.refusals),
+    ...(typeof parsed.episodesSinceRun === "number" &&
+    Number.isInteger(parsed.episodesSinceRun) &&
+    parsed.episodesSinceRun > 0
+      ? { episodesSinceRun: parsed.episodesSinceRun }
+      : {}),
   };
 }
 

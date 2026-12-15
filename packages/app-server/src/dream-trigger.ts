@@ -12,8 +12,10 @@ export interface DreamTriggerOptions {
    *  Read fresh each tick so the cadence floor survives process restarts. */
   lastFullPassAt: () => number | null;
   /** Material gate — enough new sessions OR a long-enough single session.
-   *  Evaluated last (it scans transcripts) so the common tick stays O(1). */
-  hasEnoughMaterial: () => boolean;
+   *  Evaluated last (it scans transcripts) so the common tick stays O(1).
+   *  May answer with a promise: the host reads the transcripts off the event
+   *  loop (ADR 0008 amendment 2026-12-15). */
+  hasEnoughMaterial: () => boolean | Promise<boolean>;
   /** A turn is in flight in the open session. The idle clock reads only the
    *  user's input, so a 板砖 run longer than the idle window — or a turn
    *  parked on an approval card while the user is away — counted as idle:
@@ -76,10 +78,13 @@ export class DreamTrigger {
     // (3) cadence floor — a full pass completed within the cooldown window.
     const last = this.opts.lastFullPassAt();
     if (last !== null && t - last < this.opts.cooldownMs) return;
-    // (4) material gate — enough has accumulated to be worth a pass.
-    if (!this.opts.hasEnoughMaterial()) return;
+    // (4) material gate — enough has accumulated to be worth a pass. Held as
+    // running while it reads, so a tick meanwhile does not start a second.
     this.running = true;
     try {
+      // A gate that answers at once starts the pass in the same turn.
+      const material = this.opts.hasEnoughMaterial();
+      if (!(typeof material === "boolean" ? material : await material)) return;
       await this.opts.runPass();
     } finally {
       this.running = false;

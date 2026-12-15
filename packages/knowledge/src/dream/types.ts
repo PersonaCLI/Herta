@@ -121,6 +121,13 @@ export interface DreamManifest {
    *  `EPISODE_REFUSALS_TO_ARCHIVE` the episode is ledgered `archived` and
    *  its key leaves. Absent = none counted. */
   refusals?: Record<string, number>;
+  /** Episodes sent through the model since the last COMPLETED pass (ADR
+   *  0008 amendment 2026-12-15): a pass that steps aside or aborts does not
+   *  advance `lastRunAt`, and each restart used to get a fresh
+   *  `autoPassMaxEpisodes`, so a long history could still be walked in a
+   *  day by passes the user kept interrupting. The automatic pass's ceiling
+   *  counts these too; a completed pass clears it. Absent = none. */
+  episodesSinceRun?: number;
 }
 
 export interface DreamConfig {

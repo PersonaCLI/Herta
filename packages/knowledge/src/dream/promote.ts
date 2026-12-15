@@ -78,6 +78,29 @@ export function archiveLiveRecord(input: ArchiveInput): string {
   return archivedAs;
 }
 
+/** Move an archived file back to its live name — the undo of
+ *  `archiveLiveRecord`, for a reconsolidation whose merged memory could not
+ *  be written (ADR 0011 amendment 2026-12-15). Throws when the move fails or
+ *  the live name is taken; the caller then leaves it archived. */
+export function restoreArchivedRecord(input: {
+  narrativeDir: string;
+  dreamDir: string;
+  archivedAs: string;
+  file: string;
+}): void {
+  const from = join(input.dreamDir, "archive", input.archivedAs);
+  const to = join(input.narrativeDir, input.file);
+  assertUnderDreamRoot(from, input.dreamDir);
+  assertUnderDreamRoot(to, input.narrativeDir);
+  // A rename onto an existing name replaces it: never over a live file.
+  if (existsSync(to)) {
+    throw Object.assign(new Error(`dream: ${input.file} is taken`), {
+      code: "EEXIST",
+    });
+  }
+  renameSync(from, to);
+}
+
 /**
  * A name in the archive nothing holds yet. A later 废案 can take an archived
  * one's exact `NN：title`, and a rename onto an existing name REPLACES it on

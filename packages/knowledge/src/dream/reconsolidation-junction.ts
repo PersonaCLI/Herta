@@ -20,7 +20,7 @@ import {
   readTextFileResult,
   recordEpisode,
 } from "./pass-ops.js";
-import { promoteCandidate } from "./promote.js";
+import { promoteCandidate, restoreArchivedRecord } from "./promote.js";
 import type {
   DreamConfig,
   DreamCreatedRecord,
@@ -389,14 +389,27 @@ export async function runReconsolidationJunction(
     mergedHeader?.title ??
     parseFeianHeader(old.file.replace(/\.txt$/, ""))?.title ??
     "未命名";
-  const { nn, file: mfile } = promoteCandidate({
-    narrativeDir,
-    dreamDir,
-    title: mergedTitle,
-    feianBody: merged,
-    runId: ctx.runId,
-    nn: mnn,
-  });
+  let promoted: { nn: number; file: string };
+  try {
+    promoted = promoteCandidate({
+      narrativeDir,
+      dreamDir,
+      title: mergedTitle,
+      feianBody: merged,
+      runId: ctx.runId,
+      nn: mnn,
+    });
+  } catch (err) {
+    // The merge could not be written — the disk refused it (an antivirus
+    // scan, an indexer, OneDrive on the folder). OLD goes back from the
+    // archive and the error goes on (ADR 0011 amendment 2026-12-15): the
+    // pass stops on it as before and the next one retries the episode with
+    // OLD in place. It used to stay archived, with the merge never written
+    // and nothing to bring it back.
+    putOldBack(manifest, old, archivedOld.archivedAs, narrativeDir, dreamDir);
+    throw err;
+  }
+  const { nn, file: mfile } = promoted;
   // The occasion is the stable identity across reconsolidations: the merged
   // record keeps OLD's occasion, falling back to the NEW episode's when OLD
   // carried none (legacy back-fill — ADR 0021).
@@ -435,4 +448,42 @@ export async function runReconsolidationJunction(
     now,
   );
   return "reconsolidated";
+}
+
+/**
+ * Undo a supersede whose merge was never written (ADR 0011 amendment
+ * 2026-12-15): OLD's file moves back from the archive, its record is live
+ * again and the ledger loses the `archived` line the supersede wrote. When
+ * the file cannot move back — or had already gone before it was archived —
+ * nothing changes: OLD stays archived, as it did before this undo existed.
+ */
+function putOldBack(
+  manifest: DreamManifest,
+  old: DreamCreatedRecord,
+  archivedAs: string | null,
+  narrativeDir: string,
+  dreamDir: string,
+): void {
+  if (archivedAs === null) return;
+  try {
+    restoreArchivedRecord({
+      narrativeDir,
+      dreamDir,
+      archivedAs,
+      file: old.file,
+    });
+  } catch {
+    return;
+  }
+  const idx = manifest.created.findIndex((r) => r.id === old.id);
+  if (idx !== -1) manifest.created.splice(idx, 1, old);
+  const last = manifest.episodes[manifest.episodes.length - 1];
+  if (
+    last !== undefined &&
+    last.outcome === "archived" &&
+    last.sessionId === old.sourceSessionId &&
+    last.episodeHash === old.sourceEpisodeHash
+  ) {
+    manifest.episodes.pop();
+  }
 }

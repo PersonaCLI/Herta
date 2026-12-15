@@ -11,7 +11,6 @@ import {
   dreamDirFor,
   ensureHertaGitignore,
   importLegacyReviewChoices,
-  readSessionFile,
   readSessionFileAsync,
   listSessionHeaders as readSessionHeaders,
   listSessions as readSessionListings,
@@ -263,7 +262,7 @@ class SessionHostImpl implements SessionHost {
    * touched transcripts is affordable. Conservative on any error — when material
    * cannot be assessed, do not fire.
    */
-  private hasEnoughDreamMaterial(): boolean {
+  private async hasEnoughDreamMaterial(): Promise<boolean> {
     try {
       // No key, no pass (`runDreamPassDetached` returns at once): checked
       // FIRST, before the listing and the transcript reads below — they ran
@@ -280,7 +279,9 @@ class SessionHostImpl implements SessionHost {
             this.config.transcriptDir,
             `${meta.sessionId}.jsonl`,
           );
-          newRecords.push(readSessionFile(sessionFile).record);
+          // Off the event loop, one session at a time (ADR 0008 amendment
+          // 2026-12-15): ADR 0068, no long synchronous fs on main.
+          newRecords.push((await readSessionFileAsync(sessionFile)).record);
         } catch {
           // Unreadable transcript — skip it for the material count.
         }
@@ -398,10 +399,12 @@ class SessionHostImpl implements SessionHost {
             // Swallowed HERE, not by the outer catch: the read now happens
             // inside runDreamPass, and one corrupt transcript must skip that
             // session, not abort the pass for every other one — which is what
-            // this loop's try/catch used to guarantee.
-            record: () => {
+            // this loop's try/catch used to guarantee. Read off the event
+            // loop (ADR 0008 amendment 2026-12-15): ADR 0068, no long
+            // synchronous fs on the main thread.
+            record: async () => {
               try {
-                return readSessionFile(sessionFile).record;
+                return (await readSessionFileAsync(sessionFile)).record;
               } catch {
                 return [];
               }

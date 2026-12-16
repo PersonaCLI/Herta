@@ -17,7 +17,8 @@
  *   and answers the speech call that follows, without a second request.
  * - **speech-only** (Claude): nothing asks for her thought (Anthropic's
  *   classifier refused the written thought and repeated refusals suspended
- *   the organization, ADR 0088 §12); every call is a speech call.
+ *   the organization, ADR 0088 §12), and nothing shows one
+ *   (`withoutThoughts`); every call is a speech call.
  *
  * What a completion endpoint does with stop sequences is done here: the
  * text a call returns ends before the first one.
@@ -137,7 +138,7 @@ export function chatAttachment(
       ? [attached.preThinkText, attached.preSpeakText]
           .filter((t) => t.trim().length > 0)
           .join("\n\n")
-      : attached.preSpeakText;
+      : withoutThoughts(attached.preSpeakText);
   return {
     ...attached,
     beforeSpeakIndex: attached.beforeThinkIndex,
@@ -149,6 +150,38 @@ export function chatAttachment(
 const THOUGHT_OPEN = "（我 想）";
 const THOUGHT_CLOSE = "（/我 想）";
 const SPEECH_OPEN = "（我 说）";
+
+const THOUGHT_BLOCK = new RegExp(
+  `${THOUGHT_OPEN}[\\s\\S]*?${THOUGHT_CLOSE}\\n*`,
+  "g",
+);
+
+/** What the prompt texts say about her thoughts outside the blocks, and the
+ *  same sentence without it. `actor-chat.test.ts` holds each to the shipped
+ *  text, so one that is reworded there cannot pass unnoticed here. */
+export const THOUGHT_MENTIONS: readonly (readonly [string, string])[] = [
+  // The speaking note, 默认.
+  ["说出口的话要比想的短", "说出口的话要短"],
+  // The English EnvSet's rule about the language.
+  ["every word I say and every word I think is", "every word I say is"],
+  ["（我 说）, （我 想）, → 系统", "（我 说）, → 系统"],
+  ["what I say, what I think — is", "what I say — is"],
+];
+
+/**
+ * A prompt text with her thoughts taken out, for a model that is never to
+ * write one: the static prefix carries over a hundred in its 废案, and
+ * Anthropic names examples that show reasoning in tags as a possible trigger
+ * of its `reasoning_extraction` refusals. What had Opus 5.5 refuse her on
+ * 2026-12-16 was the other half, the notes on her rewritten lines
+ * (`omitSelfCorrections` in actor-prompt.ts): refused with them, answered ten
+ * times of ten without.
+ */
+export function withoutThoughts(text: string): string {
+  let out = text.replace(THOUGHT_BLOCK, "");
+  for (const [said, left] of THOUGHT_MENTIONS) out = out.replaceAll(said, left);
+  return out;
+}
 
 /** A completion adapter over a chat model; `dispose` cancels whatever of a
  *  reply is still arriving. */
@@ -162,6 +195,8 @@ export function chatRequestOf(
   prompt: string,
   prefix: string,
   frames: { readonly thought: string; readonly speech: string },
+  /** What is sent in the prefix's place. */
+  sentPrefix: string = prefix,
 ): {
   readonly block: "thought" | "speech";
   readonly system: string;
@@ -180,7 +215,7 @@ export function chatRequestOf(
   const frame = block === "thought" ? frames.thought : frames.speech;
   return {
     block,
-    system: head ? `${frame}\n\n${prefix}` : frame,
+    system: head ? `${frame}\n\n${sentPrefix}` : frame,
     user,
   };
 }
@@ -440,6 +475,11 @@ export function chatCompletion(opts: {
 }): ChatCompletion {
   const own = new AbortController();
   let tail: ReplyTail | null = null;
+  // The prompts still start with the prefix as the turn built it, so it is
+  // found by that text and sent as this one: the same bytes every call, which
+  // is what the provider's cache needs.
+  const sentPrefix =
+    opts.form === "speech-only" ? withoutThoughts(opts.prefix) : opts.prefix;
 
   async function* oneReplyThought(
     events: AsyncIterable<ProviderEvent>,
@@ -523,7 +563,12 @@ export function chatCompletion(opts: {
       request: CompletionRequest,
       signal: AbortSignal,
     ): AsyncIterable<CompletionEvent> {
-      const req = chatRequestOf(request.prompt, opts.prefix, opts.frames);
+      const req = chatRequestOf(
+        request.prompt,
+        opts.prefix,
+        opts.frames,
+        sentPrefix,
+      );
       const stops = request.stop;
       if (req.block === "speech" && tail !== null) {
         const t = tail;

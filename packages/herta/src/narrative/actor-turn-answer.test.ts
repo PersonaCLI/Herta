@@ -12,6 +12,7 @@ import {
   type TerminalRecord,
 } from "@herta/core";
 import { describe, expect, it, vi } from "vitest";
+import { loadChatHints } from "./actor-chat.js";
 import { DEFAULT_ACTOR_HINTS } from "./actor-hints.js";
 import { type ActorTurnDeps, runActorCompletionTurn } from "./actor-turn.js";
 import { makeFireAnswer, makeFireBeat } from "./actor-turn-beat.js";
@@ -181,6 +182,41 @@ describe("makeFireAnswer — her answer to talk during a run", () => {
     // answers passed work on without @板砖 and once made up a fact).
     expect(prompt).toContain(DEFAULT_ACTOR_HINTS.beatTalk);
     expect(prompt).not.toContain(DEFAULT_ACTOR_HINTS.phase2Speech);
+  });
+
+  it("on Claude neither it nor a beat is sent the note on a rewritten line (ADR 0088 §12)", async () => {
+    const rewritten = liveRecord.map((b) =>
+      b.kind === "herta" && b.surface === "speech"
+        ? { ...b, selfCorrection: "OLD-NOTE" }
+        : b,
+    );
+    const sent = async (form: "speech-only" | "one-reply") => {
+      const { provider: p, prompts } = provider([
+        says("三点。（/我 说）"),
+        says("这步没成。（/我 说）"),
+      ]);
+      const d: ActorTurnDeps = {
+        ...deps(p),
+        chat: {
+          // The turn has already put its chat adapter in `provider`.
+          provider: {} as ProviderAdapter,
+          form,
+          hints: loadChatHints("zh"),
+        },
+      };
+      const signal = new AbortController().signal;
+      await makeFireAnswer(d, 0, undefined, 0)(rewritten, signal, () => true);
+      await makeFireBeat(
+        d,
+        0,
+        undefined,
+        0,
+      )(rewritten, { signature: "tool.fail" }, signal);
+      expect(prompts).toHaveLength(2);
+      return prompts.map((t) => t.includes("——OLD-NOTE"));
+    };
+    expect(await sent("speech-only")).toEqual([false, false]);
+    expect(await sent("one-reply")).toEqual([true, true]);
   });
 
   it("a live @板砖 while the run can take it names the sentence that steers; after the run it is a mention", async () => {

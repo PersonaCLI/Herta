@@ -513,7 +513,10 @@ export async function recoverEmptyThought(opts: {
  *  speculative first thought below and the ordinary call in `runPhaseTwo`
  *  cannot drift apart — adoption compares their output byte for byte. */
 function buildPhaseTwoPrompt(o: {
-  deps: Pick<ActorTurnDeps, "staticPrefix" | "attachedMetaThink" | "lang">;
+  deps: Pick<
+    ActorTurnDeps,
+    "staticPrefix" | "attachedMetaThink" | "lang" | "chat"
+  >;
   record: TerminalRecord;
   priorTurnLength: number;
   surface: Surface;
@@ -531,6 +534,7 @@ function buildPhaseTwoPrompt(o: {
     metaThinkSurface: o.surface,
     formatHint: o.formatHint,
     openTag: o.surface === "thought" ? "（我 想）" : "（我 说）",
+    omitSelfCorrections: o.deps.chat?.form === "speech-only",
     ...(o.bodySeed !== undefined ? { openTagSuffix: o.bodySeed } : {}),
     ...(o.vetoedSpeech !== undefined
       ? { replayBlock: `（我 说）\n${o.vetoedSpeech}\n（/我 说）` }

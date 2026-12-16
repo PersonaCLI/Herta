@@ -17,10 +17,15 @@ import {
   chatRequestOf,
   loadChatHints,
   loadChatMetaThinkCorpus,
+  THOUGHT_MENTIONS,
+  withoutThoughts,
 } from "./actor-chat.js";
-import { defaultActorHintsFor } from "./actor-hints.js";
+import { defaultActorHintsFor, loadActorHints } from "./actor-hints.js";
+import { joinStaticPrefix } from "./actor-prompt.js";
 import { runActorCompletionTurn } from "./actor-turn.js";
-import type { AttachedMetaThink } from "./meta-think.js";
+import { type AttachedMetaThink, MOOD_STATES } from "./meta-think.js";
+import { promptAssetsFor } from "./prompt-assets.js";
+import { buildStaticHertaPrefix } from "./static-prefix.js";
 
 /** A chat provider that answers each call with the next scripted reply,
  *  cut into small chunks, and keeps what it was asked. */
@@ -481,5 +486,168 @@ describe("a turn on a chat model (ADR 0088 §11, §12)", () => {
         deps(provider, "speech-only"),
       ),
     ).rejects.toThrow(/declined/);
+  });
+});
+
+// The frame was right and the turn's own thoughts were left out, and the
+// static prefix still showed Claude over a hundred of them (2026-12-16): the
+// test for it ran on a prefix with none.
+describe("nothing Claude is sent shows or names her thought (ADR 0088 §12)", () => {
+  const shippedPrefix = (lang: "zh" | "en") => {
+    const seeds = promptAssetsFor(lang).feianSeeds;
+    return buildStaticHertaPrefix({
+      lang,
+      workspaceRoot: "/r",
+      readNarrativeDir: async () => Object.keys(seeds),
+      readFile: async (path) =>
+        Object.entries(seeds).find(([name]) => path.endsWith(name))?.[1] ?? "",
+    });
+  };
+  const count = (text: string, part: string) => text.split(part).length - 1;
+
+  it.each([
+    "zh",
+    "en",
+  ] as const)("%s: the shipped prefix keeps every line but her thoughts", async (lang) => {
+    const shipped = joinStaticPrefix(await shippedPrefix(lang));
+    const sent = withoutThoughts(shipped);
+    expect(count(shipped, "（/我 想）")).toBeGreaterThan(100);
+    expect(sent).not.toContain("我 想");
+    for (const tag of ["（/我 说）", "（/开拓者 说）", "### 废案"]) {
+      expect(count(sent, tag)).toBe(count(shipped, tag));
+    }
+    // No gap where one stood: her line follows his directly.
+    expect(sent).not.toMatch(/\n{3}（我 说）/);
+  });
+
+  it("each sentence about her thought is one the shipped texts still hold", () => {
+    const shipped = (["zh", "en"] as const)
+      .flatMap((lang) => [
+        promptAssetsFor(lang).envSet,
+        ...Object.values(loadChatMetaThinkCorpus(lang).preSpeak),
+      ])
+      .join("\n");
+    for (const [said] of THOUGHT_MENTIONS) expect(shipped).toContain(said);
+  });
+
+  it.each([
+    "zh",
+    "en",
+  ] as const)("%s: whole turns, in every mood and through the retry, in a conversation begun on DeepSeek", async (lang) => {
+    const staticPrefix = await shippedPrefix(lang);
+    const notes = loadChatMetaThinkCorpus(lang);
+    for (const state of MOOD_STATES) {
+      // A placeholder line, which is asked for again, then a reply.
+      const { provider, frames } = chatProvider([
+        "（我 说）\n{这里该说什么}\n（/我 说）",
+        "（我 说）\nOK.\n（/我 说）",
+      ]);
+      await runActorCompletionTurn(
+        {
+          record: [
+            { kind: "user", text: "hi" },
+            { kind: "herta", surface: "thought", text: "OLD-THOUGHT" },
+            {
+              kind: "herta",
+              surface: "speech",
+              text: "Mm.",
+              selfCorrection: "OLD-NOTE",
+            },
+          ],
+        },
+        "hello",
+        {
+          provider: {
+            streamCompletion: () => {
+              throw new Error("the completion endpoint must not be called");
+            },
+          },
+          model: "claude-opus-5-5",
+          chat: { provider, form: "speech-only", hints: loadChatHints(lang) },
+          hints: loadActorHints(lang),
+          staticPrefix,
+          bus: new InMemoryEventBus<AgentEvent>(),
+          runtimeFactory: () => ({}) as unknown as CodingAgentRuntime,
+          intentState: state,
+          attachedMetaThink: {
+            state,
+            beforeThinkIndex: 3,
+            beforeSpeakIndex: 3,
+            preThinkText: notes.preThink[state],
+            preSpeakText: notes.preSpeak[state],
+          },
+          lang,
+        },
+      );
+      expect(frames).toHaveLength(2);
+      const systems = new Set(frames.map((f) => f.stableSystem));
+      // The cached text is the same on every call of the turn.
+      expect(systems.size).toBe(1);
+      for (const f of frames) {
+        const sent =
+          f.stableSystem +
+          f.messages.map((m) => (m.role === "user" ? m.text : "")).join("");
+        expect(sent).not.toContain("我 想");
+        expect(sent).not.toContain("OLD-THOUGHT");
+        expect(sent).not.toContain("OLD-NOTE");
+        for (const [said] of THOUGHT_MENTIONS) {
+          expect(sent).not.toContain(said);
+        }
+      }
+    }
+  });
+
+  it("on GPT and Gemini a rewritten line keeps its note", async () => {
+    const { provider, frames } = chatProvider([
+      "（我 想）\n嗯。\n（/我 想）\n（我 说）\n嗯。\n（/我 说）",
+    ]);
+    await runActorCompletionTurn(
+      {
+        record: [
+          { kind: "user", text: "在吗" },
+          {
+            kind: "herta",
+            surface: "speech",
+            text: "在。",
+            selfCorrection: "OLD-NOTE",
+          },
+        ],
+      },
+      "说正事",
+      {
+        provider: {
+          streamCompletion: () => {
+            throw new Error("the completion endpoint must not be called");
+          },
+        },
+        model: "gpt-6.2-sol",
+        chat: { provider, form: "one-reply", hints: loadChatHints("zh") },
+        staticPrefix: { bio: "BIO", env: "ENV", fewShots: [] },
+        bus: new InMemoryEventBus<AgentEvent>(),
+        runtimeFactory: () => ({}) as unknown as CodingAgentRuntime,
+        intentState: "默认",
+        lang: "zh",
+      },
+    );
+    expect(JSON.stringify(frames[0]?.messages)).toContain("——OLD-NOTE");
+  });
+
+  it("GPT and Gemini, which write the thought, are sent the prefix as it is", async () => {
+    const prefix = joinStaticPrefix(await shippedPrefix("zh"));
+    const { provider, frames } = chatProvider([
+      "（我 想）\n嗯。\n（/我 想）\n（我 说）\n嗯。\n（/我 说）",
+    ]);
+    await collect(
+      chatCompletion({
+        provider,
+        form: "one-reply",
+        frames: FRAMES,
+        prefix,
+      }).streamCompletion(
+        { model: "m", prompt: `${prefix}\n\n（我 想）\n`, stop: STOPS },
+        signal,
+      ),
+    );
+    expect(frames[0]?.stableSystem).toBe(`FRAME-ONE-REPLY\n\n${prefix}`);
   });
 });

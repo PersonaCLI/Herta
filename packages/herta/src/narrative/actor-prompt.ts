@@ -119,6 +119,11 @@ export interface ActorPrompt {
    *  applies in a beat exactly as in the main turn (ADR 0033 §6g
    *  amendment, 2026-09-22). */
   readonly verbatimSinceLastDispatch?: boolean;
+  /** Leave out the `——…` notes a vetoed line carries (`selfCorrection`): on
+   *  Claude, which is sent nothing of what she thinks (ADR 0088 §12). They
+   *  hold what she meant and where she went wrong, between the lines and
+   *  under no tag. */
+  readonly omitSelfCorrections?: boolean;
   /** Session interaction language. Reaches only the harness's elision
    *  markers inside the serialized record (compaction header, no-output
    *  digest, excerpt elision note, diff-suppression footer) — the
@@ -236,14 +241,23 @@ function serializeRecordWithAttachment(opts: {
   compressDiffs: boolean;
   compactBridgeOutput: boolean; // ADDED
   verbatimSinceLastDispatch: boolean;
+  omitSelfCorrections: boolean;
   boundary: number;
   lang: PromptLang;
 }): string {
-  const filtered = recordForPrompt(
+  const kept = recordForPrompt(
     opts.record,
     opts.priorTurnLength,
     opts.boundary,
   );
+  // Block for block, so the index mapping below holds.
+  const filtered = opts.omitSelfCorrections
+    ? kept.map((b) => {
+        if (b.kind !== "herta" || b.selfCorrection === undefined) return b;
+        const { selfCorrection: _, ...line } = b;
+        return line;
+      })
+    : kept;
   const serializeOpts = {
     compressDiffs: opts.compressDiffs,
     compactBridgeOutput: opts.compactBridgeOutput, // ADDED
@@ -376,6 +390,7 @@ export function serializeActorPrompt(doc: ActorPrompt): string {
     // window (after the prior dispatch's marker) verbatim, older
     // content default-optimized.
     verbatimSinceLastDispatch: doc.verbatimSinceLastDispatch ?? false,
+    omitSelfCorrections: doc.omitSelfCorrections ?? false,
     boundary: doc.recapBoundaryIndex ?? 0,
     lang: doc.lang ?? "zh",
   });

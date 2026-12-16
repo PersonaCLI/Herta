@@ -85,6 +85,7 @@ export function makeFireBeat(
       formatHint: selectBeatHint(resolveHints(deps), trigger.signature),
       openTag: FORCED_SPEECH_OPEN_TAG,
       verbatimSinceLastDispatch: true,
+      omitSelfCorrections: deps.chat?.form === "speech-only",
       // Long-session recap (computed once per turn). Orthogonal to the
       // fresh-board compaction toggled off above: the recap summarizes
       // OLD dialogue (history before this turn), while the beat reacts
@@ -158,6 +159,7 @@ export function makeFireAnswer(
       // (`run-grouping.ts`); the beat's fresh-window treatment covers the
       // rest exactly as for a beat.
       verbatimSinceLastDispatch: true,
+      omitSelfCorrections: deps.chat?.form === "speech-only",
       ...(recap !== undefined ? { recap } : {}),
       recapBoundaryIndex,
       lang: deps.lang ?? "zh",

@@ -1,8 +1,12 @@
 import { Fragment, memo, useEffect, useMemo, useRef } from "react";
 import { useHertaBridge } from "../../context/HertaBridgeContext.js";
-import { useActiveSession } from "../../hooks/useActiveSession.js";
 import { useReducedMotion } from "../../hooks/useReducedMotion.js";
+import {
+  shallowEqualObjects,
+  useSessionSelector,
+} from "../../hooks/useSessionSelector.js";
 import { useT } from "../../i18n/LocaleProvider.js";
+import type { SessionSnapshotView } from "../../store/session-store.js";
 import { Button } from "../ui/index.js";
 import { ConversationPinProvider } from "./ConversationPin.js";
 import { GalaxyTravelRow } from "./GalaxyTravelRow.js";
@@ -54,13 +58,46 @@ export {
 export { UNPINNED_TRIM_AT, UNPINNED_TRIM_MIN } from "./useRecordWindow.js";
 export { SUPERVISOR_HINT_DELAY_MS } from "./useSupervisorHold.js";
 
+/** Every field the conversation reads, and no other: 板砖's live views come up
+ *  to ten times a second during a run and are the trace card's alone
+ *  (ADR 0068 §27). */
+const conversationFields = (s: SessionSnapshotView) => ({
+  away: s.away,
+  record: s.record,
+  recordStart: s.recordStart,
+  latestLandings: s.latestLandings,
+  status: s.status,
+  streamingText: s.streamingText,
+  retryText: s.retryText,
+  pendingUser: s.pendingUser,
+  pendingUserImages: s.pendingUserImages,
+  pendingUserMentions: s.pendingUserMentions,
+  pendingUserPicks: s.pendingUserPicks,
+  pendingTalk: s.pendingTalk,
+  retracting: s.retracting,
+  retractKeepLen: s.retractKeepLen,
+  turnStartedAt: s.turnStartedAt,
+  backendStartedAt: s.backendStartedAt,
+  backendActive: s.backendActive,
+  recapCompacting: s.recapCompacting,
+  supervisorChecking: s.supervisorChecking,
+  sessionId: s.sessionId,
+  pendingJump: s.pendingJump,
+  turnFailed: s.turnFailed,
+  turnFailedStatus: s.turnFailedStatus,
+  turnFailedProviderCode: s.turnFailedProviderCode,
+  topics: s.topics,
+  lang: s.lang,
+  undoable: s.undoable,
+});
+
 // memo (user profile 2026-07-12): Conversation takes no props, so every
 // PARENT re-render — notably the sidebar toggle flipping Workbench state,
 // which profiled as an 89ms long task on the click — re-rendered the whole
-// row tree for nothing. Store updates still flow via useActiveSession.
+// row tree for nothing. Store updates still flow via the selector.
 export const Conversation = memo(function Conversation(): JSX.Element {
   const t = useT();
-  const session = useActiveSession();
+  const session = useSessionSelector(conversationFields, shallowEqualObjects);
   // The window on screen: the trailing one, or after a far jump a window of
   // history (the store's `away`), shown in its place while the trailing one
   // goes on following the live end underneath. A window of history shows

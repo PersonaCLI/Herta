@@ -245,6 +245,33 @@ export function safeEmitBoundaryAtLineStart(
   return Math.max(0, safeEmitBoundary(`\n${buffered}`, stops) - 1);
 }
 
+/**
+ * How much of a growing body may be shown (`end`): up to a tail that could
+ * still become one of `holds`, and never past a complete stop. `closed` says
+ * a complete stop is there. Every one of `stops` is in `holds`.
+ *
+ * `from` is the `end` this gave before the body grew, 0 at first. Nothing
+ * that matters can begin before it: a stop that had begun there was either
+ * complete, and `end` was at most its start, or unfinished, and it was the
+ * held tail. So a delta reads only what came since, not the whole reply
+ * again (ADR 0068 §27). A body that was CUT starts over from 0.
+ */
+export function liveEmitEnd(
+  buffered: string,
+  holds: readonly string[],
+  stops: readonly string[],
+  from: number,
+): { readonly end: number; readonly closed: boolean } {
+  // The body begins a line; what follows `from` carries its own breaks.
+  const rest = from === 0 ? `\n${buffered}` : buffered.slice(from);
+  const stop = firstStopIndex(rest, stops);
+  const end = Math.min(safeEmitBoundary(rest, holds), stop);
+  return {
+    end: from === 0 ? Math.max(0, end - 1) : from + end,
+    closed: stop < rest.length,
+  };
+}
+
 /** Strip stray duplicate open tags the model sometimes re-emits mid-body
  *  (e.g. `[s1] （我 说） [s2]`) so the literal tag never leaks into the
  *  committed block or future prompts. Surface-aware: thought text strips only
@@ -1030,6 +1057,7 @@ async function consumePhaseTwoStream(opts: {
   // MAX_SPEECH_CONTINUATIONS.
   for (let pass = 0; ; pass += 1) {
     let cutAtCap = false;
+    let safeEnd = 0;
     for await (const ev of opts.provider.streamCompletion(
       {
         model: opts.model,
@@ -1048,25 +1076,22 @@ async function consumePhaseTwoStream(opts: {
       if (ev.type === "text-delta") {
         buffered += ev.text;
         // LIVE_EMIT_HOLD_SEQS also holds partial STRAY tags (slice 4).
-        // firstStopIndex caps the emit at any COMPLETE stop marker a
-        // misbehaving provider streamed past (fence-fuzz, 2026-07-09). Both
-        // read the body as a line start, so a page heading on its first
-        // line never types on screen either (ADR 0070).
-        flushToSink(
-          Math.min(
-            safeEmitBoundaryAtLineStart(buffered, LIVE_EMIT_HOLD_SEQS),
-            firstStopIndexAtLineStart(buffered, STOP_SEQS),
-          ),
+        // A COMPLETE stop marker a misbehaving provider streamed past caps
+        // the emit (fence-fuzz, 2026-07-09). The body is read as a line
+        // start, so a page heading on its first line never types on screen
+        // either (ADR 0070).
+        const live = liveEmitEnd(
+          buffered,
+          LIVE_EMIT_HOLD_SEQS,
+          STOP_SEQS,
+          safeEnd,
         );
+        safeEnd = live.end;
+        flushToSink(safeEnd);
         // A continuation that has closed the block is done. The provider
         // stops a completion at a marker it writes whole, and cannot see
         // one whose start was in the prompt.
-        if (
-          pass > 0 &&
-          firstStopIndexAtLineStart(buffered, STOP_SEQS) < buffered.length
-        ) {
-          break;
-        }
+        if (pass > 0 && live.closed) break;
       } else if (ev.type === "finish") {
         cutAtCap = ev.reason === "length";
         break;

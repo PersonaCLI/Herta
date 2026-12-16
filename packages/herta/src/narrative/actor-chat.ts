@@ -265,7 +265,9 @@ async function* speechBody(
       if (start === null) continue;
       emitted = start;
     }
-    const cut = firstStop(buf, stops, start);
+    // From what is out already: the hold below keeps back every character a
+    // stop could have begun at, so none begins before it.
+    const cut = firstStop(buf, stops, emitted);
     if (cut >= 0) {
       if (cut > emitted)
         yield { type: "text-delta", text: buf.slice(emitted, cut) };
@@ -283,7 +285,7 @@ async function* speechBody(
     yield { type: "finish", reason: finish() };
     return;
   }
-  const cut = firstStop(buf, stops, start);
+  const cut = firstStop(buf, stops, emitted);
   const end = cut >= 0 ? cut : buf.length;
   if (end > emitted)
     yield { type: "text-delta", text: buf.slice(emitted, end) };
@@ -485,7 +487,7 @@ export function chatCompletion(opts: {
         }
         emitted = start;
       }
-      const cut = firstStop(buf, ends, start);
+      const cut = firstStop(buf, ends, emitted);
       if (cut >= 0) {
         if (cut > emitted)
           yield { type: "text-delta", text: buf.slice(emitted, cut) };

@@ -11,6 +11,7 @@ import { judgeTriggerAndNeutralize } from "./actor-turn-judges.js";
 import { resolveHints } from "./actor-turn-prompts.js";
 import {
   firstStopIndexAtLineStart,
+  liveEmitEnd,
   MAX_SPEECH_CONTINUATIONS,
   STOP_CLOSER_USER,
   STOP_OPENER_USER,
@@ -265,6 +266,7 @@ async function streamInRunSpeech(
   try {
     for (let pass = 0; ; pass += 1) {
       let cutAtCap = false;
+      let safeEnd = 0;
       for await (const ev of deps.provider.streamCompletion(
         {
           model: deps.model,
@@ -297,13 +299,11 @@ async function streamInRunSpeech(
       )) {
         if (ev.type === "text-delta") {
           beatBuffered += ev.text;
+          // A COMPLETE stop marker a misbehaving provider streamed past caps
+          // the emit (fence-fuzz, 2026-07-09).
+          const live = liveEmitEnd(beatBuffered, beatStops, beatStops, safeEnd);
+          safeEnd = live.end;
           if (deps.sink !== undefined) {
-            // firstStopIndex caps the emit at any COMPLETE stop marker a
-            // misbehaving provider streamed past (fence-fuzz, 2026-07-09).
-            const safeEnd = Math.min(
-              safeEmitBoundaryAtLineStart(beatBuffered, beatStops),
-              firstStopIndexAtLineStart(beatBuffered, beatStops),
-            );
             if (safeEnd > beatEmittedTail) {
               // Defer beginHertaStream until just before the first emit so
               // that if no tokens are ever safe to emit we never open the
@@ -321,13 +321,7 @@ async function streamInRunSpeech(
           // A continuation that has closed the block is done: the provider
           // stops at a marker it writes whole, and cannot see one whose start
           // was in the prompt.
-          if (
-            pass > 0 &&
-            firstStopIndexAtLineStart(beatBuffered, beatStops) <
-              beatBuffered.length
-          ) {
-            break;
-          }
+          if (pass > 0 && live.closed) break;
         } else if (ev.type === "finish") {
           cutAtCap = ev.reason === "length";
           break;

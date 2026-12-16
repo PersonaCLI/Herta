@@ -1,8 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   EN_WORD_BASE_MS,
   EN_WORD_LEAD_MS,
   EN_WORD_PER_CHAR_MS,
+  type FenceRegion,
+  fenceRegions,
   HOLD_AT,
   HOLD_MIN_FRACTION,
   holdIndexFor,
@@ -621,5 +623,80 @@ describe("holdIndexFor / pacingDecision — word mode", () => {
         mode: "word",
       }).kind,
     ).toBe("emit");
+  });
+});
+
+/** `fenceRegions` as it was before ADR 0068 §27: every line joined and
+ *  matched, whatever it starts with. */
+function fenceRegionsByLine(chars: readonly string[]): FenceRegion[] {
+  const regions: FenceRegion[] = [];
+  let lineStart = 0;
+  let open: number | null = null;
+  for (let i = 0; i <= chars.length; i++) {
+    if (i < chars.length && chars[i] !== "\n") continue;
+    const line = chars.slice(lineStart, i).join("");
+    if (open === null) {
+      if (/^\s*```[^`\n]*\s*$/.test(line)) open = lineStart;
+    } else if (/^\s*```\s*$/.test(line)) {
+      regions.push({
+        start: open,
+        end: Math.min(i + 1, chars.length),
+        closed: true,
+      });
+      open = null;
+    }
+    lineStart = i + 1;
+  }
+  if (open !== null) {
+    regions.push({ start: open, end: chars.length, closed: false });
+  }
+  return regions;
+}
+
+describe("fenceRegions", () => {
+  it("answers as a match of every line does, at every length of a growing reply", () => {
+    const parts = [
+      "```",
+      "``",
+      "`",
+      "````",
+      "ts",
+      "\n",
+      "\n",
+      " ",
+      "\t",
+      "\r",
+      "\u3000",
+      "看这里",
+      "🙂",
+      "x = 1",
+    ];
+    let seed = 7;
+    const next = (n: number): number => {
+      seed = (seed * 48271) % 2147483647;
+      return seed % n;
+    };
+    let found = 0;
+    for (let round = 0; round < 400; round += 1) {
+      const chars: string[] = [];
+      for (let k = 0; k < 14; k += 1) {
+        chars.push(...(parts[next(parts.length)] ?? ""));
+        const want = fenceRegionsByLine(chars);
+        found += want.length;
+        expect(fenceRegions(chars), JSON.stringify(chars.join(""))).toEqual(
+          want,
+        );
+      }
+    }
+    expect(found).toBeGreaterThan(500); // the inputs do hold fences
+  });
+
+  it("joins no line of prose, only one that could be a fence", () => {
+    const chars = [
+      ..."第一行，有 `code` 在中间。\n  second line\n```ts\nx\n```\n尾",
+    ];
+    const slice = vi.spyOn(chars, "slice");
+    expect(fenceRegions(chars)).toHaveLength(1);
+    expect(slice).toHaveBeenCalledTimes(2); // the two fence lines
   });
 });

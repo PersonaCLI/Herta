@@ -21,6 +21,7 @@ import {
 } from "./actor-turn.js";
 import {
   firstStopIndexAtLineStart,
+  liveEmitEnd,
   STOP_PAGE_HEADING,
   STOP_PAGE_RULE,
   safeEmitBoundaryAtLineStart,
@@ -545,6 +546,49 @@ describe("page-break stops, read from a line start (ADR 0070)", () => {
     expect(safeEmitBoundaryAtLineStart("---", STOPS)).toBe(0);
     expect(safeEmitBoundaryAtLineStart("一句。\n##", STOPS)).toBe(3);
     expect(safeEmitBoundaryAtLineStart("一句。\n#### ", STOPS)).toBe(9);
+  });
+
+  it("reading on from the last answer gives what reading the whole body gives, however the deltas fall", () => {
+    const holds = [...STOPS, "（我 说）", "（我 想）"];
+    const parts = [
+      "（/我 说）",
+      "（/我",
+      " 说）",
+      "（",
+      "（我 想）",
+      "\n### ",
+      "\n",
+      "###",
+      " ",
+      "---",
+      "-",
+      "一句。",
+      "word",
+    ];
+    let seed = 11;
+    const next = (n: number): number => {
+      seed = (seed * 48271) % 2147483647;
+      return seed % n;
+    };
+    let stopped = 0;
+    for (let round = 0; round < 2000; round += 1) {
+      let text = "";
+      for (let k = 0; k < 10; k += 1) text += parts[next(parts.length)] ?? "";
+      let body = "";
+      let end = 0;
+      while (body.length < text.length) {
+        body = text.slice(0, body.length + 1 + next(4));
+        const live = liveEmitEnd(body, holds, STOPS, end);
+        end = live.end;
+        const cut = firstStopIndexAtLineStart(body, STOPS);
+        expect(end, JSON.stringify(body)).toBe(
+          Math.min(safeEmitBoundaryAtLineStart(body, holds), cut),
+        );
+        expect(live.closed, JSON.stringify(body)).toBe(cut < body.length);
+        if (cut < body.length) stopped += 1;
+      }
+    }
+    expect(stopped).toBeGreaterThan(1000); // the inputs do hold stops
   });
 });
 

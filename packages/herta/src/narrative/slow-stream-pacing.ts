@@ -325,12 +325,34 @@ export interface FenceRegion {
 const FENCE_OPEN_LINE = /^\s*```[^`\n]*\s*$/;
 const FENCE_CLOSE_LINE = /^\s*```\s*$/;
 
+/** Whether the line at `from` opens with ``` after its indent, as both
+ *  patterns above need. Read off the array, so a line that cannot be a fence
+ *  is never joined into a string. */
+function startsWithFence(
+  chars: readonly string[],
+  from: number,
+  end: number,
+): boolean {
+  let i = from;
+  while (i < end && /\s/.test(chars[i] ?? "")) i++;
+  return (
+    i + 3 <= end &&
+    chars[i] === "`" &&
+    chars[i + 1] === "`" &&
+    chars[i + 2] === "`"
+  );
+}
+
 /**
  * Locate ``` fenced regions in a reveal buffer (slice 5 Q1 pacing): a code
  * block typed out at 80 ms/char reads as agony — the sinks emit a fence
  * region ATOMICALLY (one delta), clamped to the verdict-hold index so the
  * supervisor gate is never bypassed. Indices are code points (the sinks'
  * `chars` arrays). An unclosed fence extends to the end of the text.
+ *
+ * The reveal asks again each time the reply grew, so this walks the whole
+ * reply once per delta: only a line that could be a fence is joined and
+ * matched (ADR 0068 §27).
  */
 export function fenceRegions(chars: readonly string[]): FenceRegion[] {
   const regions: FenceRegion[] = [];
@@ -338,17 +360,19 @@ export function fenceRegions(chars: readonly string[]): FenceRegion[] {
   let open: number | null = null;
   for (let i = 0; i <= chars.length; i++) {
     if (i === chars.length || chars[i] === "\n") {
-      const line = chars.slice(lineStart, i).join("");
-      if (open === null) {
-        if (FENCE_OPEN_LINE.test(line)) open = lineStart;
-      } else if (FENCE_CLOSE_LINE.test(line)) {
-        // Include the closing fence line and its trailing newline.
-        regions.push({
-          start: open,
-          end: Math.min(i + 1, chars.length),
-          closed: true,
-        });
-        open = null;
+      if (startsWithFence(chars, lineStart, i)) {
+        const line = chars.slice(lineStart, i).join("");
+        if (open === null) {
+          if (FENCE_OPEN_LINE.test(line)) open = lineStart;
+        } else if (FENCE_CLOSE_LINE.test(line)) {
+          // Include the closing fence line and its trailing newline.
+          regions.push({
+            start: open,
+            end: Math.min(i + 1, chars.length),
+            closed: true,
+          });
+          open = null;
+        }
       }
       lineStart = i + 1;
     }

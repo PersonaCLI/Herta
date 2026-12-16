@@ -8,7 +8,7 @@ import { type Census, startRenderCensus } from "./test-utils/render-census.js";
 /**
  * Render ratchets (2026-09-24): how many components React re-renders for
  * the two things a user does most — type a character, and watch a reply
- * stream in. Counts, not clocks (test-utils/render-census.ts), so they are
+ * stream in — and for a command's output as 板砖 runs it. Counts, not clocks (test-utils/render-census.ts), so they are
  * exact under fake timers and can hold a line in the test gate.
  *
  * A ratchet only turns one way. A count ABOVE its ceiling fails: something
@@ -27,6 +27,9 @@ import { type Census, startRenderCensus } from "./test-utils/render-census.js";
 const KEYSTROKE_RENDERS = 4;
 /** Five streamed glyphs of Herta's reply (timers advanced between them). */
 const FIVE_DELTAS_RENDERS = 35;
+/** Five live views of 板砖's running command (ADR 0073): the trace card and
+ *  its ticker line. */
+const FIVE_LIVE_VIEWS_RENDERS = 30;
 
 vi.mock("./components/Opening/pick-opening-segment.js", () => ({
   // The splash never loads a segment in jsdom (see App.test.tsx).
@@ -150,6 +153,49 @@ describe("render ratchets", () => {
     // chain (gui-streaming-render-map) keeps the stream O(1) in its length.
     const long = streamFiveDeltas(100);
     expect(describeCensus(long)).toBe(describeCensus(short));
+  });
+
+  it("a live view of 板砖's command re-renders its card, not the conversation", () => {
+    const mock = openApp(10);
+    const agent = (event: unknown): void => {
+      act(() => mock.emitAgent({ kind: "agent", event: event as never }));
+    };
+    act(() => mock.emitTurn({ kind: "started", turnId: "t1" }));
+    agent({ type: "turn.started", layer: "backend" });
+    const live = (n: number): void => {
+      act(() =>
+        mock.emitLive({
+          startedOps: 1,
+          focus: "c1",
+          views: [
+            {
+              id: "c1",
+              tool: "bash",
+              stage: "running",
+              started: true,
+              done: false,
+              summary: "npm test",
+              commandLine: "npm test",
+              streams: true,
+              mode: "text",
+              tail: `line ${n}`,
+              lines: n,
+              ordinal: 0,
+            },
+          ],
+        }),
+      );
+    };
+    live(1);
+    act(() => {
+      vi.advanceTimersByTime(8000);
+    });
+    expect(screen.getByText("line 1")).toBeTruthy(); // the card draws them
+    const census = startRenderCensus();
+    for (let n = 2; n <= 6; n += 1) live(n);
+    const c = census.stop();
+    expect(describeCensus(c)).not.toContain("Conversation");
+    ratchet("five live views", c, FIVE_LIVE_VIEWS_RENDERS);
   });
 
   it("the census sees a render it is shown (not vacuous)", () => {

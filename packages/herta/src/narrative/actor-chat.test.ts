@@ -214,6 +214,33 @@ describe("chatCompletion — one reply holds her thought and her speech", () => 
     expect(r.text.trim()).toBe("行。");
   });
 
+  it("finds the stop wherever the chunks of a long reply fall", async () => {
+    const said = "一句话（括号里的）。\n".repeat(6);
+    for (let lead = 0; lead < 12; lead += 1) {
+      const text = `${"啊".repeat(lead + 1)}${said}好`;
+      const { provider } = chatProvider([
+        `（我 说）\n${text}（/我 说）\n多余的`,
+      ]);
+      const chat = chatCompletion({
+        provider,
+        form: "speech-only",
+        frames: { thought: "T", speech: "S" },
+        prefix: "",
+      });
+      const got = await collect(
+        chat.streamCompletion(
+          {
+            model: "m",
+            prompt: "（开拓者 说）\n嗨\n（/开拓者 说）\n（我 说）\n",
+            stop: ["（/我 说）", "（开拓者 说）", "\n### "],
+          },
+          new AbortController().signal,
+        ),
+      );
+      expect(got).toEqual({ text, finish: "stop" });
+    }
+  });
+
   it("a speech cut at its stop still reads the reply to its end, where the token counts come", async () => {
     let reachedEnd = false;
     const provider: ProviderAdapter = {

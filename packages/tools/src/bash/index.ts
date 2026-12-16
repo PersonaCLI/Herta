@@ -11,6 +11,7 @@ import {
 } from "@herta/core";
 import { formatInputIssues } from "../input-issues.js";
 import { splitShellSegments } from "../run-command/classifier.js";
+import { failingLines } from "../run-command/failing-lines.js";
 import { LiveOutput } from "../run-command/live-output.js";
 import { writeRunLog } from "../run-command/logger.js";
 import { redactSecrets } from "../run-command/redactor.js";
@@ -533,7 +534,12 @@ export function bashTool(opts: BashToolOpts): HertaTool {
           durationMs: r.durationMs,
           timedOut: r.timedOut,
         });
-        if (testRun !== null) data.testRun = testRun;
+        if (testRun !== null) {
+          // Read here, where the whole output is: `data.stdout` is a tail.
+          const failing =
+            testRun.status === "failed" ? failingLines(redacted) : null;
+          data.testRun = failing !== null ? { ...testRun, failing } : testRun;
+        }
       }
 
       if (r.timedOut) {

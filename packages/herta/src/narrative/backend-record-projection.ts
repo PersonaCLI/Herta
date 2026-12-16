@@ -481,6 +481,22 @@ export function ridesDoneMarker(block: SystemBlock): boolean {
 }
 
 /**
+ * A test run's tail, opened by the lines that name what failed where the
+ * tail cut them off; `…(+3)` counts the ones left out. Those lines are the
+ * runner's own (`failingLines`), so they sit in the output like the rest.
+ */
+function withFailing(
+  tail: string,
+  failing: NonNullable<RunCommandData["testRun"]>["failing"],
+): string {
+  const above =
+    failing?.lines.filter((l) => !tail.includes(l.replace(/…$/u, ""))) ?? [];
+  if (failing === undefined || above.length === 0) return tail;
+  const gap = failing.more > 0 ? `…(+${failing.more})` : "…";
+  return [...above, gap, tail].join("\n");
+}
+
+/**
  * Pure projection from a backend-layer bus event to a `→ 差分协处理器`
  * or `→ 系统` SystemBlock. Returns `null` for events that should not
  * appear in TerminalRecord — actor-layer events (D6), happy-path tool
@@ -702,8 +718,28 @@ export function projectBackendEventUnsanitized(
         // deleted (ADR 0086); a record that holds such rows still draws them,
         // from the digest.
 
-        // Test runs: terse tests line, no output detail (the testRun summary
-        // is complete on its own).
+        const stdout = data.stdout ?? "";
+        const stderr = data.stderr ?? "";
+        const tail = boundedTail(stdout, stderr, {
+          logPath: data.logPath,
+          sourceTruncated:
+            data.stdoutTruncated === true || data.stderrTruncated === true,
+        });
+        // Its output under the row, the same bounded tail for every command.
+        const shown = (text: string): Partial<SystemBlock> =>
+          text.length > 0
+            ? {
+                evidenceDetail: `↳ 输出:\n${text}`,
+                evidence: [{ kind: "output", text }],
+              }
+            : {};
+
+        // Test runs: a terse tests line over the same output. The summary is
+        // an exit code and a time, and it went out alone until 2026-12-16:
+        // Herta, told only `exit 1, 15.46s`, named a failing test that did
+        // not exist. A PASSED run shows its output too: the last row with a
+        // detail is the run's closing tail (`ridesDoneMarker`), so a failure
+        // would stay in the report of a run that went on to pass.
         if (data.testRun !== undefined) {
           return {
             kind: "system",
@@ -714,6 +750,7 @@ export function projectBackendEventUnsanitized(
               status: data.testRun.status,
               summary: data.testRun.summary,
             },
+            ...shown(withFailing(tail.text, data.testRun.failing)),
           };
         }
 
@@ -728,17 +765,10 @@ export function projectBackendEventUnsanitized(
                 ? `signal ${data.signal}`
                 : "exit ?"
             : `exit ${data.exitCode}`;
-        const stdout = data.stdout ?? "";
-        const stderr = data.stderr ?? "";
         const trimmedStdout = stdout.trimEnd();
         const lineCount =
           trimmedStdout.length > 0 ? trimmedStdout.split("\n").length : 0;
         const body = `↳ ${exitText} · ${lineCount} lines`;
-        const tail = boundedTail(stdout, stderr, {
-          logPath: data.logPath,
-          sourceTruncated:
-            data.stdoutTruncated === true || data.stderrTruncated === true,
-        });
         return {
           kind: "system",
           label: "差分协处理器",
@@ -754,12 +784,7 @@ export function projectBackendEventUnsanitized(
               ? { exitCode: data.exitCode, lineCount }
               : {}),
           },
-          ...(tail.text.length > 0
-            ? {
-                evidenceDetail: `↳ 输出:\n${tail.text}`,
-                evidence: [{ kind: "output", text: tail.text }] as const,
-              }
-            : {}),
+          ...shown(tail.text),
         };
       }
       // Failure path (structured digest; `message` added 2026-07-10 so the

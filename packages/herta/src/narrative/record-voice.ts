@@ -39,6 +39,8 @@ type Texts = {
   readonly exitCode: (code: string) => string;
   readonly output: string;
   readonly moreNotShown: string;
+  /** An output's tail: what was cut is above it, not below. */
+  readonly earlierNotShown: string;
   readonly remembered: string;
   /** What a correction took out (ADR 0077 amendment 2026-11-09). */
   readonly rememberedInPlaceOf: (old: string) => string;
@@ -148,6 +150,7 @@ const TEXTS: Record<PromptLang, Texts> = {
     exitCode: (code) => `没成，退出码 ${code}`,
     output: "输出：",
     moreNotShown: "……（后面还有，没贴全）",
+    earlierNotShown: "……（前面还有，没贴全）",
     // 板砖's note, not hers: a saved fact is not something she knows.
     remembered: "板砖记下了：",
     rememberedInPlaceOf: (old) => `（换掉了旧的一条：${old}）`,
@@ -248,6 +251,7 @@ const TEXTS: Record<PromptLang, Texts> = {
     exitCode: (code) => `Failed, exit code ${code}`,
     output: "Output:",
     moreNotShown: "…(more, not shown)",
+    earlierNotShown: "…(earlier output not shown)",
     remembered: "板砖 noted: ",
     rememberedInPlaceOf: (old) => ` (in place of: ${old})`,
     tests: {
@@ -434,8 +438,11 @@ export function detailForHerta(
   return detail
     .split("\n")
     .map((line) => {
-      if (/^…\(truncated(?:, full log: .*)?\)$/u.test(line))
-        return t.moreNotShown;
+      // Only an output names its log, and an output is cut at its START
+      // (`boundedTail`): "more follows" under `43 passed` was not so.
+      if (/^…\(truncated, full log: .*\)$/u.test(line))
+        return t.earlierNotShown;
+      if (line === "…(truncated)") return t.moreNotShown;
       if (!line.startsWith("↳ ")) return line;
       if (line === "↳ 输出:") return t.output;
       const excerpt = /^↳ 摘录 (.+):(\d+)-(\d+)$/u.exec(line);

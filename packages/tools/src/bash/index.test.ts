@@ -295,6 +295,8 @@ d("bash tool (real bash)", () => {
     expect(redData.testRun?.status).toBe("failed");
     expect(redData.testRun?.summary).toMatch(/^exit 1, /);
     expect(redData.testRun?.command).toBe("node --test red.test.mjs");
+    // What failed, by the runner's own line, TAP or spec reporter alike.
+    expect(redData.testRun?.failing?.lines.join("\n")).toMatch(/\bno\b/);
     // And the model is told, since no `[exit code: N]` line says so.
     expect(red.modelText).toContain(
       "[the test runner exited 1; the line's exit code 0 is the last command of its pipe]",
@@ -307,6 +309,7 @@ d("bash tool (real bash)", () => {
     );
     const greenData = green.data as RunCommandData;
     expect(greenData.testRun?.status).toBe("passed");
+    expect(greenData.testRun?.failing).toBeUndefined();
     expect(green.modelText).not.toContain("the test runner exited");
 
     // Behind a `cd`, with a third stage.

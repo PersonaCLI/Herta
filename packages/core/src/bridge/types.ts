@@ -35,6 +35,10 @@ export interface TestRunSummary {
   command: string;
   status: "passed" | "failed" | "skipped" | "not_run";
   summary: string;
+  /** A failed run's own lines that name what failed, read from the whole
+   *  output, with how many more there were: a runner may print them far
+   *  above the tail the record keeps. Absent when it named none. */
+  failing?: { readonly lines: readonly string[]; readonly more: number };
 }
 
 /**

@@ -145,6 +145,29 @@ describe("buildEpisodeDigest — attachments (ADR 0033)", () => {
     expect(d).toContain("src/config.ts:4: const TARGET_FPS = 60;");
     expect(d).toContain("没成，退出码 1\n输出：\nFAIL src/config.test.ts");
   });
+
+  it("a test run's output follows the same rule (2026-12-16)", () => {
+    const tested = (command: string, output: string): TerminalRecordBlock[] => [
+      running(command),
+      {
+        kind: "system",
+        label: "差分协处理器",
+        body: "↳ tests: exit 1, 0.40s",
+        digest: { kind: "tests", status: "failed", summary: "exit 1, 0.40s" },
+        evidenceDetail: `↳ 输出:\n${output}`,
+      },
+    ];
+    const d = buildEpisodeDigest([
+      { kind: "user", text: "跑一下" },
+      ...tested(
+        "node --test .herta/attachments/s1/spec.test.mjs",
+        "not ok 1 - CONFIDENTIAL",
+      ),
+      ...tested("npm test", "FAIL two pairs"),
+    ]);
+    expect(d).not.toContain("CONFIDENTIAL");
+    expect(d).toContain("测试没过\n输出：\nFAIL two pairs");
+  });
 });
 
 describe("buildEpisodeDigest", () => {

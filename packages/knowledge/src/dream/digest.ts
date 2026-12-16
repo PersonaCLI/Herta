@@ -133,7 +133,9 @@ export function dreamRelevantEvidenceDetail(
   }
   if (
     outputFromAttachmentStore &&
-    (b.digest?.kind === "text" || b.digest?.kind === "bg")
+    (b.digest?.kind === "text" ||
+      b.digest?.kind === "tests" ||
+      b.digest?.kind === "bg")
   ) {
     return null;
   }

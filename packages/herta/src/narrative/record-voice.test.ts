@@ -338,14 +338,15 @@ describe("板砖's other rows", () => {
             }
           : {}),
       });
-    expect(read(result(0, "ok"))).toBe("输出：\nok\n……（后面还有，没贴全）");
+    // What an output lost is above its tail, so the note says so.
+    expect(read(result(0, "ok"))).toBe("输出：\nok\n……（前面还有，没贴全）");
     expect(read(result(2, "boom"))).toBe(
-      "没成，退出码 2\n输出：\nboom\n……（后面还有，没贴全）",
+      "没成，退出码 2\n输出：\nboom\n……（前面还有，没贴全）",
     );
     expect(read(result(0))).toBeNull();
     // A line of its own opens with a capital in English.
     expect(read(result(2, "boom"), "en")).toBe(
-      "Failed, exit code 2\nOutput:\nboom\n…(more, not shown)",
+      "Failed, exit code 2\nOutput:\nboom\n…(earlier output not shown)",
     );
   });
 

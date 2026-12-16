@@ -15,8 +15,12 @@ import {
   type BeatFirer,
   invokeBanzhuanBridge,
 } from "./backend-bridge.js";
-import { projectBackendEvent } from "./backend-record-projection.js";
+import {
+  projectBackendEvent,
+  ridesDoneMarker,
+} from "./backend-record-projection.js";
 import { BeatPolicy, type TriggerSpec } from "./beat-policy.js";
+import { systemRowForHerta } from "./record-voice.js";
 import type { ActorStreamingSink } from "./streaming-sink.js";
 
 describe("projectBackendEvent — the deleted standard set (ADR 0086)", () => {
@@ -922,6 +926,155 @@ describe("projectBackendEvent", () => {
     const first = sections?.[0] as { kind: string; text: string } | undefined;
     expect(first?.kind).toBe("output");
     expect(detail).toBe(`↳ 输出:\n${first?.text}`);
+  });
+});
+
+describe("projectBackendEvent — a test run shows its output (2026-12-16)", () => {
+  // Told only `exit 1, 15.46s`, Herta named a failing test that did not
+  // exist and said 板砖 had not run the tests it had run.
+  const testRun = (
+    status: "passed" | "failed",
+    stdout: string,
+    failing?: { lines: string[]; more: number },
+  ) =>
+    projectBackendEvent({
+      type: "tool.call.finished",
+      layer: "backend",
+      id: "t1",
+      tool: "bash",
+      result: {
+        ok: true,
+        summary: "ran",
+        data: {
+          argv: ["npm test"],
+          cwd: ".",
+          exitCode: status === "passed" ? 0 : 1,
+          signal: null,
+          durationMs: 15460,
+          stdout,
+          stderr: "",
+          stdoutTruncated: false,
+          stderrTruncated: false,
+          stdoutBytes: stdout.length,
+          stderrBytes: 0,
+          logPath: ".herta/logs/t.log",
+          timedOut: false,
+          testRun: {
+            command: "npm test",
+            status,
+            summary: `exit ${status === "passed" ? 0 : 1}, 15.46s`,
+            ...(failing !== undefined ? { failing } : {}),
+          },
+        },
+      },
+    } as AgentEvent) as SystemBlock;
+
+  it("a failed run: the row as before, its output under it", () => {
+    const block = testRun(
+      "failed",
+      "ok one pair\nFAIL two pairs, second call: not equal\n42 passed, 1 failed\n",
+      { lines: ["FAIL two pairs, second call: not equal"], more: 0 },
+    );
+    expect(block.body).toBe("↳ tests: exit 1, 15.46s");
+    // The line is in the tail already, so it is not said twice.
+    expect(block.evidenceDetail).toBe(
+      "↳ 输出:\nok one pair\nFAIL two pairs, second call: not equal\n42 passed, 1 failed",
+    );
+    expect(systemRowForHerta(block, "zh")).toMatchObject({
+      body: "测试没过",
+      evidenceDetail:
+        "输出：\nok one pair\nFAIL two pairs, second call: not equal\n42 passed, 1 failed",
+    });
+  });
+
+  it("names what failed above a tail that cut it off, and counts the rest", () => {
+    const stack = Array.from({ length: 40 }, (_, i) => `    at frame ${i}`);
+    const stdout = ["not ok 2 - two pairs", ...stack, "# fail 4"].join("\n");
+    const long = `not ok 3 - ${"x".repeat(148)}…`;
+    const block = testRun("failed", stdout, {
+      lines: ["not ok 2 - two pairs", long],
+      more: 2,
+    });
+    const detail = block.evidenceDetail ?? "";
+    expect(
+      detail.startsWith(
+        `↳ 输出:\nnot ok 2 - two pairs\n${long}\n…(+2)\n    at frame`,
+      ),
+    ).toBe(true);
+    expect(detail).toContain("# fail 4");
+    const [section] = block.evidence ?? [];
+    expect(section).toEqual({
+      kind: "output",
+      text: detail.slice("↳ 输出:\n".length),
+    });
+  });
+
+  it("a passed run shows its output too, so the closing tail is the last run's", () => {
+    const red = testRun("failed", "FAIL two pairs\n42 passed, 1 failed\n");
+    const green = testRun("passed", "ok two pairs\n43 passed, 0 failed\n");
+    expect(green.evidenceDetail).toBe(
+      "↳ 输出:\nok two pairs\n43 passed, 0 failed",
+    );
+    // The bridge keeps the LAST row that rides: both must.
+    expect([red, green].every(ridesDoneMarker)).toBe(true);
+  });
+
+  it("the report of a red run made green closes on the green output", async () => {
+    const bus = new InMemoryEventBus<AgentEvent>();
+    const finished = (id: string, passed: boolean) =>
+      publishWithLayer(bus, "backend", {
+        type: "tool.call.finished",
+        id,
+        tool: "bash",
+        result: {
+          ok: true,
+          summary: "ran",
+          data: {
+            argv: ["npm test"],
+            exitCode: passed ? 0 : 1,
+            stdout: passed ? "43 passed, 0 failed\n" : "42 passed, 1 failed\n",
+            testRun: {
+              command: "npm test",
+              status: passed ? "passed" : "failed",
+              summary: passed ? "exit 0, 14.94s" : "exit 1, 15.46s",
+            },
+          },
+        },
+      });
+    const runtime = {
+      runBrief: async (brief: HertaToAgentBrief) => {
+        finished("t1", false);
+        finished("t2", true);
+        await new Promise((r) => setTimeout(r, 0));
+        return {
+          taskId: brief.taskId,
+          status: "completed",
+          evidence: [],
+          changedFiles: [],
+          tests: [
+            { command: "npm test", status: "failed", summary: "exit 1" },
+            { command: "npm test", status: "passed", summary: "exit 0" },
+          ],
+          permissions: [],
+          residualRisks: [],
+        } as AgentExecutionReport;
+      },
+    } as unknown as CodingAgentRuntime;
+    const out = await invokeBanzhuanBridge([], [], {
+      bus,
+      runtimeFactory: () => runtime,
+      signal: new AbortController().signal,
+    });
+    const marker = out.find(
+      (b) => b.kind === "system" && b.role === "done-marker",
+    ) as SystemBlock;
+    expect(marker.evidenceDetail).toContain("43 passed, 0 failed");
+    expect(marker.evidenceDetail).not.toContain("1 failed");
+  });
+
+  it("a run that printed nothing has no detail", () => {
+    expect(testRun("passed", "").evidenceDetail).toBeUndefined();
+    expect(testRun("passed", "").evidence).toBeUndefined();
   });
 });
 

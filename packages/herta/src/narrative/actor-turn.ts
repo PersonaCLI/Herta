@@ -240,10 +240,7 @@ async function recoverFromVeto(ctx: {
     // reason-bearing respeak below, so the veto path never gets
     // WORSE than the pre-rethink behavior.
     let rethinkCommitted = false;
-    // On a chat model the veto is answered by one more reply carrying the
-    // veto note (ADR 0088 §15): a rethink is a thought, which Claude is
-    // never asked for, and on one reply it would be a whole reply more.
-    if (supervisorVerdict.reason !== undefined && deps.chat === undefined) {
+    if (supervisorVerdict.reason !== undefined) {
       try {
         const rethinkResult = await runPhaseTwo({
           deps,
@@ -839,11 +836,15 @@ async function runTurn(
       supervisorEnabled && deps.sink?.slowStreamSpeechLive !== undefined;
     let liveFeedActive = useLiveFeed;
     let resolveVerdictPending: () => void = () => {};
-    const hoistedVerdictPending = useLiveFeed
-      ? new Promise<void>((resolve) => {
-          resolveVerdictPending = resolve;
-        })
-      : undefined;
+    // On a chat model no verdict is coming (see the check below), and a
+    // reveal told of none types from its first words, holds nothing back and
+    // readies no reaction to a veto.
+    const hoistedVerdictPending =
+      useLiveFeed && deps.chat === undefined
+        ? new Promise<void>((resolve) => {
+            resolveVerdictPending = resolve;
+          })
+        : undefined;
     const liveController =
       useLiveFeed && deps.sink?.slowStreamSpeechLive !== undefined
         ? deps.sink.slowStreamSpeechLive(
@@ -1091,6 +1092,12 @@ async function runTurn(
     // sink hasn't seen the retry's text. The supervisor block drives
     // rendering: slowStreamSpeech + fastForward on OK, or
     // cancelAndBackspace + supervisor-veto-retry on VETO.
+    //
+    // DeepSeek only (owner 2026-12-16, ADR 0088 amendment). On GPT, Claude
+    // and Gemini her line stands as written: the supervisor found nothing in
+    // GPT's and was wrong in half its few blocks on Claude's, and a line
+    // never vetoed is never asked for again with a reason beside it, which is
+    // what Claude refused. What runs there is the check on a live `@板砖`.
     if (
       streamResult.surface === "speech" &&
       streamResult.text.trim().length > 0 &&
@@ -1121,33 +1128,39 @@ async function runTurn(
       // Build the prompt locally so we can fire onPrompt("supervisor", ...)
       // BEFORE the provider call begins. This way the prompt side of
       // the diagnostic dump is captured even when streamChat throws.
-      const { prompt: supervisorPrompt, frame: supervisorFrame } =
-        buildSupervisorPrompt({
-          // Supervisor needs system blocks (→ 系统 / → 差分协处理器)
-          // alongside speech turns so it can verify Herta's
-          // candidate speech is grounded in what just happened
-          // (file contents, dir listings, backend reports). Uses
-          // `lastNTurnsForSupervisor`, NOT the router's
-          // `lastNSpeechTurns` which strips system blocks for the
-          // mood classifier. See SPEC v0.2 Supervisor design §5.1.
-          recentRecord: lastNTurnsForSupervisor(record, 8),
-          currentState: deps.intentState ?? "默认",
-          ...(currentTurnThought !== undefined ? { currentTurnThought } : {}),
-          candidateSpeech: streamResult.text,
-          // Same 废案 the actor loaded this session → the supervisor grounds
-          // 废案-sourced facts instead of blocking them as 事件/关系编造.
-          feianFewShots: deps.staticPrefix.fewShots,
-          // Full-session 板砖 completion receipts (2026-07-17): rule 9's
-          // receipt check must see markers older than the 8-block window,
-          // or a legitimate reference to earlier completed work reads as
-          // fabrication and gets falsely vetoed.
-          sessionReceipts: sessionMarkerReceipts(record),
-          lang: deps.lang ?? "zh",
-          // ADR 0065: ask for the corrected line on a veto; the actor
-          // adopts it in recoverFromVeto when it can stand as a speech.
-          askRevision: deps.supervisorRevision === true,
-        });
-      deps.onPrompt?.("supervisor", supervisorPrompt);
+      const supervisorCall =
+        deps.chat === undefined
+          ? buildSupervisorPrompt({
+              // Supervisor needs system blocks (→ 系统 / → 差分协处理器)
+              // alongside speech turns so it can verify Herta's
+              // candidate speech is grounded in what just happened
+              // (file contents, dir listings, backend reports). Uses
+              // `lastNTurnsForSupervisor`, NOT the router's
+              // `lastNSpeechTurns` which strips system blocks for the
+              // mood classifier. See SPEC v0.2 Supervisor design §5.1.
+              recentRecord: lastNTurnsForSupervisor(record, 8),
+              currentState: deps.intentState ?? "默认",
+              ...(currentTurnThought !== undefined
+                ? { currentTurnThought }
+                : {}),
+              candidateSpeech: streamResult.text,
+              // Same 废案 the actor loaded this session → the supervisor grounds
+              // 废案-sourced facts instead of blocking them as 事件/关系编造.
+              feianFewShots: deps.staticPrefix.fewShots,
+              // Full-session 板砖 completion receipts (2026-07-17): rule 9's
+              // receipt check must see markers older than the 8-block window,
+              // or a legitimate reference to earlier completed work reads as
+              // fabrication and gets falsely vetoed.
+              sessionReceipts: sessionMarkerReceipts(record),
+              lang: deps.lang ?? "zh",
+              // ADR 0065: ask for the corrected line on a veto; the actor
+              // adopts it in recoverFromVeto when it can stand as a speech.
+              askRevision: deps.supervisorRevision === true,
+            })
+          : undefined;
+      if (supervisorCall !== undefined) {
+        deps.onPrompt?.("supervisor", supervisorCall.prompt);
+      }
 
       // Verdict-pending gate + paced controller. The gate is a promise that
       // resolves once the supervisor stream is done (OK, veto, or fail-soft);
@@ -1174,16 +1187,19 @@ async function runTurn(
       } else {
         // Reassigns the HOISTED resolveVerdictPending (do NOT add `let` here) —
         // the supervisor's `finally` below resolves this same binding.
-        const verdictPending = new Promise<void>((resolve) => {
-          resolveVerdictPending = resolve;
-        });
+        const verdictPending =
+          supervisorCall !== undefined
+            ? new Promise<void>((resolve) => {
+                resolveVerdictPending = resolve;
+              })
+            : undefined;
         slowStreamController =
           deps.sink?.slowStreamSpeech !== undefined
             ? // Stray-stripped (slice 4): the replay streams the same text
               // the commit stores — a stray tag never types then vanishes.
               deps.sink.slowStreamSpeech(
                 stripStrayOpenTags(streamResult.text, "speech"),
-                { verdictPending },
+                verdictPending !== undefined ? { verdictPending } : {},
               )
             : undefined;
       }
@@ -1204,15 +1220,18 @@ async function runTurn(
       // ADR 0036) is started right behind it and read only once the verdict
       // is in — see startFirstPassJudge. The supervisor is started FIRST so
       // the provider sees the two calls in the order it always has.
-      const verdictInFlight = runSupervisorVerdict({
-        deps,
-        supervisorProvider,
-        supervisorPrompt,
-        supervisorFrame,
-        signal,
-        record,
-        controller: slowStreamController,
-      });
+      const verdictInFlight: Promise<SupervisorVerdict> =
+        supervisorCall !== undefined
+          ? runSupervisorVerdict({
+              deps,
+              supervisorProvider,
+              supervisorPrompt: supervisorCall.prompt,
+              supervisorFrame: supervisorCall.frame,
+              signal,
+              record,
+              controller: slowStreamController,
+            })
+          : Promise.resolve({ verdict: "ok", blockFindings: [] });
       const judge = startFirstPassJudge({
         deps,
         supervisorProvider,
@@ -1221,6 +1240,9 @@ async function runTurn(
         candidate: streamResult.text,
         thought: currentTurnThought,
         dispatchCount,
+        // A missing `@板砖` is mended by a rewrite, so this judge goes with
+        // the supervisor.
+        missingDispatch: supervisorCall !== undefined,
       });
       let supervisorVerdict: SupervisorVerdict;
       try {

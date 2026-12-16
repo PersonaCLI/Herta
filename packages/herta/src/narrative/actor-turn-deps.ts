@@ -234,7 +234,9 @@ export interface ActorTurnDeps {
    * adapter). When set together with a non-empty `supervisorReference`,
    * the actor runs a supervisor check on every non-empty phase-2
    * speech before commit. When either is missing, the supervisor is
-   * skipped entirely.
+   * skipped entirely. With `chat` set there is no supervisor either (ADR
+   * 0088 amendment 2026-12-16): the provider then serves the check on a
+   * live `@板砖` alone.
    */
   readonly supervisorProvider?: ProviderAdapter;
   /**

@@ -4,6 +4,7 @@ import {
   type CodingAgentRuntime,
   type CompletionEvent,
   type CompletionProviderAdapter,
+  type CompletionRequest,
   InMemoryEventBus,
   type ProviderAdapter,
   type ProviderEvent,
@@ -649,5 +650,121 @@ describe("nothing Claude is sent shows or names her thought (ADR 0088 §12)", ()
       ),
     );
     expect(frames[0]?.stableSystem).toBe(`FRAME-ONE-REPLY\n\n${prefix}`);
+  });
+});
+
+// Owner, 2026-12-16. The supervisor here blocks everything it is asked about,
+// so a line that stands was never shown to it.
+describe("a chat model's line is not supervised (ADR 0088 amendment 2026-12-16)", () => {
+  type Form = ChatForm | "deepseek";
+
+  async function turn(form: Form, speech: string) {
+    const judged: string[] = [];
+    const supervisorProvider: ProviderAdapter = {
+      provider: "deepseek",
+      async *streamChat(frame: ProviderPromptFrame) {
+        judged.push(JSON.stringify(frame));
+        yield {
+          type: "text-delta",
+          text: "BLOCK：@板砖触发：我没打算真派活。",
+        };
+        yield { type: "finish", reason: "stop" };
+      },
+    };
+    const opened: { gated: boolean }[] = [];
+    const shown: string[] = [];
+    const controller = (opts?: { verdictPending?: Promise<void> }) => {
+      opened.push({ gated: opts?.verdictPending !== undefined });
+      return {
+        done: Promise.resolve(),
+        pushToken: (t: string) => void shown.push(t),
+        finishInput: () => {},
+        fastForward: async () => {},
+        flushRemainder: () => {},
+        cancelAndBackspace: async () => void shown.push("RETRACT"),
+      };
+    };
+    const body = `（我 说）\n${speech}\n（/我 说）`;
+    const { provider, frames } = chatProvider([
+      form === "one-reply" ? `（我 想）\n嗯。\n（/我 想）\n${body}` : body,
+      body,
+    ]);
+    let dispatched = 0;
+    const out = await runActorCompletionTurn({ record: [] }, "你好", {
+      provider: {
+        async *streamCompletion(req: CompletionRequest) {
+          const thought = req.prompt.endsWith("（我 想）\n");
+          yield { type: "text-delta", text: thought ? "嗯。" : speech };
+          yield { type: "finish", reason: "stop" };
+        },
+      },
+      model: "m",
+      ...(form !== "deepseek"
+        ? { chat: { provider, form, hints: loadChatHints("zh") } }
+        : {}),
+      staticPrefix: { bio: "BIO", env: "ENV", fewShots: [] },
+      bus: new InMemoryEventBus<AgentEvent>(),
+      runtimeFactory: () => {
+        dispatched += 1;
+        throw new Error("no run in this test");
+      },
+      intentState: "默认",
+      lang: "zh",
+      supervisorProvider,
+      supervisorReference: "on",
+      sink: {
+        beginHertaStream: () => {},
+        streamHertaToken: () => {},
+        endHertaStream: () => {},
+        flushBlocks: () => {},
+        slowStreamSpeechLive: controller,
+        slowStreamSpeech: (_text: string, opts) => controller(opts),
+      },
+    });
+    const line = out.record.find(
+      (b) => b.kind === "herta" && b.surface === "speech",
+    );
+    return {
+      judged,
+      opened,
+      shown: shown.join(""),
+      asked: frames.length,
+      dispatched,
+      line: line?.kind === "herta" ? line : undefined,
+    };
+  }
+
+  it.each([
+    "one-reply",
+    "speech-only",
+  ] as const)("%s: a plain line stands as written, nothing judges it, and its reveal waits for no verdict", async (form) => {
+    const t = await turn(form, "板砖歇着呢。说正事。");
+    expect(t.line?.text).toBe("板砖歇着呢。说正事。");
+    expect(t.line?.selfCorrection).toBeUndefined();
+    expect(t.judged).toHaveLength(0);
+    expect(t.asked).toBe(1);
+    expect(t.opened).toEqual([{ gated: false }]);
+    expect(t.shown).not.toContain("RETRACT");
+  });
+
+  it.each([
+    "one-reply",
+    "speech-only",
+  ] as const)("%s: a live `@板砖` is still checked, by the one small judge, and a refused one wakes nobody", async (form) => {
+    const t = await turn(form, "没有 @板砖，没有场外求助。");
+    expect(t.judged).toHaveLength(1);
+    expect(t.judged[0]).toContain("该不该真的触发");
+    expect(t.dispatched).toBe(0);
+    // Kept as a mention: quoted, it starts nothing.
+    expect(t.line?.text).toBe("没有 `@板砖`，没有场外求助。");
+    expect(t.asked).toBe(1);
+    expect(t.shown).not.toContain("RETRACT");
+  });
+
+  it("on DeepSeek the same line is supervised, under a verdict gate", async () => {
+    const t = await turn("deepseek", "板砖歇着呢。说正事。");
+    expect(t.judged.length).toBeGreaterThan(0);
+    expect(t.opened[0]).toEqual({ gated: true });
+    expect(t.shown).toContain("RETRACT");
   });
 });

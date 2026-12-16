@@ -451,14 +451,18 @@ export function startFirstPassJudge(opts: {
   candidate: string;
   thought: string | undefined;
   dispatchCount: number;
+  /** Whether a triggerless 板砖 mention is judged at all: its only remedy is
+   *  a veto, and a chat model has none (ADR 0088 amendment 2026-12-16). */
+  missingDispatch: boolean;
 }): FirstPassJudge | undefined {
-  const { dispatchCount, ...judgeOpts } = opts;
+  const { dispatchCount, missingDispatch, ...judgeOpts } = opts;
   if (wouldDispatch(opts.candidate, dispatchCount)) {
     return {
       kind: "trigger",
       settled: settle(judgeTriggerAndNeutralize(judgeOpts)),
     };
   }
+  if (!missingDispatch) return undefined;
   const projected = sanitizeActorText(
     stripStrayOpenTags(opts.candidate, "speech"),
     { role: "speech" },

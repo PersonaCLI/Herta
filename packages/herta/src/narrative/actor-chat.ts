@@ -7,8 +7,9 @@
  * static prefix behind a short frame, everything after it as the one user
  * message — and the model writes the block itself. `chatCompletion` does
  * that behind the completion interface the turn already calls, so the
- * record, the fences, the parser, the supervisor, the beats and the voice
- * stay exactly as they are; only what crosses the wire differs.
+ * record, the fences, the parser, the beats and the voice stay exactly as
+ * they are; what crosses the wire differs, and her line is not supervised
+ * (ADR 0088 amendment 2026-12-16): only a live `@板砖` in it is checked.
  *
  * Two forms:
  * - **one-reply** (GPT, Gemini): a thought prompt is answered by ONE reply

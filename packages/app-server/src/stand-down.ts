@@ -39,6 +39,14 @@ export function notedRoles(
   return roles.filter((r): r is NotedRole => r !== "prediction");
 }
 
+/**
+ * What a turn that a provider declined carries to the desktop as its
+ * `providerCode` (types.ts, `failed`): the provider would decline the same
+ * request again, or the conversation has gone to DeepSeek, where it can
+ * answer.
+ */
+export type DeclinedCode = "refusal" | "stood-down";
+
 // Where a provider error's meaning is read: `@herta/providers`, since the
 // dream pass's transport (knowledge) reads it too.
 export { type ProviderFailure, providerFailureOf };
@@ -73,23 +81,23 @@ export function standDownNote(
         : `${name} declined this request; 板砖's run stopped.`;
     }
     return e.role === "herta"
-      ? `${name} 拒绝了这次请求，这一轮没有回话。`
-      : `${name} 拒绝了这次请求，板砖这次没跑完。`;
+      ? `${name} 拒绝了本次请求，本轮没有回复。`
+      : `${name} 拒绝了本次请求，板砖的本次运行已停止。`;
   }
   const who =
     lang === "en"
       ? e.roles
           .map((r) => (r === "herta" ? "the conversation" : "板砖"))
           .join(" and ")
-      : e.roles.map((r) => (r === "herta" ? "对话" : "板砖")).join("和");
+      : e.roles.map((r) => (r === "herta" ? "对话" : "板砖")).join("与");
   if (lang === "en") {
     return e.suspended
-      ? `${name} has suspended this account's access to the model; ${who} runs on DeepSeek for the rest of this session.`
-      : `${name} declined repeatedly; ${who} runs on DeepSeek for the rest of this session.`;
+      ? `${name} has suspended this account's access to the model; ${who} ${e.roles.length > 1 ? "run" : "runs"} on DeepSeek for the rest of this session.`
+      : `${name} declined repeatedly; ${who} ${e.roles.length > 1 ? "run" : "runs"} on DeepSeek for the rest of this session.`;
   }
   return e.suspended
-    ? `${name} 暂停了这个账号的模型访问，本次会话余下的${who}改用 DeepSeek。`
-    : `${name} 一再拒绝请求，本次会话余下的${who}改用 DeepSeek。`;
+    ? `${name} 已暂停此账户的模型访问权限。本次会话中，${who}将改用 DeepSeek。`
+    : `${name} 多次拒绝请求。本次会话中，${who}将改用 DeepSeek。`;
 }
 
 export class ProviderStandDown {

@@ -208,6 +208,7 @@ function errorEvent(raw: Obj): ProviderError {
   return new ProviderError({
     code: "http",
     ...(status !== undefined ? { status } : {}),
+    ...(code !== "" ? { apiCode: code } : {}),
     retryable: status !== undefined && code !== "quota_exceeded",
     message: `${code || "error"}: ${str(e.message)}`.slice(0, 300),
   });

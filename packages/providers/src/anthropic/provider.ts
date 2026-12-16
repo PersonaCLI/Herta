@@ -221,8 +221,16 @@ export function toProviderError(err: unknown): unknown {
   if (err instanceof Anthropic.APIError) {
     // An error event inside the stream carries no HTTP status; its type says
     // what it would have been.
-    const type = (err.error as { error?: { type?: unknown } } | undefined)
-      ?.error?.type;
+    const body = (
+      err.error as
+        | { error?: { type?: unknown; details?: { error_code?: unknown } } }
+        | undefined
+    )?.error;
+    const type = body?.type;
+    // A spend limit is a `rate_limit_error` whose details say which.
+    const apiCode = [body?.details?.error_code, type].find(
+      (c) => typeof c === "string",
+    ) as string | undefined;
     const status =
       err.status ??
       (type === "overloaded_error"
@@ -235,6 +243,7 @@ export function toProviderError(err: unknown): unknown {
     return new ProviderError({
       code: "http",
       ...(status !== undefined ? { status } : {}),
+      ...(apiCode !== undefined ? { apiCode } : {}),
       retryable: status === 429 || (status !== undefined && status >= 500),
       message: err.message,
       cause: err,

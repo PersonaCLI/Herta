@@ -597,6 +597,26 @@ describe("Conversation", () => {
     });
     expect(screen.queryByText(GALAXY)).not.toBeInTheDocument();
     expect(screen.getByTestId("turn-failed-row")).toBeInTheDocument();
+    // The next send: the notice is gone before the page is measured for the
+    // new bubble. Gone one commit later, it dropped the page under the
+    // flight, which landed on the bubble above it (owner 2026-12-16).
+    const measuredWithNotice: boolean[] = [];
+    const pane = document.querySelector(".conversation");
+    if (pane === null) throw new Error("no scroller");
+    Object.defineProperty(pane, "scrollHeight", {
+      configurable: true,
+      get: () => {
+        measuredWithNotice.push(
+          screen.queryByTestId("turn-failed-row") !== null,
+        );
+        return 1000;
+      },
+    });
+    act(() => {
+      sendViaComposer("again");
+    });
+    expect(measuredWithNotice).not.toHaveLength(0);
+    expect(measuredWithNotice).not.toContain(true);
     vi.useRealTimers();
   });
 

@@ -110,6 +110,7 @@ export async function* mapOpenAIStream(
         throw new ProviderError({
           code: "http",
           status: 500,
+          ...(str(e.code) !== "" ? { apiCode: str(e.code) } : {}),
           retryable: true,
           message: `the response failed: ${str(e.message) || str(e.code) || "no reason given"}`,
         });
@@ -180,6 +181,7 @@ function errorEvent(raw: Obj): ProviderError {
   return new ProviderError({
     code: "http",
     ...(status !== undefined ? { status } : {}),
+    ...(code !== "" ? { apiCode: code } : {}),
     retryable: status !== undefined,
     message: `${code || "error"}: ${str(e.message)}`.slice(0, 300),
   });

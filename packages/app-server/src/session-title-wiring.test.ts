@@ -720,7 +720,7 @@ describe("buildRecentTitleInput", () => {
   });
 });
 
-describe("turnErrorPayload (official DeepSeek error codes, 2026-07-12)", () => {
+describe("turnErrorPayload", () => {
   it("carries a numeric provider status through to the failed event", () => {
     const err = Object.assign(new Error("402 Insufficient Balance"), {
       name: "ProviderError",
@@ -730,6 +730,30 @@ describe("turnErrorPayload (official DeepSeek error codes, 2026-07-12)", () => {
       code: "ProviderError",
       message: "402 Insufficient Balance",
       status: 402,
+      providerCode: "no-balance",
+    });
+  });
+
+  it("carries whose API failed and what its answer amounts to, over the error's own code (2026-12-16)", () => {
+    const err = Object.assign(new Error("429 no credits left"), {
+      name: "ProviderError",
+      code: "http",
+      status: 429,
+      apiCode: "credit_balance_exhausted",
+      provider: "openai",
+    });
+    expect(turnErrorPayload(err)).toMatchObject({
+      providerCode: "no-balance",
+      provider: "openai",
+    });
+    // No answer at all: the error's own code stands.
+    const tls = Object.assign(new Error("self-signed certificate"), {
+      code: "network-tls",
+      provider: "anthropic",
+    });
+    expect(turnErrorPayload(tls)).toMatchObject({
+      providerCode: "network-tls",
+      provider: "anthropic",
     });
   });
 

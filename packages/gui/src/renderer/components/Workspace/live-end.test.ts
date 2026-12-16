@@ -18,7 +18,7 @@ const turn = {
   recapCompacting: true,
   supervisorChecking: true,
   turnFailed: true,
-  turnFailedStatus: 500,
+  turnFailedProvider: "anthropic" as const,
   turnFailedProviderCode: "x",
   undoable: true,
   // Not the turn's: it passes through either way.
@@ -49,7 +49,7 @@ describe("what the chat shows of the turn in flight (owner 2026-11-12)", () => {
       recapCompacting: false,
       supervisorChecking: false,
       turnFailed: false,
-      turnFailedStatus: null,
+      turnFailedProvider: null,
       turnFailedProviderCode: null,
       undoable: false,
       sessionId: "s",

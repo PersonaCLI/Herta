@@ -222,6 +222,19 @@ describe("ActivityBlock — attachment groups (ADR 0033, owner 2026-08-10)", () 
     );
   });
 
+  it("a provider's refusal is a notice too: why there is no reply needs no click (2026-12-16)", () => {
+    const note: SystemBlock = {
+      kind: "system",
+      label: "系统",
+      body: "Claude 拒绝了本次请求，本轮没有回复。",
+      notice: "provider_declined",
+    };
+    const { container } = renderWithLocale(<A blocks={[note]} />);
+    expect(
+      container.querySelector(".activity-line__history.is-open")?.textContent,
+    ).toContain("Claude 拒绝了本次请求");
+  });
+
   it("an ordinary out-of-turn system note still waits for a click", () => {
     const note: SystemBlock = {
       kind: "system",

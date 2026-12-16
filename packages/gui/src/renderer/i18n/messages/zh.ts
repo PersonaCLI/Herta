@@ -64,7 +64,7 @@ export const zh = {
   "settings.shortcuts": "快捷键",
   "settings.sectionsAria": "设置分区",
   "settings.dialogAria": "设置",
-  "settings.loadFailed": "设置读取失败——重新打开设置以重试",
+  "settings.loadFailed": "设置读取失败，请重新打开设置。",
   "language.rowLabel": "界面语言",
   "language.intro": "按钮、菜单与提示所用的语言。",
   "language.interactionRowLabel": "对话语言",
@@ -107,8 +107,9 @@ export const zh = {
   "session.group.older": "更早",
   "voice.realtime": "实时语音",
   "voice.realtimeDesc": "开启终端麦克风。",
-  "voice.realtimeMissing": "本次安装缺少语音运行时，她暂时只能打字。",
-  "voice.realtimeFailed": "语音进程反复失败，本次运行内已停用；重启后重试。",
+  "voice.realtimeMissing": "当前安装缺少语音运行时，暂时仅支持文字回复。",
+  "voice.realtimeFailed":
+    "语音进程多次失败，本次运行内已停用。请重启应用后重试。",
   "voice.model": "语音模型",
   "voice.modelAbsent": "约 {size} MB，下载到本机后可用。",
   "voice.modelDev": "正在使用工作区 data/tts 中的模型。",
@@ -120,12 +121,12 @@ export const zh = {
   "voice.modelRetry": "重试",
   "voice.modelFailed.network":
     "无法连接 GitHub 下载模型。请检查网络或 VPN 后重试。",
-  "voice.modelFailed.http": "服务器没有给出模型文件。",
-  "voice.modelFailed.size": "下载的文件大小不对，已丢弃。",
+  "voice.modelFailed.http": "服务器未返回模型文件。",
+  "voice.modelFailed.size": "下载的文件大小不符，已丢弃。",
   "voice.modelFailed.hash": "下载的文件校验失败，已丢弃。",
-  "voice.modelFailed.archive": "模型压缩包无法解开，已丢弃。",
+  "voice.modelFailed.archive": "模型压缩包解压失败，已丢弃。",
   "voice.modelFailed.verify": "模型文件校验失败，已丢弃。",
-  "voice.modelFailed.disk": "写入本机失败，检查磁盘空间。",
+  "voice.modelFailed.disk": "写入本机失败。请检查磁盘空间。",
   "voice.modelFailed.cancelled": "已取消。",
   "voice.engine": "语音引擎",
   "voice.engineDesc": "使用下载的本地模型或效果更好的云端模型。",
@@ -142,31 +143,32 @@ export const zh = {
   "voice.minimaxKeyRejected": "密钥无效",
   "voice.minimaxKeyQuota": "余额不足",
   "voice.minimaxKeyUnchecked": "未核对",
-  "voice.speechRefused.quota": "账户余额不足，充值前回复不发声。",
-  "voice.speechRefused.auth": "MiniMax 拒绝了这个密钥，修正前回复不发声。",
+  "voice.speechRefused.quota": "账户余额不足。充值前，回复将不播放语音。",
+  "voice.speechRefused.auth":
+    "MiniMax 拒绝了该密钥。更换密钥前，回复将不播放语音。",
   "voice.speechRefused.invalid_key":
-    "MiniMax 不接受这个密钥，修正前回复不发声。",
+    "MiniMax 未接受该密钥。更换密钥前，回复将不播放语音。",
   "voice.minimaxPlanKey": "Token Plan 密钥",
   "voice.minimaxPlanKeyDesc": "可选。订阅 Token Plan 套餐后用于语音合成。",
   "voice.minimaxPlanKeyAria": "MiniMax Token Plan 密钥",
-  "voice.minimaxRejected": "MiniMax 不接受这个密钥，检查后再试。",
+  "voice.minimaxRejected": "MiniMax 未接受该密钥。请检查后重试。",
   "voice.clonePreparing": "正在准备她的声音…",
   "voice.cloneRetry": "重试",
-  "voice.cloneFailed.no_key": "先填入 MiniMax 密钥。",
+  "voice.cloneFailed.no_key": "请先填写 MiniMax 密钥。",
   "voice.cloneFailed.no_clone_key":
-    "生成音色 ID 需要 MiniMax API 密钥（按量计费），填入后重试。",
-  "voice.cloneFailed.invalid_key": "MiniMax 不接受这个密钥。",
-  "voice.cloneFailed.auth": "MiniMax 拒绝了这次请求，检查密钥和账户。",
-  "voice.cloneFailed.rate": "请求过于频繁，稍后再试。",
+    "生成音色 ID 需要 MiniMax API 密钥（按量计费）。请填写后重试。",
+  "voice.cloneFailed.invalid_key": "MiniMax 未接受该密钥。",
+  "voice.cloneFailed.auth": "MiniMax 拒绝了本次请求。请检查密钥和账户。",
+  "voice.cloneFailed.rate": "请求过于频繁。请稍后重试。",
   "voice.cloneFailed.quota": "账户余额不足。",
   "voice.cloneFailed.sensitive": "参考录音未通过平台的内容审核。",
   "voice.cloneFailed.voice_missing": "平台上的声音已失效。",
-  "voice.cloneFailed.invalid": "平台不接受这次请求的参数。",
-  "voice.cloneFailed.network": "连不上 MiniMax，检查网络后重试。",
+  "voice.cloneFailed.invalid": "平台未接受本次请求的参数。",
+  "voice.cloneFailed.network": "无法连接 MiniMax。请检查网络后重试。",
   "voice.cloneFailed.http": "MiniMax 返回了意外的响应。",
   "voice.cloneFailed.cancelled": "已取消。",
-  "voice.cloneFailed.other": "克隆失败，稍后再试。",
-  "voice.cloneFailed.reference": "本次安装缺少参考录音。",
+  "voice.cloneFailed.other": "克隆失败。请稍后重试。",
+  "voice.cloneFailed.reference": "当前安装缺少参考录音。",
   "voice.mute": "静音",
   "voice.muteDesc": "关闭黑塔的全部语音。",
   "voice.volume": "音量",
@@ -186,9 +188,9 @@ export const zh = {
     "每次调用使用 GPT 的后台模式（2 小时内完成），费用降低三成；此模式下 OpenAI 会暂存请求数据一段时间。",
   // A refusal or a suspension ended a pass (ADR 0088 amendment item 28).
   "dream.stoodDownRefusal":
-    "{provider} 拒绝了一次入梦请求，这一轮已停下。入梦改回 DeepSeek Pro，直到你在「模型」里重新选择。",
+    "{provider} 拒绝了一次入梦请求，本轮入梦已停止。入梦已改用 DeepSeek Pro，直至你在「模型」中重新选择。",
   "dream.stoodDownSuspended":
-    "{provider} 暂停了这个账号的模型访问，这一轮已停下。入梦改回 DeepSeek Pro，直到你在「模型」里重新选择。",
+    "{provider} 已暂停此账户的模型访问权限，本轮入梦已停止。入梦已改用 DeepSeek Pro，直至你在「模型」中重新选择。",
   "dream.intro":
     "入梦是黑塔的休息时间。你离开时，她会回顾过往的会话，把那些值得记住的片刻写下来——相处越久，就越了解你。",
   // Punctuation rule (owner 2026-08-27): a single-clause LABEL or status
@@ -207,11 +209,11 @@ export const zh = {
   "deepseek.save": "保存",
   "deepseek.verifying": "验证中…",
   "deepseek.deleting": "删除中…",
-  "deepseek.rejected": "DeepSeek 拒绝了该密钥——请检查后重试。",
+  "deepseek.rejected": "DeepSeek 未接受该密钥。请检查后重试。",
   "deepseek.busy": "请先结束当前回合",
   "deepseek.unverified":
-    "已保存，但无法连接 DeepSeek 验证——若黑塔没有回应，请检查网络。",
-  "deepseek.unencrypted": "已明文存储——此设备没有可用的安全密钥链。",
+    "已保存，但无法连接 DeepSeek 进行验证。若黑塔没有回应，请检查网络。",
+  "deepseek.unencrypted": "已以明文存储。此设备没有可用的安全密钥链。",
   // Settings → API 密钥 (ADR 0088 §20): Claude's, GPT's and Gemini's keys
   // under DeepSeek's. Optional; each opens its provider's models to 板砖.
   "keys.others":
@@ -225,7 +227,7 @@ export const zh = {
   "keys.desc.openai": "在 platform.openai.com 获取。",
   "keys.desc.gemini": "在 aistudio.google.com 获取。",
   "keys.aria": "{provider} API 密钥",
-  "keys.rejected": "{provider} 拒绝了该密钥——请检查后重试。",
+  "keys.rejected": "{provider} 未接受该密钥。请检查后重试。",
   // Settings → 模型 (ADR 0081, ADR 0088 §21): Herta's model from the next
   // message, the prediction's from the next one it makes, 板砖's from the
   // next delegation; one row a role, one menu of its models; a model whose
@@ -253,28 +255,28 @@ export const zh = {
   "models.otherBack": "返回",
   "models.check": "检查",
   "models.checking": "检查中…",
-  "models.fail.empty": "先填模型名。",
-  "models.fail.invalid": "模型名只能有字母、数字、点、连字符和下划线。",
-  "models.fail.wrongProvider": "这是另一家服务商的模型名。",
-  "models.fail.notForRole": "{role}不用这个系列的模型。",
-  "models.fail.noKey": "先在 API 密钥里添加 {provider} 的密钥。",
-  "models.fail.keyRejected": "{provider} 拒绝了这个密钥。",
+  "models.fail.empty": "请先填写模型名称。",
+  "models.fail.invalid": "模型名称仅可包含字母、数字、点、连字符和下划线。",
+  "models.fail.wrongProvider": "该名称属于另一服务商的模型。",
+  "models.fail.notForRole": "{role}不支持此系列的模型。",
+  "models.fail.noKey": "请先在「API 密钥」中添加 {provider} 的密钥。",
+  "models.fail.keyRejected": "{provider} 未接受该密钥。",
   "models.fail.unknownModel":
-    "{provider} 没有 {id} 这个模型，或这个密钥用不了它。",
+    "{provider} 没有名为 {id} 的模型，或当前密钥无权使用。",
   "models.fail.refused": "{id} 拒绝了检查请求。",
-  "models.fail.suspended": "{provider} 停用了这个账户的访问。",
-  "models.fail.unreachable": "连不上 {provider}，稍后再试。",
-  "models.fail.failed": "检查没有通过。",
-  "models.fail.failedStatus": "检查没有通过（{status}）。",
+  "models.fail.suspended": "{provider} 已暂停此账户的访问权限。",
+  "models.fail.unreachable": "无法连接 {provider}。请稍后重试。",
+  "models.fail.failed": "检查未通过。",
+  "models.fail.failedStatus": "检查未通过（{status}）。",
   "models.fail.noCompletion":
-    "{id} 已留给{banzhuan}；补全模式不接受它，{role}用不了。",
+    "{id} 已为{banzhuan}保留；补全模式不支持该模型，{role}无法使用。",
   "keyprompt.title": "将黑塔接入 DeepSeek",
   "keyprompt.body":
     "黑塔需要一个 DeepSeek API 密钥才能思考。它存放在本机（系统密钥链可用时存入密钥链），除了调用 DeepSeek 绝不外传。",
   "keyprompt.where": "在 platform.deepseek.com 获取密钥",
   "keyprompt.notNow": "暂不",
   "keyprompt.saveSend": "保存并发送",
-  "keyprompt.saveFail": "保存密钥失败——请重试。",
+  "keyprompt.saveFail": "密钥保存失败，请重试。",
   "device.state.idle": "空闲",
   "device.state.working": "处理中",
   "device.state.reading": "读取中",
@@ -305,7 +307,7 @@ export const zh = {
   // one trade-off, apply semantics; the no-bash sentence only when detected.
   "banzhuan.noBash": "本机没有 bash",
   "banzhuan.noBashDesc":
-    "它靠 bash 干活，这台机器上没有，编码的活接不了。装一个 bash（Windows 上装 Git for Windows 即可，自带），然后重启。聊天不受影响。",
+    "它依赖 bash 运行。本机未检测到 bash，因此无法承接编码任务。请安装 bash（在 Windows 上安装 Git for Windows 即可），然后重启应用。聊天不受影响。",
   // 3D device card (ADR 0057). Same register as the rows above: what it is,
   // the one trade-off, apply semantics. In her hand since the owner's
   // approval of 2026-12-04, as the browser-data line is.
@@ -469,7 +471,7 @@ export const zh = {
   // macOS: ⌘, and the trackpad pinch a Mac user reaches for (2026-09-23).
   "lightbox.zoomHintMac": "双指捏合或 ⌘ + 滚轮缩放，按住拖动可移动",
   "connect.button": "接入黑塔空间站",
-  "connect.failed": "会话建立失败——请重试",
+  "connect.failed": "会话建立失败，请重试。",
   "workspace.rewind": "回到此处",
   // Copy a reply (ADR 0072 §3): her prose, without the code.
   "workspace.copyReply": "复制回复",
@@ -502,16 +504,30 @@ export const zh = {
   "workspace.processing": "处理中…",
   "workspace.took": "用时",
   "workspace.recapping": "终端正在归整历史消息…",
-  "workspace.turnFailed": "连接中断，这条回复未能送达——请重新发送。",
-  "workspace.turnFailed401": "DeepSeek 密钥无效或已失效——请在设置中更换密钥。",
-  "workspace.turnFailed402": "DeepSeek 账户余额不足——请充值后重新发送。",
-  "workspace.turnFailed429": "请求过于频繁，已被 DeepSeek 限流——请稍候再发送。",
-  "workspace.turnFailed500": "DeepSeek 服务器出错——请稍后重试。",
-  "workspace.turnFailed503": "DeepSeek 服务器繁忙——请稍后重试。",
+  "workspace.turnFailed": "连接中断，本次回复未能送达。请重新发送。",
+  "workspace.turnFailedNoKey":
+    "尚未配置 {provider} 密钥。请在设置中添加后重新发送。",
+  "workspace.turnFailedKeyRejected":
+    "{provider} 未接受当前密钥。请在设置中更换后重新发送。",
+  "workspace.turnFailedNoBalance":
+    "{provider} 账户余额不足。请充值后重新发送。",
+  "workspace.turnFailedLimitReached":
+    "{provider} 账户已达用量上限。请提高上限，或待额度重置后重新发送。",
+  "workspace.turnFailedRateLimited":
+    "请求过于频繁，已被 {provider} 限流。请稍后重新发送。",
+  "workspace.turnFailedNoAccess":
+    "{provider} 拒绝访问。请确认账户权限，以及所在地区是否受支持。",
+  "workspace.turnFailedBusy": "{provider} 服务器繁忙。请稍后重新发送。",
+  "workspace.turnFailedServerError":
+    "{provider} 服务器出现错误。请稍后重新发送。",
   "workspace.turnFailedTls":
-    "到 DeepSeek 的加密连接被拒绝，通常是公司代理或 VPN 拦截——重发无效，请检查网络设置。",
+    "与 {provider} 的加密连接被拒绝，通常由公司代理或 VPN 拦截所致。重新发送无法解决，请检查网络设置。",
+  "workspace.turnFailedRefused":
+    "模型拒绝了本次请求，重新发送可能仍会被拒绝。请调整表述，或在设置中更换黑塔的模型。",
+  "workspace.turnFailedStoodDown":
+    "模型拒绝了本次请求，对话已切换至 DeepSeek。请重新发送。",
   "workspace.turnFailedTooLarge":
-    "这条消息太长，模型一次读不下，没有发出——请撤回后分段发送，或作为文件附上。",
+    "消息过长，超出模型的处理上限，未能发送。请撤回后分段发送，或以附件形式发送。",
   "workspace.sending": "消息正在穿越银河",
   "workspace.gammaStorm": "消息受到伽马风暴干扰…",
   "workspace.gammaStormLong": "干扰还没平息，消息仍在路上…",
@@ -698,8 +714,8 @@ export const zh = {
   "viewer.unreadable": "无法读取该文件",
   "viewer.truncatedNote": "文件较长，仅显示开头；完整内容用系统应用打开",
   /** The rich renderers (ADR 0054). */
-  "viewer.tooLarge": "文件太大，面板内无法查看；用系统应用打开",
-  "viewer.renderFailed": "无法渲染该文件——用系统应用打开查看",
+  "viewer.tooLarge": "文件过大，无法在面板内查看。请用系统应用打开。",
+  "viewer.renderFailed": "无法渲染该文件。请用系统应用打开。",
   "viewer.showSource": "查看源码",
   "viewer.showRendered": "查看渲染",
   "viewer.piece.turnOn": "开启切块引用",
@@ -707,7 +723,7 @@ export const zh = {
   "viewer.piece.selected": "已选 {n} 块",
   "viewer.piece.quote": "引用",
   "viewer.piece.clear": "取消选择",
-  "viewer.piece.noText": "这几页没有可引用的文字——多半是扫描件。",
+  "viewer.piece.noText": "这些页面没有可引用的文字，可能为扫描件。",
   "viewer.rendering": "正在渲染…",
   "viewer.diagramFailed": "图表未能渲染，下面是它的源码",
   "viewer.imageFit": "适应面板",
@@ -938,14 +954,14 @@ export const zh = {
   "time.minAgo": "{n} 分钟前",
   "app.cantStart": "黑塔无法启动",
   "app.cantStartBody":
-    "重启应用。若仍然反复出现，请查看日志。（DeepSeek 密钥在 设置 → DeepSeek 中设置——缺少密钥已不再阻止启动。）",
-  "app.bridgeUnavailable": "桌面桥（{bridge}）不可用——预加载脚本加载失败。",
+    "请重启应用。若问题反复出现，请查看日志。（DeepSeek 密钥可在设置 → API 密钥中填写；缺少密钥不会阻止启动。）",
+  "app.bridgeUnavailable": "桌面桥（{bridge}）不可用：预加载脚本加载失败。",
   "app.bridgeUnavailableBody":
-    "重启应用。若仍然如此，可能是预加载脚本的构建产物或它在主进程中的路径配置有误。",
+    "请重启应用。若问题仍然存在，可能是预加载脚本的构建产物或其在主进程中的路径配置有误。",
   "app.crashTitle": "界面出错",
-  "app.crashBody": "会话记录没有丢失——重新载入界面即可继续。",
+  "app.crashBody": "会话记录未丢失，重新载入界面即可继续。",
   "app.crashReload": "重新载入",
-  "conversation.rowError": "这条记录渲染失败，已跳过。",
+  "conversation.rowError": "该条记录渲染失败，已跳过。",
   // Keyboard (ADR 0082).
   "shortcut.title": "快捷键",
   "shortcut.hint": "随时打开",

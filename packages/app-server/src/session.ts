@@ -54,7 +54,11 @@ import {
   serverNoteBlock,
   V2ActorDriver,
 } from "@herta/herta";
-import { type ApiKey, deepseekVisionCaptioner } from "@herta/providers";
+import {
+  type ApiKey,
+  deepseekVisionCaptioner,
+  providerFaultOf,
+} from "@herta/providers";
 import {
   DEFAULT_PREDICTION_MODEL,
   type ProviderId,
@@ -112,6 +116,7 @@ import {
 } from "./session-wiring.js";
 import type { StagedImage } from "./staged-images.js";
 import {
+  type DeclinedCode,
   notedRoles,
   ProviderStandDown,
   providerFailureOf,
@@ -215,6 +220,7 @@ export function turnErrorPayload(err: unknown): {
   message: string;
   status?: number;
   providerCode?: string;
+  provider?: ProviderId;
 } {
   if (err instanceof Error) {
     const status = (err as { status?: unknown }).status;
@@ -222,12 +228,17 @@ export function turnErrorPayload(err: unknown): {
     // a user interrupt from a failure. The provider's OWN code rides
     // alongside so a certificate/proxy failure (audit S3), which has no HTTP
     // status, can still get its own message instead of "connection lost".
-    const providerCode = (err as { code?: unknown }).code;
+    // Where the provider said what is wrong, that takes its place: the same
+    // trouble has a different status on each provider (2026-12-16).
+    const providerCode =
+      providerFaultOf(err) ?? (err as { code?: unknown }).code;
+    const provider = (err as { provider?: ProviderId }).provider;
     return {
       code: err.name,
       message: err.message,
       ...(typeof status === "number" ? { status } : {}),
       ...(typeof providerCode === "string" ? { providerCode } : {}),
+      ...(provider !== undefined ? { provider } : {}),
     };
   }
   return { code: "unknown", message: String(err) };
@@ -646,8 +657,15 @@ export class SessionImpl implements Session {
   private flushProviderNotes(): void {
     if (this.pendingProviderNotes.length === 0 || this.recordHeld) return;
     for (const body of this.pendingProviderNotes.splice(0)) {
+      // A notice, so the desktop draws it open: folded, the one line that
+      // says why there is no reply sat behind a click (2026-12-16).
       this.driver.appendSystemBlock(
-        sanitizeSystemBlock({ kind: "system", label: "系统", body }),
+        sanitizeSystemBlock({
+          kind: "system",
+          label: "系统",
+          body,
+          notice: "provider_declined",
+        }),
       );
     }
     this._record = this.driver.getRecord();
@@ -656,16 +674,22 @@ export class SessionImpl implements Session {
   /**
    * A turn of hers ended: answered (`err` null) or failed. A refusal is a
    * harness event, never her line (ADR 0088 §18): the record says so
-   * between turns, and the stand-down counts it (§19).
+   * between turns, and the stand-down counts it (§19). Returns the code the
+   * turn's `failed` carries when it was one, since whether sending again
+   * can work turns on it: not on the provider that declined, but yes once
+   * the conversation stood down to DeepSeek.
    */
-  private countHerTurn(provider: ProviderId, err: unknown): void {
-    if (provider === "deepseek") return;
+  private countHerTurn(
+    provider: ProviderId,
+    err: unknown,
+  ): DeclinedCode | undefined {
+    if (provider === "deepseek") return undefined;
     if (err === null) {
       this.standDown.answered("herta", provider);
-      return;
+      return undefined;
     }
     const failure = providerFailureOf(err);
-    if (failure === null) return;
+    if (failure === null) return undefined;
     this.queueProviderNote(
       standDownNote(this.lang, { kind: "refused", role: "herta", provider }),
     );
@@ -680,6 +704,7 @@ export class SessionImpl implements Session {
         }),
       );
     }
+    return this.standDown.isDown("herta", provider) ? "stood-down" : "refusal";
   }
 
   /** The provider Herta's turn runs on now, as the stand-down leaves it. */
@@ -748,7 +773,8 @@ export class SessionImpl implements Session {
    * here the skeleton is one function and each path supplies only what
    * differs: `onFinished` runs after the record refresh and before
    * `finished` (the submit path records the turn's ending there); `onFailed`
-   * runs before `failed` (reconciliation, the turn-end marker); `rethrow`
+   * runs before `failed` (reconciliation, the turn-end marker) and may
+   * return the `providerCode` that `failed` carries; `rethrow`
    * says whether the caller sees the error — a user submit does, the two
    * fire-and-forget paths swallow (see each). Callers gate on `currentTurn`
    * BEFORE calling: what a busy session means differs per path (throw,
@@ -761,7 +787,7 @@ export class SessionImpl implements Session {
     body: (signal: AbortSignal) => Promise<unknown>,
     hooks: {
       readonly onFinished?: () => void;
-      readonly onFailed?: (err: unknown) => void;
+      readonly onFailed?: (err: unknown) => DeclinedCode | undefined;
       readonly rethrow: boolean;
     },
   ): Promise<string> {
@@ -805,15 +831,19 @@ export class SessionImpl implements Session {
       } catch (settleErr) {
         console.warn("[herta] settling voice after a failed turn:", settleErr);
       }
+      let declined: DeclinedCode | undefined;
       try {
-        hooks.onFailed?.(err);
+        declined = hooks.onFailed?.(err);
       } catch (hookErr) {
         console.warn("[herta] turn-failure bookkeeping failed:", hookErr);
       }
       this.projector.emitTurnLifecycle({
         kind: "failed",
         turnId,
-        error: turnErrorPayload(err),
+        error: {
+          ...turnErrorPayload(err),
+          ...(declined !== undefined ? { providerCode: declined } : {}),
+        },
       });
       if (hooks.rethrow) throw err;
     } finally {
@@ -1199,9 +1229,10 @@ export class SessionImpl implements Session {
           this.recordTurnEnd("completed");
         },
         onFailed: (err) => {
-          this.countHerTurn(herProvider, err);
+          const declined = this.countHerTurn(herProvider, err);
           this.reconcileRecordAfterFailure();
           this.recordTurnEnd(isAbortError(err) ? "interrupted" : "failed");
+          return declined;
         },
         rethrow: false,
       },
@@ -1304,13 +1335,14 @@ export class SessionImpl implements Session {
           this.recordTurnEnd("completed");
         },
         onFailed: (err) => {
-          this.countHerTurn(herProvider, err);
+          const declined = this.countHerTurn(herProvider, err);
           this.reconcileRecordAfterFailure();
           // Durably record HOW this turn ended, so reopening can tell a
           // deliberate stop from a crash (audit 2026-07-24, 1.6). An
           // interrupt and a provider failure both leave a trailing user
           // block; only a crash leaves no ending at all.
           this.recordTurnEnd(isAbortError(err) ? "interrupted" : "failed");
+          return declined;
         },
         rethrow: true,
       },
@@ -1404,7 +1436,11 @@ export class SessionImpl implements Session {
     // Single-turn invariant (see submitText): a re-entrant CMD.open must not
     // start a second regenerate while one is in flight.
     if (this.currentTurn !== null) return;
+    const herProvider = this.actorProviderNow();
     await this.runAsTurn((signal) => this.driver.regenerateLastReply(signal), {
+      onFinished: () => {
+        this.countHerTurn(herProvider, null);
+      },
       // The SAME reconciliation submitText does, not the old unconditional
       // reseed (audit 2026-08-05, S9). regenerateLastReply POPS the orphan
       // user block and `runTurn` re-appends it only in the actor's LOCAL
@@ -1426,10 +1462,15 @@ export class SessionImpl implements Session {
       // of this recovery path for a provider failure. A Stop is the user
       // refusing this very call, so it ends the turn as a submitted one's
       // Stop does; unrecorded, every later open ran it again (review
-      // 2026-12-09).
+      // 2026-12-09). A provider's refusal ends it too: it is never retried
+      // as it was (ADR 0088 §18), and it is counted and told like any other
+      // (2026-12-16).
       onFailed: (err) => {
+        const declined = this.countHerTurn(herProvider, err);
         this.reconcileRecordAfterFailure();
         if (isAbortError(err)) this.recordTurnEnd("interrupted");
+        else if (declined !== undefined) this.recordTurnEnd("failed");
+        return declined;
       },
       // Not rethrown — background recovery must not crash the open handler;
       // the orphan persists and retries on the next resume.

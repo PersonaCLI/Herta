@@ -11,6 +11,7 @@ import type {
   UndoFileResult,
 } from "@herta/core";
 import type { ServerNote } from "@herta/herta";
+import type { ProviderId } from "@herta/providers/catalog";
 import type {
   BranchList,
   CommitDescription,
@@ -509,21 +510,24 @@ export type TurnLifecycleEvent =
   | {
       readonly kind: "failed";
       readonly turnId: string;
-      /** `status` is the provider's HTTP status when the failure carried
-       *  one (the official DeepSeek error codes — 401 bad key, 402 no
-       *  balance, 429 rate limit, 500/503 server; 2026-07-12). The renderer
-       *  maps it to a specific user-facing message instead of the generic
-       *  connection-lost line.
+      /** `code` is the Error's NAME ("AbortError" marks a user interrupt).
        *
-       *  `code` is the Error's NAME ("AbortError" marks a user interrupt);
-       *  `providerCode` is ProviderError's own code, which carries the cases
-       *  that have no HTTP status — notably "network-tls", a certificate or
-       *  proxy failure that no amount of resending will fix (audit S3). */
+       *  `providerCode` is what the renderer picks the turn's message by: a
+       *  `DeclinedCode` (stand-down.ts) when the provider declined, else the
+       *  `ProviderFault` its answer amounts to, else ProviderError's own
+       *  code, which carries the cases that are no answer at all — notably
+       *  "network-tls", a certificate or proxy failure that no amount of
+       *  resending will fix (audit S3).
+       *
+       *  `provider` is whose API it was, for that message to name. `status`
+       *  is the HTTP status as it came, for the log: what it means differs
+       *  by provider, so nothing is decided on it. */
       readonly error: {
         readonly code: string;
         readonly message: string;
         readonly status?: number;
         readonly providerCode?: string;
+        readonly provider?: ProviderId;
       };
     };
 

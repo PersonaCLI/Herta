@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useHertaBridge } from "../../context/HertaBridgeContext.js";
 import type { MessageKey } from "../../i18n/keys.js";
 import { useT } from "../../i18n/LocaleProvider.js";
+import { PROVIDER_NAME } from "../../i18n/provider-name.js";
 import type { DreamConfig, ProviderId } from "../../ipc/bridge-types.js";
 import { Toggle } from "../ui/index.js";
 import { SettingRow } from "./SettingRow.js";
@@ -13,15 +14,6 @@ import { useRememberedSetting } from "./settings-snapshot.js";
  * app restart (restart-to-apply), so a "Restart to apply." note appears once the
  * user has changed it. See SPEC 2026-06-23 dream-settings.
  */
-const PROVIDER_NAME: Record<ProviderId, MessageKey> = {
-  deepseek: "keys.provider.deepseek",
-  anthropic: "keys.provider.anthropic",
-  openai: "keys.provider.openai",
-  gemini: "keys.provider.gemini",
-};
-
-/** What "dream for less" does on each provider (ADR 0088 amendment item
- *  30). Claude has no dream role. */
 const CHEAPER_DESC: Record<ProviderId, MessageKey> = {
   deepseek: "dream.cheaperDescDeepseek",
   anthropic: "dream.cheaperDescDeepseek",

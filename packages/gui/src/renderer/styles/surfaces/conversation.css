@@ -427,6 +427,17 @@
 .transfer-text {
   letter-spacing: 0.16em;
 }
+/* A failed turn's line says what to do, so it can run long: it wraps, with
+   its hairlines kept. On one line its second half, the advice, was cut at
+   the pane's edge (2026-12-16). */
+.status-row.is-failed {
+  grid-template-columns: minmax(24px, 1fr) minmax(0, auto) minmax(24px, 1fr);
+}
+.status-row.is-failed .status-core {
+  white-space: normal;
+  text-align: center;
+  text-wrap: balance;
+}
 @media (max-width: 1200px) {
   .status-row {
     width: 90%;

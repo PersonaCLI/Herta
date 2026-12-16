@@ -1,53 +1,63 @@
 import type { MessageKey } from "../../i18n/keys.js";
 import { useT } from "../../i18n/LocaleProvider.js";
+import { PROVIDER_NAME } from "../../i18n/provider-name.js";
+import type { ProviderId } from "../../ipc/bridge-types.js";
 
 /**
- * Map a failed turn's HTTP status to its user-facing message, per the
- * official DeepSeek error codes (api-docs.deepseek.com/quick_start/
- * error_codes, user 2026-07-12): 401 wrong/expired key, 402 insufficient
- * balance, 429 rate limit, 500 server error, 503 overloaded. Before this,
- * EVERY failure — including 402, whose actual fix is topping up — read as
- * the generic connection-lost message. 400/422 (malformed request /
- * invalid params) stay generic: they are our bugs, and the retry hint is
- * as good a suggestion as any. Exported for unit tests.
+ * A failed turn's message, by what went wrong: the `providerCode` of
+ * app-server's `failed` event. Each names the fix, which is the point of
+ * having them: once every failure read as a lost connection, a spent balance
+ * included (user 2026-07-12), and then every one named DeepSeek, so a refused
+ * Claude key sent the user to replace the wrong one (2026-12-16). A 400 or
+ * 422 stays generic: the request was malformed, which is our bug.
  */
-export function turnFailedMessageKey(
-  status: number | null,
-  providerCode: string | null = null,
-): MessageKey {
-  // Checked before `status` because a certificate/proxy failure never has one,
-  // and because it is the single case where "please resend" is actively wrong
-  // advice — the same request over the same untrusted proxy fails identically
-  // every time. The user has to change a machine setting (audit S3).
-  if (providerCode === "network-tls") return "workspace.turnFailedTls";
+const MESSAGE: Readonly<Record<string, MessageKey>> = {
+  "no-key": "workspace.turnFailedNoKey",
+  "key-rejected": "workspace.turnFailedKeyRejected",
+  "no-balance": "workspace.turnFailedNoBalance",
+  "limit-reached": "workspace.turnFailedLimitReached",
+  "rate-limited": "workspace.turnFailedRateLimited",
+  "no-access": "workspace.turnFailedNoAccess",
+  busy: "workspace.turnFailedBusy",
+  "server-error": "workspace.turnFailedServerError",
+  // The same request over the same untrusted proxy fails identically every
+  // time; a machine setting has to change (audit S3).
+  "network-tls": "workspace.turnFailedTls",
+};
+
+/** The ones that are about the request, whoever's API it went to. */
+const UNNAMED: Readonly<Record<string, MessageKey>> = {
   // Never sent: the message with its conversation is more than the model's
   // window holds, and resending the same one changes nothing (review
   // 2026-11-10, second pass).
-  if (providerCode === "prompt-too-large") {
-    return "workspace.turnFailedTooLarge";
-  }
-  switch (status) {
-    case 401:
-      return "workspace.turnFailed401";
-    case 402:
-      return "workspace.turnFailed402";
-    case 429:
-      return "workspace.turnFailed429";
-    case 500:
-      return "workspace.turnFailed500";
-    case 503:
-      return "workspace.turnFailed503";
-    default:
-      return "workspace.turnFailed";
-  }
+  "prompt-too-large": "workspace.turnFailedTooLarge",
+  // The provider declined it (ADR 0088 §18). Refusals in a row are what gets
+  // an account suspended, so this never asks for the same message again.
+  // Once the conversation has gone to DeepSeek, sending again is right.
+  refusal: "workspace.turnFailedRefused",
+  "stood-down": "workspace.turnFailedStoodDown",
+};
+
+/** Exported for unit tests. */
+export function turnFailedMessageKey(
+  providerCode: string | null,
+  provider: ProviderId | null,
+): MessageKey {
+  const code = providerCode ?? "";
+  return (
+    UNNAMED[code] ??
+    // Every provider call says whose it was; a message with a hole in it is
+    // still worse than the generic one.
+    (provider !== null ? MESSAGE[code] : undefined) ??
+    "workspace.turnFailed"
+  );
 }
 
 export interface TurnFailedRowProps {
-  /** The failure's HTTP status when the provider reported one; null for
-   *  network/unknown failures (the generic message). */
-  readonly status: number | null;
-  /** The provider's own error code, for failures that carry no HTTP status. */
+  /** What went wrong; null for a failure nobody could name. */
   readonly providerCode?: string | null;
+  /** Whose API the turn failed on. */
+  readonly provider?: ProviderId | null;
 }
 
 // Inline notice for a turn that FAILED for a non-interrupt reason (provider /
@@ -57,12 +67,18 @@ export interface TurnFailedRowProps {
 // shimmer — nothing is in progress) and muted. Cleared by the store when
 // the next turn starts.
 export function TurnFailedRow(props: TurnFailedRowProps): JSX.Element {
+  const t = useT();
+  const provider = props.provider ?? null;
   return (
-    <div className="status-row is-shown" data-testid="turn-failed-row">
+    <div
+      className="status-row is-shown is-failed"
+      data-testid="turn-failed-row"
+    >
       <div className="status-core">
         <span className="transfer-text">
-          {useT()(
-            turnFailedMessageKey(props.status, props.providerCode ?? null),
+          {t(
+            turnFailedMessageKey(props.providerCode ?? null, provider),
+            provider !== null ? { provider: t(PROVIDER_NAME[provider]) } : {},
           )}
         </span>
       </div>

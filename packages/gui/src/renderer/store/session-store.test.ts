@@ -1013,15 +1013,23 @@ describe("SessionStore", () => {
     mock.emitTurn({
       kind: "failed",
       turnId: "t1",
-      error: { code: "provider_error", message: "boom", status: 402 },
+      error: {
+        code: "ProviderError",
+        message: "boom",
+        status: 402,
+        providerCode: "no-balance",
+        provider: "openai",
+      },
     });
     expect(store.getSnapshot().turnFailed).toBe(true);
-    expect(store.getSnapshot().turnFailedStatus).toBe(402);
+    expect(store.getSnapshot().turnFailedProvider).toBe("openai");
+    expect(store.getSnapshot().turnFailedProviderCode).toBe("no-balance");
     // The rewind that withdraws that turn arrives as a record reset — the
     // notice must go with it, or it reads as "the rewind failed".
     mock.emitRecord({ kind: "reset", record: [], start: 0 });
     expect(store.getSnapshot().turnFailed).toBe(false);
-    expect(store.getSnapshot().turnFailedStatus).toBeNull();
+    expect(store.getSnapshot().turnFailedProvider).toBeNull();
+    expect(store.getSnapshot().turnFailedProviderCode).toBeNull();
   });
 
   it("tracks backendActive across backend turn.started/finished", () => {
@@ -2115,8 +2123,8 @@ describe("SessionStore — topic history", () => {
   });
 });
 
-describe("SessionStore — turn-failure status (official DeepSeek codes)", () => {
-  it("carries the failed turn''s HTTP status; clears it on the next turn", () => {
+describe("SessionStore — what a failed turn's notice is told", () => {
+  it("carries whose API failed and what went wrong; clears both on the next turn", () => {
     const mock = createMockHertaBridge();
     const store = new SessionStore();
     store.connect(mock.bridge);
@@ -2124,17 +2132,25 @@ describe("SessionStore — turn-failure status (official DeepSeek codes)", () =>
     mock.emitTurn({
       kind: "failed",
       turnId: "t1",
-      error: { code: "ProviderError", message: "402 ...", status: 402 },
-    } as never);
+      error: {
+        code: "ProviderError",
+        message: "402 ...",
+        status: 402,
+        providerCode: "no-balance",
+        provider: "openai",
+      },
+    });
     expect(store.getSnapshot().turnFailed).toBe(true);
-    expect(store.getSnapshot().turnFailedStatus).toBe(402);
+    expect(store.getSnapshot().turnFailedProvider).toBe("openai");
+    expect(store.getSnapshot().turnFailedProviderCode).toBe("no-balance");
     mock.emitTurn({ kind: "started", turnId: "t2" });
     expect(store.getSnapshot().turnFailed).toBe(false);
-    expect(store.getSnapshot().turnFailedStatus).toBeNull();
+    expect(store.getSnapshot().turnFailedProvider).toBeNull();
+    expect(store.getSnapshot().turnFailedProviderCode).toBeNull();
     store.dispose();
   });
 
-  it("a status-less failure stays generic; an interrupt carries nothing", () => {
+  it("a failure no provider made stays generic; an interrupt carries nothing", () => {
     const mock = createMockHertaBridge();
     const store = new SessionStore();
     store.connect(mock.bridge);
@@ -2145,15 +2161,22 @@ describe("SessionStore — turn-failure status (official DeepSeek codes)", () =>
       error: { code: "TypeError", message: "fetch failed" },
     } as never);
     expect(store.getSnapshot().turnFailed).toBe(true);
-    expect(store.getSnapshot().turnFailedStatus).toBeNull();
+    expect(store.getSnapshot().turnFailedProvider).toBeNull();
+    expect(store.getSnapshot().turnFailedProviderCode).toBeNull();
     mock.emitTurn({ kind: "started", turnId: "t2" });
     mock.emitTurn({
       kind: "failed",
       turnId: "t2",
-      error: { code: "AbortError", message: "aborted", status: 402 },
-    } as never);
+      error: {
+        code: "AbortError",
+        message: "aborted",
+        providerCode: "no-balance",
+        provider: "openai",
+      },
+    });
     expect(store.getSnapshot().turnFailed).toBe(false);
-    expect(store.getSnapshot().turnFailedStatus).toBeNull();
+    expect(store.getSnapshot().turnFailedProvider).toBeNull();
+    expect(store.getSnapshot().turnFailedProviderCode).toBeNull();
     store.dispose();
   });
 });

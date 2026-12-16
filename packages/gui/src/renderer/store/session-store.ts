@@ -28,6 +28,7 @@ import type {
   HertaBridge,
   LiveToolSnapshot,
   NavBlockedEvent,
+  ProviderId,
   SessionError,
   SessionNoSession,
   SessionSnapshot,
@@ -288,15 +289,12 @@ export interface SessionSnapshotView {
    *  notice in the conversation. Cleared when the next turn starts or the
    *  session resets. A user interrupt (AbortError) never sets it. */
   readonly turnFailed: boolean;
-  /** The failed turn's HTTP status when the provider reported one (the
-   *  official DeepSeek error codes — 401/402/429/500/503), else null. The
-   *  TurnFailedRow maps it to a specific message. Lifecycle mirrors
+  /** Whose API the turn failed on, for the notice to name; null when the
+   *  failure was no provider's. Lifecycle mirrors `turnFailed`. */
+  readonly turnFailedProvider: ProviderId | null;
+  /** What went wrong (`providerCode` in app-server's types.ts): the
+   *  TurnFailedRow picks its message by it. Lifecycle mirrors
    *  `turnFailed`. */
-  readonly turnFailedStatus: number | null;
-  /** The provider's own error code for a failure that carried no HTTP status.
-   *  Only "network-tls" is acted on: a certificate or proxy problem, where
-   *  "connection lost — please resend" would send the user around a loop that
-   *  cannot succeed (audit S3). Lifecycle mirrors `turnFailed`. */
   readonly turnFailedProviderCode: string | null;
   /** Main refused a tray-initiated navigation mid-turn (2026-07-13).
    *  `target` is the session the tray tried to open (null = new-chat);
@@ -406,7 +404,7 @@ const INITIAL: SessionSnapshotView = {
   needsKeyImages: null,
   bootstrapped: false,
   turnFailed: false,
-  turnFailedStatus: null,
+  turnFailedProvider: null,
   turnFailedProviderCode: null,
   navBlock: null,
 };
@@ -445,7 +443,7 @@ const STREAM_VIEW_CLEARED = {
  *  record it annotates is replaced. */
 const TURN_FAILURE_CLEARED = {
   turnFailed: false,
-  turnFailedStatus: null,
+  turnFailedProvider: null,
   turnFailedProviderCode: null,
 } as const;
 
@@ -1281,7 +1279,7 @@ export class SessionStore {
       needsKeyImages: null,
       bootstrapped: true,
       turnFailed: false,
-      turnFailedStatus: null,
+      turnFailedProvider: null,
       turnFailedProviderCode: null,
       // A reset means navigation actually happened — the refusal is moot.
       navBlock: null,
@@ -1789,14 +1787,10 @@ export class SessionStore {
         supervisorChecking: false,
         overlay: null,
         turnFailed: e.error.code !== "AbortError",
-        // The provider's HTTP status (official DeepSeek codes) when the
-        // failure carried one — the notice row maps it to a specific
-        // message (402 balance, 401 key, …) instead of "connection lost".
-        turnFailedStatus:
-          e.error.code !== "AbortError" ? (e.error.status ?? null) : null,
-        // And the provider's own code for the failures that have no HTTP
-        // status at all — a certificate or proxy problem reaches the row this
-        // way (audit S3).
+        // Whose API it was and what went wrong: the notice row says both
+        // (a spent balance, a refused key, …) instead of "connection lost".
+        turnFailedProvider:
+          e.error.code !== "AbortError" ? (e.error.provider ?? null) : null,
         turnFailedProviderCode:
           e.error.code !== "AbortError" ? (e.error.providerCode ?? null) : null,
       });

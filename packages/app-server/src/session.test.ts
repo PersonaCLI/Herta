@@ -19,6 +19,7 @@ import {
   type RepoContextSnapshot,
   type ServerHost,
   type ServerStatus,
+  type SystemBlock,
   type TerminalRecord,
   type TerminalRecordBlock,
   type UndoFileResult,
@@ -1232,6 +1233,89 @@ describe("Session — D2 resume regenerate (orphaned reply recovery)", () => {
     expect(session.record).toHaveLength(2);
     expect(session.record[1]).toMatchObject({ kind: "herta", text: "在。" });
     await cleanup();
+  });
+});
+
+describe("Session — a turn the provider declined (ADR 0088 §18, 2026-12-16)", () => {
+  // The desktop read `refusal` as a lost connection and asked for the same
+  // message again, with the reason folded behind a click.
+  const onClaude = async (record: TerminalRecord) => {
+    const cfg = mkConfig();
+    const stub = await mkStubSession(
+      {
+        ...cfg,
+        providers: { ...cfg.providers, actorModel: "claude-opus-5-5" },
+      },
+      record,
+    );
+    const driver = (
+      stub.session as unknown as {
+        driver: {
+          runTurn: () => Promise<void>;
+          regenerateLastReply: () => Promise<void>;
+        };
+      }
+    ).driver;
+    const calls = { n: 0 };
+    const decline = async (): Promise<void> => {
+      calls.n += 1;
+      throw Object.assign(new Error("the model declined this request"), {
+        name: "ProviderError",
+        code: "refusal",
+      });
+    };
+    driver.runTurn = decline;
+    driver.regenerateLastReply = decline;
+    const codes: (string | undefined)[] = [];
+    void (async () => {
+      for await (const ev of stub.session.subscribeTurnLifecycle()) {
+        if (ev.kind === "failed") codes.push(ev.error.providerCode);
+      }
+    })();
+    const notes = () =>
+      stub.session.record.filter(
+        (b) => b.kind === "system" && b.notice === "provider_declined",
+      ) as SystemBlock[];
+    return { ...stub, cfg, calls, codes, notes };
+  };
+
+  it("says so with its own code and an open note; the second in a row says the conversation moved to DeepSeek", async () => {
+    const t = await onClaude([
+      { kind: "herta", surface: "speech", text: "你来了。" },
+    ]);
+    await expect(t.session.submitText("在吗")).rejects.toThrow("declined");
+    await vi.waitFor(() => expect(t.codes).toEqual(["refusal"]));
+    expect(t.notes().map((b) => b.body)).toEqual([
+      "Claude 拒绝了本次请求，本轮没有回复。",
+    ]);
+    await expect(t.session.submitText("在吗")).rejects.toThrow("declined");
+    // Sending again can work now: the next turn is DeepSeek's.
+    await vi.waitFor(() => expect(t.codes).toEqual(["refusal", "stood-down"]));
+    expect(t.notes().at(-1)?.body).toBe(
+      "Claude 多次拒绝请求。本次会话中，对话将改用 DeepSeek。",
+    );
+    await t.cleanup();
+  });
+
+  it("a refused regenerate is told, counted and ended: the next open does not send it again", async () => {
+    const t = await onClaude([
+      { kind: "herta", surface: "speech", text: "你来了。" },
+      { kind: "user", text: "在吗" },
+    ]);
+    await t.session.regenerateLastReplyIfOrphaned();
+    expect(t.calls.n).toBe(1);
+    expect(t.notes()).toHaveLength(1);
+    const ends = readFileSync(
+      join(t.cfg.transcriptDir, `${t.session.sessionId}.jsonl`),
+      "utf8",
+    )
+      .split("\n")
+      .filter((l) => l.includes('"turn_end"'));
+    expect(ends).toHaveLength(1);
+    expect(ends[0]).toContain('"failed"');
+    await t.session.regenerateLastReplyIfOrphaned();
+    expect(t.calls.n).toBe(1);
+    await t.cleanup();
   });
 });
 

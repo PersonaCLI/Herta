@@ -276,18 +276,19 @@ export const en = {
   "models.fail.invalid":
     "A model name is letters, digits, dots, hyphens and underscores.",
   "models.fail.wrongProvider": "That is another provider's model name.",
-  "models.fail.notForRole": "{role} doesn't run this series.",
+  "models.fail.notForRole": "{role} does not support this series.",
   "models.fail.noKey": "Add a {provider} key in API keys first.",
-  "models.fail.keyRejected": "{provider} turned the key away.",
+  "models.fail.keyRejected": "{provider} did not accept the key.",
   "models.fail.unknownModel":
-    "{provider} has no model {id}, or this key can't use it.",
+    "{provider} has no model named {id}, or this key may not use it.",
   "models.fail.refused": "{id} declined the check.",
   "models.fail.suspended": "{provider} has suspended this account's access.",
-  "models.fail.unreachable": "Couldn't reach {provider}. Try again later.",
-  "models.fail.failed": "The check didn't pass.",
-  "models.fail.failedStatus": "The check didn't pass ({status}).",
+  "models.fail.unreachable":
+    "{provider} could not be reached. Try again later.",
+  "models.fail.failed": "The check did not pass.",
+  "models.fail.failedStatus": "The check did not pass ({status}).",
   "models.fail.noCompletion":
-    "{id} is kept for {banzhuan}; completion mode doesn't take it, so {role} can't run it.",
+    "{id} is reserved for {banzhuan}; completion mode does not support it, so {role} cannot use it.",
   "keyprompt.title": "Connect Herta to DeepSeek",
   // "stored in your OS keychain", not "stored encrypted" (audit BL18):
   // key-store falls back to plaintext when safeStorage reports no encryption
@@ -525,20 +526,31 @@ export const en = {
   "workspace.took": "Took",
   "workspace.recapping": "Tidying conversation history…",
   "workspace.turnFailed":
-    "Connection lost — this reply was not delivered. Please send again.",
-  "workspace.turnFailed401":
-    "Invalid or expired DeepSeek API key — replace it in Settings.",
-  "workspace.turnFailed402":
-    "Insufficient DeepSeek balance — top up and send again.",
-  "workspace.turnFailed429":
-    "Rate-limited by DeepSeek — wait a moment and send again.",
-  "workspace.turnFailed500": "DeepSeek server error — please try again later.",
-  "workspace.turnFailed503":
-    "DeepSeek servers are busy — please try again later.",
+    "The connection was lost and this reply was not delivered. Please send again.",
+  "workspace.turnFailedNoKey":
+    "No {provider} API key is set. Add one in Settings, then send again.",
+  "workspace.turnFailedKeyRejected":
+    "{provider} did not accept the current API key. Replace it in Settings, then send again.",
+  "workspace.turnFailedNoBalance":
+    "The {provider} account has insufficient balance. Top it up, then send again.",
+  "workspace.turnFailedLimitReached":
+    "The {provider} account has reached its usage limit. Raise the limit or wait for it to reset, then send again.",
+  "workspace.turnFailedRateLimited":
+    "Too many requests: {provider} is limiting the rate. Please send again shortly.",
+  "workspace.turnFailedNoAccess":
+    "{provider} denied access. Please check the account's permissions and whether your region is supported.",
+  "workspace.turnFailedBusy":
+    "{provider}'s servers are busy. Please send again later.",
+  "workspace.turnFailedServerError":
+    "{provider} reported a server error. Please send again later.",
   "workspace.turnFailedTls":
-    "The secure connection to DeepSeek was refused — usually a company proxy or VPN. Resending will not help; check your network settings.",
+    "The secure connection to {provider} was refused, usually by a company proxy or VPN. Sending again will not help; please check your network settings.",
+  "workspace.turnFailedRefused":
+    "The model declined this request and will likely decline it again. Please rephrase it, or change Herta's model in Settings.",
+  "workspace.turnFailedStoodDown":
+    "The model declined this request, and the conversation now runs on DeepSeek. Please send again.",
   "workspace.turnFailedTooLarge":
-    "That message is too long for the model to read at once, so it was not sent. Rewind it, then send it in parts or attach it as a file.",
+    "The message exceeds what the model can process and was not sent. Rewind it, then send it in parts or as an attachment.",
   "workspace.sending": "Message is crossing the galaxy…",
   "workspace.gammaStorm": "Message caught in a gamma storm…",
   "workspace.gammaStormLong":
@@ -948,7 +960,7 @@ export const en = {
   "time.minAgo": "{n} min ago",
   "app.cantStart": "Herta could not start",
   "app.cantStartBody":
-    "Restart the app. If this keeps happening, check the logs. (Your DeepSeek key is set in Settings → DeepSeek — a missing key no longer blocks startup.)",
+    "Restart the app. If this keeps happening, check the logs. (Your DeepSeek key is set in Settings → API keys; a missing key does not block startup.)",
   "app.bridgeUnavailable":
     "The desktop bridge ({bridge}) is unavailable — the preload script failed to load.",
   "app.bridgeUnavailableBody":

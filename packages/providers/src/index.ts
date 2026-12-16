@@ -47,8 +47,13 @@ export type {
   ProviderErrorCode,
   ProviderErrorInit,
   ProviderFailure,
+  ProviderFault,
 } from "./errors.js";
-export { ProviderError, providerFailureOf } from "./errors.js";
+export {
+  ProviderError,
+  providerFailureOf,
+  providerFaultOf,
+} from "./errors.js";
 export type {
   GeminiProviderOpts,
   GeminiThinkingLevel,

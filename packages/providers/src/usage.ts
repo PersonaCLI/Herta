@@ -37,6 +37,8 @@
  * now ends as its usage (with `site` and `ms`) or as a failure
  * (`ProviderCallFailure`), never as neither.
  */
+import type { ProviderId } from "./catalog.js";
+import { nameProvider } from "./errors.js";
 import { isAbortError } from "./openai-compat/abort.js";
 
 export interface ProviderUsage {
@@ -45,7 +47,7 @@ export interface ProviderUsage {
   readonly endpoint: "chat" | "completion";
   /** Whose API answered: "anthropic", "openai", "gemini" (ADR 0088). Absent
    *  = DeepSeek, every call before ADR 0088. */
-  readonly provider?: string;
+  readonly provider?: ProviderId;
   readonly model: string;
   readonly promptTokens: number;
   readonly completionTokens: number;
@@ -82,7 +84,7 @@ export interface ProviderUsage {
 export interface ProviderCallFailure {
   readonly endpoint: "chat" | "completion";
   /** As on `ProviderUsage`: absent = DeepSeek. */
-  readonly provider?: string;
+  readonly provider?: ProviderId;
   readonly model: string;
   readonly site?: string;
   /** As on `ProviderUsage`: absent = the standard tier. */
@@ -190,8 +192,11 @@ function observer(
     // A call its own signal cut is aborted whatever the transport threw: a
     // deadline whose reason is a plain Error comes out of the stream reader
     // as a network error, and read as one in the log.
-    thrown: (err) =>
-      ended(signal?.aborted === true ? "aborted" : outcomeOf(err)),
+    // The one place that knows whose API a thrown error came from.
+    thrown: (err) => {
+      nameProvider(err, about.provider ?? "deepseek");
+      ended(signal?.aborted === true ? "aborted" : outcomeOf(err));
+    },
   };
 }
 

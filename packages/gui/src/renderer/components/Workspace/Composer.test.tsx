@@ -837,14 +837,19 @@ describe("Composer — a message while 板砖 works (ADR 0063)", () => {
       mock.emitTurn({
         kind: "failed",
         turnId: "t1",
-        error: { code: "provider_error", message: "402", status: 402 },
+        error: {
+          code: "ProviderError",
+          message: "402",
+          providerCode: "no-balance",
+          provider: "deepseek",
+        },
       });
     });
     expect(mock.calls.submitText).toHaveLength(0);
     expect(input.value).toBe("also rename the test file");
     // The failure's own notice stands: no new turn started to wipe it.
     expect(store().getSnapshot().turnFailed).toBe(true);
-    expect(store().getSnapshot().turnFailedStatus).toBe(402);
+    expect(store().getSnapshot().turnFailedProviderCode).toBe("no-balance");
   });
 
   it("the held card is a footer sibling BEFORE the composer, not inside it — it grows the footer instead of overflowing the fixed-height form", () => {

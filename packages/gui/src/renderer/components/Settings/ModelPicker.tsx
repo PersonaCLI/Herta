@@ -9,8 +9,8 @@ import {
 } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { usePresence } from "../../hooks/usePresence.js";
-import type { MessageKey } from "../../i18n/keys.js";
 import { type TFn, useT } from "../../i18n/LocaleProvider.js";
+import { PROVIDER_NAME } from "../../i18n/provider-name.js";
 import type {
   ModelCheckResult,
   ModelOption,
@@ -28,13 +28,6 @@ const PROVIDER_ORDER: readonly ProviderId[] = [
   "openai",
   "gemini",
 ];
-
-const PROVIDER_NAME: Readonly<Record<ProviderId, MessageKey>> = {
-  deepseek: "keys.provider.deepseek",
-  anthropic: "keys.provider.anthropic",
-  openai: "keys.provider.openai",
-  gemini: "keys.provider.gemini",
-};
 
 /** Between the trigger and the menu, and the least room kept to the
  *  window's edge (as `Select`'s floating menu keeps). */

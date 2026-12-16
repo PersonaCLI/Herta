@@ -113,10 +113,12 @@ export async function postJsonWithRetry(
       // rethrow (they escape the retry loop as interrupts, not HTTP errors).
       const text = await readErrorBodyBounded(res, headersTimeoutMs);
       let detail = res.statusText || "request failed";
+      let apiCode: string | undefined;
       if (text.length > 0) {
         try {
-          const parsed = JSON.parse(text) as { error?: { message?: string } };
+          const parsed = JSON.parse(text) as { error?: ErrorBody };
           if (parsed.error?.message) detail = parsed.error.message;
+          apiCode = apiCodeOf(parsed.error);
         } catch {
           detail = text.slice(0, 200);
         }
@@ -126,6 +128,7 @@ export async function postJsonWithRetry(
         code: "http",
         retryable,
         status: res.status,
+        ...(apiCode !== undefined ? { apiCode } : {}),
         message: `${res.status} ${detail}`,
       });
       if (!retryable) throw lastError; // 4xx (except 429) is permanent
@@ -144,6 +147,23 @@ export async function postJsonWithRetry(
       retryable: false,
       message: "all retry attempts exhausted",
     })
+  );
+}
+
+interface ErrorBody {
+  readonly message?: string;
+  readonly code?: unknown;
+  readonly type?: unknown;
+  readonly details?: unknown;
+}
+
+/** The most specific code an error body states: Google's `reason` (its
+ *  `code` there is the HTTP status again), else `code`, else `type`. */
+function apiCodeOf(error: ErrorBody | undefined): string | undefined {
+  const details = Array.isArray(error?.details) ? error.details : [];
+  const reasons = details.map((d: { reason?: unknown } | null) => d?.reason);
+  return [...reasons, error?.code, error?.type].find(
+    (c): c is string => typeof c === "string" && c.length > 0,
   );
 }
 

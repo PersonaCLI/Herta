@@ -95,7 +95,7 @@ describe("refusals and stand-down (ADR 0088 §18, §19)", () => {
         role: "herta",
         provider: "anthropic",
       }),
-    ).toBe("Claude 拒绝了这次请求，这一轮没有回话。");
+    ).toBe("Claude 拒绝了本次请求，本轮没有回复。");
     expect(
       standDownNote("en", {
         kind: "stood-down",
@@ -104,7 +104,15 @@ describe("refusals and stand-down (ADR 0088 §18, §19)", () => {
         suspended: true,
       }),
     ).toMatch(
-      /^Claude has suspended .* the conversation and 板砖 runs on DeepSeek/,
+      /^Claude has suspended .* the conversation and 板砖 run on DeepSeek/,
     );
+    expect(
+      standDownNote("zh", {
+        kind: "stood-down",
+        roles: ["herta", "banzhuan"],
+        provider: "openai",
+        suspended: false,
+      }),
+    ).toBe("GPT 多次拒绝请求。本次会话中，对话与板砖将改用 DeepSeek。");
   });
 });

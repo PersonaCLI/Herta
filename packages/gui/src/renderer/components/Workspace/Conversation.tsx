@@ -84,7 +84,7 @@ const conversationFields = (s: SessionSnapshotView) => ({
   sessionId: s.sessionId,
   pendingJump: s.pendingJump,
   turnFailed: s.turnFailed,
-  turnFailedStatus: s.turnFailedStatus,
+  turnFailedProvider: s.turnFailedProvider,
   turnFailedProviderCode: s.turnFailedProviderCode,
   topics: s.topics,
   lang: s.lang,
@@ -126,7 +126,7 @@ export const Conversation = memo(function Conversation(): JSX.Element {
     sessionId,
     pendingJump,
     turnFailed,
-    turnFailedStatus,
+    turnFailedProvider,
     turnFailedProviderCode,
     topics,
     lang,
@@ -495,13 +495,19 @@ export const Conversation = memo(function Conversation(): JSX.Element {
             {/* Deferred like 处理中… below: while the in-flight row is up or
             fading (or the send that will bring it up has not settled yet), the
             notice waits — the message went out, the row travels, THEN "the
-            reply was lost". Never both at once (review 2026-07-31). */}
+            reply was lost". Never both at once (review 2026-07-31).
+            And it leaves in the commit the next send's echo arrives in, not
+            one later on the arm: the flight's landing slot is measured right
+            after that commit, and the notice going away under it dropped the
+            page by its height, so the bubble landed on the one above it
+            (owner 2026-12-16). */}
             {turnFailed &&
               status === "idle" &&
+              pendingUser === null &&
               !inFlightPresent &&
               !sendArmed && (
                 <TurnFailedRow
-                  status={turnFailedStatus}
+                  provider={turnFailedProvider}
                   providerCode={turnFailedProviderCode}
                 />
               )}

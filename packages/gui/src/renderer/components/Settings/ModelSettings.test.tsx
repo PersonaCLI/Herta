@@ -346,13 +346,13 @@ describe("ModelSettings — Settings → 模型 (ADR 0088 §21): one row a role,
     fireEvent.change(field, { target: { value: "sonnet 6" } });
     fireEvent.submit(field);
     expect((await within(form).findByRole("alert")).textContent).toBe(
-      "Herta doesn't run this series.",
+      "Herta does not support this series.",
     );
     fireEvent.change(field, { target: { value: "nope-6" } });
     expect(within(form).queryByRole("alert")).toBeNull();
     fireEvent.submit(field);
     expect((await within(form).findByRole("alert")).textContent).toBe(
-      "Claude has no model claude-nope-6, or this key can't use it.",
+      "Claude has no model named claude-nope-6, or this key may not use it.",
     );
     expect(mock.calls.setModelConfig).toEqual([]);
     // Back returns to the models.

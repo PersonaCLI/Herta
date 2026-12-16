@@ -34,7 +34,7 @@ type LiveEnd = Pick<
   | "recapCompacting"
   | "supervisorChecking"
   | "turnFailed"
-  | "turnFailedStatus"
+  | "turnFailedProvider"
   | "turnFailedProviderCode"
   | "undoable"
 >;
@@ -61,7 +61,7 @@ export function liveEndView<T extends LiveEnd>(session: T, atLive: boolean): T {
     recapCompacting: false,
     supervisorChecking: false,
     turnFailed: false,
-    turnFailedStatus: null,
+    turnFailedProvider: null,
     turnFailedProviderCode: null,
     undoable: false,
   };

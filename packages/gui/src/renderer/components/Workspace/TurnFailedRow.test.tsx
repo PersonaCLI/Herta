@@ -1,72 +1,105 @@
 import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { en } from "../../i18n/messages/en.js";
+import { zh } from "../../i18n/messages/zh.js";
 import { renderWithLocale } from "../../i18n/test-util.js";
 import { TurnFailedRow, turnFailedMessageKey } from "./TurnFailedRow.js";
 
+const CAUSES = [
+  "no-key",
+  "key-rejected",
+  "no-balance",
+  "limit-reached",
+  "rate-limited",
+  "no-access",
+  "busy",
+  "server-error",
+  "network-tls",
+] as const;
+
 describe("turnFailedMessageKey", () => {
-  it("maps the official DeepSeek error codes to their specific messages", () => {
-    expect(turnFailedMessageKey(401)).toBe("workspace.turnFailed401");
-    expect(turnFailedMessageKey(402)).toBe("workspace.turnFailed402");
-    expect(turnFailedMessageKey(429)).toBe("workspace.turnFailed429");
-    expect(turnFailedMessageKey(500)).toBe("workspace.turnFailed500");
-    expect(turnFailedMessageKey(503)).toBe("workspace.turnFailed503");
+  it("every cause a provider can be blamed for has its own message, and it names the provider", () => {
+    const keys = CAUSES.map((c) => turnFailedMessageKey(c, "anthropic"));
+    expect(new Set(keys).size).toBe(CAUSES.length);
+    expect(keys).not.toContain("workspace.turnFailed");
+    for (const k of keys) {
+      for (const text of [zh[k], en[k]]) {
+        expect(text).toContain("{provider}");
+        expect(text).not.toContain("DeepSeek");
+      }
+    }
   });
 
   it("everything else stays the generic connection-lost message", () => {
-    expect(turnFailedMessageKey(null)).toBe("workspace.turnFailed");
-    // 400/422 are malformed-request bugs on OUR side — generic by design.
-    expect(turnFailedMessageKey(400)).toBe("workspace.turnFailed");
-    expect(turnFailedMessageKey(422)).toBe("workspace.turnFailed");
-  });
-
-  it("a certificate/proxy failure gets its own message (audit S3)", () => {
-    // It arrives with no HTTP status at all, so before this it was
-    // indistinguishable from a dropped connection.
-    expect(turnFailedMessageKey(null, "network-tls")).toBe(
-      "workspace.turnFailedTls",
+    expect(turnFailedMessageKey(null, null)).toBe("workspace.turnFailed");
+    // A malformed request is a bug on OUR side: generic by design.
+    expect(turnFailedMessageKey("http", "openai")).toBe("workspace.turnFailed");
+    expect(turnFailedMessageKey("network", "openai")).toBe(
+      "workspace.turnFailed",
+    );
+    expect(turnFailedMessageKey("stall", "openai")).toBe(
+      "workspace.turnFailed",
+    );
+    // No name to put in it.
+    expect(turnFailedMessageKey("no-balance", null)).toBe(
+      "workspace.turnFailed",
     );
   });
 
   it("a message too large for the model says so, and not `connection lost` (review 2026-11-10)", () => {
-    expect(turnFailedMessageKey(null, "prompt-too-large")).toBe(
+    expect(turnFailedMessageKey("prompt-too-large", null)).toBe(
       "workspace.turnFailedTooLarge",
     );
   });
 
-  it("other provider codes fall through to the status mapping", () => {
-    expect(turnFailedMessageKey(402, "http")).toBe("workspace.turnFailed402");
-    expect(turnFailedMessageKey(null, "network")).toBe("workspace.turnFailed");
-    expect(turnFailedMessageKey(null, "stall")).toBe("workspace.turnFailed");
+  it("a declined request is not a lost connection (2026-12-16)", () => {
+    expect(turnFailedMessageKey("refusal", "anthropic")).toBe(
+      "workspace.turnFailedRefused",
+    );
+    expect(turnFailedMessageKey("stood-down", "anthropic")).toBe(
+      "workspace.turnFailedStoodDown",
+    );
   });
 });
 
 describe("TurnFailedRow", () => {
-  it("a 402 failure tells the user to top up, not to check the network", () => {
-    renderWithLocale(<TurnFailedRow status={402} />);
-    expect(
-      screen.getByText(
-        "Insufficient DeepSeek balance — top up and send again.",
-      ),
-    ).toBeInTheDocument();
-  });
-
-  it("a status-less failure shows the generic message", () => {
-    renderWithLocale(<TurnFailedRow status={null} />);
-    expect(
-      screen.getByText(
-        "Connection lost — this reply was not delivered. Please send again.",
-      ),
-    ).toBeInTheDocument();
-  });
-
-  it("a proxy/certificate failure says resending will not help", () => {
+  it.each([
+    ["deepseek", "DeepSeek"],
+    ["anthropic", "Claude"],
+    ["openai", "GPT"],
+    ["gemini", "Gemini"],
+  ] as const)("a refused %s key names %s", (provider, name) => {
     renderWithLocale(
-      <TurnFailedRow status={null} providerCode="network-tls" />,
+      <TurnFailedRow providerCode="key-rejected" provider={provider} />,
     );
-    expect(
-      screen.getByText(
-        "The secure connection to DeepSeek was refused — usually a company proxy or VPN. Resending will not help; check your network settings.",
-      ),
-    ).toBeInTheDocument();
+    expect(screen.getByTestId("turn-failed-row")).toHaveTextContent(
+      `${name} did not accept the current API key. Replace it in Settings, then send again.`,
+    );
+  });
+
+  it("a failure with no cause shows the generic message", () => {
+    renderWithLocale(<TurnFailedRow />);
+    expect(screen.getByTestId("turn-failed-row")).toHaveTextContent(
+      "The connection was lost and this reply was not delivered. Please send again.",
+    );
+  });
+
+  it("a declined request never asks for the same message again", () => {
+    renderWithLocale(
+      <TurnFailedRow providerCode="refusal" provider="anthropic" />,
+    );
+    const row = screen.getByTestId("turn-failed-row");
+    expect(row).toHaveTextContent("The model declined this request");
+    expect(row.textContent).not.toContain("connection was lost");
+    expect(row.textContent).not.toContain("Please send again");
+  });
+
+  it("a proxy/certificate failure says sending again will not help", () => {
+    renderWithLocale(
+      <TurnFailedRow providerCode="network-tls" provider="gemini" />,
+    );
+    expect(screen.getByTestId("turn-failed-row")).toHaveTextContent(
+      "The secure connection to Gemini was refused, usually by a company proxy or VPN. Sending again will not help; please check your network settings.",
+    );
   });
 });

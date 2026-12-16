@@ -1,3 +1,5 @@
+import type { ProviderId } from "./catalog.js";
+
 export type ProviderErrorCode =
   | "missing-key"
   | "http"
@@ -26,6 +28,10 @@ export interface ProviderErrorInit {
   message: string;
   retryable: boolean;
   status?: number;
+  /** The provider's own code for it, as its error body states it. The HTTP
+   *  status alone does not say what is wrong: each provider spells a bad key
+   *  and a spent balance its own way (`providerFaultOf`). */
+  apiCode?: string;
   cause?: unknown;
 }
 
@@ -33,6 +39,10 @@ export class ProviderError extends Error {
   readonly code: ProviderErrorCode;
   readonly retryable: boolean;
   readonly status?: number;
+  readonly apiCode?: string;
+  /** Whose API failed. Set by the call that threw (`observedCall`), so no
+   *  adapter has to remember it at each `throw`. */
+  provider?: ProviderId;
 
   constructor(init: ProviderErrorInit) {
     super(
@@ -43,6 +53,88 @@ export class ProviderError extends Error {
     this.code = init.code;
     this.retryable = init.retryable;
     if (init.status !== undefined) this.status = init.status;
+    if (init.apiCode !== undefined) this.apiCode = init.apiCode;
+  }
+}
+
+/** Say whose API `err` came from, once. */
+export function nameProvider(err: unknown, provider: ProviderId): void {
+  if (err instanceof ProviderError) err.provider ??= provider;
+}
+
+/** What a failed call means for the person who can do something about it. */
+export type ProviderFault =
+  | "no-key"
+  | "key-rejected"
+  | "no-balance"
+  /** A spend limit or a daily quota: waiting a moment does not help. */
+  | "limit-reached"
+  | "rate-limited"
+  /** The account, or the region it is used from, may not make the call. */
+  | "no-access"
+  | "busy"
+  | "server-error";
+
+// The providers' documented codes (read 2026-12-16; a made-up key was tried
+// on GPT and Gemini). OpenAI answers a spent balance with a 429, as it does a
+// rate limit, and Gemini a bad key with a 400.
+const FAULT_OF_CODE: ReadonlyMap<string, ProviderFault> = new Map([
+  ["invalid_api_key", "key-rejected"],
+  ["API_KEY_INVALID", "key-rejected"],
+  ["authentication", "key-rejected"],
+  ["authentication_error", "key-rejected"],
+  ["credit_balance_exhausted", "no-balance"],
+  ["insufficient_quota", "no-balance"],
+  ["billing_error", "no-balance"],
+  ["payment_required", "no-balance"],
+  ["organization_spend_limit_exceeded", "limit-reached"],
+  ["project_spend_limit_exceeded", "limit-reached"],
+  ["api_key_spend_limit_exceeded", "limit-reached"],
+  ["organization_usage_limit_exceeded", "limit-reached"],
+  ["enforced_spend_limit_reached", "limit-reached"],
+  ["quota_exceeded", "limit-reached"],
+  ["permission_denied", "no-access"],
+  ["server_is_overloaded", "busy"],
+]);
+
+/**
+ * What is wrong, from the provider's own code first and the HTTP status
+ * second. `null` when neither says: a lost connection, or a 400 that is a
+ * fault of ours. Reads the error's shape, as `providerFailureOf` does.
+ */
+export function providerFaultOf(err: unknown): ProviderFault | null {
+  if (typeof err !== "object" || err === null) return null;
+  const e = err as {
+    code?: unknown;
+    status?: unknown;
+    apiCode?: unknown;
+    message?: unknown;
+  };
+  if (e.code === "missing-key") return "no-key";
+  const message = typeof e.message === "string" ? e.message : "";
+  // Gemini's 403 for a key it blocked is the one it gives a project with no
+  // access; only the sentence tells them apart.
+  if (e.status === 403 && /api key/i.test(message)) return "key-rejected";
+  const stated =
+    typeof e.apiCode === "string" ? FAULT_OF_CODE.get(e.apiCode) : undefined;
+  if (stated !== undefined) return stated;
+  if (typeof e.status !== "number") return null;
+  // Claude has sent a spent balance as a plain 400.
+  if (e.status === 400 && /credit balance/i.test(message)) return "no-balance";
+  switch (e.status) {
+    case 401:
+      return "key-rejected";
+    case 402:
+      return "no-balance";
+    case 403:
+      return "no-access";
+    case 429:
+      return "rate-limited";
+    case 503:
+    case 529:
+      return "busy";
+    default:
+      return e.status >= 500 ? "server-error" : null;
   }
 }
 

@@ -24,6 +24,7 @@ import { findEchoedRecords } from "./echo.js";
 import {
   countFeianFiles,
   extractNarrativeOpening,
+  normalizeFeianHeader,
   parseFeianHeader,
   pickEvictableSeedFile,
   validateFeian,
@@ -31,6 +32,7 @@ import {
 import { DreamTransportError, jsonCall } from "./llm-json.js";
 import { acquireDreamLock } from "./lock.js";
 import {
+  awaitsSecondTry,
   liveDreamRecords,
   markGistFolded,
   pickEvictionTarget,
@@ -48,6 +50,7 @@ import {
   findLiveById,
   runReconsolidationJunction,
 } from "./reconsolidation-junction.js";
+import { type DraftAttempt, keepRejectedDrafts } from "./rejected-draft.js";
 import { computeStrength } from "./retention.js";
 import { segmentSession } from "./segment-session.js";
 import { selectEpisodes } from "./select-episodes.js";
@@ -587,8 +590,15 @@ export async function runDreamPass(
     // ledger, and it was called once per candidate episode — quadratic in the
     // size of a manifest that only ever grows. Built once here and kept in
     // step as episodes are recorded below.
+    const keyOf = (e: { sessionId: string; episodeHash: string }): string =>
+      `${e.sessionId}\u0000${e.episodeHash}`;
     const dreamedKeys = new Set(
-      manifest.episodes.map((e) => `${e.sessionId}\u0000${e.episodeHash}`),
+      manifest.episodes.filter((e) => !awaitsSecondTry(e)).map(keyOf),
+    );
+    // Archived once for the title line alone: dreamed once more, as long as
+    // no later entry settles it.
+    const secondTries = new Set(
+      manifest.episodes.filter(awaitsSecondTry).map(keyOf),
     );
     // Episodes the passes since the last completed one already sent through
     // the model: the ceiling below is theirs too (ADR 0008 amendment
@@ -627,10 +637,7 @@ export async function runDreamPass(
         // Skip if already processed in a prior pass (unless --reconsider
         // bypasses dedup). Done before the try so a pure dedup-skip needs no
         // manifest flush.
-        if (
-          !opts.reconsider &&
-          dreamedKeys.has(`${ep.sessionId}\u0000${ep.episodeHash}`)
-        ) {
+        if (!opts.reconsider && dreamedKeys.has(keyOf(ep))) {
           res.skipped++;
           continue;
         }
@@ -653,9 +660,11 @@ export async function runDreamPass(
           res.budgetStopped = true;
           break;
         }
-        dreamedKeys.add(`${ep.sessionId}\u0000${ep.episodeHash}`);
+        dreamedKeys.add(keyOf(ep));
         let echoes: readonly { readonly id: string }[] = [];
         const ledgerBefore = manifest.episodes.length;
+        /** Every draft written for this episode, as the model wrote it. */
+        const attempts: DraftAttempt[] = [];
         try {
           res.considered++;
           // Flushed with the episode's outcome below.
@@ -676,8 +685,9 @@ export async function runDreamPass(
           // Found here, applied once the episode is ledgered (ADR 0008
           // amendment 2026-12-15): an episode that aborts or is refused is
           // retried by a later pass, which found the same echoes again and
-          // strengthened the same memories a second time.
-          if (cfg.echoMinChars > 0) {
+          // strengthened the same memories a second time. One dreamed a
+          // second time had its echoes counted with its first entry.
+          if (cfg.echoMinChars > 0 && !secondTries.has(keyOf(ep))) {
             echoes = findEchoedRecords(
               ep,
               liveDreamRecords(manifest),
@@ -830,7 +840,10 @@ export async function runDreamPass(
             continue;
           }
 
-          let gen: { feian: string; situationTag: string } = genResult;
+          let gen: { feian: string; situationTag: string } = {
+            ...genResult,
+            feian: normalizeFeianHeader(genResult.feian),
+          };
           // Format gate + user-line gate share the refine loop (ADR 0036):
           // the 开拓者's quoted lines must be traceable to the episode's real
           // user messages — the LLM faithfulness critique passed a page with
@@ -843,15 +856,15 @@ export async function runDreamPass(
             .map((b) => (b.kind === "user" ? b.text : ""));
           const checkDraft = (
             feian: string,
+            asWritten: string,
           ): { ok: boolean; errors: string[] } => {
             const v = validateFeian(feian);
             const u = validateUserLines(feian, epUserTexts);
-            return {
-              ok: v.ok && u.ok,
-              errors: [...(v.ok ? [] : v.errors), ...u.errors],
-            };
+            const errors = [...(v.ok ? [] : v.errors), ...u.errors];
+            attempts.push({ text: asWritten, errors });
+            return { ok: v.ok && u.ok, errors };
           };
-          let valid = checkDraft(gen.feian);
+          let valid = checkDraft(gen.feian, genResult.feian);
 
           for (let k = 0; !valid.ok && k < cfg.refineMaxRetries; k++) {
             const refined = await jsonCall<{
@@ -866,10 +879,10 @@ export async function runDreamPass(
             if (refined === undefined || typeof refined.feian !== "string")
               break;
             gen = {
-              feian: refined.feian,
+              feian: normalizeFeianHeader(refined.feian),
               situationTag: refined.situationTag ?? gen.situationTag,
             };
-            valid = checkDraft(gen.feian);
+            valid = checkDraft(gen.feian, refined.feian);
           }
 
           if (!valid.ok) {
@@ -1171,16 +1184,25 @@ export async function runDreamPass(
           // that settles it applies them. A memory the episode itself took
           // out of the corpus meanwhile (superseded by a merge, evicted for
           // room) is not strengthened: only live ones were echoed.
-          if (
-            echoes.length > 0 &&
-            manifest.episodes
-              .slice(ledgerBefore)
-              .some(
-                (e) =>
-                  e.sessionId === ep.sessionId &&
-                  e.episodeHash === ep.episodeHash,
-              )
-          ) {
+          const settled = manifest.episodes
+            .slice(ledgerBefore)
+            .find(
+              (e) =>
+                e.sessionId === ep.sessionId &&
+                e.episodeHash === ep.episodeHash,
+            );
+          if (settled?.outcome === "archived") {
+            keepRejectedDrafts({
+              workspaceRoot: opts.workspaceRoot,
+              sessionId: ep.sessionId,
+              episodeHash: ep.episodeHash,
+              model: cfg.model,
+              reason: settled.reason ?? "",
+              at: settled.timestamp,
+              attempts,
+            });
+          }
+          if (echoes.length > 0 && settled !== undefined) {
             const liveIds = new Set(
               liveDreamRecords(manifest).map((r) => r.id),
             );

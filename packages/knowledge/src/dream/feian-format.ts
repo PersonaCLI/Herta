@@ -20,6 +20,12 @@ export function extractNarrativeOpening(text: string, maxChars = 300): string {
 }
 
 const HEADER_RE = /^### 废案(?:_(\d{2,}))?：(.+)$/;
+/** The same line as a model may spell it: another heading depth, bold, an
+ *  ASCII colon, a one-digit number, brackets, or the placeholder `NN` copied
+ *  from the format as it was shown. Nothing else may stand between 废案 and
+ *  the colon, so words there are never taken for a number and lost. */
+const LOOSE_HEADER_RE =
+  /^[\s*]*#{0,6}\s*废案[\s_[\]【】()（）-]*(?:NN|\d{1,4})?[\s_[\]【】()（）-]*[：:]\s*(.+?)[\s*]*$/;
 // A floor against an empty shell, not a budget: header + `---` + one
 // （我 说） block is ~35 chars, and the smallest seed runs 1 200 zh / 3 700
 // EN chars, so no real page is near it in either script. There is no char
@@ -101,6 +107,26 @@ export function parseFeianHeader(
     : { title };
 }
 
+/**
+ * A draft whose title line says 废案 and a title but is not spelled to
+ * `HEADER_RE`, with that line put right. Everything else is left as it is,
+ * and so is a draft with no such line: that is the refine step's.
+ *
+ * The number is dropped, not mended. Promotion assigns its own
+ * (`promoteCandidate`), so a draft used to be thrown away over a detail
+ * nothing reads: two of ten episodes on 2026-12-16, each after two refines.
+ */
+export function normalizeFeianHeader(text: string): string {
+  const lines = text.split("\n");
+  const at = lines.findIndex((l) => l.trim().length > 0);
+  const line = lines[at];
+  if (line === undefined || parseFeianHeader(line) !== null) return text;
+  const title = LOOSE_HEADER_RE.exec(line)?.[1];
+  if (title === undefined) return text;
+  lines[at] = `### 废案：${title}`;
+  return lines.join("\n");
+}
+
 /** Returns the next available index by scanning filenames of the form `### 废案_NN：<title>.txt` and reading `NN` from that prefix. */
 export function nextFeianIndex(existingFilenames: string[]): number {
   let max = -1;
@@ -169,7 +195,15 @@ export function validateFeian(text: string): ValidateResult {
   const firstNonBlank = lines.find((l) => l.trim().length > 0) ?? "";
   const header = parseFeianHeader(firstNonBlank);
   if (header === null) {
-    errors.push("bad header: line 1 must be `### 废案[_NN]：<title>`");
+    // What it wrote, and what to write. The message used to show the form
+    // with a placeholder, `### 废案[_NN]：<title>`, which this very check
+    // rejects when copied.
+    const wrote = firstNonBlank.trim();
+    errors.push(
+      `bad header: line 1 is "${wrote.length > 60 ? `${wrote.slice(0, 60)}…` : wrote}"; ` +
+        "it must start with `### 废案：` (the colon is the full-width ：) and " +
+        "go on with the title on the same line. No number: the app adds it",
+    );
   } else {
     if (TITLE_DIGITS.test(header.title))
       errors.push("title leak: western digit-run / date (one-off log)");

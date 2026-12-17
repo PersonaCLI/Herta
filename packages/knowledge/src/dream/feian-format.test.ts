@@ -14,6 +14,7 @@ import {
   extractNarrativeOpening,
   feianFileIndex,
   nextFeianIndex,
+  normalizeFeianHeader,
   parseFeianHeader,
   pickEvictableSeedFile,
   validateFeian,
@@ -61,6 +62,57 @@ describe("validateFeian — accepts", () => {
     expect(validateFeian(GOOD.replace("### 废案_07：", "### 废案："))).toEqual({
       ok: true,
     });
+  });
+});
+
+// Two of ten episodes of a real pass were lost to the title line alone, after
+// two refines each (2026-12-16). The number on it is the app's to give.
+describe("normalizeFeianHeader — a title line the app can read is not a reason to lose a page", () => {
+  const withLine = (line: string) =>
+    GOOD.replace("### 废案_07：午后的噪声", line);
+
+  it.each([
+    ["the placeholder the prompt used to show", "### 废案_NN：午后的噪声"],
+    ["the one the error used to show", "### 废案[_NN]：午后的噪声"],
+    ["an ASCII colon", "### 废案_07:午后的噪声"],
+    ["a one-digit number", "### 废案_7：午后的噪声"],
+    ["a space for the underscore", "### 废案 07：午后的噪声"],
+    ["a space before the colon", "### 废案_07 ：午后的噪声"],
+    ["another heading depth", "## 废案_07：午后的噪声"],
+    ["bold", "**### 废案_07：午后的噪声**"],
+  ])("%s", (_name, line) => {
+    const page = withLine(line);
+    expect(validateFeian(page).ok).toBe(false);
+    const put = normalizeFeianHeader(page);
+    expect(put).toBe(withLine("### 废案：午后的噪声"));
+    expect(validateFeian(put)).toEqual({ ok: true });
+  });
+
+  it("leaves a line that already reads, and every other line, byte for byte", () => {
+    expect(normalizeFeianHeader(GOOD)).toBe(GOOD);
+    const later = withLine("### 废案：一\n\n### 废案_NN：二");
+    expect(normalizeFeianHeader(later)).toBe(later);
+  });
+
+  it("never takes words before the colon for a number, and invents no title", () => {
+    for (const line of [
+      "### 废案（其三）：午后的噪声",
+      "### 废案 远程办公：午后的噪声",
+      "### 午后的噪声",
+      "### 废案_07：",
+      "阮·梅难得主动联系我。",
+    ]) {
+      const page = withLine(line);
+      expect(normalizeFeianHeader(page)).toBe(page);
+    }
+  });
+
+  it("the error quotes the line it refused and shows no form the check itself refuses", () => {
+    const r = validateFeian(withLine("### 午后的噪声"));
+    const error = r.ok ? "" : r.errors.join("\n");
+    expect(error).toContain('line 1 is "### 午后的噪声"');
+    const shown = /`(### 废案[^`]*)`/.exec(error)?.[1];
+    expect(parseFeianHeader(`${shown}午后的噪声`)).not.toBeNull();
   });
 });
 

@@ -750,6 +750,9 @@ export function createBackendStack(opts: BackendStackOpts): BackendStack {
   // (owner 2026-11-12, `evidence-retention.ts`). Detached, async, and at
   // most once every six hours for a workspace: the session does not wait.
   void sweepEvidenceSoon(wsHolder.current);
+  // The record store's own folder holds the dream's rejected drafts
+  // (`rejected-draft.ts`), and is another one when 板砖 works elsewhere.
+  void sweepEvidenceSoon(opts.workspaceRoot);
 
   // Approval cache + the workspace's permission choices first: the ask
   // resolver consults them.

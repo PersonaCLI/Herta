@@ -10,6 +10,7 @@ import {
 import {
   extractNarrativeOpening,
   nextFeianIndex,
+  normalizeFeianHeader,
   parseFeianHeader,
   validateFeian,
 } from "./feian-format.js";
@@ -289,7 +290,7 @@ export async function runReconsolidationJunction(
         errors: [...(v.ok ? [] : v.errors), ...u.errors],
       };
     };
-    let candidate = mergedResult.feian;
+    let candidate = normalizeFeianHeader(mergedResult.feian);
     let mValid = checkMerged(candidate);
     for (let k = 0; !mValid.ok && k < cfg.refineMaxRetries; k++) {
       const refined = await jsonCall<{ feian?: string }>(
@@ -299,7 +300,7 @@ export async function runReconsolidationJunction(
         cfg.gateEffort,
       );
       if (refined === undefined || typeof refined.feian !== "string") break;
-      candidate = refined.feian;
+      candidate = normalizeFeianHeader(refined.feian);
       mValid = checkMerged(candidate);
     }
     if (!mValid.ok) {

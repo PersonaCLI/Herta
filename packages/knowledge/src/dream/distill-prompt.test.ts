@@ -13,6 +13,7 @@ import {
   buildSemanticizePrompt,
   buildWorthinessPrompt,
 } from "./distill-prompt.js";
+import { parseFeianHeader } from "./feian-format.js";
 
 const exemplars = ["### 废案_00：终端外侧的噪声\n...正文..."];
 const summaries = [
@@ -378,7 +379,7 @@ describe("distill prompts (lang)", () => {
     expect(p.systemPrompt).toContain("voice invariants");
     expect(p.systemPrompt).toContain("Astral Express");
     // the format template keeps the CN structural grammar verbatim
-    expect(p.systemPrompt).toContain("### 废案_NN：<title>");
+    expect(p.systemPrompt).toContain("### 废案：<title>");
     expect(p.systemPrompt).toContain("（开拓者 说）");
     expect(p.systemPrompt).toContain("（/我 说）");
     expect(p.systemPrompt).toContain("（我 想）");
@@ -685,5 +686,15 @@ describe("distill prompts (lang)", () => {
     expect(en.systemPrompt).toContain("→ 系统 / → 差分协处理器");
     expect(en.userPayload).toContain("被拒绝的一页正文。");
     expect(en.userPayload).toContain("Validation errors to fix:");
+  });
+});
+
+describe("the title line the writer is shown is one the validator takes", () => {
+  it.each(["zh", "en"] as const)("%s", (lang) => {
+    const p = buildGenerationPrompt("digest", [], [], "", "", lang);
+    const shown = p.systemPrompt.match(/### 废案[^：\n]*：<[^>\n]+>/g) ?? [];
+    // The format block and the rule below it.
+    expect(shown).toHaveLength(2);
+    for (const line of shown) expect(parseFeianHeader(line)).not.toBeNull();
   });
 });

@@ -9,7 +9,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { TerminalRecord } from "@herta/core";
+import { removeSessionEvidence, type TerminalRecord } from "@herta/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DeepSeekClient } from "../llm/types.js";
 import { isRefusal } from "./llm-json.js";
@@ -165,6 +165,127 @@ describe("runDreamPass", () => {
     const promoted = manifest.created.find((r) => r.state === "live");
     expect(promoted).toBeDefined();
     expect(promoted?.occasion).toBeUndefined();
+  });
+
+  // Owner, 2026-12-17: the dreams lost to their title line.
+  describe("a draft and its title line", () => {
+    const page = (line: string) =>
+      `${line}\n阮·梅又来了。这回她说只是路过，顺手带了一盒糕点，放在门口就走，连门都没进。\n\n---\n\n（开拓者 说）\n在吗\n（/开拓者 说）\n\n（我 说）\n在。别废话。\n（/我 说）`;
+
+    async function dream(lines: readonly string[], voice = 0.95) {
+      const written: string[] = [];
+      const base = fakeClient();
+      const client: DeepSeekClient = {
+        ...base,
+        chatJson: vi.fn(async (req) => {
+          const j = (o: unknown) => ({
+            rawJsonText: JSON.stringify(o),
+            model: "m",
+          });
+          if (
+            req.systemPrompt.includes("是否值得被收录") ||
+            req.systemPrompt.includes("sameOccasion")
+          )
+            return base.chatJson(req);
+          if (req.systemPrompt.includes("逐行"))
+            return j({ voice, format: 1, novelty: 1, fixes: [] });
+          const line = lines[written.length] ?? "";
+          written.push(req.userPayload);
+          return j({ feian: page(line), situationTag: "dry-refusal" });
+        }) as DeepSeekClient["chatJson"],
+      };
+      const res = await runDreamPass({
+        workspaceRoot: ws,
+        sessions: [{ sessionId: "s1", record }],
+        client,
+        runId: "r1",
+        config: testConfig,
+        now: () => new Date("2026-06-18T09:30:00Z"),
+      });
+      const logs = join(ws, ".herta", "logs");
+      return {
+        res,
+        written,
+        kept: existsSync(logs)
+          ? readdirSync(logs).map((f) => ({
+              name: f,
+              text: readFileSync(join(logs, f), "utf8"),
+            }))
+          : [],
+      };
+    }
+
+    it("one that copied the placeholder is promoted at once, under the app's own number", async () => {
+      const { res, written, kept } = await dream(["### 废案_NN：午后的低气压"]);
+      expect(res.promoted).toBe(1);
+      expect(written).toHaveLength(1);
+      const dir = join(ws, ".herta", "narrative");
+      const file = readdirSync(dir).find((f) => f.includes("午后的低气压"));
+      expect(file).toBe("### 废案_00：午后的低气压.txt");
+      expect(readFileSync(join(dir, file ?? ""), "utf8").split("\n")[0]).toBe(
+        "### 废案_00：午后的低气压",
+      );
+      expect(kept).toEqual([]);
+    });
+
+    it("one with no title is asked for it by the line it wrote, and what was archived is kept, with its session's logs", async () => {
+      const { res, written, kept } = await dream([
+        "午后的低气压",
+        "### 午后的低气压",
+        "# 记录",
+      ]);
+      expect(res.archived).toBe(1);
+      expect(written).toHaveLength(3);
+      expect(written[1]).toContain('line 1 is "午后的低气压"');
+      expect(written[2]).toContain('line 1 is "### 午后的低气压"');
+      expect(kept).toHaveLength(1);
+      expect(kept[0]?.name).toMatch(/^s1-dream-[0-9a-f]{8}\.log$/);
+      const text = kept[0]?.text ?? "";
+      expect(text).toContain("archived: invalid after refine: bad header");
+      for (const line of ["午后的低气压", "### 午后的低气压", "# 记录"]) {
+        expect(text).toContain(page(line));
+      }
+      // Deleting the session takes it, as it takes the session's logs.
+      await removeSessionEvidence({ sessionId: "s1", workspaceRoots: [ws] });
+      expect(readdirSync(join(ws, ".herta", "logs"))).toEqual([]);
+    });
+
+    it("an episode archived for the line before this was mended gets one more try, and only one", async () => {
+      const first = await dream(["午后的低气压", "午后的低气压", "午后"]);
+      expect(first.res.archived).toBe(1);
+      const dreamDir = join(ws, ".herta", "dream");
+      const before = readManifest(dreamDir);
+      const entry = before.episodes[0];
+      if (entry === undefined) throw new Error("no ledger entry");
+      // As it is now worded, it is settled.
+      expect((await dream(["### 废案：午后"])).written).toHaveLength(0);
+      manifestModule.writeManifest(dreamDir, {
+        ...before,
+        episodes: [
+          {
+            ...entry,
+            reason:
+              "invalid after refine: bad header: line 1 must be `### 废案[_NN]：<title>`",
+          },
+        ],
+      });
+      const second = await dream(["### 废案_NN：午后的低气压"]);
+      expect(second.res.promoted).toBe(1);
+      expect(readManifest(dreamDir).episodes.map((e) => e.outcome)).toEqual([
+        "archived",
+        "promoted",
+      ]);
+      const third = await dream(["### 废案：午后"]);
+      expect(third.written).toHaveLength(0);
+      expect(third.res.skipped).toBe(1);
+    });
+
+    it("one archived for its voice is kept too", async () => {
+      const { res, kept } = await dream(["### 废案：午后的低气压"], 0.3);
+      expect(res.archived).toBe(1);
+      expect(kept[0]?.text).toContain("archived: low voice 0.3");
+      expect(kept[0]?.text).toContain("draft 1 of 1: passed the checks");
+    });
   });
 
   it("total cap: promotion evicts the highest seed EXAMPLE first, sparing anchors + dreams (M-feian-1)", async () => {
@@ -1056,6 +1177,8 @@ describe("runDreamPass reconsolidation junction", () => {
     // "merged" → merged wins both orderings; "old" → OLD wins; "split" → wins one
     pairwise?: "merged" | "old" | "split";
     mergedValid?: boolean;
+    /** The merge as the model writes it (default MERGED_BODY). */
+    mergedBody?: string;
     /** The gate's matched record id (default "old-1"). */
     matchedId?: string;
     /** Content-first preservation judge reply (default: both true). An ARRAY
@@ -1101,7 +1224,10 @@ describe("runDreamPass reconsolidation junction", () => {
           // Re-distill
           return opts.mergedValid === false
             ? j({ feian: "缺少分隔符的坏格式", situationTag: "x" })
-            : j({ feian: MERGED_BODY, situationTag: "dry-refusal" });
+            : j({
+                feian: opts.mergedBody ?? MERGED_BODY,
+                situationTag: "dry-refusal",
+              });
         }
         if (systemPrompt.includes("修订")) {
           // Refine loop: when the merge is meant to stay invalid, keep it broken
@@ -1520,6 +1646,33 @@ describe("runDreamPass reconsolidation junction", () => {
     const m = readManifest(join(ws, ".herta", "dream"));
     const merged = m.created.find((r) => r.supersedes === "old-1");
     expect(merged?.emotionalCharge).toBeUndefined();
+  });
+
+  it("a merge that copied the title line's placeholder is not lost to it", async () => {
+    const [, ...rest] = MERGED_BODY.split("\n");
+    const client = junctionClient({
+      addsUnderstanding: true,
+      pairwise: "merged",
+      mergedBody: ["### 废案_NN：合上的旧账", ...rest].join("\n"),
+    });
+    const res = await runDreamPass({
+      workspaceRoot: ws,
+      sessions: [{ sessionId: "s1", record }],
+      client,
+      runId: "rr3nn",
+      config: testConfig,
+      now: () => new Date("2026-07-01T00:00:00Z"),
+    });
+    expect(res.reconsolidated).toBe(1);
+    const m = readManifest(join(ws, ".herta", "dream"));
+    expect(m.created.find((r) => r.supersedes === "old-1")?.file).toMatch(
+      /^### 废案_\d{2}：合上的旧账\.txt$/,
+    );
+    // Mended here, not by another call.
+    const refines = vi
+      .mocked(client.chatJson)
+      .mock.calls.filter(([req]) => req.systemPrompt.includes("你在修订"));
+    expect(refines).toHaveLength(0);
   });
 
   it("falls back to reinforce-only when the re-distilled merge is invalid after refine", async () => {
@@ -2402,6 +2555,35 @@ describe("runDreamPass retrieval-echo reinforcement (ADR 0023)", () => {
     ).toBe(ECHO_BODY);
     // Record-side event only: the episode's ledger outcome is unchanged.
     expect(m.episodes.every((e) => e.outcome === "skipped")).toBe(true);
+  });
+
+  it("an episode dreamed a second time counts its echoes once", async () => {
+    seedEchoRecord();
+    const dreamDir = join(ws, ".herta", "dream");
+    const pass = (at: string) =>
+      runDreamPass({
+        workspaceRoot: ws,
+        sessions: [{ sessionId: "s1", record: echoingRecord }],
+        client: unworthyClient(),
+        runId: "r-again",
+        config: testConfig,
+        now: () => new Date(at),
+      });
+    expect((await pass("2026-07-10T00:00:00Z")).echoReinforced).toBe(1);
+    const m = readManifest(dreamDir);
+    manifestModule.writeManifest(dreamDir, {
+      ...m,
+      episodes: m.episodes.map((e) => ({
+        ...e,
+        outcome: "archived" as const,
+        reason:
+          "invalid after refine: bad header: line 1 must be `### 废案[_NN]：<title>`",
+      })),
+    });
+    // Well past the spacing guard, which would hide a second count.
+    const again = await pass("2026-07-20T00:00:00Z");
+    expect(again.considered).toBe(1);
+    expect(again.echoReinforced).toBe(0);
   });
 
   it("a record's own source session does NOT self-reinforce (self-echo guard)", async () => {

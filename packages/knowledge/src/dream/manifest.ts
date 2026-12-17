@@ -7,6 +7,7 @@ import type {
   DreamConfig,
   DreamCreatedRecord,
   DreamManifest,
+  EpisodeLedgerEntry,
 } from "./types.js";
 
 const FILE = "manifest.json";
@@ -189,6 +190,31 @@ export function writeManifest(dreamDir: string, m: DreamManifest): void {
   });
 }
 
+/** The whole reason of an episode archived for its title line and nothing
+ *  else, as it was written until 2026-12-17: alone, and with the load gate's
+ *  word for the same line when it did not begin with `### 废案`. */
+const OLD_TITLE_LINE_REASON =
+  "invalid after refine: bad header: line 1 must be `### 废案[_NN]：<title>`";
+const LOST_TO_TITLE_LINE: ReadonlySet<string> = new Set([
+  OLD_TITLE_LINE_REASON,
+  `${OLD_TITLE_LINE_REASON}; fails the prefix load gate: body has no 废案/记录 header (dream candidate)`,
+]);
+
+/**
+ * Whether a ledger entry leaves its episode to be dreamed once more (owner
+ * 2026-12-17): it was lost to its title line alone, under the rule that gave
+ * the model no way to put it right. Every other entry settles its episode for
+ * good, the second try's included: that error is worded otherwise now, so no
+ * new entry can match. The old entry stays where it is.
+ */
+export function awaitsSecondTry(e: EpisodeLedgerEntry): boolean {
+  return (
+    e.outcome === "archived" &&
+    e.reason !== undefined &&
+    LOST_TO_TITLE_LINE.has(e.reason)
+  );
+}
+
 /** Linear scan of the episode ledger. Fine for a one-off query; `runDreamPass`
  *  builds a Set instead, because calling this once per candidate episode over
  *  a manifest that only ever grows was quadratic (audit BL10). */
@@ -198,7 +224,10 @@ export function isEpisodeDreamed(
   episodeHash: string,
 ): boolean {
   return m.episodes.some(
-    (e) => e.sessionId === sessionId && e.episodeHash === episodeHash,
+    (e) =>
+      e.sessionId === sessionId &&
+      e.episodeHash === episodeHash &&
+      !awaitsSecondTry(e),
   );
 }
 

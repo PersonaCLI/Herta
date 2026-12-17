@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { resolveDreamConfig } from "./config.js";
+import { validateFeian } from "./feian-format.js";
 import {
   emptyManifest,
   isEpisodeDreamed,
@@ -67,6 +68,37 @@ describe("manifest", () => {
     });
     writeManifest(dir, m);
     expect(readManifest(dir).episodes).toHaveLength(1);
+  });
+
+  it("an episode lost to its title line alone is dreamed once more; every other entry settles it", () => {
+    // As the ledger of 2026-12-16 holds it.
+    const lost =
+      "invalid after refine: bad header: line 1 must be `### 废案[_NN]：<title>`";
+    const gate =
+      "fails the prefix load gate: body has no 废案/记录 header (dream candidate)";
+    const entry = (
+      reason: string,
+      outcome: "archived" | "skipped" = "archived",
+    ) => ({
+      sessionId: "s",
+      episodeHash: "h1",
+      outcome,
+      reason,
+      timestamp: "2026-12-16T04:04:39.000Z",
+    });
+    const dreamed = (...episodes: ReturnType<typeof entry>[]) =>
+      isEpisodeDreamed({ ...emptyManifest(), episodes }, "s", "h1");
+    expect(dreamed(entry(lost))).toBe(false);
+    expect(dreamed(entry(`${lost}; ${gate}`))).toBe(false);
+    // Anything else was wrong with it too, or it was judged and turned down.
+    expect(dreamed(entry(`${lost}; missing \`---\` separator`))).toBe(true);
+    expect(dreamed(entry("low voice 0.3"))).toBe(true);
+    expect(dreamed(entry(lost, "skipped"))).toBe(true);
+    // The second try settles it, lost to the line again or not.
+    const r = validateFeian("没有标题的一页");
+    const again = r.ok ? "" : `invalid after refine: ${r.errors.join("; ")}`;
+    expect(again).toContain("bad header");
+    expect(dreamed(entry(lost), entry(again))).toBe(true);
   });
 
   it("isEpisodeDreamed matches on sessionId + episodeHash", () => {

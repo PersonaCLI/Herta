@@ -29,6 +29,9 @@ export interface CritiqueScores {
    *  unrelated fiction). Gated when present and finite (< minFaithfulnessScore
    *  archives); absent — e.g. a legacy critique reply — promotes ungated. */
   readonly faithfulness?: number;
+  /** What the critique would change. Read when the voice falls under the bar:
+   *  the page's one rewrite works from it (`buildVoiceRewritePrompt`). */
+  readonly fixes?: readonly string[];
 }
 
 export type EpisodeOutcome =

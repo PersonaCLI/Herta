@@ -53,7 +53,8 @@ export const DEFAULT_DREAM_CONFIG: DreamConfig = {
   gateEffort: "high",
   // The AUTOMATIC pass's spend ceiling (dream review 2026-09-22, finding 3):
   // at most this many episodes go through the LLM stages per pass — each is
-  // ~6 Pro calls, more through the reactivation junction — and the rest wait,
+  // ~6 Pro calls, two more for a page under the voice bar, more through the
+  // reactivation junction — and the rest wait,
   // undreamed and un-ledgered, for the next pass. Counted across the passes
   // since the last completed one (`episodesSinceRun`, ADR 0008 amendment
   // 2026-12-15), so a pass the user interrupts does not reset it. The first pass after opting

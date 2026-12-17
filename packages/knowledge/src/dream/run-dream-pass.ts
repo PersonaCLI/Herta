@@ -16,7 +16,9 @@ import {
   buildReactivationGatePrompt,
   buildRefinePrompt,
   buildRetitlePrompt,
+  buildVoiceRewritePrompt,
   buildWorthinessPrompt,
+  dreamPromptStyleOf,
   type FeiAnSummary,
   type OccasionLine,
 } from "./distill-prompt.js";
@@ -45,6 +47,7 @@ import {
 import { titleNoveltyOk } from "./novelty.js";
 import { archiveDreamRecord, readTextFile, recordEpisode } from "./pass-ops.js";
 import { archiveLiveRecord, promoteCandidate } from "./promote.js";
+import { markRealLines } from "./real-lines.js";
 import { reconcileDreamState } from "./reconcile.js";
 import {
   findLiveById,
@@ -379,6 +382,16 @@ function pickExemplars(
       .filter((t): t is string => t !== undefined);
   }
   return chosen;
+}
+
+/** The critique's suggestions as they can be used: the reply is cast, not
+ *  checked, so anything else in the field is left out. */
+function fixesOf(scores: CritiqueScores): readonly string[] {
+  return Array.isArray(scores.fixes)
+    ? scores.fixes.filter(
+        (f): f is string => typeof f === "string" && f.trim().length > 0,
+      )
+    : [];
 }
 
 function firstHeaderLine(text: string): string {
@@ -823,6 +836,7 @@ export async function runDreamPass(
               env,
               lang,
               focus,
+              dreamPromptStyleOf(cfg.model),
             ),
             cfg.model,
             cfg.generationEffort,
@@ -865,25 +879,29 @@ export async function runDreamPass(
             return { ok: v.ok && u.ok, errors };
           };
           let valid = checkDraft(gen.feian, genResult.feian);
-
-          for (let k = 0; !valid.ok && k < cfg.refineMaxRetries; k++) {
-            const refined = await jsonCall<{
-              feian: string;
-              situationTag?: string;
-            }>(
-              client,
-              buildRefinePrompt(gen.feian, valid.errors, guide, lang),
-              cfg.model,
-              cfg.gateEffort,
-            );
-            if (refined === undefined || typeof refined.feian !== "string")
-              break;
-            gen = {
-              feian: normalizeFeianHeader(refined.feian),
-              situationTag: refined.situationTag ?? gen.situationTag,
-            };
-            valid = checkDraft(gen.feian, refined.feian);
-          }
+          /** Send `gen` back for its errors until it passes or the tries are
+           *  used up. */
+          const refine = async (): Promise<void> => {
+            for (let k = 0; !valid.ok && k < cfg.refineMaxRetries; k++) {
+              const refined = await jsonCall<{
+                feian: string;
+                situationTag?: string;
+              }>(
+                client,
+                buildRefinePrompt(gen.feian, valid.errors, guide, lang),
+                cfg.model,
+                cfg.gateEffort,
+              );
+              if (refined === undefined || typeof refined.feian !== "string")
+                return;
+              gen = {
+                feian: normalizeFeianHeader(refined.feian),
+                situationTag: refined.situationTag ?? gen.situationTag,
+              };
+              valid = checkDraft(gen.feian, refined.feian);
+            }
+          };
+          await refine();
 
           if (!valid.ok) {
             recordEpisode(
@@ -1031,19 +1049,114 @@ export async function runDreamPass(
           // does the page dramatize the SOURCE episode's core event
           // (2026-07-19 — the ADR 0024 acceptance run caught a grief
           // occasion retold as unrelated fiction).
-          const scoresResult = await jsonCall<CritiqueScores>(
-            client,
-            buildCritiquePrompt(gen.feian, guide, lang, digest, focus),
-            cfg.model,
-            cfg.gateEffort,
-          );
+          const score = async (): Promise<CritiqueScores | undefined> => {
+            const s = await jsonCall<CritiqueScores>(
+              client,
+              buildCritiquePrompt(gen.feian, guide, lang, digest, focus),
+              cfg.model,
+              cfg.gateEffort,
+            );
+            if (
+              s === undefined ||
+              typeof s.voice !== "number" ||
+              typeof s.format !== "number" ||
+              typeof s.novelty !== "number"
+            )
+              return undefined;
+            const last = attempts.pop();
+            if (last !== undefined) {
+              attempts.push({
+                ...last,
+                scored: [
+                  ...(last.scored !== undefined ? [last.scored] : []),
+                  [`voice ${s.voice}`, ...fixesOf(s)].join("\n- "),
+                ].join("\n"),
+              });
+            }
+            return s;
+          };
+          const unfaithful = (s: CritiqueScores): boolean =>
+            typeof s.faithfulness === "number" &&
+            Number.isFinite(s.faithfulness) &&
+            s.faithfulness < cfg.minFaithfulnessScore;
 
+          let scoresResult = await score();
+          // One more try under the voice bar (owner 2026-12-17, ADR 0008
+          // amendment): the page is rewritten once from the critique's own
+          // fixes, by the model that wrote it, and scored again. One reading
+          // used to settle it, and the same two lines of hers had been read at
+          // 0.95, 0.90 and 0.78. A critique that names nothing to fix has the
+          // page read a second time instead. A page that left its source
+          // episode gets neither: there is nothing in it to keep.
+          let before: { voice: number; rewritten: boolean } | undefined;
           if (
-            scoresResult === undefined ||
-            typeof scoresResult.voice !== "number" ||
-            typeof scoresResult.format !== "number" ||
-            typeof scoresResult.novelty !== "number"
+            scoresResult !== undefined &&
+            scoresResult.voice < cfg.minVoiceScore &&
+            !unfaithful(scoresResult)
           ) {
+            const fixes = markRealLines(
+              fixesOf(scoresResult),
+              ep.blocks
+                .filter((b) => b.kind === "herta")
+                .map((b) => (b.kind === "herta" ? b.text : "")),
+              lang,
+            );
+            before = { voice: scoresResult.voice, rewritten: false };
+            if (fixes.length > 0) {
+              const rewritten = await jsonCall<{
+                feian: string;
+                situationTag?: string;
+              }>(
+                client,
+                buildVoiceRewritePrompt(
+                  gen.feian,
+                  fixes,
+                  digest,
+                  guide,
+                  lang,
+                  focus,
+                ),
+                cfg.model,
+                cfg.gateEffort,
+              );
+              if (
+                rewritten !== undefined &&
+                typeof rewritten.feian === "string"
+              ) {
+                // The title passed its own gate above: it stays, whatever the
+                // rewrite or its refine made of it.
+                const titleLine = firstHeaderLine(gen.feian);
+                const titled = (text: string): string => {
+                  const line = firstHeaderLine(text);
+                  return parseFeianHeader(line) === null
+                    ? text
+                    : text.replace(line, () => titleLine);
+                };
+                gen = {
+                  feian: titled(normalizeFeianHeader(rewritten.feian)),
+                  situationTag: rewritten.situationTag ?? gen.situationTag,
+                };
+                valid = checkDraft(gen.feian, rewritten.feian);
+                await refine();
+                if (!valid.ok) {
+                  recordEpisode(
+                    manifest,
+                    ep,
+                    "archived",
+                    `low voice ${before.voice}; its rewrite was invalid: ${valid.errors.join("; ")}`,
+                    now,
+                  );
+                  res.archived++;
+                  continue;
+                }
+                gen = { ...gen, feian: titled(gen.feian) };
+                before = { ...before, rewritten: true };
+              }
+            }
+            scoresResult = await score();
+          }
+
+          if (scoresResult === undefined) {
             recordEpisode(
               manifest,
               ep,
@@ -1060,7 +1173,9 @@ export async function runDreamPass(
               manifest,
               ep,
               "archived",
-              `low voice ${scoresResult.voice}`,
+              before === undefined
+                ? `low voice ${scoresResult.voice}`
+                : `low voice ${scoresResult.voice} ${before.rewritten ? "after a rewrite" : "on a second reading"} (${before.voice} before)`,
               now,
             );
             res.archived++;
@@ -1071,11 +1186,7 @@ export async function runDreamPass(
           // episode's substance. Gated only when the critique returned a
           // finite number — an absent score (legacy reply shape) promotes
           // ungated, like charge.
-          if (
-            typeof scoresResult.faithfulness === "number" &&
-            Number.isFinite(scoresResult.faithfulness) &&
-            scoresResult.faithfulness < cfg.minFaithfulnessScore
-          ) {
+          if (unfaithful(scoresResult)) {
             recordEpisode(
               manifest,
               ep,
@@ -1128,7 +1239,7 @@ export async function runDreamPass(
             model: cfg.model,
             generatedAt: now().toISOString(),
             situationTag: gen.situationTag,
-            summary: opening,
+            summary: extractNarrativeOpening(gen.feian),
             critiqueScores: scoresResult,
             validateFeianPassed: true,
             reactivationCount: 0,
@@ -1140,7 +1251,15 @@ export async function runDreamPass(
             ...(charge !== undefined ? { emotionalCharge: charge } : {}),
           });
 
-          recordEpisode(manifest, ep, "promoted", `→ ${file}`, now);
+          recordEpisode(
+            manifest,
+            ep,
+            "promoted",
+            before === undefined
+              ? `→ ${file}`
+              : `→ ${file} (voice ${scoresResult.voice} ${before.rewritten ? "after a rewrite" : "on a second reading"}, ${before.voice} before)`,
+            now,
+          );
           res.promoted++;
         } catch (err) {
           if (err instanceof DreamTransportError) {

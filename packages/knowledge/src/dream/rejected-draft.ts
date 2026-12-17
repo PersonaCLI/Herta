@@ -7,6 +7,8 @@ import { writeFileAtomicSync } from "@herta/core";
 export interface DraftAttempt {
   readonly text: string;
   readonly errors: readonly string[];
+  /** Its voice score and what the critique objected to, once it was scored. */
+  readonly scored?: string;
 }
 
 /**
@@ -36,7 +38,7 @@ export function keepRejectedDrafts(opts: {
     (a, i) =>
       `===== draft ${i + 1} of ${opts.attempts.length}: ${
         a.errors.length === 0 ? "passed the checks" : a.errors.join("; ")
-      }\n${a.text}`,
+      }${a.scored !== undefined ? `\n${a.scored}` : ""}\n\n${a.text}`,
   );
   try {
     const dir = join(opts.workspaceRoot, ".herta", "logs");

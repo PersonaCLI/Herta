@@ -280,11 +280,229 @@ describe("runDreamPass", () => {
       expect(third.res.skipped).toBe(1);
     });
 
+    it("a reworded line of his goes back with the real one beside it, and the page keeps it", async () => {
+      const said = "阮·梅又在搞事，你怎么看";
+      const draft = (line: string) =>
+        page("### 废案：午后的低气压").replace("在吗", line);
+      const sent: string[] = [];
+      const base = fakeClient();
+      const res = await runDreamPass({
+        workspaceRoot: ws,
+        sessions: [{ sessionId: "s1", record }],
+        client: {
+          ...base,
+          chatJson: vi.fn(async (req) => {
+            const feian = req.systemPrompt.includes("## 废案格式规范")
+              ? draft("阮·梅又在搞事了，你怎么看呢")
+              : req.systemPrompt.includes("你在修订")
+                ? draft(said)
+                : undefined;
+            if (feian === undefined) return base.chatJson(req);
+            sent.push(req.userPayload);
+            return {
+              rawJsonText: JSON.stringify({ feian, situationTag: "t" }),
+              model: "m",
+            };
+          }) as DeepSeekClient["chatJson"],
+        },
+        runId: "r1",
+        config: testConfig,
+        now: () => new Date("2026-06-18T09:30:00Z"),
+      });
+      expect(sent).toHaveLength(2);
+      expect(sent[1]).toContain(`他的原话是：「${said}」`);
+      expect(res.promoted).toBe(1);
+      const dir = join(ws, ".herta", "narrative");
+      const file = readdirSync(dir).find((f) => f.includes("低气压")) ?? "";
+      expect(readFileSync(join(dir, file), "utf8")).toContain(
+        `（开拓者 说）\n${said}\n（/开拓者 说）`,
+      );
+    });
+
+    it.each([
+      [undefined, false],
+      ["gpt-6.2-sol", true],
+      ["gemini-4-hydrogen", true],
+    ] as const)("the page is asked for in the wording of the model that writes it: %s", async (model, frontier) => {
+      const client = fakeClient();
+      await runDreamPass({
+        workspaceRoot: ws,
+        sessions: [{ sessionId: "s1", record }],
+        client,
+        runId: "r1",
+        config: { ...testConfig, ...(model !== undefined ? { model } : {}) },
+        now: () => new Date("2026-06-18T09:30:00Z"),
+      });
+      const writing = vi
+        .mocked(client.chatJson)
+        .mock.calls.map(([req]) => req.systemPrompt)
+        .filter((p) => p.includes("## 废案格式规范"));
+      expect(writing).toHaveLength(1);
+      expect(writing[0]?.includes("## 尾声")).toBe(frontier);
+    });
+
     it("one archived for its voice is kept too", async () => {
       const { res, kept } = await dream(["### 废案：午后的低气压"], 0.3);
       expect(res.archived).toBe(1);
       expect(kept[0]?.text).toContain("archived: low voice 0.3");
       expect(kept[0]?.text).toContain("draft 1 of 1: passed the checks");
+    });
+  });
+
+  // Owner, 2026-12-17: one low score used to lose the memory for good.
+  describe("a page under the voice bar", () => {
+    const page = (hers: string, his = "在吗", title = "午后的低气压") =>
+      `### 废案：${title}\n阮·梅又来了。这回她说只是路过，顺手带了一盒糕点，放在门口就走，连门都没进。\n\n---\n\n（开拓者 说）\n${his}\n（/开拓者 说）\n\n（我 说）\n${hers}\n（/我 说）`;
+
+    /** `scores`: one critique reply per call, the last one repeating. */
+    async function dream(
+      scores: readonly Record<string, unknown>[],
+      rewrites: readonly string[] = [],
+    ) {
+      const asked = { score: [] as string[], rewrite: [] as string[] };
+      const refined: string[] = [];
+      const base = fakeClient();
+      const res = await runDreamPass({
+        workspaceRoot: ws,
+        sessions: [{ sessionId: "s1", record }],
+        client: {
+          ...base,
+          chatJson: vi.fn(async (req) => {
+            const j = (o: unknown) => ({
+              rawJsonText: JSON.stringify(o),
+              model: "m",
+            });
+            if (req.systemPrompt.includes("逐行")) {
+              asked.score.push(req.userPayload);
+              const at = Math.min(asked.score.length, scores.length) - 1;
+              return j({ format: 1, novelty: 1, fixes: [], ...scores[at] });
+            }
+            if (req.systemPrompt.startsWith("你在修改一则黑塔废案")) {
+              asked.rewrite.push(req.userPayload);
+              return j({ feian: rewrites[asked.rewrite.length - 1] });
+            }
+            if (req.systemPrompt.includes("你在修订")) {
+              refined.push(req.userPayload);
+              return j({ feian: rewrites[rewrites.length - 1] });
+            }
+            if (req.systemPrompt.includes("## 废案格式规范"))
+              return j({ feian: page("随便你。"), situationTag: "dry" });
+            return base.chatJson(req);
+          }) as DeepSeekClient["chatJson"],
+        },
+        runId: "r1",
+        config: testConfig,
+        now: () => new Date("2026-06-18T09:30:00Z"),
+      });
+      const m = readManifest(join(ws, ".herta", "dream"));
+      const logs = join(ws, ".herta", "logs");
+      const live = m.created[0];
+      return {
+        res,
+        asked,
+        refined,
+        reason: m.episodes[0]?.reason ?? "",
+        live,
+        text:
+          live !== undefined
+            ? readFileSync(join(ws, ".herta", "narrative", live.file), "utf8")
+            : "",
+        kept: existsSync(logs)
+          ? readdirSync(logs)
+              .map((f) => readFileSync(join(logs, f), "utf8"))
+              .join()
+          : "",
+      };
+    }
+    const LOW = { voice: 0.69, fixes: ["[平淡无味] 「随便你。」谁都能说"] };
+
+    it("is rewritten once from the critique's fixes, with the session beside it, and kept when it then passes", async () => {
+      const t = await dream(
+        [LOW, { voice: 0.86, charge: 0.4 }],
+        [page("随你。盒子别放我桌上。", "在吗", "改过的题目 2026")],
+      );
+      expect(t.asked.rewrite).toHaveLength(1);
+      const sent = t.asked.rewrite[0] ?? "";
+      expect(sent).toContain("- [平淡无味] 「随便你。」谁都能说");
+      expect(sent).toContain(page("随便你。"));
+      expect(sent).toContain("开拓者：阮·梅又在搞事，你怎么看");
+      expect(t.asked.score).toHaveLength(2);
+      expect(t.asked.score[1]).toContain("盒子别放我桌上");
+      expect(t.res.promoted).toBe(1);
+      expect(t.reason).toContain("(voice 0.86 after a rewrite, 0.69 before)");
+      // What is on disk is the rewrite, under the title that passed its gate.
+      expect(t.text).toContain("盒子别放我桌上");
+      expect(t.text.split("\n")[0]).toBe("### 废案_00：午后的低气压");
+      expect(t.live?.critiqueScores.voice).toBe(0.86);
+      expect(t.live?.emotionalCharge).toBe(0.4);
+      expect(t.refined).toHaveLength(0);
+      expect(t.kept).toBe("");
+    });
+
+    it("a note on something she really said reaches the rewrite marked as hers", async () => {
+      const t = await dream(
+        [
+          { voice: 0.69, fixes: ["「懒得掺和」太平 → 删去", "「随便你」太平"] },
+          { voice: 0.9 },
+        ],
+        [page("随你。")],
+      );
+      const sent = t.asked.rewrite[0] ?? "";
+      expect(sent).toContain(
+        "- 「懒得掺和」太平 → 删去【她的原话：「至于我，懒得掺和。」",
+      );
+      expect(sent).toContain("- 「随便你」太平\n");
+    });
+
+    it("is archived when the rewrite does no better, with both drafts and what was said of each", async () => {
+      const t = await dream(
+        [LOW, { voice: 0.74, fixes: ["[套话] 还是平"] }],
+        [page("随你。盒子别放我桌上。")],
+      );
+      expect(t.res.archived).toBe(1);
+      expect(t.asked.rewrite).toHaveLength(1);
+      expect(t.asked.score).toHaveLength(2);
+      expect(t.reason).toBe("low voice 0.74 after a rewrite (0.69 before)");
+      for (const said of [
+        "voice 0.69\n- [平淡无味]",
+        page("随便你。"),
+        "voice 0.74\n- [套话] 还是平",
+        page("随你。盒子别放我桌上。"),
+      ])
+        expect(t.kept).toContain(said);
+    });
+
+    it("is read a second time when the critique names nothing to fix", async () => {
+      const t = await dream([{ voice: 0.78 }, { voice: 0.9 }]);
+      expect(t.asked.rewrite).toHaveLength(0);
+      expect(t.res.promoted).toBe(1);
+      expect(t.reason).toContain(
+        "(voice 0.9 on a second reading, 0.78 before)",
+      );
+    });
+
+    it("gets no rewrite when it left its source episode, and none above the bar", async () => {
+      const left = await dream([{ ...LOW, faithfulness: 0.3 }], [page("x")]);
+      expect(left.asked.rewrite).toHaveLength(0);
+      expect(left.asked.score).toHaveLength(1);
+      expect(left.reason).toBe("low voice 0.69");
+      rmSync(join(ws, ".herta"), { recursive: true, force: true });
+      const good = await dream([{ voice: 0.8, fixes: ["小处可改"] }]);
+      expect(good.asked.rewrite).toHaveLength(0);
+      expect(good.asked.score).toHaveLength(1);
+      expect(good.res.promoted).toBe(1);
+    });
+
+    it("the rewrite passes the same checks: one that keeps rewording him is archived", async () => {
+      const t = await dream(
+        [LOW, { voice: 0.95 }],
+        [page("随你。", "阮·梅又在搞事了，你怎么看呢")],
+      );
+      expect(t.refined.length).toBeGreaterThan(0);
+      expect(t.asked.score).toHaveLength(1);
+      expect(t.res.promoted).toBe(0);
+      expect(t.reason).toContain("low voice 0.69; its rewrite was invalid");
+      expect(t.reason).toContain("不存在的开拓者台词");
     });
   });
 

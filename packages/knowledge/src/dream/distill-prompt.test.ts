@@ -11,7 +11,9 @@ import {
   buildRedistillPrompt,
   buildRefinePrompt,
   buildSemanticizePrompt,
+  buildVoiceRewritePrompt,
   buildWorthinessPrompt,
+  dreamPromptStyleOf,
 } from "./distill-prompt.js";
 import { parseFeianHeader } from "./feian-format.js";
 
@@ -696,5 +698,133 @@ describe("the title line the writer is shown is one the validator takes", () => 
     // The format block and the rule below it.
     expect(shown).toHaveLength(2);
     for (const line of shown) expect(parseFeianHeader(line)).not.toBeNull();
+  });
+});
+
+// The writer was told dialogue may be polished, and then refused for polishing
+// his (`validateUserLines`): all seven of GPT's first drafts in the lab of
+// 2026-12-03 went back for it.
+describe("every step that writes a page says his lines are quotations", () => {
+  const steps = (lang: "zh" | "en") => ({
+    writes: buildGenerationPrompt("d", [], [], "", "", lang).systemPrompt,
+    retries: buildRefinePrompt("d", [], "", lang).systemPrompt,
+    merges: buildRedistillPrompt("old", "graft", "", lang).systemPrompt,
+  });
+
+  it("zh", () => {
+    const p = steps("zh");
+    expect(p.writes).toContain("黑塔的台词可以润饰");
+    expect(p.writes).not.toContain("对白可以润饰");
+    expect(p.writes).toContain("逐字照抄。可以只截一段，不可改写");
+    expect(p.writes).toContain("（开拓者 说）\n<开拓者的原话，逐字照抄>");
+    expect(p.retries).toContain("照那条给出的原话逐字改回来");
+    expect(p.merges).toContain("只能逐字沿用两个来源里已有的");
+  });
+
+  it("en", () => {
+    const p = steps("en");
+    expect(p.writes).toContain("Herta's lines may be polished");
+    expect(p.writes).not.toContain("Dialogue may be polished");
+    expect(p.writes).toContain("copied exactly. You may quote part of");
+    expect(p.writes).toContain(
+      "（开拓者 说）\n<the Trailblazer's own words, copied exactly>",
+    );
+    expect(p.retries).toContain("put back their own words as that entry gives");
+    expect(p.merges).toContain("use only lines one of the two sources already");
+  });
+});
+
+// Owner 2026-12-17: DeepSeek writes on one wording, GPT and Gemini on another.
+describe("the writing prompt by model family", () => {
+  const prompt = (lang: "zh" | "en", model: string, focus?: string) =>
+    buildGenerationPrompt(
+      "d",
+      ["EXEMPLAR"],
+      [],
+      "GUIDE",
+      "ENV",
+      lang,
+      focus,
+      dreamPromptStyleOf(model),
+    ).systemPrompt.split("\n");
+
+  it("a model typed in Settings follows its family", () => {
+    for (const m of ["deepseek-v4-pro", "deepseek-v5-pro"])
+      expect(dreamPromptStyleOf(m)).toBe("deepseek");
+    for (const m of ["gpt-6.2-sol", "gpt-6.3-astra", "gemini-4-neon", "gpt-7"])
+      expect(dreamPromptStyleOf(m)).toBe("frontier");
+  });
+
+  it.each([
+    "zh",
+    "en",
+  ] as const)("%s: the two differ in how to write, and in nothing a check enforces", (lang) => {
+    const deepseek = prompt(lang, "deepseek-v4-pro", "FOCUS");
+    const frontier = prompt(lang, "gpt-6.2-sol", "FOCUS");
+    // DeepSeek's own lines: what may become of hers, and the epilogue as an
+    // option. Every other line is GPT's and Gemini's too.
+    expect(deepseek.filter((l) => !frontier.includes(l))).toHaveLength(2);
+    const added = frontier.filter((l) => !deepseek.includes(l)).join("\n");
+    for (const said of lang === "zh"
+      ? ["没给过的建议", "不必照抄", "两到五句"]
+      : ["advice, a reminder", "need not be copied", "two to five"]) {
+      expect(added).toContain(said);
+    }
+  });
+
+  it.each([
+    "zh",
+    "en",
+  ] as const)("%s: on both, the narration invents nothing for the Trailblazer, and no page opens on the stock line", (lang) => {
+    for (const model of ["deepseek-v4-pro", "gpt-6.2-sol"]) {
+      expect(prompt(lang, model).join("\n")).toContain(
+        lang === "zh" ? "这类固定句子开头" : "Do not open on a stock sentence",
+      );
+      expect(prompt(lang, model).join("\n")).toContain(
+        lang === "zh"
+          ? "摘要里没有的回复不要写"
+          : "Do not write a reply the digest does not have",
+      );
+    }
+    expect(
+      buildRedistillPrompt("old", "graft", "", lang).systemPrompt,
+    ).toContain(
+      lang === "zh" ? "叙述里也不替他添话" : "no new words in the narration",
+    );
+  });
+});
+
+describe("buildVoiceRewritePrompt", () => {
+  it.each([
+    [
+      "zh",
+      "改的是说法，不是内容",
+      "不要照抄进来",
+      "一个字都不动",
+      "只写其中一件",
+    ],
+    [
+      "en",
+      "not what she says",
+      "never copy it into the page",
+      "do not touch",
+      "one of them",
+    ],
+  ] as const)("%s: tone only, his lines untouched, and the session to check against", (lang, tone, additions, quotes, one) => {
+    const p = buildVoiceRewritePrompt(
+      "DRAFT",
+      ["FIX-A", "FIX-B"],
+      "DIGEST",
+      "GUIDE",
+      lang,
+    );
+    for (const said of [tone, additions, quotes, "GUIDE"])
+      expect(p.systemPrompt).toContain(said);
+    expect(p.systemPrompt).not.toContain(one);
+    for (const part of ["DRAFT", "- FIX-A\n- FIX-B", "DIGEST"])
+      expect(p.userPayload).toContain(part);
+    const focused = buildVoiceRewritePrompt("D", [], "D", "", lang, "FOCUS");
+    expect(focused.systemPrompt).toContain(one);
+    expect(focused.systemPrompt).toContain("FOCUS");
   });
 });

@@ -16,6 +16,8 @@
  * 〔…（已核实）：…〕 stay CN verbatim in both variants (D2/D7/D8).
  */
 
+import { providerOf } from "@herta/providers/catalog";
+
 /** Language of LLM-facing prompt text (EN interaction slice 3b).
  *  Structural narrative-grammar tokens stay CN in both (D2/D7/D8).
  *  Declared locally — @herta/knowledge must not depend on @herta/herta. */
@@ -250,6 +252,96 @@ export function buildWorthinessPrompt(
 }
 
 // ---------------------------------------------------------------------------
+// Who writes: the wording a model family needs
+// ---------------------------------------------------------------------------
+
+/**
+ * Which wording the writing prompt takes (owner 2026-12-17: "better split the
+ * dream prompts for deepseek and other frontier models"). In the dream lab
+ * the families missed in different places: DeepSeek keeps her lines nearly
+ * word for word and writes a full opening and epilogue; GPT rewrote about
+ * 85 of her lines in 100 and left thirteen pages of fourteen with a `---` and
+ * no epilogue under it; Gemini rewrote one line in three.
+ *
+ * Only what steers the WRITING differs. Whatever a check downstream enforces
+ * — the format, his lines as quotations, the evidence rules — is one text for
+ * every model: an instruction that said other than the check cost GPT a
+ * second call on every page.
+ */
+export type DreamPromptStyle = "deepseek" | "frontier";
+
+export function dreamPromptStyleOf(model: string): DreamPromptStyle {
+  return providerOf(model) === "deepseek" ? "deepseek" : "frontier";
+}
+
+/** What becomes of Herta's own lines. Hers are hers to retell (ADR 0036): told
+ *  to keep the most characteristic as spoken, GPT kept 78 in 100 and its own
+ *  critique threw three of seven pages away for the voice of those very lines
+ *  (2026-12-17). */
+const HERTA_LINES: Readonly<
+  Record<DreamPromptStyle, Readonly<Record<PromptLang, readonly string[]>>>
+> = {
+  deepseek: {
+    en: [
+      "- The digest's core event — who said what, what happened, what she judged — must form the substance of this 废案. Herta's lines may be polished, compressed, or reordered; the event itself may not be replaced.",
+    ],
+    zh: [
+      "- 摘要里的核心事件——谁说了什么、发生了什么、她做了什么判断——必须构成这则废案的主体。黑塔的台词可以润饰、压缩、重排，事件本身不可替换。",
+    ],
+  },
+  frontier: {
+    en: [
+      "- The digest's core event — who said what, what happened, what she judged — must form the substance of this 废案 and may not be replaced.",
+      "- **What Herta said is what she said.** Her judgments, advice, numbers, and degree of certainty come from the digest. The wording is yours to write: tell it again in her voice, polished, compressed, or reordered; it need not be copied. Do not add advice, a reminder, or a reassurance she never gave, however sensible it would be.",
+    ],
+    zh: [
+      "- 摘要里的核心事件——谁说了什么、发生了什么、她做了什么判断——必须构成这则废案的主体，不可替换。",
+      "- **黑塔说过什么，就是什么**：她的判断、建议、数字和把握的分寸都照摘要来。措辞由你写：用她的口吻重说一遍，可以润饰、压缩、重排，不必照抄。她没给过的建议、提醒、保证，不要替她补上，再合情合理也不补。",
+    ],
+  },
+};
+
+/** How a page opens, on every model. The strongest dream is shown to the next
+ *  one as an exemplar, so a stock opening spreads: GPT opened fourteen pages of
+ *  fourteen on the office, and DeepSeek, which never had, six of seven once
+ *  its first page did (2026-12-17). */
+const OPENING: Readonly<Record<PromptLang, readonly string[]>> = {
+  en: [
+    "## Opening",
+    "",
+    "Write what belongs to this one occasion — what she had in hand, how the message came in. Do not open on a stock sentence that places her in her top-floor office, even where an exemplar does; the reader knows the office.",
+    "",
+  ],
+  zh: [
+    "## 开篇",
+    "",
+    "写这一次才有的情形——她手上正做着什么，这条消息是怎么进来的。不要用「我在空间站「黑塔」顶层的办公室」「空间站顶层，我的办公室」这类固定句子开头，范例这样写了也不要学，办公室读者早就认识了。",
+    "",
+  ],
+};
+
+/** The epilogue, where a family leaves it out. */
+const EPILOGUE: Readonly<
+  Record<DreamPromptStyle, Readonly<Record<PromptLang, readonly string[]>>>
+> = {
+  deepseek: { en: [], zh: [] },
+  frontier: {
+    en: [
+      "## Epilogue",
+      "",
+      "Two to five sentences under the second ---, resting on what she turns back to or one afterthought. No summary, no moral. If there is truly nothing to write, leave out the second --- as well.",
+      "",
+    ],
+    zh: [
+      "## 尾声",
+      "",
+      "在第二条 --- 下面写两到五句，落在她手上的事，或者她事后的一个念头上。不总结，不讲道理。实在没有可写的，就连第二条 --- 一起省去。",
+      "",
+    ],
+  },
+};
+
+// ---------------------------------------------------------------------------
 // buildGenerationPrompt
 // ---------------------------------------------------------------------------
 
@@ -286,6 +378,8 @@ export function buildGenerationPrompt(
    *  string together unrelated topics (dream review 2026-09-22, finding
    *  22): its occasion. Omitted → the whole digest, as before. */
   focus?: string,
+  /** The wording for the model that writes (`dreamPromptStyleOf`). */
+  style: DreamPromptStyle = "deepseek",
 ): DistillPromptResult {
   const exemplarBlock =
     exemplars.length > 0
@@ -364,7 +458,7 @@ export function buildGenerationPrompt(
           "---",
           "",
           "（开拓者 说）",
-          "<the Trailblazer's line>",
+          "<the Trailblazer's own words, copied exactly>",
           "（/开拓者 说）",
           "",
           "（我 想）",
@@ -379,7 +473,9 @@ export function buildGenerationPrompt(
           "",
           "---",
           "",
-          "<optional: narrative epilogue — a wrap-up or Herta's afterthought>",
+          style === "frontier"
+            ? "<narrative epilogue: two to five sentences>"
+            : "<optional: narrative epilogue — a wrap-up or Herta's afterthought>",
           FENCE,
           "",
           "**Rules**:",
@@ -401,6 +497,8 @@ export function buildGenerationPrompt(
           "",
           "**Write a 废案 whose register situation differs from all of the above.**",
           "",
+          ...OPENING.en,
+          ...EPILOGUE[style].en,
           "## Title naming principle (generality)",
           "",
           "The title should name a class of **reusable register situations**, not one specific event.",
@@ -421,7 +519,9 @@ export function buildGenerationPrompt(
           "",
           "The 废案 you write is a retelling of **the session digest in the user message** — a real remote conversation Herta actually lived. Your task is to write THAT event as her 废案, not to use it as a springboard for a different story.",
           "",
-          "- The digest's core event — who said what, what happened, what she judged — must form the substance of this 废案. Dialogue may be polished, compressed, or reordered; the event itself may not be replaced.",
+          ...HERTA_LINES[style].en,
+          "- **The Trailblazer's lines are quotations.** A （开拓者 说） block holds only what follows 开拓者： in the digest, copied exactly. You may quote part of a message; you may not reword it, run two messages into one sentence, or write a new one. What you would rather not quote, tell in the narration, outside any dialogue block.",
+          "- **The narration invents nothing for the Trailblazer either.** The opening and the epilogue may retell what they said; they may not give them new words or a new reaction. Do not write a reply the digest does not have, and do not say they never answered when they did.",
           "- Only **texture** may be invented: scene dressing, office background, her inner detail. **Substance** may not: never invent events, tasks, disputes, or outputs absent from the digest to stand in for the real ones.",
           "- The novelty requirement below constrains difference from the **existing 废案** — never difference from the digest. If the digest resembles an existing 废案's situation, write THIS experience's distinct facet; do not fabricate a new event to be novel.",
           "- When the digest is an emotional occasion (a confided loss, a farewell, a heavy thing said out loud), the 废案 must keep that occasion as its subject — never swap it for a technical incident, and never write the heavy thing light.",
@@ -497,7 +597,7 @@ export function buildGenerationPrompt(
           "---",
           "",
           "（开拓者 说）",
-          "<开拓者台词>",
+          "<开拓者的原话，逐字照抄>",
           "（/开拓者 说）",
           "",
           "（我 想）",
@@ -512,7 +612,9 @@ export function buildGenerationPrompt(
           "",
           "---",
           "",
-          "<可选：叙事尾声，总结或黑塔的事后反思>",
+          style === "frontier"
+            ? "<叙事尾声：两到五句>"
+            : "<可选：叙事尾声，总结或黑塔的事后反思>",
           FENCE,
           "",
           "**规则**：",
@@ -534,6 +636,8 @@ export function buildGenerationPrompt(
           "",
           "**写一则与上述情境都不同的废案。**",
           "",
+          ...OPENING.zh,
+          ...EPILOGUE[style].zh,
           "## 标题命名原则（泛化性）",
           "",
           "标题应命名一类**可复用的语气情境**，而非某次具体事件。",
@@ -554,7 +658,9 @@ export function buildGenerationPrompt(
           "",
           "这则废案改写的是**用户消息里的那段会话摘要**——黑塔亲身经历过的一场真实远程通信。你的任务是把**那件事**写成她的废案，不是拿它当引子另编一个故事。",
           "",
-          "- 摘要里的核心事件——谁说了什么、发生了什么、她做了什么判断——必须构成这则废案的主体。对白可以润饰、压缩、重排，事件本身不可替换。",
+          ...HERTA_LINES[style].zh,
+          "- **开拓者的台词是原话**：（开拓者 说）块里只放摘要中「开拓者：」后面的原文，逐字照抄。可以只截一段，不可改写，不可把两条消息并成一句，不可新编。不想照抄的，就在叙述里转述，不放进对话块。",
+          "- **叙述里也不替开拓者添话**：开篇和尾声可以转述他说过的，不可给他新的话或新的反应。摘要里没有的回复不要写，他回过话也不要写成「没有再回话」。",
           "- 允许虚构的只有**质感**：场景铺陈、办公室背景、她的内心细节。不允许虚构的是**实质**：绝不发明摘要里不存在的事件、任务、争执或产出去顶替真实发生的那些。",
           "- 下方「新颖性要求」约束的是与**已有废案**的差异，不是与摘要的差异。若摘要与某则已有废案情境相近，就写这次经历**独有的侧面**，而不是为了新颖凭空编一件新事。",
           "- 摘要是情绪场合（一次倾诉、一次告别、一件说出口的重事）时，废案必须以那个场合为主体——不许把它换成技术事件，也不许把重的事写轻。",
@@ -711,7 +817,7 @@ export function buildCritiquePrompt(
                 "## Faithfulness rubric (JSON key faithfulness, 0.0 ~ 1.0)",
                 "",
                 "The user message also carries the SOURCE session digest this 废案 was distilled from. faithfulness measures whether the page dramatizes **that digest's core event** — texture (scene dressing, inner detail) may be freely invented; substance may not:",
-                "- **0.9 ~ 1.0**: the digest's core event IS the page's subject; dialogue polished or compressed but recognizably the same exchange",
+                "- **0.9 ~ 1.0**: the digest's core event IS the page's subject; Herta's dialogue polished or compressed but recognizably the same exchange",
                 "- **0.5 ~ 0.7**: the event is present but crowded out — invented side-plots carry more of the page than the source does",
                 "- **< 0.5**: the page tells a different story; the digest's core event (especially an emotional occasion — a confided loss, a heavy admission) is missing or replaced by an invented incident",
                 "A page that keeps the digest's THEME but swaps its actual event scores low. When the digest records an emotional occasion, the occasion itself must be the page's subject for a high score.",
@@ -806,7 +912,7 @@ export function buildCritiquePrompt(
                 "## 忠实性评分标准（JSON 键 faithfulness，0.0 ~ 1.0）",
                 "",
                 "用户消息里还附有这则废案的**来源会话摘要**。faithfulness 衡量的是：页面写的是否就是**摘要里那件事**——质感（场景铺陈、内心细节）可以虚构，实质不可以：",
-                "- **0.9 ~ 1.0**：摘要的核心事件就是页面的主体；对白经过润饰或压缩，但认得出是同一场交流",
+                "- **0.9 ~ 1.0**：摘要的核心事件就是页面的主体；黑塔的对白经过润饰或压缩，但认得出是同一场交流",
                 "- **0.5 ~ 0.7**：那件事还在，但被挤到了边上——虚构的支线占的篇幅比来源事件还多",
                 "- **< 0.5**：页面讲的是另一个故事；摘要的核心事件（尤其是情绪场合——一次倾诉、一句沉重的坦白）缺席，或被一件虚构事件顶替",
                 "只保留了摘要的「主题」但换掉了实际事件的页面，得低分。摘要记录的是情绪场合时，那个场合本身必须是页面的主体才能得高分。",
@@ -907,8 +1013,9 @@ export function buildRefinePrompt(
           '1. Resolve the "Fixes required" list item by item. Most entries are format problems (missing separator, unclosed fences, English structural markers, non-compliant title): when fixing format, do NOT rewrite dialogue on the side. Only when an entry explicitly names a voice problem may you rewrite the specific （我 说）/（我 想） lines it points at, bringing them closer to the **guide above** and the voice invariants (dry, technically precise, no dramatics, no slogans, no overclaiming); and only when the entry explicitly says a line lacks Herta recognizability may you introduce her signature speech habits. Every sentence not named in the list stays verbatim.',
           '2. **Never** inflate a verified evidence conclusion — if the original says "targeted tests pass", the revision must still say "targeted tests pass", never "all tests pass"',
           "3. Fix all format problems (missing --- separator, unclosed fences, leaked English structural markers, etc.)",
-          "4. If the title violates the naming rules (western digit runs, ISO dates, file extensions), replace it with a more generalized title",
-          '5. If the "Fixes required" list is empty or holds only an uninformative placeholder: do not rewrite non-broken sentences to sound "more like Herta"; no synonym-padding, no added warmth, no unmotivated trademark catchphrases.',
+          "4. If an entry says a Trailblazer line is not in the record, put back their own words as that entry gives them, copied exactly (part of them will do). Where it gives none, or they are not what the line is about, take the dialogue block out and tell it in the narration. Never compose a line for them",
+          "5. If the title violates the naming rules (western digit runs, ISO dates, file extensions), replace it with a more generalized title",
+          '6. If the "Fixes required" list is empty or holds only an uninformative placeholder: do not rewrite non-broken sentences to sound "more like Herta"; no synonym-padding, no added warmth, no unmotivated trademark catchphrases.',
           "",
           "## Not allowed",
           "",
@@ -940,8 +1047,9 @@ export function buildRefinePrompt(
           "1. 逐条解决「需修复」列表里的问题。列表里的多数是格式问题（缺分隔符、围栏未闭合、英文结构标记、标题不合规）：修格式时**不要顺手改写台词**。仅当某条明确指向语气问题时，才改写被点名的那几句（我 说）/（我 想），使其更符合**上方说话指南**与语气不变量（干、技术精确、不戏剧化、不口号化、不夸大）；且仅当那条明确说「缺少辨识度」时，才允许引入她的标志性说话方式。未被点名的句子保持逐字不变。",
           '2. **绝对不要**把已核实的证据结论往上夸——如果原文说"定向测试通过"，修订后也必须说"定向测试通过"，不能改成"全部通过"',
           "3. 修复所有格式问题（缺少 --- 分隔符、围栏未闭合、出现英文结构标记等）",
-          "4. 如果标题违反了命名规范（含西文数字串、ISO 日期、文件扩展名），则换一个更泛化的标题",
-          "5. 若「需修复」列表为空或仅含无信息占位：不要为「更像黑塔」而改写未出错的句子；禁止同义扩写、禁止添温情、禁止无依据地塞招牌口头禅。",
+          "4. 若某条说开拓者的台词不在原始记录里：照那条给出的原话逐字改回来（可以只截一段）；没有给出原话，或者和这句不是一回事，就去掉对话块，改在叙述里转述。**绝不要**替他拟一句",
+          "5. 如果标题违反了命名规范（含西文数字串、ISO 日期、文件扩展名），则换一个更泛化的标题",
+          "6. 若「需修复」列表为空或仅含无信息占位：不要为「更像黑塔」而改写未出错的句子；禁止同义扩写、禁止添温情、禁止无依据地塞招牌口头禅。",
           "",
           "## 不允许的操作",
           "",
@@ -972,6 +1080,115 @@ export function buildRefinePrompt(
   return {
     systemPrompt: lines.join("\n"),
     userPayload,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// buildVoiceRewritePrompt  (one more try under the voice bar)
+// ---------------------------------------------------------------------------
+
+/**
+ * The one rewrite a page gets when its critique scores the voice under the
+ * bar (owner 2026-12-17, ADR 0008 amendment): the critique's own fixes, which
+ * nothing read before.
+ *
+ * Unlike the refine it carries the source digest. The critique objects mostly
+ * to lines she really said, and asks for changes of substance as readily as
+ * for changes of tone, so the writer has to see what she said to change only
+ * how she says it.
+ *
+ * @param draft   The page, valid in format, as it was scored.
+ * @param fixes   The critique's `fixes`, her real lines marked
+ *                (`markRealLines`).
+ * @param digest  The source episode digest.
+ * @param guide   Full text of the Herta speaking guide. Pass "" if absent.
+ * @param focus   The one event the page tells, when the digest holds several.
+ */
+export function buildVoiceRewritePrompt(
+  draft: string,
+  fixes: readonly string[],
+  digest: string,
+  guide: string,
+  lang: PromptLang = "zh",
+  focus?: string,
+): DistillPromptResult {
+  const guideBlock =
+    guide.trim().length > 0
+      ? guide.trim()
+      : lang === "en"
+        ? "(Herta guide missing — rewrite per the rules below)"
+        : "（黑塔指南缺失，依据下方规则改写）";
+  const lines =
+    lang === "en"
+      ? [
+          "You are reworking a Herta 废案. What it tells is right; a reviewer found that her voice in it is not good enough yet. Rework the places the review names and leave the rest alone.",
+          "",
+          SCENE_ANCHOR.en,
+          "",
+          "## Herta speech guide (rewrite baseline)",
+          "",
+          guideBlock,
+          "",
+          "## Rules",
+          "",
+          "1. Change only what the review names: her （我 说） and （我 想） lines, and the narration. Every other sentence stays word for word. Keep the title.",
+          "2. **Change how she says it, not what she says.** Her judgments, advice, numbers, and degree of certainty are those of the session digest. A judgment she really made there may be said again in a way more like her; its meaning may not move, and it may not be dropped to satisfy the review. Where an entry is marked HER OWN WORDS, that meaning stays on the page even if the entry says to delete the line.",
+          "3. The wording a review suggests only shows a direction: never copy it into the page. Where it has her say something the digest does not have — new advice, a reminder, a conclusion — leave that out and rework the tone of her own line.",
+          "4. Where the review calls a line overclaimed, look at the digest first. If the evidence carries it, keep the judgment and say it less like a slogan; if not, bring it back to what the evidence says.",
+          "5. **The Trailblazer's lines are quotations**: do not touch a word of them, and give them no new words or reactions in the narration.",
+          "6. Do not pile on trademark phrases, metaphors, or maxims to sound like her. Shorter usually beats longer.",
+          "7. Keep the format: the ### 废案 title line, the --- separators, every （X 说/想） block opened and closed.",
+          ...(focus !== undefined
+            ? [
+                `8. The digest strings several topics together. This page is about one of them only: ${focus}. Bring none of the others in.`,
+              ]
+            : []),
+          "",
+          "## Reply format",
+          "",
+          JSON_ONLY.en,
+          `${FENCE}json`,
+          '{"feian": "the complete reworked 废案 text", "situationTag": "keep the original tag, or adjust if warranted"}',
+          FENCE,
+        ]
+      : [
+          "你在修改一则黑塔废案。它讲的事没有问题，但评审认为她的语气还不到位。照评审意见改好被点名的地方，其余不动。",
+          "",
+          SCENE_ANCHOR.zh,
+          "",
+          "## 黑塔说话指南（改写基准）",
+          "",
+          guideBlock,
+          "",
+          "## 规则",
+          "",
+          "1. 只改评审点到的地方：她的（我 说）、（我 想），还有叙述。没点到的句子逐字不变，标题不变。",
+          "2. **改的是说法，不是内容。** 她的判断、建议、数字和把握的分寸以会话摘要为准。摘要里她真做过的判断，可以换一种更像她的说法，意思不能动，也不能为了过关删掉。意见后面标着【她的原话】的，就算意见要你删掉那句，它的意思也得留在页上。",
+          "3. 评审举的改法只说明方向，不要照抄进来。里面要是有摘要里没有的东西（新的建议、提醒、结论），也不要写，只改她自己那一句的语气。",
+          "4. 评审说某句夸大，先看摘要：证据撑得住，就留下判断，换个不像口号的说法；撑不住，就收回到证据说的那一步。",
+          "5. **开拓者的台词是原话**，一个字都不动；叙述里也不替他添话、添反应。",
+          "6. 不要为了像她而堆招牌句式、比喻或格言。改短通常比改长好。",
+          "7. 格式照旧：### 废案 标题行、--- 分隔符、成对闭合的（X 说/想）块。",
+          ...(focus !== undefined
+            ? [
+                `8. 摘要里是几件互不相关的事。这一页只写其中一件：${focus}。其余的不要带进来。`,
+              ]
+            : []),
+          "",
+          "## 回复格式",
+          "",
+          "**必须**以 json 格式回复，且只输出 JSON，不附加任何说明：",
+          `${FENCE}json`,
+          '{"feian": "改好后的完整废案文本", "situationTag": "维持原 tag 或酌情调整"}',
+          FENCE,
+        ];
+  const notes = fixes.map((f) => `- ${f}`).join("\n");
+  return {
+    systemPrompt: lines.join("\n"),
+    userPayload:
+      lang === "en"
+        ? `## 废案 to rework\n\n${draft}\n\n---\n\n## The review\n\n${notes}\n\n---\n\n## Source session digest\n\n${digest}`
+        : `## 待修改的废案\n\n${draft}\n\n---\n\n## 评审意见\n\n${notes}\n\n---\n\n## 来源会话摘要\n\n${digest}`,
   };
 }
 
@@ -1312,7 +1529,7 @@ export function buildRedistillPrompt(
           "   - **A matured judgment** (a sharper reading of what already happened): weave it into the matching （我 想）/（我 说）; concentrate the changes in the **interpretation layer** (inner monologue, narrative opening, epilogue) and leave the factual skeleton alone.",
           "   - **A new development of the same occasion** (something learned later about this event — an aftermath, a revelation, a feeling admitted afterwards): the memory may GROW to hold it — extend or add dialogue beats and the epilogue so the development lives inside this same conversation's arc. Its facts come from the graft material, which is a legitimate source; do not leave them out because they are 'new'.",
           "   Either way, do not write in motives or warm readings that neither source (the original 废案, the graft material) supports.",
-          '3. **Never drift facts** — verified evidence in both the original 废案 and the graft material must not be inflated, cut, or re-scoped; if the original says "targeted tests pass", the result must still say "targeted tests pass". Beats you are not changing should stay essentially verbatim — do not casually reword numbers, names, or details in passing.',
+          '3. **Never drift facts** — verified evidence in both the original 废案 and the graft material must not be inflated, cut, or re-scoped; if the original says "targeted tests pass", the result must still say "targeted tests pass". Beats you are not changing should stay essentially verbatim — do not casually reword numbers, names, or details in passing. The Trailblazer\'s lines are quotations: use only lines one of the two sources already has, copied exactly, and give them no new words in the narration either.',
           "4. Keep the 废案 format spec; keep the title (no need to touch it if already generalized)",
           "5. **The acceptance contract**: an automated content check will verify that merged still carries EVERY judgment, fact, and beat the original held, AND that the grafted understanding is actually present. A merge that drops either is rejected — completeness first, polish second.",
           "",
@@ -1354,7 +1571,7 @@ export function buildRedistillPrompt(
           "   - **成熟了的判断**（对已发生之事更锐利的解读）：把它融进对应的 （我 想）/（我 说）；改动集中在**解释层**（内心独白、开篇语境、叙事尾声），不动事实骨架。",
           "   - **同一件事的新进展**（事后才得知的后续、复盘中的揭示、事后才承认的情绪）：这段记忆可以**长大**来容纳它——扩写或增补对话节拍与叙事尾声，让新进展活在同一场对话的弧线里。它的事实出自待移植材料，材料就是合法出处；不要因为它「是新的」就把它落下。",
           "   无论哪种，都禁止写入两个来源（原废案、待移植材料）里都没有依据的动机或温情解读。",
-          "3. **绝不漂移事实**——原废案与待移植材料里已核实的证据都不得夸大、删改或改变范围；原文说“定向测试通过”，改后仍须是“定向测试通过”。你没有在改的节拍应当基本逐字保留——不要顺手改写数字、名字或细节。",
+          "3. **绝不漂移事实**——原废案与待移植材料里已核实的证据都不得夸大、删改或改变范围；原文说“定向测试通过”，改后仍须是“定向测试通过”。你没有在改的节拍应当基本逐字保留——不要顺手改写数字、名字或细节。开拓者的台词是原话：只能逐字沿用两个来源里已有的，叙述里也不替他添话。",
           "4. 沿用废案格式规范；标题保留（若原标题已泛化则不必动）",
           "5. **验收契约**：一道自动内容核对会检查合并稿是否仍携带原废案的**每一个**判断、事实与节拍，并且切实包含待移植的新理解。丢了任何一边都会被打回——先完整，再漂亮。",
           "",

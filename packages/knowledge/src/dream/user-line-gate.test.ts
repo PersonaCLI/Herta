@@ -114,6 +114,63 @@ describe("validateUserLines", () => {
     expect(validateUserLines(paraphrased, SOURCE).ok).toBe(false);
   });
 
+  // The refine call sees the draft and these errors, never the episode.
+  describe("the error brings the real line with it", () => {
+    const shown = (error: string | undefined): string[] =>
+      [...(error ?? "").matchAll(/「([^」]*)」/g)]
+        .map((m) => m[1] ?? "")
+        .slice(1);
+
+    it.each([
+      // GPT-6.2 Sol's, in the dream lab of 2026-12-03.
+      [
+        "只挂一次也能定位到具体用例？我盯了一下午，一点规律都没看出来。",
+        "只挂一次也能定位到具体用例吗？我之前盯了一下午都没看出规律。",
+      ],
+      [
+        "I force-pushed main and wiped out a whole afternoon of commits, including my coworkers'.",
+        "I force pushed over main and lost the whole afternoon of commits, my coworkers' too.",
+      ],
+    ])("%s", (wrote, original) => {
+      const sources = [...SOURCE, original, "在吗"];
+      const r = validateUserLines(page([wrote]), sources);
+      expect(shown(r.errors[0])).toEqual([original]);
+      // Copied as shown, it passes.
+      expect(validateUserLines(page([original]), sources).ok).toBe(true);
+    });
+
+    it("says there is none for a line he never said", () => {
+      const r = validateUserLines(
+        page(["它还带自己删代码的？这算不算……越权？"]),
+        SOURCE,
+      );
+      expect(shown(r.errors[0])).toEqual([]);
+      expect(r.errors[0]).toContain("没有与它相近的原话");
+    });
+
+    it("finds his words after a long paste, and shows a long line as a quotation", () => {
+      const said = `${"把这份日志看完再回我，".repeat(40)}别急。`;
+      const pasted = `${"2026-12-01 parser call ok\n".repeat(4000)}${said}`;
+      const r = validateUserLines(
+        page([`麻烦${"把这份日志看完再回我，".repeat(40)}`]),
+        [pasted],
+      );
+      const [line] = shown(r.errors[0]);
+      expect(line?.length).toBe(300);
+      expect(said.startsWith(line ?? "-")).toBe(true);
+    });
+
+    it("gives one for each reworded line of a block, and none for those that stand", () => {
+      const r = validateUserLines(
+        page([
+          "行，链表版我自己重写，写完再来对答案。\n我把 josephus.mjs 翻了个底朝天，也没有那行 console.log。",
+        ]),
+        SOURCE,
+      );
+      expect(shown(r.errors[0])).toEqual([SOURCE[0]]);
+    });
+  });
+
   it("a mixed page fails on its invented block only", () => {
     const mixed = page([
       SOURCE[1] as string,

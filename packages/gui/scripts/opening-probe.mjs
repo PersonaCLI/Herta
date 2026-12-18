@@ -32,10 +32,14 @@
  * 1 on FAIL. The app is closed
  * (SIGTERM to its process group, then SIGKILL) and its port waited out
  * before the probe returns, so the next launch is not refused by the
- * single-instance lock.
+ * single-instance lock. "Waited out" means the port can be bound again and,
+ * off Windows, no process of that group is left (`portFree`, `groupAlive`):
+ * a port that answers nothing can still be bound, and the next launch then
+ * has no debug port at all.
  */
 import { spawn } from "node:child_process";
-import { mkdirSync, openSync, writeFileSync } from "node:fs";
+import { mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
 import { join } from "node:path";
 
 const dash = process.argv.indexOf("--");
@@ -217,17 +221,6 @@ async function windowSize(targetId) {
   }
 }
 
-async function portAnswers() {
-  try {
-    await fetch(`http://127.0.0.1:${PORT}/json/version`, {
-      signal: AbortSignal.timeout(1000),
-    });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 const log = openSync(join(OUT, `opening-${LABEL}-boot.log`), "w");
 const [cmd, ...args] = COMMAND;
 const child = spawn(cmd, [...args, `--remote-debugging-port=${PORT}`], {
@@ -239,8 +232,65 @@ child.on("exit", () => {
   exited = true;
 });
 
+/**
+ * Whether a process the probe started is still there. Off Windows that is
+ * any process of the app's group, not the command alone.
+ *
+ * What was seen (0.2.0's first linux-build): the SIGTERM
+ * below reaches Chromium's helpers together with its browser process, which
+ * logged `GPU process isn't usable. Goodbye.` and died of it. Six seconds
+ * later the next launch could not bind the debug port (`Address already in
+ * use`), came up without one, and the probe waited 90 s on a running app it
+ * could not see. The command had exited and the port answered nothing, which
+ * was all `close` asked. What held the port is not known; the likely holder
+ * is the dying browser process, kept with its sockets while its core is
+ * written. So `close` asks both questions that matter to the next launch:
+ * is anything of the group left, and can the port be bound.
+ */
+function groupAlive() {
+  if (process.platform === "win32" || child.pid === undefined) return !exited;
+  try {
+    process.kill(-child.pid, 0);
+    return true;
+  } catch (error) {
+    // ESRCH: nothing of the group is left. Anything else: it is there.
+    return error?.code !== "ESRCH";
+  }
+}
+
+/** Whether the debug port can be bound on loopback, which is what the next
+ *  launch will try. Asked by binding it and letting go at once. */
+function portFree() {
+  return new Promise((resolve) => {
+    const server = createServer();
+    server.once("error", () => resolve(false));
+    server.listen(PORT, "127.0.0.1", () => {
+      server.close(() => resolve(true));
+    });
+  });
+}
+
+/** The app said it could not listen on the debug port: there is nothing to
+ *  wait for, however long. Read from the boot log the app writes to. */
+function debugPortRefused() {
+  try {
+    return readFileSync(
+      join(OUT, `opening-${LABEL}-boot.log`),
+      "utf8",
+    ).includes("Cannot start http server for devtools");
+  } catch {
+    return false;
+  }
+}
+
+/** How the app's end went, for the report: `ms` until the port was free and
+ *  the group gone, `killed` when SIGKILL was needed, `portFree` at the end. */
+const ending = { ms: null, killed: false, portFree: null };
+
 async function close() {
+  const began = Date.now();
   for (const signal of ["SIGTERM", "SIGKILL"]) {
+    if (signal === "SIGKILL") ending.killed = true;
     try {
       if (process.platform === "win32") {
         // No process groups here (a local run). End only the app this probe
@@ -257,11 +307,22 @@ async function close() {
     } catch {
       /* the group is already gone */
     }
-    for (let i = 0; i < 50 && (!exited || (await portAnswers())); i += 1) {
+    // Ten seconds a signal, by the clock. A port the app still listens on
+    // cannot be bound either, so this one question covers a live app too.
+    const until = Date.now() + 10_000;
+    let gone = !groupAlive() && (await portFree());
+    while (!gone && Date.now() < until) {
       await sleep(200);
+      gone = !groupAlive() && (await portFree());
     }
-    if (exited && !(await portAnswers())) break;
+    if (gone) break;
   }
+  // A holder that is no process of the group cannot be signalled from here:
+  // half a minute more for the port, and the report says how it ended.
+  const until = Date.now() + 30_000;
+  while (!(await portFree()) && Date.now() < until) await sleep(200);
+  ending.portFree = await portFree();
+  ending.ms = Date.now() - began;
   await sleep(1500);
 }
 
@@ -272,19 +333,38 @@ const errors = [];
 let frames = [];
 try {
   let target = null;
-  for (let i = 0; i < 1800 && target === null && !exited; i += 1) {
+  let refused = false;
+  // 90 s by the clock, not by a count of tries: a port that something else
+  // holds takes the connection and answers nothing, so each try needs an
+  // end of its own, and a try is no longer 50 ms.
+  const until = Date.now() + 90_000;
+  let asked = Date.now();
+  while (target === null && !exited && !refused && Date.now() < until) {
     try {
       const list = await (
-        await fetch(`http://127.0.0.1:${PORT}/json/list`)
+        await fetch(`http://127.0.0.1:${PORT}/json/list`, {
+          signal: AbortSignal.timeout(2000),
+        })
       ).json();
       target = list.find(isInterface) ?? null;
     } catch {
-      /* not listening yet */
+      /* not listening yet, or not the app that listens */
     }
-    if (target === null) await sleep(50);
+    if (target === null) {
+      // Once a second: a refused port never opens, so do not wait it out.
+      if (Date.now() - asked >= 1000) {
+        asked = Date.now();
+        refused = debugPortRefused();
+      }
+      await sleep(50);
+    }
   }
   if (target === null)
-    throw new Error("the app never opened a page on the debug port");
+    throw new Error(
+      refused
+        ? `the app could not listen on the debug port ${PORT}: something still held it (an earlier launch that had not gone)`
+        : "the app never opened a page on the debug port",
+    );
   const cdp = new Cdp(target.webSocketDebuggerUrl);
   await cdp.ready;
   // Recording first, before anything waits on the page (see startScreencast).
@@ -558,6 +638,7 @@ if (errors.length > 0) problems.push(`page exceptions: ${errors.join(" | ")}`);
 report.errors = errors;
 report.problems = problems;
 report.notObserved = notObserved;
+report.ending = ending;
 writeFileSync(
   join(OUT, `opening-${LABEL}.json`),
   JSON.stringify(report, null, 2),
@@ -567,6 +648,14 @@ const at = (name) => marks.get(name)?.at ?? "–";
 console.log(
   `opening ${LABEL}: dpr ${report.dpr} · theme ${report.theme} · drawn on ${how?.host ?? "?"} from sheet ${how?.sheet ?? "?"} · marks painted ${at("app-painted")} / opening ${at("opening-painted")} / revealed ${at("revealed")} / interactive ${at("interactive")} ms · frames ${frames.length} recorded from ${report.recordingFrom ?? "–"} ms, ${judged.length} judged, ${report.judged?.blank.length ?? "–"} blank, longest gap ${report.longestGap?.ms ?? "–"} ms · ink at ${report.screen?.at ?? "–"} ms ${report.screen?.inkRatio?.toFixed(4) ?? "–"}`,
 );
+console.log(
+  `opening ${LABEL}: the app's end took ${ending.ms} ms${ending.killed ? ", SIGKILL needed" : ""}${ending.portFree ? "" : " — the debug port is STILL HELD"}`,
+);
+if (ending.portFree === false) {
+  console.log(
+    `::warning::opening probe ${LABEL}: the debug port ${PORT} was still held when the probe returned; the next launch will have no debug port`,
+  );
+}
 if (!JUDGE_FRAMES) {
   console.log(
     `opening ${LABEL}: frames reported, not judged${report.unjudged ? ` — ${report.unjudged.join("; ")}` : ""}`,

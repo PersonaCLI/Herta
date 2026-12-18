@@ -4,8 +4,8 @@
 
 # Herta · 黑塔
 
-**给自我以模型，而不是给模型以自我。**<br/>
-*Give the model to a self — not a self to the model.*
+**给自我以模型。**<br/>
+*Give the model to a self.*
 
 [**Website & live demo**](https://www.herta-ai.com/) ·
 [**Download**](https://github.com/PersonaCLI/Herta/releases) ·
@@ -26,9 +26,9 @@ sessions and keeps what is worth remembering in her first-person
 autobiography. Her memories fade, grow firmer when they come up again, and
 are forgotten selectively, like a person's.
 
-<img src="website/src/assets/demo-poster.png" alt="Herta desktop app — a @板砖 commission: activity lines, test results, and her verdict in one shared record" />
+<img src="website/src/assets/demo-poster.webp" alt="Herta desktop app — a run in progress: the tests went red, the user steers, and her dispatch to @板砖 goes out, with the repository card and the run's trace beside the conversation" />
 
-<p align="center"><sub>A commission in progress: her dispatch to <b>@板砖</b>, the coprocessor's activity line (完成 · 测试 89/89), and her own verdict — all in the same record you read.</sub></p>
+<p align="center"><sub>A run in progress: the tests went red, you steer, and her next dispatch to <b>@板砖</b> goes out. The repository and the run's trace sit beside the same record you read.</sub></p>
 
 ## What makes it different
 
@@ -36,7 +36,9 @@ are forgotten selectively, like a person's.
   user and assistant roles, and that split keeps telling the model it is
   playing a part. Herta does not use that format: the model is given her own
   terminal record (DeepSeek completion mode) and asked to continue it as the
-  same speaker. Her persona comes from that continuity.
+  same speaker. Her persona comes from that continuity. From v0.2.0 she can
+  also run on Claude, GPT or Gemini: the same record goes to the model as one
+  document, and it writes her next lines in one reply.
 - **Self–agent split.** People read and understand at a limited pace, and an
   agent produces far more detail than that. So the coding agent does not talk
   to you: it leaves short steps in the shared record, and Herta reviews them
@@ -62,13 +64,13 @@ conclusion at the end.
 
 ## She dreams, therefore she remembers · 入梦
 
-Dreaming is off by default; turn it on in Settings. It uses your DeepSeek API
-quota. Once it is on, she looks back over finished sessions while you are
-away. A moment worth keeping has to pass several checks — is it worth
-remembering, is it already remembered, does it read like her — and what
-passes comes with her into every later conversation. When memory fills, the
-faintest of a group of similar memories makes way, and what it knew about
-you is first written into her chapter on you.
+Dreaming is off by default; turn it on in Settings. It uses your API quota
+(DeepSeek by default). Once it is on, she looks back over finished sessions
+while you are away. A moment worth keeping has to pass several checks — is
+it worth remembering, is it already remembered, does it read like her — and
+what passes comes with her into every later conversation. When memory fills,
+the faintest of a group of similar memories makes way, and what it knew
+about you is first written into her chapter on you.
 
 <img src=".github/readme-assets/dream-cycle.svg" alt="The dream cycle: triggered while you are away, several checks, the live shelf, what a forgotten memory knew about you settling into her autobiography" />
 
@@ -79,6 +81,15 @@ memories, world, and the present. It is written on three timescales, and it
 never resets.
 
 <img src=".github/readme-assets/vision-autobiography.svg" alt="Her first-person autobiography: who I am, what I remember, my world, my present — written on three timescales" />
+
+## Her room · 离屏
+
+Off-screen (Windows, from v0.2.0): the app's picture moves into the monitor on
+her desk, and the view pulls back to her study — a 3D model rendered in layers
+and composed in real time, lit by the time on your PC. It also opens by itself
+when the computer is left alone.
+
+<img src="website/src/assets/feature-room-1280.webp" alt="The 3D model of her study and four of its render layers, the last one the finished picture" />
 
 ## Repository layout
 
@@ -92,7 +103,7 @@ never resets.
 | `packages/tools` | The backend's file/search/command tool set |
 | `packages/knowledge` | Dream pipeline, canon knowledge store, voice work |
 | `packages/memory` | Project memory |
-| `packages/providers` | DeepSeek providers (completion + chat) |
+| `packages/providers` | DeepSeek (completion + chat), and the Claude, GPT and Gemini adapters |
 | `website` | The intro site — its demo runs the app's real renderer |
 
 ## Install
@@ -101,7 +112,8 @@ Installers are on the [releases page](https://github.com/PersonaCLI/Herta/releas
 
 - **Windows 10/11 (x64)** — `Herta-Setup-<version>.exe`. The installer is not
   code-signed, so SmartScreen warns on first run: More info → Run anyway.
-- **macOS 12+** — `Herta-<version>-arm64.dmg` (Apple Silicon) or
+  From v0.2.0 it carries her room's data and is about 640 MB.
+- **macOS 13+** — `Herta-<version>-arm64.dmg` (Apple Silicon) or
   `Herta-<version>-x64.dmg` (Intel). Signed and notarized.
 - **Linux (x64)** — `Herta-x86_64.AppImage`, from v0.1.6. Run
   `chmod +x Herta-x86_64.AppImage` once, then start it; later versions update
@@ -138,8 +150,12 @@ pnpm --filter @herta/website dev # run the website locally
 
 At runtime the app needs a DeepSeek API key, configured in-app on first run
 and stored on your machine — encrypted by the OS keychain when one is
-available. Your conversation goes to the DeepSeek API and nowhere else,
-except that with cloud voice turned on, her lines also go to MiniMax.
+available. By default your conversation goes to the DeepSeek API and nowhere
+else. From v0.2.0 each role (Herta, the coprocessor, the composer's
+prediction, dreaming) can run on Claude, GPT or Gemini instead, chosen in
+Settings → Models with that provider's key in Settings → API keys; that
+role's requests then go to the provider you chose. With cloud voice turned
+on, her lines also go to MiniMax.
 
 Behind a corporate proxy: the desktop app needs no configuration — it uses
 Chromium's network stack, so it picks up your system proxy settings and your

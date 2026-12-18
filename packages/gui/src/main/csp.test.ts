@@ -117,6 +117,22 @@ describe("buildCsp (audit BL2)", () => {
     expect(csp).toContain("frame-ancestors 'none'");
   });
 
+  it("frames nothing unless the room's origin is given, and then that alone", () => {
+    expect(packaged()).toContain("frame-src 'none'");
+    expect(dev()).toContain("frame-src 'none'");
+    const csp = buildCsp({
+      isPackaged: true,
+      indexHtmlPath: join(dir, "index.html"),
+      roomOrigin: "herta-room://room",
+    });
+    expect(csp).toMatch(/(^|; )frame-src herta-room:\/\/room(;|$)/);
+    // The room is framed; nothing may frame the interface, and the room's
+    // origin opens no other directive.
+    expect(csp).toContain("frame-ancestors 'none'");
+    expect(csp).toContain("child-src 'none'");
+    expect(csp.match(/herta-room/g)).toHaveLength(1);
+  });
+
   it("survives a missing index.html rather than throwing at startup", () => {
     const csp = buildCsp({
       isPackaged: true,

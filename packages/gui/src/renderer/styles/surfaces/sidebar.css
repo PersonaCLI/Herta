@@ -767,7 +767,8 @@ button.session-item__badge--dismiss {
 .session-item[aria-disabled="true"]:not(.is-active):hover {
   background: transparent;
 }
-.app.is-window-hidden .session-item__live-bar {
+.app.is-window-hidden .session-item__live-bar,
+.app.is-room-covered .session-item__live-bar {
   animation-play-state: paused;
 }
 /* The sidebar's Settings row names itself: its key sits at the right and

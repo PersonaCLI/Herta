@@ -6,6 +6,7 @@ import { OVERLAY_Z } from "../../lib/overlay-stack.js";
 import { runShortcut } from "../../lib/shortcut-registry.js";
 import { KeyCaps, useMacKeys } from "../common/KeyCaps.js";
 import { FlowIcon } from "../Flow/FlowPanel.js";
+import { ROOM_ICON_PATHS } from "../TopBar/icons.js";
 import { Dialog, IconButton } from "../ui/index.js";
 import { BanzhuanSettings } from "./BanzhuanSettings.js";
 import { DreamSettings } from "./DreamSettings.js";
@@ -13,6 +14,7 @@ import { FlowSettings } from "./FlowSettings.js";
 import { KeysSettings } from "./KeysSettings.js";
 import { LanguageSettings } from "./LanguageSettings.js";
 import { ModelSettings } from "./ModelSettings.js";
+import { RoomSettingsPane } from "./RoomSettingsPane.js";
 import { primeSettings } from "./settings-snapshot.js";
 import { UpdateSettings } from "./UpdateSettings.js";
 import { VoiceSettings } from "./VoiceSettings.js";
@@ -90,6 +92,26 @@ const KeyIcon = (): JSX.Element => (
     <path d="M11 12.5 20 3.5" />
     <path d="m16.5 7 2.5 2.5" />
     <path d="m14.5 9 2 2" />
+  </svg>
+);
+
+// 离屏 (ADR 0090 §11): the top bar's own drawing, a small monitor on its
+// stand with the arrow that leaves it (`ROOM_ICON_PATHS`).
+const RoomNavIcon = (): JSX.Element => (
+  <svg
+    width="17"
+    height="17"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.6"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    {ROOM_ICON_PATHS.map((d) => (
+      <path key={d} d={d} />
+    ))}
   </svg>
 );
 
@@ -243,6 +265,12 @@ const GROUPS = [
         Icon: FlowIcon,
         Pane: FlowSettings,
       },
+      {
+        key: "room",
+        labelKey: "nav.room" satisfies MessageKey,
+        Icon: RoomNavIcon,
+        Pane: RoomSettingsPane,
+      },
     ],
   },
   {
@@ -286,7 +314,7 @@ type Section = (typeof SECTIONS)[number]["key"];
  * (`Dialog`) moves the focus into the card on open and back to the trigger
  * on close — the sidebar's Settings button when the trigger is gone. The
  * nav is GROUPED —
- * 通用 (Language, Window, Update), 黑塔 (Voice, Dream, Flow), 引擎 (API keys,
+ * 通用 (Language, Window, Update), 黑塔 (Voice, Dream, Flow, 离屏), 引擎 (API keys,
  * Models, Coprocessor)
  * (SPEC 2026-06-23 settings-modal; regrouped per user feedback 2026-07-06).
  */

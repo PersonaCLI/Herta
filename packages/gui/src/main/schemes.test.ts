@@ -20,7 +20,7 @@ import { PRIVILEGED_SCHEMES, registerPrivilegedSchemes } from "./schemes.js";
  *  the schemes of its last `registerSchemesAsPrivileged`. */
 
 describe("registerPrivilegedSchemes", () => {
-  it("declares all five schemes in a single call", () => {
+  it("declares all six schemes in a single call", () => {
     registered.calls.length = 0;
     registerPrivilegedSchemes();
     expect(registered.calls).toHaveLength(1);
@@ -32,6 +32,7 @@ describe("registerPrivilegedSchemes", () => {
       "herta-asset",
       "herta-attachment",
       "herta-flow",
+      "herta-room",
       "herta-voice",
     ]);
   });

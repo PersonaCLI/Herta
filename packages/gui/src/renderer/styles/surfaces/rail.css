@@ -1597,7 +1597,9 @@ button.repo-card__path,
    classes are deliberately untouched. Placed last so these outrank the
    equal-or-lower-specificity `animation:` shorthands above. */
 .app.is-window-hidden .agent-spill,
-.app.is-window-hidden .agent-ring {
+.app.is-window-hidden .agent-ring,
+.app.is-room-covered .agent-spill,
+.app.is-room-covered .agent-ring {
   animation-play-state: paused;
 }
 .app.is-window-snap .utility-rail {

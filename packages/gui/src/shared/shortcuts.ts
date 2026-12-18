@@ -22,6 +22,7 @@ export type ShortcutId =
   | "showShortcuts"
   | "openBrowser"
   | "openFlow"
+  | "toggleRoom"
   | "focusComposer"
   | "send"
   | "newline"
@@ -111,6 +112,13 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
     group: "window",
     channel: "window",
     keys: [{ mod: true, shift: true, key: "o" }],
+  },
+  {
+    // The room, 离屏 (ADR 0090 §6): in, and back out while it is shown.
+    id: "toggleRoom",
+    group: "window",
+    channel: "window",
+    keys: [{ mod: true, shift: true, key: "h" }],
   },
   {
     id: "focusComposer",

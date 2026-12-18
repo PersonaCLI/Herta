@@ -41,9 +41,11 @@ export const EASE = {
  */
 export const afterMotion = (ms: number): number => ms + 32;
 
-/** The three loops' periods in ms. */
+/** The four loops' periods in ms. */
 export const LOOP = {
   pulse: 1200,
   shimmer: 1600,
   breathe: 2800,
+  /** A short wait the app cannot shorten: the room opening (ADR 0090). */
+  wait: 1000,
 } as const;

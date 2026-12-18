@@ -27,6 +27,10 @@ commercial use by this license:
                                    character likeness)
   - data/voice/**                  voice audio (not distributed in this
                                    repository; see README)
+  - packages/gui/room-data/**      the pictures and scene data of her room
+                                   (character likeness; not distributed in
+                                   this repository, shipped in the Windows
+                                   installer)
 
 If you fork or reuse this project, the code is yours to use under MIT — the
 character, artwork, dialogue, and voice are not ours to give.

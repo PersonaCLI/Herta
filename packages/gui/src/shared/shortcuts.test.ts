@@ -47,6 +47,25 @@ describe("the shortcut table (ADR 0082)", () => {
   });
 });
 
+describe("the room's key (ADR 0090 §6)", () => {
+  it("is Ctrl/⌘+Shift+H, a window command in the window group", () => {
+    const def = SHORTCUTS.find((s) => s.id === "toggleRoom");
+    expect(def).toEqual({
+      id: "toggleRoom",
+      group: "window",
+      channel: "window",
+      keys: [{ mod: true, shift: true, key: "h" }],
+    });
+    expect(
+      matchWindowShortcut(key("H", { ctrlKey: true, shiftKey: true }), false),
+    ).toBe("toggleRoom");
+    expect(
+      matchWindowShortcut(key("H", { metaKey: true, shiftKey: true }), true),
+    ).toBe("toggleRoom");
+    expect(matchWindowShortcut(key("h", { ctrlKey: true }), false)).toBeNull();
+  });
+});
+
 describe("matching a key event", () => {
   it("Ctrl on Windows and Linux, ⌘ on macOS — with exact modifiers", () => {
     expect(matchWindowShortcut(key("n", { ctrlKey: true }), false)).toBe(

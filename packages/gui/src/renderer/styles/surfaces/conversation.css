@@ -1602,7 +1602,13 @@ button.message-chip:hover {
 .app.is-window-hidden .swap-text__in.is-shimmer,
 .app.is-window-hidden .activity-step.is-active .activity-step__body,
 .app.is-window-hidden .transfer-text.is-shimmer,
-.app.is-window-hidden .activity-line__summary.is-shimmer {
+.app.is-window-hidden .activity-line__summary.is-shimmer,
+.app.is-room-covered .streaming-caret,
+.app.is-room-covered .activity-line__led.is-pulsing,
+.app.is-room-covered .swap-text__in.is-shimmer,
+.app.is-room-covered .activity-step.is-active .activity-step__body,
+.app.is-room-covered .transfer-text.is-shimmer,
+.app.is-room-covered .activity-line__summary.is-shimmer {
   animation-play-state: paused;
 }
 /* ── Sent images, above their bubble (ADR 0048 §4) ───────────────────────

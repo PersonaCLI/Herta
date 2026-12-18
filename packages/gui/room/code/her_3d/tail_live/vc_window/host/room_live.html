@@ -1,0 +1,14 @@
+<!doctype html>
+<!-- VJ-R2 (unit VJ, repair round 2026-12-16): THE TOUCHABLE SCENE'S FRAME. room.mjs makes one same-origin iframe of this page per build
+     and removes it at the let-go: the scene's device, its module instances and the renderer's WebGPU client for it (with the shared
+     memory that client keeps for the page's life) go with the frame. Its script is room_live.mjs. Every line VJ-R2. -->
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Herta: the touchable scene</title>
+    <link rel="stylesheet" href="room.css" />
+  </head>
+  <body>
+    <script type="module" src="room_live.mjs"></script>
+  </body>
+</html>

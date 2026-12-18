@@ -153,7 +153,8 @@
     animation: none;
   }
 }
-.app.is-window-hidden .connect-station-label {
+.app.is-window-hidden .connect-station-label,
+.app.is-room-covered .connect-station-label {
   animation-play-state: paused;
 }
 @keyframes connectIn {

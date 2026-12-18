@@ -105,6 +105,32 @@ export function RepoIcon(): JSX.Element {
   );
 }
 
+/** The room's drawing, on a 24 by 24 grid: the monitor's outline, open at
+ *  its top right corner; its stand; the arrow that leaves through the
+ *  corner. One list, so the top bar's button and the Settings entry draw
+ *  the same thing (owner 2026-12-19: Settings still drew the monitor
+ *  without its arrow). */
+export const ROOM_ICON_PATHS: readonly string[] = [
+  "M12.5 4.5H5.25A1.75 1.75 0 0 0 3.5 6.25v8A1.75 1.75 0 0 0 5.25 16h13.5a1.75 1.75 0 0 0 1.75-1.75V12.5",
+  "M12 16v3.5M8 19.5h8",
+  "M13 10.5 20.5 3M15.5 3h5v5",
+];
+
+/** The room, 离屏 (ADR 0090 §6): a small desktop monitor on its stand, and
+ *  an arrow that leaves the screen through its top right corner, where the
+ *  monitor's outline is open (owner 2026-12-18). */
+export function RoomIcon(): JSX.Element {
+  return (
+    <IconSvg dataIcon="room">
+      <g>
+        {ROOM_ICON_PATHS.map((d) => (
+          <path key={d} d={d} />
+        ))}
+      </g>
+    </IconSvg>
+  );
+}
+
 export function NewSessionIcon(): JSX.Element {
   return (
     <IconSvg dataIcon="new-session">

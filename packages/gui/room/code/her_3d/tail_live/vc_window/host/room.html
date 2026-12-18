@@ -1,0 +1,26 @@
+<!doctype html>
+<!-- VJ (unit VJ, 2026-12-16): THE ROOM'S HOST PAGE (the page that stays), made from vc_host.html (VI's, sha256 in vj_page/copies.json):
+     no inline style (ruling (g): the content policy has no 'unsafe-inline' for styles): the rules are in room.css and the canvases are
+     fitted by room_host.mjs through the CSSOM; the script is room_host.mjs. Every line VJ. -->
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Herta: the room</title>
+    <link rel="stylesheet" href="room.css" />
+  </head>
+  <body>
+    <div id="status">running</div>
+    <div id="hit"></div>
+    <div id="dline"></div>
+    <div id="keys">L  the lamp
+]  the next time of the day's table
+[  the previous time
+0  back to this machine's time
+S  one swing of the leg
+D  this line of numbers
+H  this list
+Close the window to end.</div>
+    <div id="wait">loading the room</div>
+    <script type="module" src="room_host.mjs"></script>
+  </body>
+</html>

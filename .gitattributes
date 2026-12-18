@@ -3,3 +3,6 @@
 *.jpg binary
 *.gif binary
 *.ico binary
+# The room's code (ADR 0090 §4) is a copy byte for byte of the study's frozen
+# files, checked against SHA-256s: no line ending in it is changed.
+packages/gui/room/code/** -text

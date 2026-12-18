@@ -19,6 +19,7 @@ import {
 import hertaIcon from "../../resources/herta-icon.png?asset";
 import { CMD, EVT } from "../preload/channels.js";
 import { isAllowedExternalUrl } from "../shared/links.js";
+import { roomChoiceOf } from "../shared/room.js";
 import {
   defaultCloseToTray,
   osLocale,
@@ -30,6 +31,7 @@ import {
 import { appMenuTemplate } from "./app-menu.js";
 import {
   APP_INDEX_URL,
+  APP_ORIGIN,
   isAppDocumentUrl,
   registerAppProtocol,
 } from "./app-protocol.js";
@@ -51,6 +53,13 @@ import { flowDirFor } from "./flow-host.js";
 import { registerFlowProtocol } from "./flow-protocol.js";
 import { hideToTray } from "./hide-to-tray.js";
 import { installMode } from "./install-mode.js";
+import {
+  labSceneLimits,
+  labStandbySpeed,
+  labUnseen,
+  UNSEEN_PAGE,
+  UNSEEN_WINDOW,
+} from "./lab-unseen.js";
 import { applyLoginPath, launchLocaleEnv } from "./login-path.js";
 import { installChromiumFetch } from "./net-transport.js";
 import {
@@ -62,6 +71,16 @@ import {
 import { moveRendererStorage } from "./renderer-origin-move.js";
 import { rendererPermissionAllowed } from "./renderer-permissions.js";
 import { shouldReloadAfterCrash } from "./renderer-recovery.js";
+import roomDataWorkerPath from "./room/room-data-worker?modulePath";
+import {
+  installRoomScheme,
+  type RoomManifest,
+  roomDataRootFor,
+} from "./room/room-install.js";
+import { startRoomMain } from "./room/room-main.js";
+import { roomFrameNavigationAllowed } from "./room/room-pins.js";
+import { ROOM_ORIGIN } from "./room/room-protocol.js";
+import { createRoomSettingsStore } from "./room/room-settings.js";
 import { registerPrivilegedSchemes } from "./schemes.js";
 import {
   appWorkspaceRoot,
@@ -119,6 +138,41 @@ const devRendererUrl = installMode().installed
   ? undefined
   : process.env.ELECTRON_RENDERER_URL;
 
+/** The lab's unseen run (`lab-unseen.ts`): a run from the source tree
+ *  that puts nothing on screen. Read once, here, behind the install
+ *  mode, as the dev renderer's address above is. */
+const LAB_UNSEEN = labUnseen({
+  installed: installMode().installed,
+  value: process.env.HERTA_LAB_UNSEEN,
+});
+/** Standby's clock in that run (`labStandbySpeed`): null in every other. */
+const LAB_STANDBY_SPEED = labStandbySpeed({
+  unseen: LAB_UNSEEN,
+  value: process.env.HERTA_LAB_STANDBY_SPEED,
+});
+/** The touchable scene's let-go and memory line in that run
+ *  (`labSceneLimits`): the app's own in every other. */
+const LAB_SCENE_LIMITS = labSceneLimits({
+  unseen: LAB_UNSEEN,
+  letGoSeconds: process.env.HERTA_LAB_SCENE_LETGO_S,
+  lineMb: process.env.HERTA_LAB_SCENE_LINE_MB,
+});
+
+/** The room's folder in the archive (ADR 0090 §4): its manifest, the
+ *  engine's code, the app's own page and door. */
+const ROOM_DIR = join(__dirname, "../../room");
+/** The room's data, beside the archive. Read once, here, for the same
+ *  reason as the dev renderer's address above: an installed app never
+ *  reads the name a source-tree run may give. */
+const ROOM_DATA_ROOT = roomDataRootFor({
+  installed: installMode().installed,
+  resourcesPath: installMode().resourcesPath,
+  named: process.env.HERTA_ROOM_DATA,
+});
+/** The room's manifest once its scheme is installed; null before that
+ *  and in a build that carries no room. */
+let roomManifest: Promise<RoomManifest | null> = Promise.resolve(null);
+
 /** True when `url` belongs to the dev server — ORIGIN comparison, not a
  *  prefix test (audit BL21): `startsWith` would accept
  *  `http://localhost:5173.evil.com`. Dead code in a correctly packaged build,
@@ -152,6 +206,21 @@ app.on("web-contents-created", (_event, contents) => {
     const allowed = isDevRendererUrl(url) || isAppDocumentUrl(url);
     if (!allowed) event.preventDefault();
   });
+  // A frame inside the window (ADR 0090, "the frame's pins"): the interface
+  // frames the room's entry page, the room's page frames its touchable
+  // scene, and no frame goes anywhere else. The window's own page is the
+  // handler's above.
+  contents.on("will-frame-navigate", (event) => {
+    if (event.isMainFrame) return;
+    let depth = 0;
+    for (let f = event.frame; f?.parent != null; f = f.parent) depth += 1;
+    const allowed = roomFrameNavigationAllowed({
+      url: event.url,
+      depth,
+      parentUrl: event.frame?.parent?.url ?? null,
+    });
+    if (!allowed) event.preventDefault();
+  });
 });
 
 /** The single main window + its session service (single-window app). */
@@ -183,6 +252,8 @@ function showMainWindow(): void {
     createWindow();
     return;
   }
+  // The lab's unseen run has a window and never shows it.
+  if (LAB_UNSEEN) return;
   if (win.isMinimized()) win.restore();
   win.show();
   win.focus();
@@ -312,6 +383,8 @@ function createWindow(): BrowserWindow {
     // size and the floor cannot drift apart (they were separate literals
     // here, which is how the floor came to exceed small displays).
     ...bounds,
+    // The lab's unseen run: not shown, not listed, not focusable.
+    ...(LAB_UNSEEN ? UNSEEN_WINDOW : {}),
     // Start at the SPLASH surface for the stored theme, not the body's cyan:
     // on a cold first launch the window paints `backgroundColor` for a beat —
     // while the renderer process spins up and the bundle loads — before React
@@ -362,12 +435,18 @@ function createWindow(): BrowserWindow {
       // The opening voice autoplays at session start (before any user gesture);
       // without this, Chromium's default policy blocks autoplay-with-audio.
       autoplayPolicy: "no-user-gesture-required",
+      // An unseen page still draws (the room is a drawn thing).
+      ...(LAB_UNSEEN ? UNSEEN_PAGE : {}),
     },
   });
 
   // Replay the saved display mode. Fullscreen wins over maximized (they can
   // both be true — a maximized window taken fullscreen).
-  if (lastWindowState?.fullScreen === true) {
+  if (LAB_UNSEEN) {
+    // An unseen window stays as it was made (`maximize()` would show
+    // it), and is not heard either: the opening voice plays unasked.
+    win.webContents.setAudioMuted(true);
+  } else if (lastWindowState?.fullScreen === true) {
     win.setFullScreen(true);
   } else if (lastWindowState?.maximized === true) {
     win.maximize();
@@ -445,8 +524,52 @@ function createWindow(): BrowserWindow {
     ready: (sessionId, url) => pages.openOn(sessionId, url),
     changed: (sessionId) => toRenderer(EVT.serversChanged, sessionId),
   });
+  // The room's host, joined to this window (ADR 0090 §5). It mounts
+  // nothing: the interface asks for the room. Settings → 离屏 decides
+  // whether it is offered and its highest form (on by default, as the
+  // owner decided), read at every decision; with no data beside the
+  // archive it is offered to nobody.
+  const roomUserData = app.getPath("userData");
+  const roomSettings = createRoomSettingsStore({
+    read: async () => (await readGlobalSettings(roomUserData)).room,
+    write: (next) =>
+      updateGlobalSettings(roomUserData, (cur) => ({ ...cur, room: next })),
+  });
+  // Standby waits while a turn is in flight; until the session's service
+  // exists, one counts as in flight.
+  let turnInFlight: () => boolean = () => true;
+  const room = startRoomMain({
+    win,
+    roomDir: ROOM_DIR,
+    dataRoot: ROOM_DATA_ROOT,
+    workerPath: roomDataWorkerPath,
+    manifest: roomManifest,
+    ipc: ipcMain,
+    choice: () => roomChoiceOf(roomSettings.current()),
+    settings: roomSettings,
+    unseen: LAB_UNSEEN,
+    standby: () => {
+      const s = roomSettings.current();
+      return { enabled: s.on && s.standby, afterMinutes: s.standbyMinutes };
+    },
+    turnInFlight: () => turnInFlight(),
+    labStandbySpeed: LAB_STANDBY_SPEED,
+    labSceneLimits: LAB_SCENE_LIMITS,
+  });
+  // The GPU process died: the form the room draws is not tried again in
+  // this run (ADR 0090 §2).
+  const onChildGone = (
+    _event: unknown,
+    details: { readonly type: string },
+  ): void => {
+    if (details.type === "GPU") room.gpuGone();
+  };
+  app.on("child-process-gone", onChildGone);
   const service = createSessionService(win.webContents, win, {
     pathReady,
+    // An approval that waits closes the room and keeps it closed.
+    onSessionSent: (channel, payload, waitingNow) =>
+      room.sessionSent(channel, payload, waitingNow),
     browser: pages,
     servers,
     // Settings → Language: the tray tooltip is OS-rendered on hover, so it
@@ -476,6 +599,7 @@ function createWindow(): BrowserWindow {
       applyWindowBackground(win, theme);
     },
   });
+  turnInFlight = () => service.turnInFlight();
   win.webContents.on("did-finish-load", () => {
     void service.start();
   });
@@ -532,6 +656,8 @@ function createWindow(): BrowserWindow {
       mainService = null;
     }
     pages.dispose();
+    app.off("child-process-gone", onChildGone);
+    room.dispose();
     // The servers stop with the window, before the app may exit.
     pendingDispose = Promise.all([service.dispose(), servers.dispose()]).then(
       () => undefined,
@@ -690,11 +816,22 @@ void app
     // that also holds the app's IPC bridge. Both handlers decide alike: the
     // check handler answers `navigator.clipboard.writeText`, the request
     // handler whatever asks the user.
-    session.defaultSession.setPermissionRequestHandler((_wc, perm, done) => {
-      done(rendererPermissionAllowed(perm));
-    });
-    session.defaultSession.setPermissionCheckHandler((_wc, perm) =>
-      rendererPermissionAllowed(perm),
+    // The room's frame (ADR 0090) asks on this session too and is refused
+    // everything: each handler passes on every address Electron names for
+    // the requester.
+    session.defaultSession.setPermissionRequestHandler(
+      (_wc, perm, done, details) => {
+        done(rendererPermissionAllowed(perm, details.requestingUrl));
+      },
+    );
+    session.defaultSession.setPermissionCheckHandler(
+      (_wc, perm, requestingOrigin, details) =>
+        rendererPermissionAllowed(
+          perm,
+          requestingOrigin,
+          details.requestingUrl,
+          details.securityOrigin,
+        ),
     );
 
     // Content-Security-Policy (audit BL2). Injected here rather than as a <meta>
@@ -712,10 +849,26 @@ void app
         isPackaged: installMode().installed || devRendererUrl === undefined,
         indexHtmlPath: join(__dirname, "../renderer/index.html"),
         ...(devRendererUrl !== undefined ? { devOrigin: devRendererUrl } : {}),
+        // The one thing the interface may frame (ADR 0090). Nothing mounts
+        // the room yet: this opens the directive and no more.
+        roomOrigin: ROOM_ORIGIN,
       });
       // The interface's own scheme, with the policy on every document it
       // serves (`app-protocol.ts`).
       registerAppProtocol(join(__dirname, "../renderer"), csp);
+      // The room's scheme (ADR 0090 §5): its own code and nothing else,
+      // under a policy of its own that names the interface as its only
+      // framer. Not awaited and never throwing: a build without the room
+      // starts as before, and the scheme then answers nothing.
+      roomManifest = installRoomScheme({
+        roomDir: ROOM_DIR,
+        appOrigins: [
+          APP_ORIGIN,
+          ...(devRendererUrl !== undefined
+            ? [new URL(devRendererUrl).origin]
+            : []),
+        ],
+      });
       session.defaultSession.webRequest.onHeadersReceived((details, done) => {
         // Documents only. Every request on this session passes through here,
         // including the DeepSeek calls that installChromiumFetch() below routes
@@ -943,21 +1096,24 @@ function startBackgroundServices(): void {
         console.error("[herta] update service bootstrap failed:", err);
       });
   }
-  tray = createAppTray({
-    listSessions: () => mainService?.listSessions() ?? [],
-    openSession: async (id) => {
-      await mainService?.openSessionFromMain(id);
-    },
-    newChat: async () => {
-      await mainService?.createSessionFromMain();
-    },
-    showWindow: showMainWindow,
-    requestExit,
-    getLocale: async () => {
-      const s = await readGlobalSettings(app.getPath("userData"));
-      return resolveInitialLocale(s, osLocale(process.platform, app));
-    },
-  });
+  // No tray icon in the lab's unseen run: it is a thing on screen too.
+  tray = LAB_UNSEEN
+    ? null
+    : createAppTray({
+        listSessions: () => mainService?.listSessions() ?? [],
+        openSession: async (id) => {
+          await mainService?.openSessionFromMain(id);
+        },
+        newChat: async () => {
+          await mainService?.createSessionFromMain();
+        },
+        showWindow: showMainWindow,
+        requestExit,
+        getLocale: async () => {
+          const s = await readGlobalSettings(app.getPath("userData"));
+          return resolveInitialLocale(s, osLocale(process.platform, app));
+        },
+      });
 }
 
 app.on("window-all-closed", () => {

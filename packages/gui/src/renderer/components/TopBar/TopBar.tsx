@@ -9,6 +9,7 @@ import {
 import { useT } from "../../i18n/LocaleProvider.js";
 import { isRepeatClick } from "../../lib/repeat-click.js";
 import { runShortcut, useShortcut } from "../../lib/shortcut-registry.js";
+import { RoomButton, useRoomButtonShown } from "../Room/RoomButton.js";
 import { TitleText } from "../TitleText.js";
 import { Tooltip } from "../Tooltip/Tooltip.js";
 import { DEVICE_STATE_KEY, deviceLed } from "../UtilityRail/device-state.js";
@@ -185,6 +186,8 @@ export function TopBar(props: TopBarProps): JSX.Element {
   const isRepo = useSessionSelector((s) => s.repo !== null);
   const deviceHidden = useRailCardHidden("device") && sessionId !== null;
   const repoHidden = useRailCardHidden("repo") && sessionId !== null && isRepo;
+  // The room's button (ADR 0090 §6): last, after Flow's, where offered.
+  const roomShown = useRoomButtonShown();
   return (
     <div className="topbar" data-testid="topbar">
       <Tooltip
@@ -261,6 +264,7 @@ export function TopBar(props: TopBarProps): JSX.Element {
           here, so the bar runs to the window's edge (`.app.is-mac .topbar`).
           A session's page: shown only with one open, on the desktop. */}
       {(props.flow !== undefined ||
+        roomShown ||
         deviceHidden ||
         repoHidden ||
         (sessionId !== null && bridge.pageShow !== undefined)) && (
@@ -319,6 +323,7 @@ export function TopBar(props: TopBarProps): JSX.Element {
           </IconButton>
         </Tooltip>
       )}
+      <RoomButton />
     </div>
   );
 }

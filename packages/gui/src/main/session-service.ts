@@ -519,10 +519,21 @@ export interface SessionService {
    *  live (ADR 0048). Null before bootstrap. Read fresh per call: the user
    *  can change the workspace mid-session. */
   backendWorkspace(): string | null;
+  /** A turn, with its run, is in flight in the active session. True
+   *  before bootstrap: the room's standby waits on it (ADR 0090 §7). */
+  turnInFlight(): boolean;
 }
 
 /** The main-side hooks the Settings rows fire (see settings-ipc.ts). */
 export type SessionServiceHooks = SettingsHooks & {
+  /** Every message the session sends the interface passes here first: the
+   *  room reads the overlay's events from it (ADR 0090 §8). `waitingNow`
+   *  says whether an approval waits at this moment. */
+  readonly onSessionSent?: (
+    channel: string,
+    payload: unknown,
+    waitingNow: () => boolean,
+  ) => void;
   /** The window's browser pages (ADR 0083): each session gets its page's
    *  driver for 板砖's steps, and a deleted session's page closes. */
   readonly browser?: {
@@ -552,7 +563,12 @@ export function createSessionService(
    *  restart note compares against it); undefined before bootstrap. */
   let dreamRunning: boolean | undefined;
   let handlersRegistered = false;
+  const approvalWaits = (): boolean => {
+    const overlay = host?.activeSession?.overlay;
+    return overlay !== null && overlay !== undefined;
+  };
   const send: Send = (ch, payload) => {
+    hooks.onSessionSent?.(ch, payload, approvalWaits);
     if (!wc.isDestroyed()) wc.send(ch, payload);
   };
   // Herta's synthesized voice (voice-stack.ts): the local synthesizer, its
@@ -1103,6 +1119,8 @@ export function createSessionService(
   return {
     start,
     dispose,
+    turnInFlight: () =>
+      host === null || host.activeSession?.turnInFlight === true,
     // Bounded like the sidebar's listing above (audit BL11): the tray shows
     // at most TRAY_SESSION_ROWS sessions, and an unbounded listing ran a stat,
     // a 128KB read and a sidecar open PER session ever created, on this

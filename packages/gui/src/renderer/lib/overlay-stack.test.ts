@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   OVERLAY_Z,
@@ -46,5 +48,30 @@ describe("overlay-stack", () => {
     expect(topOverlay()).toBe("card-menu");
     popOverlay("card-menu");
     expect(topOverlay()).toBeNull();
+  });
+
+  it("the room sits over the approval card and under every dialog (ADR 0090 §3)", () => {
+    expect(OVERLAY_Z.room).toBe(45);
+    expect(OVERLAY_Z.room).toBeGreaterThan(OVERLAY_Z.approval);
+    expect(OVERLAY_Z.room).toBeLessThan(OVERLAY_Z.settings);
+    expect(OVERLAY_Z.room).toBeLessThan(OVERLAY_Z.shortcuts);
+    pushOverlay("approval", OVERLAY_Z.approval);
+    pushOverlay("room", OVERLAY_Z.room);
+    expect(topOverlay()).toBe("room");
+    pushOverlay("settings", OVERLAY_Z.settings);
+    expect(topOverlay()).toBe("settings");
+    popOverlay("settings");
+    expect(topOverlay()).toBe("room");
+    popOverlay("room");
+    popOverlay("approval");
+  });
+
+  it("the room's layer is drawn at its overlay level", () => {
+    const css = readFileSync(
+      join(__dirname, "../styles/surfaces/room.css"),
+      "utf8",
+    );
+    const rule = /\.room-layer\s*\{[^}]*z-index:\s*(\d+)/.exec(css);
+    expect(Number(rule?.[1])).toBe(OVERLAY_Z.room);
   });
 });

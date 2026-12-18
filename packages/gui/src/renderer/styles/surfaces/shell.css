@@ -279,6 +279,14 @@ body:after {
   z-index: 4000;
   -webkit-app-region: no-drag;
 }
+/* Over the room (ADR 0090 §6) the buttons hide until the pointer nears the
+   top edge: out of sight and out of hit-testing, so the room's top-right
+   corner is the room's. */
+.window-controls.is-hidden {
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
 .window-controls__btn {
   width: 46px;
   height: 100%;
@@ -629,7 +637,8 @@ body:after {
     transition: none;
   }
 }
-.app.is-window-hidden .title-caret {
+.app.is-window-hidden .title-caret,
+.app.is-room-covered .title-caret {
   animation-play-state: paused;
 }
 /* ── Window-snap veil (user 2026-07-14) ─────────────────────────────────

@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>VE: the rest picture without a GPU</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  #ve { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; }
+  #stats { position: absolute; left: 8px; top: 8px; margin: 0; padding: 4px 6px; font: 12px/1.35 monospace; color: #e8e8e8; background: rgba(0, 0, 0, 0.6); white-space: pre; display: none; pointer-events: none; }
+</style>
+</head>
+<body>
+<canvas id="ve" width="2048" height="1152"></canvas>
+<pre id="stats"></pre>
+<script type="module" src="./ve_page.mjs"></script>
+</body>
+</html>

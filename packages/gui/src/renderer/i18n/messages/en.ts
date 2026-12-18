@@ -989,6 +989,7 @@ export const en = {
   "shortcut.showShortcuts": "Keyboard shortcuts",
   "shortcut.openBrowser": "Browser",
   "shortcut.openFlow": "Flow",
+  "shortcut.toggleRoom": "Off-screen",
   "flow.title": "Flow",
   "flow.masthead": "Interastral Peace Broadcast",
   "flow.issueNumber": "No. {n}",
@@ -1060,6 +1061,45 @@ export const en = {
   "flow.settings.refresh.off": "Turn on Flow first.",
   "flow.settings.refresh.unsaved":
     "Flow's records could not be written, so nothing was started. Check the free disk space.",
+  "nav.room": "Off-screen",
+  "room.name": "Off-screen",
+  "room.howToLeave": "Click the monitor or press Esc to return to the app.",
+  "room.opening": "Opening",
+  "room.settings.intro":
+    "Off-screen is Herta's room. The app's picture moves into the monitor on her desk; click the monitor, press Esc or press the shortcut again to return.",
+  "room.settings.enable": "Turn on Off-screen",
+  "room.settings.enableDesc":
+    "Shows the Off-screen button in the top bar and turns on its shortcut.",
+  "room.settings.form": "Form",
+  "room.settings.formDesc":
+    "This PC draws the highest form it can, up to the one chosen.",
+  "room.settings.standby": "Enter when idle",
+  "room.settings.standbyDesc":
+    "Off-screen opens by itself once the computer has been left alone for the wait below. Press any key or click the monitor to return. It does not open on battery power, while a reply is still being written, or while a request waits for approval.",
+  "room.settings.standbyAfter": "Wait",
+  "room.settings.standbyAfterDesc":
+    "Counted from the last keyboard or pointer input.",
+  "room.settings.minutes": "{n} minutes",
+  "room.form.live": "Touchable scene",
+  "room.form.rest": "Rest view",
+  "room.form.flat": "Picture only",
+  "room.settings.draws": "This PC draws: {form}.",
+  "room.settings.drawsNone": "Off-screen is not offered on this PC.",
+  "room.settings.off": "Off-screen is turned off.",
+  "room.settings.checking": "Checking which form this PC can draw.",
+  "room.settings.passed": "Not {form}: {why}",
+  "room.why.platform": "This system is not offered this form yet.",
+  "room.why.choice": "A lower form is chosen above.",
+  "room.why.failed":
+    "This form failed in this run. Please restart the app to try it again.",
+  "room.why.data":
+    "The room's data is missing or incomplete. Please reinstall the app.",
+  "room.why.no_adapter": "No WebGPU graphics adapter was found.",
+  "room.why.software_adapter": "The graphics adapter is a software renderer.",
+  "room.why.features": "The graphics adapter lacks a feature it needs.",
+  "room.why.limits": "The graphics adapter's limits are below what it needs.",
+  "room.why.memory": "This PC has less than 16 GB of memory.",
+  "room.why.other": "The reason could not be determined.",
   "shortcut.focusComposer": "Focus the composer",
   "shortcut.send": "Send",
   "shortcut.newline": "New line",

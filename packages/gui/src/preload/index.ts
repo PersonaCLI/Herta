@@ -5,6 +5,7 @@ import {
   webUtils,
 } from "electron";
 import type { HertaBridge } from "../renderer/ipc/bridge-types.js";
+import { ROOM_PORT_MESSAGE } from "../shared/room.js";
 import { SETTING_KEYS } from "../shared/setting-keys.js";
 import { CMD, EVT } from "./channels.js";
 
@@ -172,6 +173,33 @@ const bridge: Required<HertaBridge> = {
   flowSettings: () => ipcRenderer.invoke(CMD.flowSettings),
   flowSetSettings: (next) => ipcRenderer.invoke(CMD.flowSetSettings, next),
   onFlow: (cb) => subscribe(EVT.flow, cb),
+  roomAdapter: (report) => {
+    void ipcRenderer.invoke(CMD.roomAdapter, report).catch(() => undefined);
+  },
+  roomDecision: () => ipcRenderer.invoke(CMD.roomDecision),
+  roomEnter: (by) => ipcRenderer.invoke(CMD.roomEnter, by),
+  roomDoorHello: () => ipcRenderer.invoke(CMD.roomDoorHello),
+  roomReport: (m) => {
+    void ipcRenderer.invoke(CMD.roomReport, m).catch(() => undefined);
+  },
+  roomAskLeave: () => {
+    void ipcRenderer.invoke(CMD.roomAskLeave).catch(() => undefined);
+  },
+  roomLeft: () => {
+    void ipcRenderer.invoke(CMD.roomLeft).catch(() => undefined);
+  },
+  roomDead: () => {
+    void ipcRenderer.invoke(CMD.roomDead).catch(() => undefined);
+  },
+  roomFacts: (facts) => {
+    void ipcRenderer.invoke(CMD.roomFacts, facts).catch(() => undefined);
+  },
+  roomPress: () => {
+    void ipcRenderer.invoke(CMD.roomPress).catch(() => undefined);
+  },
+  onRoom: (cb) => subscribe(EVT.room, cb),
+  roomSettings: () => ipcRenderer.invoke(CMD.roomSettings),
+  roomSetSettings: (next) => ipcRenderer.invoke(CMD.roomSetSettings, next),
   onPageState: (cb) => subscribe(EVT.pageState, cb),
   onPageCommand: (cb) => subscribe(EVT.pageCommand, cb),
   onPageOpen: (cb) => subscribe(EVT.pageOpen, cb),
@@ -194,3 +222,15 @@ const bridge: Required<HertaBridge> = {
 };
 
 contextBridge.exposeInMainWorld("herta", bridge);
+
+// The room's data port (ADR 0090 §3, "The port"). `subscribe` drops an
+// event's ports and the bridge cannot carry one, so this one handler posts
+// the port to the page's own window, at the page's own origin. The page
+// takes it only from its own window, and passes it on to the room's frame.
+ipcRenderer.on(EVT.roomPort, (event) => {
+  const [port] = event.ports;
+  if (port === undefined) return;
+  window.postMessage({ kind: ROOM_PORT_MESSAGE }, window.location.origin, [
+    port,
+  ]);
+});

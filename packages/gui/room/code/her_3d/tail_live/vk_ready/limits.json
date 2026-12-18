@@ -1,0 +1,303 @@
+{
+ "version": "vk-limits-1",
+ "unit": "VK",
+ "what": "what each form of the room asks its WebGPU device for (APP_PAGE_PLAN.md VK step 3): the device asks for exactly these, not the adapter's maximum (stage2/engine/gpu/lib/webgpu.mjs through vk_ready/vk_gpu.mjs vkDeviceRequest)",
+ "measuredBy": "vk_ready/vk_gpu.mjs's usage measure (vkrec=1, test=1), runs VK_M3_S1_high, VK_M3_S1_low, VK_M3_arm_high",
+ "flat": "the picture-only form has no device (it draws on the CPU)",
+ "notNeeded": {},
+ "forms": {
+  "rest": {
+   "features": [],
+   "optionalFeatures": [
+    "timestamp-query"
+   ],
+   "limits": {},
+   "measured": {
+    "maxTextureDimension1D": {
+     "value": 0,
+     "default": 8192,
+     "where": null
+    },
+    "maxTextureDimension2D": {
+     "value": 2048,
+     "default": 8192,
+     "where": null
+    },
+    "maxTextureDimension3D": {
+     "value": 129,
+     "default": 2048,
+     "where": null
+    },
+    "maxTextureArrayLayers": {
+     "value": 5,
+     "default": 256,
+     "where": null
+    },
+    "maxBindGroups": {
+     "value": 1,
+     "default": 4,
+     "where": null
+    },
+    "maxBindingsPerBindGroup": {
+     "value": 12,
+     "default": 1000,
+     "where": null
+    },
+    "maxSampledTexturesPerShaderStage": {
+     "value": 7,
+     "default": 16,
+     "where": null
+    },
+    "maxSamplersPerShaderStage": {
+     "value": 0,
+     "default": 16,
+     "where": null
+    },
+    "maxStorageBuffersPerShaderStage": {
+     "value": 4,
+     "default": 8,
+     "where": null
+    },
+    "maxStorageTexturesPerShaderStage": {
+     "value": 1,
+     "default": 4,
+     "where": null
+    },
+    "maxUniformBuffersPerShaderStage": {
+     "value": 2,
+     "default": 12,
+     "where": null
+    },
+    "maxUniformBufferBindingSize": {
+     "value": 240,
+     "default": 65536,
+     "where": null
+    },
+    "maxStorageBufferBindingSize": {
+     "value": 43741696,
+     "default": 134217728,
+     "where": null
+    },
+    "maxVertexBuffers": {
+     "value": 0,
+     "default": 8,
+     "where": null
+    },
+    "maxBufferSize": {
+     "value": 43741696,
+     "default": 268435456,
+     "where": null
+    },
+    "maxVertexAttributes": {
+     "value": 0,
+     "default": 16,
+     "where": null
+    },
+    "maxColorAttachments": {
+     "value": 1,
+     "default": 8,
+     "where": null
+    },
+    "maxColorAttachmentBytesPerSample": {
+     "value": 8,
+     "default": 32,
+     "where": null
+    },
+    "maxComputeWorkgroupStorageSize": {
+     "value": 0,
+     "default": 16384,
+     "where": null
+    },
+    "maxComputeInvocationsPerWorkgroup": {
+     "value": 256,
+     "default": 256,
+     "where": null
+    },
+    "maxComputeWorkgroupSizeX": {
+     "value": 64,
+     "default": 256,
+     "where": null
+    },
+    "maxComputeWorkgroupSizeY": {
+     "value": 16,
+     "default": 256,
+     "where": null
+    },
+    "maxComputeWorkgroupSizeZ": {
+     "value": 1,
+     "default": 64,
+     "where": null
+    },
+    "maxComputeWorkgroupsPerDimension": {
+     "value": 256,
+     "default": 65535,
+     "where": null
+    }
+   },
+   "featureCounts": {
+    "shader-f16": 0,
+    "timestamp-query": 3,
+    "float32-blendable": 0,
+    "float32-filterable(candidate)": 0,
+    "rg11b10ufloat-renderable": 0,
+    "bgra8unorm-storage": 0
+   },
+   "devicesMeasured": [
+    "VK_M3_S1_high/page#0",
+    "VK_M3_arm_high/page#0",
+    "VK_M3_S1_low/page#0"
+   ]
+  },
+  "live": {
+   "features": [
+    "float32-blendable",
+    "float32-filterable"
+   ],
+   "optionalFeatures": [
+    "timestamp-query"
+   ],
+   "limits": {
+    "maxStorageBuffersPerShaderStage": 16,
+    "maxStorageBufferBindingSize": 237118464,
+    "maxComputeWorkgroupStorageSize": 23056
+   },
+   "measured": {
+    "maxTextureDimension1D": {
+     "value": 0,
+     "default": 8192,
+     "where": null
+    },
+    "maxTextureDimension2D": {
+     "value": 2166,
+     "default": 8192,
+     "where": null
+    },
+    "maxTextureDimension3D": {
+     "value": 343,
+     "default": 2048,
+     "where": null
+    },
+    "maxTextureArrayLayers": {
+     "value": 10,
+     "default": 256,
+     "where": null
+    },
+    "maxBindGroups": {
+     "value": 3,
+     "default": 4,
+     "where": null
+    },
+    "maxBindingsPerBindGroup": {
+     "value": 19,
+     "default": 1000,
+     "where": null
+    },
+    "maxSampledTexturesPerShaderStage": {
+     "value": 16,
+     "default": 16,
+     "where": null
+    },
+    "maxSamplersPerShaderStage": {
+     "value": 1,
+     "default": 16,
+     "where": null
+    },
+    "maxStorageBuffersPerShaderStage": {
+     "value": 16,
+     "default": 8,
+     "where": "VK_M3_S1_high: ha_guard cs_hguard"
+    },
+    "maxStorageTexturesPerShaderStage": {
+     "value": 4,
+     "default": 4,
+     "where": null
+    },
+    "maxUniformBuffersPerShaderStage": {
+     "value": 3,
+     "default": 12,
+     "where": null
+    },
+    "maxUniformBufferBindingSize": {
+     "value": 576,
+     "default": 65536,
+     "where": null
+    },
+    "maxStorageBufferBindingSize": {
+     "value": 237118464,
+     "default": 134217728,
+     "where": "VK_M3_S1_high: /live/vd_stage/vd_rule_async.mjs:1632"
+    },
+    "maxVertexBuffers": {
+     "value": 1,
+     "default": 8,
+     "where": null
+    },
+    "maxBufferSize": {
+     "value": 237118464,
+     "default": 268435456,
+     "where": null
+    },
+    "maxVertexAttributes": {
+     "value": 3,
+     "default": 16,
+     "where": null
+    },
+    "maxColorAttachments": {
+     "value": 4,
+     "default": 8,
+     "where": null
+    },
+    "maxColorAttachmentBytesPerSample": {
+     "value": 32,
+     "default": 32,
+     "where": null
+    },
+    "maxComputeWorkgroupStorageSize": {
+     "value": 23056,
+     "default": 16384,
+     "where": "VK_M3_S1_high: ra-step cs_step"
+    },
+    "maxComputeInvocationsPerWorkgroup": {
+     "value": 256,
+     "default": 256,
+     "where": null
+    },
+    "maxComputeWorkgroupSizeX": {
+     "value": 256,
+     "default": 256,
+     "where": null
+    },
+    "maxComputeWorkgroupSizeY": {
+     "value": 16,
+     "default": 256,
+     "where": null
+    },
+    "maxComputeWorkgroupSizeZ": {
+     "value": 4,
+     "default": 64,
+     "where": null
+    },
+    "maxComputeWorkgroupsPerDimension": {
+     "value": 61619,
+     "default": 65535,
+     "where": null
+    }
+   },
+   "featureCounts": {
+    "shader-f16": 0,
+    "timestamp-query": 29,
+    "float32-blendable": 10,
+    "float32-filterable(candidate)": 27,
+    "rg11b10ufloat-renderable": 0,
+    "bgra8unorm-storage": 0
+   },
+   "devicesMeasured": [
+    "VK_M3_S1_high/live1#0",
+    "VK_M3_S1_high/page#1",
+    "VK_M3_arm_high/live1#0",
+    "VK_M3_S1_low/live1#0",
+    "VK_M3_S1_low/page#1"
+   ]
+  }
+ }
+}

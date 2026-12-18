@@ -51,6 +51,15 @@ import type {
   FlowStateView,
 } from "../../shared/flow.js";
 import type { LiveToolSnapshot } from "../../shared/live-tool-feed.js";
+import type {
+  RoomAdapterWire,
+  RoomDecisionView,
+  RoomEntryBy,
+  RoomEventWire,
+  RoomInterfaceFacts,
+  RoomPageReportWire,
+  RoomSettings,
+} from "../../shared/room.js";
 import type { SettingKey } from "../../shared/setting-keys.js";
 import type { ShortcutId } from "../../shared/shortcuts.js";
 
@@ -1165,6 +1174,38 @@ export interface HertaBridge {
   flowSettings?(): Promise<FlowSettingsView>;
   flowSetSettings?(next: FlowSettingsView): Promise<FlowSettingsView>;
   onFlow?(cb: (e: FlowEvent) => void): () => void;
+  /** The room (ADR 0090). OPTIONAL as a set: without `roomDecision` there
+   *  is no room. The adapter WebGPU gave this page, or null for none. */
+  roomAdapter?(report: RoomAdapterWire | null): void;
+  /** The form this PC is offered in this run, and why not a higher one. */
+  roomDecision?(): Promise<RoomDecisionView>;
+  /** Ask for the room, by hand: main takes no other word here (standby is
+   *  main's own entry). False: refused (an approval waits, the window is
+   *  not on screen, or no form is offered). */
+  roomEnter?(by: RoomEntryBy): Promise<boolean>;
+  /** What the interface knows and main does not: an open overlay, her
+   *  voice playing, reduced motion. Standby waits on each (§7). */
+  roomFacts?(facts: RoomInterfaceFacts): void;
+  /** The room was pressed, as its door says: no position, at most once a
+   *  second. Main counts the minutes without one before the touchable
+   *  scene is let go, and builds it again at the next (§6). */
+  roomPress?(): void;
+  /** The framed page's door said hello: main sends the data worker's port,
+   *  which arrives as a `ROOM_PORT_MESSAGE` on this window. */
+  roomDoorHello?(): Promise<boolean>;
+  /** A report of the framed page, passed on. */
+  roomReport?(m: RoomPageReportWire): void;
+  /** The app's own way back, and a key the room passed on. */
+  roomAskLeave?(): void;
+  /** The frame is gone. */
+  roomLeft?(): void;
+  /** The room stopped answering, or its frame never loaded. */
+  roomDead?(): void;
+  onRoom?(cb: (e: RoomEventWire) => void): () => void;
+  /** Settings → 离屏 (ADR 0090 §11): the room's one settings field, read
+   *  and written as a whole, normalised by main. */
+  roomSettings?(): Promise<RoomSettings>;
+  roomSetSettings?(next: RoomSettings): Promise<RoomSettings>;
   onWorkspace(cb: (e: WorkspaceEvent) => void): () => void;
   /** The workspace's repository state (ADR 0058) — the rail's repository
    *  card. OPTIONAL: fakes and the website demo omit the pair, and the card

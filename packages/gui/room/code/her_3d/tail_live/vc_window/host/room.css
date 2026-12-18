@@ -1,0 +1,26 @@
+/* VJ (unit VJ, 2026-12-16): the room's host page's rules (vc_host.html's inline rules, moved here for ruling (g)); every line VJ */
+html,
+body { margin: 0; background: #000; color: #ccc; font: 13px/1.45 system-ui, sans-serif; overflow: hidden; width: 100%; height: 100%; }
+#status { display: none; }
+#hit { position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 2; touch-action: none; }
+#dline, #keys { position: fixed; z-index: 3; pointer-events: none; display: none; background: rgba(0, 0, 0, 0.55); color: #e8eef6; padding: 4px 8px; white-space: pre; font: 12px/1.5 ui-monospace, Consolas, monospace; }
+#dline { left: 8px; top: 8px; }
+#keys { right: 8px; top: 8px; }
+#wait { position: fixed; z-index: 3; left: 50%; top: 50%; transform: translate(-50%, -50%); color: #9aa7b8; font: 15px system-ui, sans-serif; }
+canvas { position: fixed; }
+/* VS (unit VS, 2026-12-17; ruling 20, decision 1): the screen's layers, VQ's rules (vq_glass/glass.html's <style>) in VQ's order, for the
+   layers screen.mjs makes as children of body; the room's picture keeps VJ's rule above (canvas: fixed, fitted by room_host.mjs). */
+#desk, #shadow, #app, #dim, #glow, .lvl { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+#desk { width: 1920px; height: 1095px; overflow: hidden; z-index: 2; pointer-events: none; }
+#desk svg { position: absolute; left: 0; top: 0; width: 1920px; height: 1095px; display: block; }
+.lvl { display: none; pointer-events: none; }
+.lvl.desk { z-index: 2; }
+#shadow { z-index: 3; pointer-events: none; }
+#app { z-index: 4; overflow: hidden; pointer-events: none; }
+#app > * { position: absolute; left: 0; top: 0; display: block; }
+.lvl.app { z-index: 4; }
+#glass { position: absolute; left: 0; top: 0; transform-origin: 0 0; z-index: 5; display: block; pointer-events: none; }
+#dim { width: 1920px; height: 1095px; z-index: 5; display: none; pointer-events: none; background: #000; }
+#glow { width: 1000px; height: 1000px; z-index: 6; display: none; pointer-events: none; mix-blend-mode: screen; }
+#hit { z-index: 10; }
+#dline, #keys, #wait { z-index: 11; }

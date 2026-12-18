@@ -1,9 +1,10 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HertaBridgeProvider } from "../../context/HertaBridgeContext.js";
 import { renderWithLocale } from "../../i18n/test-util.js";
 import { createMockHertaBridge } from "../../ipc/mock-bridge.js";
 import { setVoiceMuted } from "../../voice/voice-prefs.js";
+import { ROOM_ICON_PATHS, RoomIcon } from "../TopBar/icons.js";
 import { SettingsModal } from "./SettingsModal.js";
 
 /** Wrap in a mock bridge provider: the modal opens on the Language pane,
@@ -18,6 +19,22 @@ function wrap(ui: JSX.Element): JSX.Element {
 
 describe("SettingsModal", () => {
   afterEach(() => setVoiceMuted(false));
+
+  it("the 离屏 entry draws the top bar's own icon, arrow and all (owner 2026-12-19)", () => {
+    // Settings drew a monitor without its arrow while the top bar's button
+    // had one: both now draw one list of paths.
+    const ds = (root: ParentNode): string[] =>
+      [...root.querySelectorAll("path")].map((p) => p.getAttribute("d") ?? "");
+    const topBar = ds(render(<RoomIcon />).container);
+    expect(topBar).toEqual([...ROOM_ICON_PATHS]);
+    const { container } = renderWithLocale(
+      wrap(<SettingsModal open={true} onClose={() => {}} />),
+    );
+    const same = [
+      ...container.querySelectorAll<HTMLButtonElement>(".settings-nav-item"),
+    ].filter((item) => ds(item).join("|") === topBar.join("|"));
+    expect(same).toHaveLength(1);
+  });
 
   it("every pane is one plain pane: no per-pane layout class (ADR 0089 slice 6, 2026-12-04)", () => {
     // The rows panes used to scroll their option rows in a box of their own

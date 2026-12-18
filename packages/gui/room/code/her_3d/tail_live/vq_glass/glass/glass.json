@@ -1,0 +1,124 @@
+{
+ "what": "unit VQ's stored glass pictures: unit VP's eight (vp_glass/glass/, 596 x 340) decoded to linear, shrunk by area to 149 x 85 (an exact 4 x 4 mean) and coded again as VP codes them; row 0 = the screen's top edge, column 0 its left edge, TL TR BR BL = VL's MONITOR_QUAD; linear, in the frame's units (multiply by the room's weights15 for the source, add, then the view table)",
+ "form": "png8_sqrt",
+ "size": [
+  149,
+  85
+ ],
+ "channels": "R, G, B",
+ "sources": [
+  "sun",
+  "sky",
+  "lamp",
+  "ceiling"
+ ],
+ "roughness": {
+  "r25": 0.25,
+  "r50": 0.5
+ },
+ "from": {
+  "index": "vp_glass/glass/glass.json",
+  "size": [
+   596,
+   340
+  ]
+ },
+ "files": {
+  "r25/sun": {
+   "file": "r25_sun.png",
+   "bytes": 6608,
+   "sha256": "59c759122c4f93c3836d4dc7ea2faada79e4bd9d82e05d26a9ab645b20bc14f7",
+   "scale": 0.013129376543711574,
+   "decode": "v = scale * (q / 255)^2 per channel, q the PNG's 8-bit R, G, B",
+   "from": {
+    "file": "vp_glass/glass/r25_sun.png",
+    "sha256": "ead93195c0b9816e049fa9a4f2b07a9646da4ea0ffe38591a656ffbb56be588b",
+    "scale": 0.01973406784236431
+   }
+  },
+  "r25/sky": {
+   "file": "r25_sky.png",
+   "bytes": 6595,
+   "sha256": "c3240e45861a085f9815b711882ac41d1424aafaa1470a2997999d307e27bc9f",
+   "scale": 0.006942396251119885,
+   "decode": "v = scale * (q / 255)^2 per channel, q the PNG's 8-bit R, G, B",
+   "from": {
+    "file": "vp_glass/glass/r25_sky.png",
+    "sha256": "f0c90d4e85efd58f4b0ab577fa5250124527333577be8ea1fa499d900609be0b",
+    "scale": 0.011681800708174706
+   }
+  },
+  "r25/lamp": {
+   "file": "r25_lamp.png",
+   "bytes": 8088,
+   "sha256": "beebc7ec0bb63a4082a63ecb179e14765fbcc125046ede6ffd53a017967902bf",
+   "scale": 0.001923843024839045,
+   "decode": "v = scale * (q / 255)^2 per channel, q the PNG's 8-bit R, G, B",
+   "from": {
+    "file": "vp_glass/glass/r25_lamp.png",
+    "sha256": "3f8359ba906266004be415ef296a5dbe46a42e19f5893f8693599b64fa25feca",
+    "scale": 0.00223651435226202
+   }
+  },
+  "r25/ceiling": {
+   "file": "r25_ceiling.png",
+   "bytes": 6599,
+   "sha256": "ee732331e66b4626f7e55bef049b30b8fe4283d1fcb726373f850c4cdb5f3903",
+   "scale": 0.0027397299863638693,
+   "decode": "v = scale * (q / 255)^2 per channel, q the PNG's 8-bit R, G, B",
+   "from": {
+    "file": "vp_glass/glass/r25_ceiling.png",
+    "sha256": "240c58750bc571cf8b6b1fe4384ac52254c9a49b084da692abd2f1ed7725cd2b",
+    "scale": 0.002907928079366684
+   }
+  },
+  "r50/sun": {
+   "file": "r50_sun.png",
+   "bytes": 6560,
+   "sha256": "adeb6b17f482d2dbffe74425777025892381d5046d17a797a697172185e6aa8b",
+   "scale": 0.015378108336026281,
+   "decode": "v = scale * (q / 255)^2 per channel, q the PNG's 8-bit R, G, B",
+   "from": {
+    "file": "vp_glass/glass/r50_sun.png",
+    "sha256": "a302d143bf93271641735edf17f97558a4f0d77d94e919745b9007e8b07f7395",
+    "scale": 0.02224138379096985
+   }
+  },
+  "r50/sky": {
+   "file": "r50_sky.png",
+   "bytes": 6597,
+   "sha256": "d9c5ed45114da7dfc5dd0517135d3bdfc0bae2486a646f516d705d4838b988f1",
+   "scale": 0.01567082538805481,
+   "decode": "v = scale * (q / 255)^2 per channel, q the PNG's 8-bit R, G, B",
+   "from": {
+    "file": "vp_glass/glass/r50_sky.png",
+    "sha256": "1cc8d9b531f3c208aa1fc8ebb767739a81495605ed30c94d9ca83d067a05d06a",
+    "scale": 0.0172654390335083
+   }
+  },
+  "r50/lamp": {
+   "file": "r50_lamp.png",
+   "bytes": 7919,
+   "sha256": "8e1c04ea5e9fb674e0fb920f6a0f86737c23e5cd8e073e4aed6068ecdd66eab7",
+   "scale": 0.002148858907346124,
+   "decode": "v = scale * (q / 255)^2 per channel, q the PNG's 8-bit R, G, B",
+   "from": {
+    "file": "vp_glass/glass/r50_lamp.png",
+    "sha256": "7367ca4c07a8575e9dd8cecb901b1aafeddad9b0a57930bc1e140d80cf843d32",
+    "scale": 0.0024422078859061003
+   }
+  },
+  "r50/ceiling": {
+   "file": "r50_ceiling.png",
+   "bytes": 6560,
+   "sha256": "e381f8b55cdf8ef08d8be23235ee4c87c9c90e835a3f8ee5287fabc84bd1cead",
+   "scale": 0.002364254094064912,
+   "decode": "v = scale * (q / 255)^2 per channel, q the PNG's 8-bit R, G, B",
+   "from": {
+    "file": "vp_glass/glass/r50_ceiling.png",
+    "sha256": "9a938e5b204d608317415a55d8d9f03d99b6c5084ae31172bb2abe059e22bae5",
+    "scale": 0.0026672326494008303
+   }
+  }
+ }
+}

@@ -1,0 +1,21 @@
+<!doctype html>
+<!-- The room's page inside the app (ADR 0090). It is the engine's own host
+     page (vc_window/host/room.html) with one script in front of it: the
+     door, which gives the engine's host script the three doors it took from
+     a preload in the study. No loading text: the room appears under the
+     app's own picture. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Herta: the room</title>
+    <link rel="stylesheet" href="/live/vc_window/host/room.css" />
+  </head>
+  <body>
+    <div id="status"></div>
+    <div id="hit"></div>
+    <div id="dline"></div>
+    <div id="keys"></div>
+    <script type="module" src="/app/door.mjs"></script>
+    <script type="module" src="/live/vc_window/host/room_host.mjs"></script>
+  </body>
+</html>

@@ -96,6 +96,10 @@ export interface GlobalSettings {
    *  so a malformed section falls back field by field and never resets the
    *  rest of this file. */
   readonly flow?: unknown;
+  /** The room, 离屏 (ADR 0090 §11): on or off, its highest form, standby,
+   *  and whether the way back is known. Per user. Read only through
+   *  `normalizeRoomSettings`, as Flow's is. */
+  readonly room?: unknown;
 }
 
 /** Whether an attached PDF's pictures are transcribed: the ONE resolver the

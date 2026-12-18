@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useHertaBridge } from "../context/HertaBridgeContext.js";
 import { useT } from "../i18n/LocaleProvider.js";
+import { useRoomCaption } from "./Room/room-store.js";
 
 const MinimizeIcon = (): JSX.Element => (
   <svg width="11" height="11" viewBox="0 0 11 11" aria-hidden="true">
@@ -95,6 +96,37 @@ export function WindowControls(): JSX.Element | null {
   const t = useT();
   const { bridge } = useHertaBridge();
   const [maximized, setMaximized] = useState(false);
+  // Over the room (ADR 0090 §6) the buttons hide, out of sight and out of
+  // hit-testing, as a video player's do: they show while the room's door
+  // says the pointer is near the top edge, while the pointer is over them,
+  // and while the keyboard's focus is inside them.
+  const room = useRoomCaption();
+  const [hover, setHover] = useState(false);
+  const [focusIn, setFocusIn] = useState(false);
+  const hidden = room.covered && !room.shown && !hover && !focusIn;
+  const boxRef = useRef<HTMLDivElement>(null);
+  // The pointer over the buttons and the focus inside them, read from the
+  // box itself: the buttons stay the only controls.
+  useEffect(() => {
+    const box = boxRef.current;
+    if (box === null) return;
+    const enter = (): void => setHover(true);
+    const leave = (): void => setHover(false);
+    const focusIn = (): void => setFocusIn(true);
+    const focusOut = (e: FocusEvent): void => {
+      if (!box.contains(e.relatedTarget as Node | null)) setFocusIn(false);
+    };
+    box.addEventListener("pointerenter", enter);
+    box.addEventListener("pointerleave", leave);
+    box.addEventListener("focusin", focusIn);
+    box.addEventListener("focusout", focusOut);
+    return () => {
+      box.removeEventListener("pointerenter", enter);
+      box.removeEventListener("pointerleave", leave);
+      box.removeEventListener("focusin", focusIn);
+      box.removeEventListener("focusout", focusOut);
+    };
+  });
 
   useEffect(() => {
     let alive = true;
@@ -116,7 +148,11 @@ export function WindowControls(): JSX.Element | null {
   if (bridge.platform === "darwin") return null;
 
   return (
-    <div className="window-controls">
+    <div
+      ref={boxRef}
+      className={`window-controls${hidden ? " is-hidden" : ""}`}
+      data-testid="window-controls"
+    >
       <button
         type="button"
         className="window-controls__btn"

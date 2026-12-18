@@ -67,6 +67,7 @@ Not listed here, because they travel separately:
 | espeak-ng (linked into the neural-voice runtime) | sherpa-onnx fork, commit ed530aa1 | GPL-3.0-or-later | resources/tts-runtime/ (statically linked into sherpa-onnx-c-api; source at the URL above, built by sherpa-onnx 1.13.6's CMake tree) |
 | fast-sha256 | 1.3.0 | Unlicense | main process |
 | fastdom | 1.0.12 | MIT | renderer |
+| fdlibm (sin, cos and tanh, ported for the room) | 5.3 | SunPro | room/code/ (the room's page; a port in JavaScript) |
 | fflate | 0.8.3 | MIT | main process, renderer |
 | fs-extra | 10.1.0 | MIT | main process |
 | graceful-fs | 4.2.11 | ISC | main process |
@@ -2992,6 +2993,21 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+```
+
+### fdlibm (sin, cos and tanh, ported for the room) 5.3 — SunPro
+
+- Author: Sun Microsystems, Inc.
+- Source: https://www.netlib.org/fdlibm/
+- Shipped as: room/code/ (the room's page; a port in JavaScript)
+
+```text
+Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
+
+Developed at SunPro, a Sun Microsystems, Inc. business.
+Permission to use, copy, modify, and distribute this
+software is freely granted, provided that this notice
+is preserved.
 ```
 
 ### fflate 0.8.3 — MIT

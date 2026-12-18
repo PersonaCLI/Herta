@@ -7,6 +7,9 @@ out/
 # staged neural-voice native runtime (scripts/stage-tts.mjs build artifact,
 # ~23 MB/arch; produced by every dist script, never committed)
 /packages/gui/tts-runtime/
+# the room's data, staged for the Windows installer by
+# packages/gui/scripts/stage-room-data.mjs (about 800 MB; never committed)
+/packages/gui/room-data/
 .herta/
 .claude/
 coverage/

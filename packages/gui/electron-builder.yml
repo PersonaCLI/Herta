@@ -27,6 +27,12 @@ files:
   # third-party notices generator — build metadata, not app payload.
   - "!out/bundle-manifest.json"
   - resources/**
+  # The room's code and its list (ADR 0090 §4): inside the archive, read
+  # by the room's scheme alone. Its data is never here; it goes beside the
+  # archive by extraResources (`win:` below).
+  - room/manifest.json
+  - room/code/**
+  - room/door/**
   - "!node_modules/**"
 # The window icon is read from disk at runtime via the `?asset` import
 # (out/main resolves ../../resources/herta-icon.png); keep it as a real file
@@ -156,6 +162,20 @@ publish:
 win:
   target:
     - nsis
+  # The room's data (ADR 0090 §4, build step 7): 319 files, about 800 MB,
+  # beside the archive at <install>/resources/room-data, where
+  # src/main/room/room-install.ts looks for it. Never inside the archive and
+  # never through asarUnpack: the integrity fuse would list every file in
+  # the archive's header, and an update would download them all again.
+  # `scripts/stage-room-data.mjs` fills packages/gui/room-data and the
+  # Windows dist scripts run its --check first, so a missing or changed file
+  # fails the build instead of shipping a room that cannot open. Windows
+  # only: the room is not offered on macOS or Linux yet (room-form.ts), and
+  # an installer carries no data it cannot show. These add to the list at
+  # the top level; they do not replace it.
+  extraResources:
+    - from: room-data
+      to: room-data
   # A real multi-resolution .ico (16–256px), committed alongside the .png
   # source. electron-builder uses it directly and SKIPS the WASM png→ico
   # converter, which OOM'd (`WebAssembly.Memory(): could not allocate memory`)

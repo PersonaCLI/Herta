@@ -96,6 +96,20 @@ export const CMD = {
   flowOpenSource: "flow:openSource",
   flowSettings: "flow:settings",
   flowSetSettings: "flow:setSettings",
+  // The room (ADR 0090 §5): its form, the way in, and what the framed page
+  // reports, as the interface passes it on.
+  roomAdapter: "room:adapter",
+  roomDecision: "room:decision",
+  roomEnter: "room:enter",
+  roomDoorHello: "room:doorHello",
+  roomReport: "room:report",
+  roomAskLeave: "room:askLeave",
+  roomLeft: "room:left",
+  roomDead: "room:dead",
+  roomFacts: "room:facts",
+  roomPress: "room:press",
+  roomSettings: "room:settings",
+  roomSetSettings: "room:setSettings",
 } as const;
 
 export const EVT = {
@@ -129,4 +143,7 @@ export const EVT = {
   voiceModel: "voice:model",
   voiceMinimax: "voice:minimax",
   voiceMinimaxSpeech: "voice:minimax-speech",
+  room: "room:event",
+  /** Carries a port, not a payload: the preload's own handler takes it. */
+  roomPort: "room:port",
 } as const;

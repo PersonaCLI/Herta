@@ -30,5 +30,6 @@
 @import "./surfaces/settings.css" layer(surfaces);
 @import "./surfaces/dialogs.css" layer(surfaces);
 @import "./surfaces/flow.css" layer(surfaces);
+@import "./surfaces/room.css" layer(surfaces);
 @import "./surfaces/opening.css" layer(surfaces);
 @import "./third-party.css";

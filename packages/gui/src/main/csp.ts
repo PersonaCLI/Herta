@@ -56,6 +56,11 @@ export interface CspOptions {
   readonly indexHtmlPath: string;
   /** The dev server origin, when running unpackaged. */
   readonly devOrigin?: string;
+  /**
+   * The room's origin (ADR 0090): the one thing the interface may frame.
+   * Left out, the interface frames nothing.
+   */
+  readonly roomOrigin?: string;
 }
 
 /**
@@ -111,9 +116,12 @@ export function buildCsp(opts: CspOptions): string {
     "media-src 'self' herta-voice: data: blob:",
     "font-src 'self' data:",
     `connect-src ${connectSrc.filter(Boolean).join(" ")}`,
-    // No plugins, no framing, no framing OF us, and no <base> rewrite.
+    // No plugins, no framing OF us, and no <base> rewrite. The one frame is
+    // the room (ADR 0090, amendment 2026-12-14): its origin alone, a scheme
+    // that answers its own code and nothing else. `child-src` stays closed;
+    // it is read only where `frame-src` or `worker-src` is missing.
     "object-src 'none'",
-    "frame-src 'none'",
+    `frame-src ${opts.roomOrigin ?? "'none'"}`,
     "child-src 'none'",
     // The file viewer's PDF renderer runs pdf.js's worker (ADR 0054 §5) —
     // a module worker from the app's own bundle. 'self' is the bundle;

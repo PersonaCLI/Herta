@@ -902,7 +902,8 @@
     -webkit-text-fill-color: var(--ink-inverse);
   }
 }
-.app.is-window-hidden .reconnect-morph-clone.is-waiting {
+.app.is-window-hidden .reconnect-morph-clone.is-waiting,
+.app.is-room-covered .reconnect-morph-clone.is-waiting {
   animation-play-state: paused;
 }
 /* ── Staged images (ADR 0048 §4) ─────────────────────────────────────────

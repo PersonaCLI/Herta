@@ -1,0 +1,6720 @@
+{
+ "what": "The room's files (ADR 0090): the code in room/code, the data beside the app's archive, and the files rebuilt at load. Written by scripts/room-code.mjs; never edited by hand.",
+ "from": {
+  "manifestSha256": "c3cc3228b7b0cccb4da0c25c9435f974cc0589b20da6efe728f82d22a8aef61a",
+  "provenanceUnit": "VT"
+ },
+ "layout": "as <engine>: her_3d/tail_live/..., her_3d/..., stage2/..., combined1/...",
+ "hostParams": {
+  "restpack": "rtx",
+  "warmlist": "rtx"
+ },
+ "lean": "the files under 'built' are not stored: the host builds each from its parts when the engine asks for it (her_3d/tail_live/vf_pack/vf_lean.mjs, lean/index.json, lean/<family>/recipes.mjs)",
+ "files": [
+  {
+   "path": "combined1/run/core.mjs",
+   "bytes": 10241,
+   "sha256": "5ff0024d4159680909c652d1dbe24163b7ea796bb4a7b13db6670abd48331765",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/ea_draw/strands_ea.mjs",
+   "bytes": 26889,
+   "sha256": "f3561446d3667a882dc1d4633f3640f108812d1cd03094efad19ee954a40c8c9",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/eb_motion/chain/measure_gpu.mjs",
+   "bytes": 8662,
+   "sha256": "2c9092ff65019269a1ce6e3c0cc5876f32cf9b2172695702dd1814869096281a",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/eb_motion/chain/rule_gpu.mjs",
+   "bytes": 25153,
+   "sha256": "2042e8e338c59c38fdc664279918300aa3a9ea5140b71ca7ad997aea4355b689",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/eb_motion/chain/skin_gpu.mjs",
+   "bytes": 8159,
+   "sha256": "c43fbfd96f86ec762093fff608acfb420ed48abf02dfb8524f24511014fd3c85",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/eb_motion/tools/eb_live.mjs",
+   "bytes": 20303,
+   "sha256": "5ff1d74877ddf438783cce506c6d4ff00ec8881ee52f2a02f5bbf632fec8700e",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/eb_motion/tools/eb_test.mjs",
+   "bytes": 11516,
+   "sha256": "620d9ce3a3621a16edb3652fdd8a15a5464f6f2462c9386ff12e5455089ac8a0",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/fc_ramp/chain/detmath.mjs",
+   "bytes": 4885,
+   "sha256": "4b20e08588c8a73eb7a429e6942b84ac9c1f316e6f82931dd68d8c533261ccde",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/fc_ramp/chain/hair_fb.mjs",
+   "bytes": 128875,
+   "sha256": "dc98a4885c1fd568294230d54e0cbb5b52ea99cf3abbf8750fd56ac023053ac9",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/fc_ramp/chain/sim_core_fb.mjs",
+   "bytes": 11217,
+   "sha256": "2ef931e9085801e7a8af3a4473c397732ecd3ac177db3927b1e929f61798b236",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/fc_ramp/hold_fc.mjs",
+   "bytes": 8088,
+   "sha256": "bc245b21f693d4baa0d284ea1c6f658feb57d5d399bdbcc786dbd4b16c16bdae",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/gpu/camera.mjs",
+   "bytes": 4104,
+   "sha256": "cab4374a6243e6aa569d521fdf41de58085f134ecda1889fa6be2d9a4f124053",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/gpu/frame_pass.mjs",
+   "bytes": 7710,
+   "sha256": "625c1a1bbe821bc221a69acf6cf7beb1fad37b42c47fdcc9a67d98900ed019bf",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/gpu2/present.mjs",
+   "bytes": 5769,
+   "sha256": "61a0dcf8198c85be04ef25cb43c0567823f33a2b6d0285eedba00a259e62be50",
+   "tiers": [
+    "rest",
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/ha_mid/measure_ha.mjs",
+   "bytes": 11802,
+   "sha256": "382af9da6673618f1385a0b647d541435d211696e3c13a73077fe80119ccf632",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/ha_mid/rule_ha.mjs",
+   "bytes": 44880,
+   "sha256": "958d8a088f9d2d25171e1e47eee7b0572a3b23d8f59d0f8af26e7848e2df0980",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/hair_layers/apply.mjs",
+   "bytes": 2757,
+   "sha256": "67642561a5043ee0bde421d012638021b5990e1ac379ce1608749329626c5f3e",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/hair_layers/layers.mjs",
+   "bytes": 2675,
+   "sha256": "f1e45536a63b6f8a6b7ea61cbdad4673d3f140a2b63fc31b60116156fffa390c",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/lc_hair/light_perf.mjs",
+   "bytes": 36251,
+   "sha256": "d46322c5243bb5cef81f46d4b0aa97937f1db7e1bf05fa48dd9236476c45be06",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/pa_finger/pa_cam.mjs",
+   "bytes": 6169,
+   "sha256": "dfdae51d13b0d5f8fea14d3a6461f9ac7dbc87b01b7bf4d019a6967f355058c1",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/pa_finger/pa_core.mjs",
+   "bytes": 4973,
+   "sha256": "f99105c840706c91571febafb9569dd906d4e53dd125ebe756cd36f5532256f1",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/pa_finger/pa_set.mjs",
+   "bytes": 1479,
+   "sha256": "a38baf5ab5f4fbb76f6273caee33b33387dcfa5ca4a8b30daacff1d0f9da72b3",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/pb_touch/pb_leg_gpu.mjs",
+   "bytes": 41226,
+   "sha256": "3f6e21093394d37911f49c5662782d2c85f20d0c3a506e3f8a392e00fa8363ae",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/re_cloth/tools/re_modes.mjs",
+   "bytes": 24102,
+   "sha256": "23bc4b1459d5e417a63a25d6ef61175245cc97b1e0c18d9aac7ce2e753ead0aa",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/re_cloth/tools/re_part.mjs",
+   "bytes": 27633,
+   "sha256": "112ef6ac6f5f300ad512089e59ef942ef0f3e6a001c01674892fc574971fc9e9",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/spec/pose.mjs",
+   "bytes": 3323,
+   "sha256": "4d216340f5efcd2aafd8a08705a1ae7e8b0937487e32dd5d5ddde8e59e443d9a",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/sb_motion/sb_bodies.mjs",
+   "bytes": 4007,
+   "sha256": "8ee4bd4881f5bc049501a8c1215e1f1cec8d5868a66ed1070f94b29df14ecd32",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/sb_motion/sb_chain.mjs",
+   "bytes": 29535,
+   "sha256": "ca7b8d10ab28621f409540e9e31afb7e906160b8982f7a2ea37409ad787e81d2",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/sb_motion/sb_gimbal.mjs",
+   "bytes": 10277,
+   "sha256": "bebbfb27fec1c8e9046f79da1e443a56ec4c28cf290e9cca8ac12fb48d735b43",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/sb_motion/sb_hold.mjs",
+   "bytes": 2226,
+   "sha256": "35ef579f0fe2230f427383cdde0dc51bf91223ae905facd8d32820e65d067e3c",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/sb_motion/sb_math.mjs",
+   "bytes": 5207,
+   "sha256": "133447072d7993e535cba2284528aa96b9703b82eb64c9eb52bed6a0ee3d2edb",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/sb_motion/sb_pick.mjs",
+   "bytes": 6167,
+   "sha256": "f759d3be706764cba761524a280b20842e662a4ed87cc2c46b98814c2708eeba",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/sb_motion/sb_props.mjs",
+   "bytes": 13383,
+   "sha256": "c9f6eea9c6d026a3ed06020d9282d8058539896dcbf66870e4aee9fbb09682ff",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/sb_motion/sb_rotors.mjs",
+   "bytes": 3772,
+   "sha256": "75657460420dceaf5121fd23c6ccffd3d279e67c93024149555f4cb88364497a",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/sb_motion/sb_sleep.mjs",
+   "bytes": 1208,
+   "sha256": "876de597245af3966c17e02acd3d00d404429365a70e6703fba7e5961e457375",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/sc_props/sc_libm.mjs",
+   "bytes": 9248,
+   "sha256": "98b3c16a7e17082ce16324f665db2d9b19843492d2988e656b58a76f8da60dd6",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/sc_props/sc_step.mjs",
+   "bytes": 7562,
+   "sha256": "93947137def6ff7f3748130e3a0275d7ec2f7f6bf8415ad3a8d4a708aeb2eed2",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/sd_look/sd_crystal.mjs",
+   "bytes": 5050,
+   "sha256": "3887ae616c063eb2b547e7dfe129ef878eb9881ff0e6e4a7829bfcff0552fca3",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/sd_look/sd_props_gpu.mjs",
+   "bytes": 62075,
+   "sha256": "75fd7277b6ed0c9ae5917220c044839242b09d99bec8cf12b61a5cdfbabd70e5",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/tb_tie/rule_perf.mjs",
+   "bytes": 94484,
+   "sha256": "eb117ca26b678277226824c3d752ed40692b4825dddb7de61c573dadeba0e5c3",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/tb_tie/tools/tb_part.mjs",
+   "bytes": 31416,
+   "sha256": "db3821c7c65091662a82f8f8df63190b5d0f5a55f93386b319665c78b22a165b",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/ua_finger/ua_pointer.mjs",
+   "bytes": 40790,
+   "sha256": "7ccf5293916605502b3ea8e9d72679ad4b02d074b69726f584f822842cc285a0",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/ub_touch/ub_still2.mjs",
+   "bytes": 3495,
+   "sha256": "d73308473c5823e1ab9248d94387e820e8d957133949551275c2ab5f638b623c",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/va_feed/va_day.mjs",
+   "bytes": 6991,
+   "sha256": "f20b22477140ea09edf28e83826c7aee302c1f4e95188878f37cdc3f4c0a85b9",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/va_feed/va_feed.mjs",
+   "bytes": 14897,
+   "sha256": "46084a4543508b023a37e608a29177240e3967f79b6164e39f74cd6b17c3a2e1",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/va_feed/va_map.mjs",
+   "bytes": 2303,
+   "sha256": "97a0d74e1a9b19a7c499bb19e7a88722c6b739b87e98f3e7a2c2ba9007bba6c7",
+   "tiers": [
+    "rest",
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/va_feed/va_pick.mjs",
+   "bytes": 2850,
+   "sha256": "71d4da21eded92a2e073e62f77c41c07817acce3b669e5320fc8351bd330fa65",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/vb_live/vb_worker.mjs",
+   "bytes": 20933,
+   "sha256": "eb4983ba6777b90b2492eacdbf4bf690e81134d7699fddd4418d0ba1f031085f",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/vc_window/host/vc_shell.mjs",
+   "bytes": 6157,
+   "sha256": "173016bebf3e769cf9d98fd98b0df80f49e9b28fd3ccbd457c7999c7d790bf91",
+   "tiers": [
+    "rest",
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/vc_window/vc_step.mjs",
+   "bytes": 9610,
+   "sha256": "a96f1c14d1dbf42cf14e4cf4ccc2a5a183a23e25ad4ca6d12736e4fc68970f8e",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/vd_stage/vd_cloth_async.mjs",
+   "bytes": 64395,
+   "sha256": "cf5f5d7e864de000c78f3324ca90a07f8a8450db69349acc72f53423175892ab",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/vd_stage/vd_gpucount.mjs",
+   "bytes": 3675,
+   "sha256": "13a2dfe2d83dcf47ac5eed714fbcdbde4fa7b5d49160e086c235817943e5081e",
+   "tiers": [
+    "rest",
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/vd_stage/vd_hair.mjs",
+   "bytes": 291674,
+   "sha256": "7edcf4230495ebd074831e1a291bbececb9cc04a7e6a06a0d1a92ad285bf1ad8",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/vd_stage/vd_page.mjs",
+   "bytes": 35349,
+   "sha256": "ed99b232ea2cb7b3f0c90fb21fc1053a6f8d3973fdac62b6cbd042799bf40d36",
+   "tiers": [
+    "rest",
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/vd_stage/vd_rest.mjs",
+   "bytes": 34270,
+   "sha256": "1e347328701d4bdc06f3bb6ffc69a4acb028a0a6ad32ff1bf6bae7609cf19edb",
+   "tiers": [
+    "rest",
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/vd_stage/vd_rule_async.mjs",
+   "bytes": 95576,
+   "sha256": "dc7ca57f3558b47ca7fcaa6ad9b7e742362324ffee8b66ca4cc99ebc48b56d06",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/vd_stage/vd_warm.mjs",
+   "bytes": 10643,
+   "sha256": "9591402d64f65e69df5d41f3700c05353db4e8f009260423ecff54fa2a3b6988",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/vd_stage/warm/rtx/warm.json",
+   "bytes": 382292,
+   "sha256": "be9ad8386be8b812bb14a90c560a2f58805633f17fe1fc0ae01b60e97dc0b6c8",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/ve_flat/index.html",
+   "bytes": 684,
+   "sha256": "cc29ef54256e222d409a92c01ae57d7254ffe9359a8115b282ea9cf2eb4e2c7f",
+   "tiers": [
+    "flat"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/ve_flat/ve_core.mjs",
+   "bytes": 35958,
+   "sha256": "fab7e1479903bc855a43a20795c1c2729ec4a0f977ad2d945f04d4aa0ccf74db",
+   "tiers": [
+    "flat"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/ve_flat/ve_page.mjs",
+   "bytes": 7026,
+   "sha256": "a8ebb319bfc11d70fdc58a5594d11ff2867891ec32708d9f182f6d250093af59",
+   "tiers": [
+    "flat"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/ve_flat/ve_worker.mjs",
+   "bytes": 2625,
+   "sha256": "aae7a5160ded1d9e7c06d91326c4fa4dcb4b26499e2db9a004f8485f5b5d4c81",
+   "tiers": [
+    "flat"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/vf_roots.mjs",
+   "bytes": 458,
+   "sha256": "b4d24c3f33ab3f54f506dcb6e7e08f7b863fba23c931dbb9d54b0a294b231af4",
+   "tiers": [
+    "rest",
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/wa_weights/cloth_perf.mjs",
+   "bytes": 63081,
+   "sha256": "31dc75c0ddf4a4431c26986b8c4323eca263a48abc910b926700cb9e101c7119",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/wa_weights/hold_wa.mjs",
+   "bytes": 6431,
+   "sha256": "7812c9dad6e9e345e640e49d7792e6ae28e6624126c53471b2c027659344ffc3",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/wa_weights/part_wa.mjs",
+   "bytes": 24114,
+   "sha256": "3aff162813f66795065402df2cf25a8eb4fca983cfec2e623aba2230186bf003",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/wa_weights/rib_wa.mjs",
+   "bytes": 49972,
+   "sha256": "51b630d820e9e612b534dadbd64288db2fe910897b6f99254cdac8cd157f006f",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/wa_weights/still_wa.mjs",
+   "bytes": 12149,
+   "sha256": "2a28c762565eb7c4bfe9a1bcc910dc4c00dc3f15098e60006224316b5d855a2a",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/wa_weights/strands_ordered.mjs",
+   "bytes": 75380,
+   "sha256": "af78376c0799ff5f413d836ae519a696331224fb8f88ac4b104951814b614a50",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/wa_weights/wa_tod.mjs",
+   "bytes": 2639,
+   "sha256": "b78c88e7dbe7614aaa9c6c06eceed8178ba80ead3b888b83ee6933ba978de541",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/wc_day/wc_clock_gpu.mjs",
+   "bytes": 17029,
+   "sha256": "5c511548ae368879ea80fc60dcad10f269bea6646086addc2a0057f43db68171",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/wc_day/wc_tod.mjs",
+   "bytes": 5085,
+   "sha256": "10ef7b4e0abcbd93347b26225bf5b65c54dc3cd7a701eadd94ac9d52edebb181",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/zd_knit/zd_pointer.mjs",
+   "bytes": 8856,
+   "sha256": "321f00d7c0162acfe77a84b8d8c4018f680c221a56145008528f7e956a615570",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/zf_pose/zf_posedata.mjs",
+   "bytes": 1201,
+   "sha256": "53388e0e210c366d9c869505613828077c03647e468e38b8bac1ee1c865790f1",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/zg_draw/zg_chamfer.mjs",
+   "bytes": 5887,
+   "sha256": "e36ca6cbbff21294aa1157352b5ad70add1887a246b7c843d8d8ac4a4f94d87a",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/zg_draw/zg_draw_wgsl.mjs",
+   "bytes": 14244,
+   "sha256": "4bde1cc43e12fa6f184cbfd67a76bd5677e972474ff75db9ae6e9ca14cd69f00",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/zh_pull/arrays_perf.mjs",
+   "bytes": 27600,
+   "sha256": "272f8359e35ca17e29b2e97c66134e2705c730550f28c7f1f16c03aae628da84",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/zh_pull/worker_perf.mjs",
+   "bytes": 10608,
+   "sha256": "82f1ccdff015efeb62fd93f3fa726eac5a2d517edb73ca1d1ac7b8e4ea9bfedf",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/zh_pull/zh_draw_gpu.mjs",
+   "bytes": 17834,
+   "sha256": "14dab7e3207fb854da5af4594068b7cbbf58e2e1dab42bcbd6f58e938c087019",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/zh_pull/zh_knit.mjs",
+   "bytes": 59105,
+   "sha256": "a5ea3cd0cbbcb637b1f229ccd66a86e8df758ca83d3ce255a75d67b4a500f7ac",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/zh_pull/zh_perf.mjs",
+   "bytes": 73726,
+   "sha256": "d4ccbaee7eb665e8676f712c88fa684f593f1228bf507f56168d5aa5d421855d",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/zh_pull/zh_pull.mjs",
+   "bytes": 7952,
+   "sha256": "205f1790635b1ad93b7ff2bb048d40c750c4b820c92db3107c2e7bb72cd8c805",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "stage2/engine/fast2/pace/instrument_pace2.mjs",
+   "bytes": 19845,
+   "sha256": "7bb4635e97747d7f28b2f1e93482e0790c636fed177bba33ae0a5002ca89da8d",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "stage2/engine/gpu/lib/backend.mjs",
+   "bytes": 3069,
+   "sha256": "f4d43d45977d2928f3bfc3af218c512afefa1f4e4a4390d9f667a2d68c90a668",
+   "tiers": [
+    "rest",
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "stage2/engine/gpu/lib/f16.mjs",
+   "bytes": 2502,
+   "sha256": "3b560278e95bb9edc05c9222e04cade95a776d6485c85e69e4aea73469f7c26e",
+   "tiers": [
+    "rest",
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "stage2/engine/gpu/lib/formats.mjs",
+   "bytes": 2958,
+   "sha256": "f33414dad60b452b2085aef0fc17ec98ddd35351395693a94aa6ff2dc114360c",
+   "tiers": [
+    "rest",
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "stage2/engine/gpu/lib/npy.mjs",
+   "bytes": 4541,
+   "sha256": "5930225bb97353091f5652465a1ccadf07da273ea4d4237558f72addf54b9e7c",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "stage2/engine/gpu/lib/uniforms.mjs",
+   "bytes": 3758,
+   "sha256": "30ac1f79507d069b25842101143f55134d29871cae6f646785acf0f04230290f",
+   "tiers": [
+    "rest",
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "stage2/engine/gpu/lib/webgl2.mjs",
+   "bytes": 17345,
+   "sha256": "c75dd418cf410fa2c83e1f22026faf04ca0cce03e7fdf16d297ff90baf91e7bb",
+   "tiers": [
+    "rest",
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "stage2/engine/gpu/lib/webgpu.mjs",
+   "bytes": 13451,
+   "sha256": "0b7e59c7694d6acd37be0e8c5553fce7e9b9e334e95794a33c2591e162d7eebb",
+   "tiers": [
+    "rest",
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "stage2/geom/lib/chain.mjs",
+   "bytes": 7518,
+   "sha256": "1305512a5c7d33d3c5334504931dfaf69d870b0997a12b9da3677355cebf4192",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "stage2/geom/lib/drawpose_fast.mjs",
+   "bytes": 7674,
+   "sha256": "dfa8491b7d9edf0c97c385e4292244d8c1e8139cebdc58191d6391109e8ed433",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "stage2/geom/rows.mjs",
+   "bytes": 41985,
+   "sha256": "46f676704c79dbf8383800354f3650d08fc03cf74f17341f2b03e663fd383043",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/vf_lean.mjs",
+   "bytes": 8873,
+   "sha256": "c02ce5fb18e11bfc98b2b2d30aa660f7c26b208bfcac238d29499fbe679aa0bb",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/index.json",
+   "bytes": 8973,
+   "sha256": "813519bb8e1808ad233f19c7b976ce2d313862de4a3967c4642b88193a606b3e",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/field/recipes.mjs",
+   "bytes": 8414,
+   "sha256": "7d1f94809ddd1795e8f6e443c85956be3d7c9cc106e437f26d5d74ef60236c68",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/hairmo/recipes.mjs",
+   "bytes": 16188,
+   "sha256": "d1c531a12e71c287ff895db634ecbfb5a97923f92e2895a4cb22502569a6d910",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/pack/recipes.mjs",
+   "bytes": 10314,
+   "sha256": "6b6ae630c6d7dbab85f3749e07341e3f654bdc5608be71887336f7d56b3c44a7",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/room/recipes.mjs",
+   "bytes": 72790,
+   "sha256": "94622252a7e280e9e9239ea785c4ba477ac96589d03d8f70f9978e5efac339f7",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/lists/recipes.mjs",
+   "bytes": 8478,
+   "sha256": "3a69e1fd515e40dc00cede1b9cfa9cc13665920445bc1a73eeafb804336859a4",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/planes/recipes.mjs",
+   "bytes": 6704,
+   "sha256": "b1571094a0d75a4f0a900521a85cb53271dd2d7dd230b3385ba8ee31876a9d93",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/leg/recipes.mjs",
+   "bytes": 6730,
+   "sha256": "3ca4e5c56dc34872f6916e880c7bd75d3bbf9e6c387cf6fd8e45ce767987e204",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/vi_reader/reader.mjs",
+   "bytes": 4934,
+   "sha256": "92dfd7f0c26fecb97e79d55a48de1505fec578064b36205bf4c3738917b41825",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/vd_stage/room.mjs",
+   "bytes": 52299,
+   "sha256": "fe0836b0c2c9b69f663da9b01b00c07f733cbe1d7626d2d36b77eaa15aeec15d",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/vd_stage/vj_swing.mjs",
+   "bytes": 5814,
+   "sha256": "5e6a55dba321d7efb79d80d0f681c2b63832557db028bed97556f37bc83c0b93",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/vd_stage/vj_flat.mjs",
+   "bytes": 3802,
+   "sha256": "3ab4a2e140d7accbf290526de1939f4f74e96ae4794b9e41927cc095e7a57e42",
+   "tiers": [
+    "flat"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/vc_window/host/room.html",
+   "bytes": 944,
+   "sha256": "53e3266ef331fc2ebdc20164034ddf792ed03e8128fcb65ce32a69e1ef83422e",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/vc_window/host/room_host.mjs",
+   "bytes": 43096,
+   "sha256": "eeed20c5351557323cc76515fb9a4e15f43d2eaa7aa3fba5db653102cd14c33e",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/vc_window/host/room.css",
+   "bytes": 2092,
+   "sha256": "1e822fd99f9d250fe8b568207db2966efdeac6a17b42fabf5f895703dda86dc6",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/vc_window/host/room_live.html",
+   "bytes": 637,
+   "sha256": "ed5f6b8c6e43f1805ee65c88bf9093d6c5b2670d677e9327c5a824d5c3f3e952",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/vc_window/host/room_live.mjs",
+   "bytes": 5393,
+   "sha256": "42d7130869ca442ce78145708ff8e8b88b877c47109bb91b4a9c189918974d54",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/vk_ready/limits.json",
+   "bytes": 6573,
+   "sha256": "9f068ec4a7960be14d03b9b65456995c0cd001bcc82d18947c80ab8569efc003",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/vk_ready/vk_gpu.mjs",
+   "bytes": 25214,
+   "sha256": "11f7003f35c07f2ce92c29dea424c2a22b28de2a03a0f6b8a319650a7e925ecf",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/vs_join/move.mjs",
+   "bytes": 30944,
+   "sha256": "0433f4e20fb2478d5ee0f122dc3621d10b648aaca371a4efcdde8e4e0f734999",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/vs_join/screen.mjs",
+   "bytes": 44314,
+   "sha256": "2958d368898ad11040e4d83232006f086bfa37bd8e6de6591dc8fb60e9cee8a9",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/vn_desk/desk_a.svg",
+   "bytes": 14404,
+   "sha256": "e0503597caa877131cd5f86c422298ec09a7894409077f4be904d744cb2959df",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/vq_glass/glass/glass.json",
+   "bytes": 4289,
+   "sha256": "705f46b2bb00305dc84d1346a84d24965bfbd428fdb2bf91f1160ede0ecca38a",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/vq_glass/glass/r25_sun.png",
+   "bytes": 6608,
+   "sha256": "59c759122c4f93c3836d4dc7ea2faada79e4bd9d82e05d26a9ab645b20bc14f7",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/vq_glass/glass/r25_sky.png",
+   "bytes": 6595,
+   "sha256": "c3240e45861a085f9815b711882ac41d1424aafaa1470a2997999d307e27bc9f",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/vq_glass/glass/r25_lamp.png",
+   "bytes": 8088,
+   "sha256": "beebc7ec0bb63a4082a63ecb179e14765fbcc125046ede6ffd53a017967902bf",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/vq_glass/glass/r25_ceiling.png",
+   "bytes": 6599,
+   "sha256": "ee732331e66b4626f7e55bef049b30b8fe4283d1fcb726373f850c4cdb5f3903",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/vq_glass/glass/r50_sun.png",
+   "bytes": 6560,
+   "sha256": "adeb6b17f482d2dbffe74425777025892381d5046d17a797a697172185e6aa8b",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/vq_glass/glass/r50_sky.png",
+   "bytes": 6597,
+   "sha256": "d9c5ed45114da7dfc5dd0517135d3bdfc0bae2486a646f516d705d4838b988f1",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/vq_glass/glass/r50_lamp.png",
+   "bytes": 7919,
+   "sha256": "8e1c04ea5e9fb674e0fb920f6a0f86737c23e5cd8e073e4aed6068ecdd66eab7",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/vq_glass/glass/r50_ceiling.png",
+   "bytes": 6560,
+   "sha256": "e381f8b55cdf8ef08d8be23235ee4c87c9c90e835a3f8ee5287fabc84bd1cead",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "app/door.mjs",
+   "bytes": 8281,
+   "sha256": "2b62664264a7bacc0c2bb25aee6ba5c0853e1d19e4fdc18cd1746b72dd9d5e24",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "app/room.html",
+   "bytes": 776,
+   "sha256": "f2e934c6e5d820de0b8f2125add09639388657cc92a236340391372a067a3d0e",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/CAMERA_A1.json",
+   "bytes": 1435,
+   "sha256": "453e8b7d648170c9d3b2d8beef0f9db3a38a1d9d2cf641c7f79e5107ba48d774",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_frame.json",
+   "bytes": 3365,
+   "sha256": "a6226ac05f6998ef5596a012c345133e2cfb4a072d2ccdbc4dbec3ace4a627f3",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/db_tail/prep/fibre_off.npy",
+   "bytes": 165132,
+   "sha256": "232587a7bef0a565c3819d4903e9be6dd528472075a53d34d3b336d746a8941c",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/eb_motion/prep/blists.json",
+   "bytes": 755,
+   "sha256": "5a568a06ca0109b4dcb8e625df3a6fcf35d28aea59f1b5f99993397aa7adcdb4",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/eb_motion/prep/field.json",
+   "bytes": 1290,
+   "sha256": "aad684223da51b533c8ca4997a309ec604eb4337593012c79786182fa83ba938",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/eb_motion/prep/skin_fib_f32.bin",
+   "bytes": 1980000,
+   "sha256": "e44ce083fe295aac16d2e31f3ed4a8781a9188f258bc5c88858731cc2af976ef",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/fc_ramp/set_fc/strand.json",
+   "bytes": 1210949,
+   "sha256": "d614c36a21c0fdcba002995e754185c3420bbb422dbeff88966dc9e797702ac4",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/fc_ramp/set_fc/strand_rest.f32",
+   "bytes": 133056,
+   "sha256": "77db88acf7b03b4d0f65942e81563993b57c189201272697494eeb8d8ba79a98",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/ga_bake/bake.json",
+   "bytes": 11168,
+   "sha256": "2ce47449bc3fc92c8efe7f825241e70b3677029c6962f0d7068cb15ccc80b04f",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/ga_bake/bake/maindir_ceiling.npy",
+   "bytes": 878208,
+   "sha256": "6c625f1ca242d02af282f1f91184d78dad0d41a5508401e06aa8a458a24c656a",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/ga_bake/bake/maindir_lamp.npy",
+   "bytes": 878208,
+   "sha256": "6e254d0382b088f65da65bf73752b7c5bf5bd26cbd23abfbe2bf691982ea9e97",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/ga_bake/bake/maindir_screen.npy",
+   "bytes": 878208,
+   "sha256": "7805d70dfc0bc0f3918e58a39c805c8c76ffe7a90faf02c43aba7880eed0b351",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/ga_bake/bake/maindir_sky.npy",
+   "bytes": 878208,
+   "sha256": "0aeb94049c18642d5bc0b52672b41d7272071735e3ebe62655b694008dd8a34d",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/ga_bake/bake/maindir_sun_ind.npy",
+   "bytes": 878208,
+   "sha256": "6a1b8142aea713a0929dcbde042c5296a6da3fc384de8cde1083af5181e8e4dd",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/ga_bake/bake/sh_ceiling.npy",
+   "bytes": 5927168,
+   "sha256": "a02f0ac525454738f0dbae2ce6e5d5db5e74426a790d33f7cd0812a36d767429",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/ga_bake/bake/sh_lamp.npy",
+   "bytes": 5927168,
+   "sha256": "77ba8a38e69692e7792d5d9e0d2a7faf5f4be7973674f5900f14a1ad9ab0914e",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/ga_bake/bake/sh_screen.npy",
+   "bytes": 5927168,
+   "sha256": "601b2b3ac367ee626e2b2e4a648b01d9410b4a769906f9df45cb16cba8078ca0",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/ga_bake/bake/sh_sky.npy",
+   "bytes": 5927168,
+   "sha256": "58d96e7b3ed346fee330c562ae073017b8caaa79f29d64c256bbb371c99215f8",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/ga_bake/bake/sh_sun_ind.npy",
+   "bytes": 5927168,
+   "sha256": "32e1b8691388bba5b21d18acba2e31f967535f0a1733a7727329c8adf8ef36a5",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/gb_light/frozen.json",
+   "bytes": 3180,
+   "sha256": "9668b6563e4c8404cfc4a74b77ea6cc0add15206e1aa86e137ec1b1390711dd0",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/hair_layers/A1.f32",
+   "bytes": 9951744,
+   "sha256": "aa5081f413778d718eed6605b6111abd25e7198e3f934a1198f3dbec570b4ded",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/hair_layers/Layout.json",
+   "bytes": 3904,
+   "sha256": "5ee505e1e3d9aa3052010d7c720964e8038b112d3adf868444e62079c52bd0e4",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/lb_ribbon/prep/metal.npy",
+   "bytes": 34992,
+   "sha256": "7b00cf79f550bb42110d2b010c4e6deeaa15d8861ce093809e7fc26bc981fa95",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/lb_ribbon/prep/prox_0.2.npy",
+   "bytes": 1401408,
+   "sha256": "bf7d8e9be0cb7c25c664b892ac2399dd719831633dec958e37b5f13ec02e359c",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/lc_hair/prep/carried_lc.npy",
+   "bytes": 139302908,
+   "sha256": "a15367b404ed6d5c5614b6382fc9ceb730b55919f7aac662a7a529b3a56faedf",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/lf_page/prep/fac.npy",
+   "bytes": 697408,
+   "sha256": "3fd6e057e742bacf0fae1ff508c12a3cbfa666f3253208d5aa59f7344a38aab4",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/lf_page/prep/light_lf.json",
+   "bytes": 89,
+   "sha256": "f445d63bf4fde27133eb7fcb38690ac928da69a9d004cb8c8ec7a6bc5f0aaadd",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/lf_page/prep/shade_lf.json",
+   "bytes": 886,
+   "sha256": "c71573bad017b9436a11570a2ab9c04d4f7f25d896f8d783f98d6ce23603bf74",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/pa_finger/span/depth_span.json",
+   "bytes": 1173653,
+   "sha256": "af242d5bd5da48289a3e77472988d124051bb768bf57d77254e1899d265a00b1",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/rb_draw/prep/gains.json",
+   "bytes": 742,
+   "sha256": "d183f0235848adc8f21246f9ca8af6f759fb49c11c2c799d41eef35c072976ad",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/rb_draw/prep/rib/corners.npy",
+   "bytes": 676784,
+   "sha256": "30143dcee91da596a80bc56094bae46f52550d0273db16b51bbf98e07b5e6aed",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/rb_draw/prep/rib/own.npy",
+   "bytes": 963916,
+   "sha256": "055c2d396bebf7730fc47a82c9d2bcb6f9a9f8325ede1003bfb4d30fd369da02",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/rb_draw/prep/rib/pix.npy",
+   "bytes": 11068,
+   "sha256": "f53f6617358f097f832d6f75da68dabeefe924c5d5f21a85210da033f6b32085",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/rb_draw/prep/rib/vset.npy",
+   "bytes": 34992,
+   "sha256": "3bc6e1049de7c02651d2781142ca98ff439918d623dc5d161da03e89a50cd416",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/rb_draw/prep/still_depth.npy",
+   "bytes": 9437312,
+   "sha256": "af40166cd9908d054640da6bd2e8e42a9daca816a350c0fcbc052716a50fec93",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/rc_draw/prep/reach.json",
+   "bytes": 861,
+   "sha256": "9b55ca9985d85acf03420ff55814ca760e5340296c0e191eb52019d25278737e",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/rc_draw/prep/sidx.npy",
+   "bytes": 34992,
+   "sha256": "2b1e8d0d1e8f00d2bf1c9d8edb13d06c4769b6814e568cdc8698571dd2ba2154",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/rc_draw/prep/t_idx.npy",
+   "bytes": 979124,
+   "sha256": "ba353ecb224b5171549323bf1beb8da66dc30fd8aedd0b2535d56288d5f4dbef",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/rc_draw/prep/vnorm.npy",
+   "bytes": 139584,
+   "sha256": "d79b70f2cbaa5a07e7bae1293710b22913189ea0fd16d0209098dd41aa98e1e1",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/re_cloth/prep/bind.bin",
+   "bytes": 568128,
+   "sha256": "5b561a8b662c4188a539adf75ad468b9a0e91bbabf0e80cc3d45b2dd19733f9d",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/re_cloth/prep/cloth.json",
+   "bytes": 3262,
+   "sha256": "6f636a5f2e123712a2ffd6bb5a18edc888582f173b0aae6f169731640c2e3e1d",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/re_cloth/prep/cnt_bin.u32",
+   "bytes": 58280,
+   "sha256": "dfca6a7a055eb9460372aa1f2f5b15c6d7c3cc1f6b5e26f042c23a9bc0847a31",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/re_cloth/prep/cnt_tris.u32",
+   "bytes": 174840,
+   "sha256": "58ac967d8590ee9a7064977e4337165f6488ad7ff6b7b2da9e116cf491c0a3dd",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/re_cloth/prep/coff.bin",
+   "bytes": 52,
+   "sha256": "42d809a51d33adf5a2a0f6ba5b67e4fb269291203147d59690cc240c462c1e50",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/re_cloth/prep/cons.bin",
+   "bytes": 10560,
+   "sha256": "9c8b4152ff4006a5fbae3378bb10e872c99601fba377cfba26d150798864fb31",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/re_cloth/prep/count.json",
+   "bytes": 1597,
+   "sha256": "c9c915cf74da83bfc21e200d6b7847f52a6703770303802a4aa99f94c3323747",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/re_cloth/prep/edges.bin",
+   "bytes": 185024,
+   "sha256": "a2a1dcc90df62b773455a03ee99949b6d221a99ce56a017a2b716cd810272ded",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/re_cloth/prep/env.bin",
+   "bytes": 576,
+   "sha256": "e8b87f9f69417ba7a63c0aecd1ef8cc39d38309c5106ce22681f0bf80c90aa9c",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/re_cloth/prep/inc.bin",
+   "bytes": 10288,
+   "sha256": "26ba01a73b0ec75db4a3675a05120afaac9ff5e90d777fb90af8fca4d919d95f",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/re_cloth/prep/incoff.bin",
+   "bytes": 580,
+   "sha256": "084ba84a5abb177d262c1d14d52de0c31fcd26775c9761998682af8f31bd2e71",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/re_cloth/prep/invmass.bin",
+   "bytes": 576,
+   "sha256": "11f70a8074e180d3bc6629953c1299bd4ba97780bb6b453a7c9dd866daab7cf6",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/re_cloth/prep/jcap.f32",
+   "bytes": 35508,
+   "sha256": "25324a559e84fa81db0345d7ee3d3cc23cdeea88e2f2a188cc10945bfbc0b6ad",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/re_cloth/prep/n0.bin",
+   "bytes": 96,
+   "sha256": "a65026110091bec215faa80b0d3860964063485d0b6c9ec22d15c8043866a31c",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/re_cloth/prep/nodes.bin",
+   "bytes": 2304,
+   "sha256": "69ee4324883dc0d566ec247e03471bb3d179cf293c3fe6848269c465ed986d65",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/re_cloth/prep/prestress.json",
+   "bytes": 959,
+   "sha256": "fe28b588a2d1a2eec54923cf2d39f0f05202564eed1dcc7fa756efaba049796d",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/re_cloth/prep/prox.bin",
+   "bytes": 512,
+   "sha256": "68329395e9801c29fcc23236a516d3e5c8ec0ea763efb13337d3c6014c7ff5f8",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/re_cloth/prep/soft_idx.bin",
+   "bytes": 35508,
+   "sha256": "c033eeb67d62e24a62c1aa4dcaf09b58080cd7c818645e451ce2994b228ddbd5",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/re_cloth/prep/stri.bin",
+   "bytes": 172236,
+   "sha256": "17db494f8fef9519042297c60cca74f77f88370a87981d0e66110d653775a203",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/re_cloth/prep/stri_glob.bin",
+   "bytes": 57412,
+   "sha256": "d0d2c9ed6f5c77cb1db92d40910426c3768efc86c6e4c0aa5480da6f8dea3901",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/re_cloth/prep/tie_co32.f32",
+   "bytes": 911728,
+   "sha256": "3434c68683752a855e625c13a9ea581953077f1bf061facc036a8b0e19b9cde4",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/re_cloth/prep/tie_issoft.u32",
+   "bytes": 227932,
+   "sha256": "6347c31de7d21eea6697a48c80b72f9ce0ee38948a39fc995e881b6e12987504",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/re_cloth/prep/tplist.bin",
+   "bytes": 6492,
+   "sha256": "e628e57acb296a1fa9f1c6b609c1d607142529b456215d4508a9cdfaf6433e1e",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/re_cloth/prep/tprobe.bin",
+   "bytes": 32768,
+   "sha256": "64c7d4fb75622da18a0e53c317409cf7b68a933d5b8e2b5a181fc92601426ed6",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/re_cloth/prep/voff.bin",
+   "bytes": 35512,
+   "sha256": "c2a99f21fc3ece2a0ddab97291ec254fd9c4ada2b0b3d654b82f6925cfbae423",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/re_cloth/prep/vtri.bin",
+   "bytes": 172236,
+   "sha256": "54014156cc02b46188f8122b651dbc963414a042d8ca1257b3747990cfa7772c",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/boxes.json",
+   "bytes": 315249,
+   "sha256": "dee29ae4e18e7af781373526eaf9cb420ca0fdb296899a1c9eda63d07316b56f",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/armillary/plate_ceiling.npy",
+   "bytes": 686750,
+   "sha256": "dd2ef41a91f134e176517096246ece5de3a0fd6560c4e926d170f12a377fbd2c",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/armillary/plate_lamp.npy",
+   "bytes": 686750,
+   "sha256": "891ddbbec712f461817b3fded364ffe7cd494dce9a4339c8dd588ee9419e2084",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/armillary/plate_screen.npy",
+   "bytes": 686750,
+   "sha256": "0070911e903368ba7e5ca478d2c4725a4d408405a537fb7c812f8fd60a65b0c1",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/armillary/plate_sky.npy",
+   "bytes": 686750,
+   "sha256": "b3bf7b3427f202bd0bdc03355258be9c9a6e617e73d4f0443016a605598c6dd0",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/armillary/plate_sun.npy",
+   "bytes": 686750,
+   "sha256": "593c3fbe999bd0c2a29640b1b14cada5ebd99a021968bc0b788ee7b042f305d4",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/armillary/ramp.npy",
+   "bytes": 229002,
+   "sha256": "5e7e621bd7cf4ac6f2bdd5825d22ac112e99b47e5f1e40cf19da1db18538b8cf",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/desk+lamp/plate_ceiling.npy",
+   "bytes": 913394,
+   "sha256": "0bf09f6a22a071d77964b505d275d67ec4af3f32ff71015a01cb165c7ebe60e7",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/desk+lamp/plate_lamp.npy",
+   "bytes": 913394,
+   "sha256": "110849168050dd113ec4c8989cb062bcdf4b20c7290e573f20adaf88fff248ea",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/desk+lamp/plate_screen.npy",
+   "bytes": 913394,
+   "sha256": "2e151d43cc0c261260dde3b37c39c7c367c9fe601be5d36e745c4e227fefd82e",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/desk+lamp/plate_sky.npy",
+   "bytes": 913394,
+   "sha256": "d2f6495b9361735c9eb18ecfd4398c47a32dc9d607d9c00b722ffa2c6d5e8778",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/desk+lamp/plate_sun.npy",
+   "bytes": 913394,
+   "sha256": "fb6b2fa2a2fac00a459042b9ecc57529c419a097611d5156f3489b8398fd9ddc",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/desk+lamp/ramp.npy",
+   "bytes": 304550,
+   "sha256": "25aac839ac2ff31b9d40fc1f98ebee8d5455f1eb8f1e102b3700e2e2c15ccd6d",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/shelf/plate_ceiling.npy",
+   "bytes": 156080,
+   "sha256": "9318e7ed90f970d8254ca9f7ec5fc346349aa01b9a12d9da70fac68aa75fa8ed",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/shelf/plate_lamp.npy",
+   "bytes": 156080,
+   "sha256": "b73295abbf007d9620bdd38b204808f1fab31305a49af8145b0895596906db04",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/shelf/plate_screen.npy",
+   "bytes": 156080,
+   "sha256": "6873e2478ab9def79baba6d371927cec7b7c458de5096b18f936083263b3ef4e",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/shelf/plate_sky.npy",
+   "bytes": 156080,
+   "sha256": "e13206dcb29ad6fd64c3d547f29c81bed0f0cbc275b907e833b95777c1211bdf",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/shelf/plate_sun.npy",
+   "bytes": 156080,
+   "sha256": "831e00fd08c9a0438b5bcde451e2382918eb64db9b00cf435f911edf8c3150ca",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/shelf/ramp.npy",
+   "bytes": 52112,
+   "sha256": "883bc2aa5cc9694b33d5dc4c6d548e55a397a2863be5521febad4f7a0f70acfe",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_1225_613/plate_ceiling.npy",
+   "bytes": 56984,
+   "sha256": "d49c0a5ef31d738283a488bd2589be43c50a2ccd580e976f04137b00800a0de0",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_1225_613/plate_lamp.npy",
+   "bytes": 56984,
+   "sha256": "e1de87642c495b085f5b0c8c20c75674904d04e7a1754b091481bafdd9562018",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_1225_613/plate_screen.npy",
+   "bytes": 56984,
+   "sha256": "e28b5e6fd544608513f68b24c32ad7f40ae236a9c82d7075188ee86515a35a74",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_1225_613/plate_sky.npy",
+   "bytes": 56984,
+   "sha256": "87249301f9ac11f8e375f9572090032d7b3fb330001d0ed32be2876da5f806e0",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_1225_613/plate_sun.npy",
+   "bytes": 56984,
+   "sha256": "7c40f8e1f99b838368aeec95da696205ad9e9d421e522e5727c6c2795c98a944",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_1225_613/ramp.npy",
+   "bytes": 19080,
+   "sha256": "1b013d4a47b28aa8f3567726154cb337e24d0110cdde9098aac7193909fe5adf",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_1368_895/plate_ceiling.npy",
+   "bytes": 5546,
+   "sha256": "474382de4806764ace9e9bb89e488e147d3fff090e3f4eceb2b9044c36a7bb91",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_1368_895/plate_lamp.npy",
+   "bytes": 5546,
+   "sha256": "c64e095cf9ebd8fa950b8c7b6d5ad11096a4af219ae3fc02a56c5b3ab861bf19",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_1368_895/plate_screen.npy",
+   "bytes": 5546,
+   "sha256": "13dce57fae9f75a6e4ec3217881e0552afb94293a02ba6a59dd08ab4455a69da",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_1368_895/plate_sky.npy",
+   "bytes": 5546,
+   "sha256": "9d42ed2988b08684a59a220f2e0e7bd0fd417481831dd3ffefc715a2ad98ca59",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_1368_895/plate_sun.npy",
+   "bytes": 5546,
+   "sha256": "2b8c2962960dc1c713679c459617fd31deb589824e52c47cb7aef272ff0e8e6e",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_1368_895/ramp.npy",
+   "bytes": 1934,
+   "sha256": "09cd3509ebec7515c265c2a8f7f16867ccd27ddf116109ac020ca6a8e9329ebb",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_1428_899/plate_ceiling.npy",
+   "bytes": 23312,
+   "sha256": "ee448e2f7f1f6e41d5057da24b42f7496473dc6901878bcdca3802259fb70888",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_1428_899/plate_lamp.npy",
+   "bytes": 23312,
+   "sha256": "06279fa861b96097048f2bdd69eb63a2c12858ba844e468443037f2c2fc6f65f",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_1428_899/plate_screen.npy",
+   "bytes": 23312,
+   "sha256": "9abdefe362500cd2c42c6187ca0f3fd638944f9b1013a53e1a100730f5a606fb",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_1428_899/plate_sky.npy",
+   "bytes": 23312,
+   "sha256": "53e5c470b42f7a8d9251afeca0b280c98e4220a672f2c9adf1093823269ab3ad",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_1428_899/plate_sun.npy",
+   "bytes": 23312,
+   "sha256": "6975891282d2dadedee48d5126fc2ea7cd59440eb1cc4c6c27f39dcae4edb8d6",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_1428_899/ramp.npy",
+   "bytes": 7856,
+   "sha256": "16ee9b90cc9d2f74d26fb4cad94c7b7aaabf28657a68482e66bdf15bc0e82f4b",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_194_317/plate_ceiling.npy",
+   "bytes": 18272,
+   "sha256": "30efb4e7447483558c46fec2d113bc9fe7f646fc1c9c834e00a6b5574b0705b0",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_194_317/plate_lamp.npy",
+   "bytes": 18272,
+   "sha256": "50059d88c6f978d7a7d54d4c133690697c3f0cf1e3d7cabebabcb397a032f5c8",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_194_317/plate_screen.npy",
+   "bytes": 18272,
+   "sha256": "dd0b27ced61e9adf5a224874f1d2bd3bcc6a8c872f6f08bead82598ae8b99146",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_194_317/plate_sky.npy",
+   "bytes": 18272,
+   "sha256": "110a27698bd373910b5f655922d496484b03c6c239157075c8eb5964797b5b00",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_194_317/plate_sun.npy",
+   "bytes": 18272,
+   "sha256": "b8c6a4534474f47f9d47ffea9a668e7c09513bfe94cb45eeed7e42190595391d",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_194_317/ramp.npy",
+   "bytes": 6176,
+   "sha256": "1893df231799fd653ec76be403ba6d311660d1ef259cd7a11aa444fa686b0f18",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_808_853/plate_ceiling.npy",
+   "bytes": 15962,
+   "sha256": "b80cea28befbd364202007c58782b0d963fcdeb3783192e29f003978cdfbee26",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_808_853/plate_lamp.npy",
+   "bytes": 15962,
+   "sha256": "93f318f1a67f4532768e4ac0bd8a5b35d312029819780917e31daef6b5d4dabe",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_808_853/plate_screen.npy",
+   "bytes": 15962,
+   "sha256": "0510510edb424c6b57f1bc11d3ffdbe9f13ac0fafebbebd7d99689a08ff5e93b",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_808_853/plate_sky.npy",
+   "bytes": 15962,
+   "sha256": "6d274caa9afb24276ac74d871437552c606a123cfc17ec437d2cd1d11ad2d9fa",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_808_853/plate_sun.npy",
+   "bytes": 15962,
+   "sha256": "cf022de94a396d9007eb11bf51ca74151083ced22eda12fe119b64db19a5d78e",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_808_853/ramp.npy",
+   "bytes": 5406,
+   "sha256": "d1613e440b3791e395d9851a0bf5f2a4ed0e0b5f72b0185a2293f1cc1f5cf099",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/armillary/ceiling_cosine.npy",
+   "bytes": 3200,
+   "sha256": "9e07f9bfe070d2c2805175932d6889bc53974c207f3e57d7658b4a33773f6f73",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/armillary/ceiling_r0.220.npy",
+   "bytes": 196736,
+   "sha256": "cc81654a6e222351e91af8cd813fa4177d1bdbaf635178abb9740cb5aefbd232",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/armillary/ceiling_r0.350.npy",
+   "bytes": 49280,
+   "sha256": "1c86eda6c37625bede2121594d2664e99381bcaa21666429b38ab8173b7c7daa",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/armillary/ceiling_r0.450.npy",
+   "bytes": 49280,
+   "sha256": "acbb0cb3d8e0726a198cbd334368cb3aea26580b5c362f21bc1891942751e29f",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/armillary/ceiling_rendered.npy",
+   "bytes": 786560,
+   "sha256": "5999f6e63fec49fcb04da6fc80a862dcd702d4e37d306f483abba8fe88f7225d",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/armillary/lamp_cosine.npy",
+   "bytes": 3200,
+   "sha256": "64f7dd7980299632c0c3fca729e17f9ac368afec37c3b701524ce64c6c392506",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/armillary/lamp_r0.220.npy",
+   "bytes": 196736,
+   "sha256": "ee9e43a0adc70aa33e54b1af3e1d88877994812845b7233e5d0869ce2f2669bf",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/armillary/lamp_r0.350.npy",
+   "bytes": 49280,
+   "sha256": "2e17aa5e30009482221066f5fe791e698c32b0b046a395d86f4ae6e9d7f51bd6",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/armillary/lamp_r0.450.npy",
+   "bytes": 49280,
+   "sha256": "3dc5b366037b2c0757f91644e7fb1aeb6e6e574fb605ac44bf9658e1f6bba002",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/armillary/lamp_rendered.npy",
+   "bytes": 786560,
+   "sha256": "5ced79a569f72fe2d331f56fa884a5825425a9d2eb83ca7128fb719df6dea268",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/armillary/screen_cosine.npy",
+   "bytes": 3200,
+   "sha256": "6eb8ca9820b47b0775d1a91736fd9f46f73f5b25a6dc5abe13d3cd34a1dfff96",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/armillary/screen_r0.220.npy",
+   "bytes": 196736,
+   "sha256": "8c042868d0b9ed37564d6ed44da22f43176b378443a9ead2b930d6db3535701d",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/armillary/screen_r0.350.npy",
+   "bytes": 49280,
+   "sha256": "1ff21f77e0214d5226ecdff12a29608b851104fd3bd43a42430ac3b5db2a6b2c",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/armillary/screen_r0.450.npy",
+   "bytes": 49280,
+   "sha256": "5d2b3c34576fbdcca74f78663db1e7bbc656bb18e968eb5cc35163939d7d9339",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/armillary/screen_rendered.npy",
+   "bytes": 786560,
+   "sha256": "f334cd32b96e3634ebbb2fbe808fd58a2ba590cd383d12885cb0b00fd3fd1b3b",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/armillary/sky_cosine.npy",
+   "bytes": 3200,
+   "sha256": "66dc8aeefb0137d74037979cc29cf4f6f3c544400517122a5edfdd4672b7dcab",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/armillary/sky_r0.220.npy",
+   "bytes": 196736,
+   "sha256": "6c5864d6360f4185ddaf975d46357c90a3dacc8cbbadb1880e7fef321099094e",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/armillary/sky_r0.350.npy",
+   "bytes": 49280,
+   "sha256": "64d3c2601f635ccbae94107ece01e0ac7ac4e9c02ff754c46a827c9039189be2",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/armillary/sky_r0.450.npy",
+   "bytes": 49280,
+   "sha256": "312a7180a8ead44aa307abd720266cb8bb6fd7ba117942d0642a6370f4439f59",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/armillary/sky_rendered.npy",
+   "bytes": 786560,
+   "sha256": "9268b9436e305a615f437c6d314580904ac61a26a93fd00c74079175df7fa96a",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/armillary/sun_cosine.npy",
+   "bytes": 3200,
+   "sha256": "fb2d8df742d43d9969555720e4329a2b2742019b47674e0aeb4e36ec285a75c9",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/armillary/sun_r0.220.npy",
+   "bytes": 196736,
+   "sha256": "d64e9304952826c9af919b085248ae832e43536bc82be680d53a3a417b4406a3",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/armillary/sun_r0.350.npy",
+   "bytes": 49280,
+   "sha256": "d94eda7a9224a6b224e0ba82ccc673b32fea68e63cf0b5ca983fc0057dce9e77",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/armillary/sun_r0.450.npy",
+   "bytes": 49280,
+   "sha256": "9e9b194eecc1ea2dccb30241de2f4d53820d3b3cc7e4c2bf7328ba7a715d1c23",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/armillary/sun_rendered.npy",
+   "bytes": 786560,
+   "sha256": "04f70062df6dc561270139328338c7d1f3471331c7c19eb649b8453e76cdaaba",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/desk/ceiling_cosine.npy",
+   "bytes": 3200,
+   "sha256": "ec3b7b3bb7c1a4022e9ddc8eca1f4f247fbfe480eea30908494f1c7a46272fa6",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/desk/ceiling_r0.220.npy",
+   "bytes": 196736,
+   "sha256": "592421c54b14c99b7f8078532debc61ef169d7a6f0ad8142b6233adef74a9968",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/desk/ceiling_r0.300.npy",
+   "bytes": 49280,
+   "sha256": "2184e6bf91b15e3512b0c59ee3d884bda5a89a582421da1283fbedab32c3989e",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/desk/ceiling_r0.350.npy",
+   "bytes": 49280,
+   "sha256": "f4120e59b46bdbef62160cf7b35d8c6ce1e74c6d998e6c7ce7081c987a67118c",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/desk/ceiling_r0.450.npy",
+   "bytes": 49280,
+   "sha256": "8a5eae85de6b92c3d036ba0b3adbfeb205f3f76cd2a71e54509e16c3406f503f",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/desk/ceiling_rendered.npy",
+   "bytes": 786560,
+   "sha256": "4015bc65cac6c9abd5894d02b34f94642133e729df7deba2ce9b57264ee5f8c3",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/desk/lamp_cosine.npy",
+   "bytes": 3200,
+   "sha256": "127acc0dc4d94d4dfcfaebf832538d8082cc550fca5ff1798b54b10a17706f17",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/desk/lamp_r0.220.npy",
+   "bytes": 196736,
+   "sha256": "b36c41f85b32a865e25e59b22c00d43289907698989d6a01b52c82cd455d997b",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/desk/lamp_r0.300.npy",
+   "bytes": 49280,
+   "sha256": "d8a7006f1c422c647f05d7c59772bdd45013c77e5772ea453b84083e2cbd560e",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/desk/lamp_r0.350.npy",
+   "bytes": 49280,
+   "sha256": "38ed6cae117d0823474194d7b285c7bc39766a9cf4886e6c3d4b203681c8167b",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/desk/lamp_r0.450.npy",
+   "bytes": 49280,
+   "sha256": "179f44a8fbfe344a0ae659615df61d14c47809519959478c8d8f04721be6363a",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/desk/lamp_rendered.npy",
+   "bytes": 786560,
+   "sha256": "85ee66577937ab7a413c1eeaa4849df279564cc8c2b7756f9662a13461fbe007",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/desk/screen_cosine.npy",
+   "bytes": 3200,
+   "sha256": "6ecc9ec74b6d1ca83f8e5fb2b7fa14d73c8cbc9803bd1c0513ae829ff2c1a3f8",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/desk/screen_r0.220.npy",
+   "bytes": 196736,
+   "sha256": "df29b6176f4f712d7e8f9520c5eb8c4dab51f8ceab4b51d5acfd1abf95b7c8a2",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/desk/screen_r0.300.npy",
+   "bytes": 49280,
+   "sha256": "5cb59e582db928331898781e0618ae74296b452845774fe2b48e7adf43e95247",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/desk/screen_r0.350.npy",
+   "bytes": 49280,
+   "sha256": "1bc3d2f1b42632a9b3cf7a31f1d0ed69264d0707cd889616e9dbfae550b517e0",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/desk/screen_r0.450.npy",
+   "bytes": 49280,
+   "sha256": "18c35037e3881d01e3bd0430e9b383b59f4137eb2f1e8cb8f848e3a0f1f06256",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/desk/screen_rendered.npy",
+   "bytes": 786560,
+   "sha256": "a6768baa46c2be16428f5b22072d985e55520fad33bb53008788946c961c1a65",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/desk/sky_cosine.npy",
+   "bytes": 3200,
+   "sha256": "d7bf5a9ddbbca495d0ca6b143acb9bab1c71aeb241ce105380bb2099af15ecd9",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/desk/sky_r0.220.npy",
+   "bytes": 196736,
+   "sha256": "426d8709a46f4bef3aac46faabdef97c47e669162cf810d4c176147ca2dcaf5e",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/desk/sky_r0.300.npy",
+   "bytes": 49280,
+   "sha256": "c630364ba12b645a893f141a570ba451327d42168905f45de1ffcf7ccee53f8b",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/desk/sky_r0.350.npy",
+   "bytes": 49280,
+   "sha256": "1762c5e31acbd384f266d256e2d083165d107b6391843094eae69173d0cd8791",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/desk/sky_r0.450.npy",
+   "bytes": 49280,
+   "sha256": "1de9e41c7a20cf65406f5d36177c9d9256513ef07bf49d6dc2466d6b794b88b8",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/desk/sky_rendered.npy",
+   "bytes": 786560,
+   "sha256": "6cf0ec928365392a04e7ba18921bdcd59231e63143b749df822dc9b9aadad00e",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/desk/sun_cosine.npy",
+   "bytes": 3200,
+   "sha256": "6d4ab359915beecc6f75a87a7d71484a08ac6a39369699d11a29122109b54a46",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/desk/sun_r0.220.npy",
+   "bytes": 196736,
+   "sha256": "31e2a1f646032dada0ee4f93ced36fc54390487c40625688f3ad21cd6e4661f5",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/desk/sun_r0.300.npy",
+   "bytes": 49280,
+   "sha256": "796f855624b6cd9f47eb078e0afbfebba2c8ce53eb4bada1ec9cd78057946aef",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/desk/sun_r0.350.npy",
+   "bytes": 49280,
+   "sha256": "75bf185b007a08a60eb03c757a271a73b8581de5a0aff7b392ad2613688b9739",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/desk/sun_r0.450.npy",
+   "bytes": 49280,
+   "sha256": "4f2069d6318539eb2454d6cb9e6a945572d4c43d5341029c9fa77c934516177b",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/desk/sun_rendered.npy",
+   "bytes": 786560,
+   "sha256": "c5cfd9a2ff16ea54490704ea99957dceea1e9ce812a882f58158e9155fd3500c",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/lamp/ceiling_cosine.npy",
+   "bytes": 3200,
+   "sha256": "28338b50b06ef9db39da0efd0ae7727c05091ae045e7ef08a436c21af851da13",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/lamp/ceiling_r0.220.npy",
+   "bytes": 196736,
+   "sha256": "ca45b1df0b171e44ddfbd92669bd12033ef1423b01b3106232c33ab3037366e3",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/lamp/ceiling_rendered.npy",
+   "bytes": 786560,
+   "sha256": "ccbc1d9371789e85a13f82a4358c768c2d01c7358ee269703b2e6329d60e6841",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/lamp/lamp_cosine.npy",
+   "bytes": 3200,
+   "sha256": "1d9bc61df9fea7987aceeedfe1ee718ae64c19477439b648ec57f910b7ee0b4e",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/lamp/lamp_r0.220.npy",
+   "bytes": 196736,
+   "sha256": "3140c8ee13068b8fad1ae6237fedf5957351943541f5b71a1baa882dbd68a9b1",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/lamp/lamp_rendered.npy",
+   "bytes": 786560,
+   "sha256": "e2e34290f169a7185aae9765209861c07fd8fd3af9bd46f93f204c6434d5bbfc",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/lamp/screen_cosine.npy",
+   "bytes": 3200,
+   "sha256": "717cf9e5c30d7980d7246f6e23b30d9ffd8461843f000b70cd20c8079f3bada8",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/lamp/screen_r0.220.npy",
+   "bytes": 196736,
+   "sha256": "9da15c4672db9c7f9dd88615f818d3c82c6e21308682050f9e323618c1c746a9",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/lamp/screen_rendered.npy",
+   "bytes": 786560,
+   "sha256": "3f6178e1f2ba07d2681e703c87b4648feca1903711bf8eccb76537eccbdfaf08",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/lamp/sky_cosine.npy",
+   "bytes": 3200,
+   "sha256": "d38f250fa71f1a85ad544c5a1363241e64bd79a71e0518c1c2b1f40cf235baf4",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/lamp/sky_r0.220.npy",
+   "bytes": 196736,
+   "sha256": "cb471f710c3f6894b34aaa211372a06d39d3901412e86c137e6e531653a7a7e3",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/lamp/sky_rendered.npy",
+   "bytes": 786560,
+   "sha256": "15278d8959cab3de494dc8fce09c264657085f97cbad32549747df614158f758",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/lamp/sun_cosine.npy",
+   "bytes": 3200,
+   "sha256": "824d647ae3e296f15f5a651e83743714bec493f75dcfb6664b46f998fb1988b6",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/lamp/sun_r0.220.npy",
+   "bytes": 196736,
+   "sha256": "231ba85d0179cf99e44ec481408f5851470ffd12ed820a4c3a4726c25764b4d9",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/lamp/sun_rendered.npy",
+   "bytes": 786560,
+   "sha256": "9dbcfd068b5ad16765a79e47d3473b1e856cba72dc07ce06f0b1f7731dbde8b8",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/shelf/ceiling_cosine.npy",
+   "bytes": 3200,
+   "sha256": "d6c8da059a26e2d67dfdb5fceb859abbcb5e548fb5b52ad79260b76953e9a91e",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/shelf/ceiling_r0.220.npy",
+   "bytes": 196736,
+   "sha256": "39156b0a5eabd855a0c8074109d9aedb0bbcc3a523959b186f2ed429b62d35a4",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/shelf/ceiling_r0.300.npy",
+   "bytes": 49280,
+   "sha256": "5a3d16aef7f3dafa760313d27fc6f699ab0be437a2053365800704a1d362189c",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/shelf/ceiling_r0.350.npy",
+   "bytes": 49280,
+   "sha256": "c6c26701650bcee8a51edeeda96a4245ca6962087e0a365c8e976a24ac62b704",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/shelf/ceiling_r0.450.npy",
+   "bytes": 49280,
+   "sha256": "1189925c83dbb9e80920ec7deafb379ffec8be50503a06c7b33205868483e499",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/shelf/ceiling_rendered.npy",
+   "bytes": 786560,
+   "sha256": "f9605ddc68de76c98df508a14b5bf05e50f963dd95dc94fefcaac04da8456502",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/shelf/lamp_cosine.npy",
+   "bytes": 3200,
+   "sha256": "ee16d356fe92bcfaf5d50854bd412fc3d3bdfe377cef4e2a7c96a78ebb4007f9",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/shelf/lamp_r0.220.npy",
+   "bytes": 196736,
+   "sha256": "980c430ef13cc6784b5d08bd271225dfffc7fc7773d931ff01b0dd9b10c580ae",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/shelf/lamp_r0.300.npy",
+   "bytes": 49280,
+   "sha256": "19e96cdc37c0dc47a779af514e9120e5700b49c6fa4d17228e6440fa7a15cbbc",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/shelf/lamp_r0.350.npy",
+   "bytes": 49280,
+   "sha256": "f03f689370c6a9212bbbe9abfae0be2885199d05f6fb6e9b8b20707b23a698ef",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/shelf/lamp_r0.450.npy",
+   "bytes": 49280,
+   "sha256": "988cf57522e9bd2f2ac9fa22e1bbbfb13c6a6fc0ee8fcbb3de1e9dda7ac5c685",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/shelf/lamp_rendered.npy",
+   "bytes": 786560,
+   "sha256": "d0627ed4826e491d15249fc583ff0ad89efe4950dd103fef5d9c9faab9cf5e66",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/shelf/screen_cosine.npy",
+   "bytes": 3200,
+   "sha256": "f52eafcf7f5efe416adf69b945be73822471ba67568d16276cd6d1764cdc11e4",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/shelf/screen_r0.220.npy",
+   "bytes": 196736,
+   "sha256": "1acc26a6db5cbf72d56309bfba823f0c4cc98ef139c0b2d981aee177d207fa24",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/shelf/screen_r0.300.npy",
+   "bytes": 49280,
+   "sha256": "87d8c0e6b8a9071e61e48e8a2dbed1371a24dafb92d2f1e1f039a34e94c30991",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/shelf/screen_r0.350.npy",
+   "bytes": 49280,
+   "sha256": "31e99dc5aa79b4e6d0acd8afd89cdbdc371c65297ee4ae38c60703ed7bae1dec",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/shelf/screen_r0.450.npy",
+   "bytes": 49280,
+   "sha256": "241412fb423e51c7f41c8fd3f4c1e39507c9770d9248730fc60c3d46eb98a4f9",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/shelf/screen_rendered.npy",
+   "bytes": 786560,
+   "sha256": "3c4eaedd108929835be2d1d2b6c46808dc4247409d8547e3bcfe6a49ac56bfa7",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/shelf/sky_cosine.npy",
+   "bytes": 3200,
+   "sha256": "7307598f4c1c76ea2cbcba2e97ed73a6731351ae40d79e3572aeb7a692454e27",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/shelf/sky_r0.220.npy",
+   "bytes": 196736,
+   "sha256": "bb3490c801a996928e0df3d49906205a7b2ccf288f94682df0b08af53d600d4a",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/shelf/sky_r0.300.npy",
+   "bytes": 49280,
+   "sha256": "50b92665718f8f771364da340afbfe4ab70ccf922dab71326aeec57aff2c7c1d",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/shelf/sky_r0.350.npy",
+   "bytes": 49280,
+   "sha256": "c86d36bed012fcb332450c578fa18f980e95e8305605e9fd2d58a613072b7462",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/shelf/sky_r0.450.npy",
+   "bytes": 49280,
+   "sha256": "435c9af3d58663028fda773f123b1e8157b4c6246c12a4a4c653867554a3fe5f",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/shelf/sky_rendered.npy",
+   "bytes": 786560,
+   "sha256": "654b296709ff3e2d7d6745ed3153c3a75111beb376ec21019e4d05b37cafd3d5",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/shelf/sun_cosine.npy",
+   "bytes": 3200,
+   "sha256": "a658daf59f6cc0d177f4385d93a1fd44ea641b8e94cbc3c4e7152b5b00a445a0",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/shelf/sun_r0.220.npy",
+   "bytes": 196736,
+   "sha256": "d8556fdf9e2361101144dfd0268e39010190e7b0666f84171843d3bc1d9ebc75",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/shelf/sun_r0.300.npy",
+   "bytes": 49280,
+   "sha256": "88f59be44a90872dc43b4f302bfa3fa68a6c7c06b1c8fb475f91828097a70a57",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/shelf/sun_r0.350.npy",
+   "bytes": 49280,
+   "sha256": "4cd8b7965ee57823b5982d157d152e8f30c80259add16af7890154d9b9ad52fb",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/shelf/sun_r0.450.npy",
+   "bytes": 49280,
+   "sha256": "44fe0c93008117ae8806ac6dec876f5e9d49d227a20ad3e3185d6f9435ca8b55",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/shelf/sun_rendered.npy",
+   "bytes": 786560,
+   "sha256": "c799ffe25bf6fdf22938f03f64abe8f031e3de085a9ac066a4b75dabd504ab54",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/spec/materials.json",
+   "bytes": 6456,
+   "sha256": "b71789826706fd08994963b93fe82524f093469d742f82207ef4bca6785d89a6",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/spec/props.json",
+   "bytes": 6826726,
+   "sha256": "e3218f994d7d448bf85145d4b28fdbcc3f9d44b5d8214d0f447b930afc8fec92",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/tb_tie/prep/tdata.json",
+   "bytes": 2194,
+   "sha256": "41090f3b3c372e8ea7de34ff7b836e247eae1f10a670cb8383ac1c77a1bef937",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/tb_tie/prep/ttri.f32",
+   "bytes": 2919960,
+   "sha256": "9a9c45282b57e8667761dc6f29d01187d179783689b37bfb847e65259408c52e",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/tb_tie/prep/xtri.f32",
+   "bytes": 3444480,
+   "sha256": "96d22e895142d380f328b078e4a000397b1f8895b195f75240b2f75ec47ef87e",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vb_live/tools/inputs.json",
+   "bytes": 1653,
+   "sha256": "65d1b63c9249abae5f5955f5dde638605bcd3e5735f641ee7ce6114f2454e58e",
+   "tiers": [
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vd_stage/pack/rtx/pack.json",
+   "bytes": 11746,
+   "sha256": "e8ed05dbcdf7d0680c998f82f56df9f16a8971285e843da19261d29ddb9d464d",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/wa_weights/tod.json",
+   "bytes": 2540,
+   "sha256": "346e86c068eb3a2e15f558a87dd66a6ab4d8ea84ccede817fc8ac8b26fbb741d",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/wd_shadow/bake/idx.u32",
+   "bytes": 2733856,
+   "sha256": "bcf702d3ff2e55926d0cf7a93be25c776f19dc4a764ad4bb0ba5242696d1ed77",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/wd_shadow/bake/index.json",
+   "bytes": 83476,
+   "sha256": "d7e9d0c8c9d1f78e50ffe778e3a5a44ce8b2700fe6c3bb45f92fe4c363d3116b",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/wd_shadow/clock.json",
+   "bytes": 6743,
+   "sha256": "25ae0f2036315046c12e17b8b359935219b2874e35f115f2a49c96cc5f8ccb66",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/xg_swing/bake/index.json",
+   "bytes": 69949,
+   "sha256": "bd584928ef7f6ea62f8ff9b3c3c98ed8f89b2f1f57bc50ec08210131ddaa0253",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/xg_swing/bake/val.f16",
+   "bytes": 250958730,
+   "sha256": "43e5d722d478701ae363d2a831258651156a5b3eabe428b40d7c59f4ba7ee15c",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/zd_knit/tethers.json",
+   "bytes": 388302,
+   "sha256": "1e1609a4e1eee7f22d545154ee65637d8e7548dd2d90dcac22589d5f192689e5",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/zd_knit/tracks.json",
+   "bytes": 44531,
+   "sha256": "0b282098aba29e44ee74bfd4e0ed8342664502a8412a3983e4b9cae76cc25a1f",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/zf_pose/pose/index.json",
+   "bytes": 758687,
+   "sha256": "b0715b3b3124017ac3f4694433c1aabc450bd63f6bf5848c76d5c8dfbadfca0b",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/zf_pose/pose/rest.bin",
+   "bytes": 1490464,
+   "sha256": "a8dad2dfb44184814dbaf0688e27b76930f76ee1d6c7de7d09a54054baac610f",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/zf_pose/pose/static.bin",
+   "bytes": 560520,
+   "sha256": "e6c2e26a2826d4e3bc759da9b2b9fbb53fe3874f84aead1460e23fac3a2bd7c1",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/zg_draw/checks/facts.json",
+   "bytes": 3005,
+   "sha256": "6619add5e6ca29125fc42c019d599a9a03175b7f028f6364314c840b75ecabef",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_sim/tb_motion/work/prep.json",
+   "bytes": 35149,
+   "sha256": "3b6282b3b7b55b6f38a1c62a48c44aafbe18648231b89e9989e61774a77f984b",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "stage2/geom/static/lock_of.i32",
+   "bytes": 3200,
+   "sha256": "4c8455e27ce25ab4706a89746c06ead5972d79c3795839a72f2346a0480d7fa7",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "stage2/geom/static/lock_w.f64",
+   "bytes": 6400,
+   "sha256": "caf058c9fb84e0bef0cd5b9baa79ada01c9863455e58a0ee6c1a7e3283d92506",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "stage2/geom/static/meta.json",
+   "bytes": 11318,
+   "sha256": "64df9ee930170526fa3f19b64c270ebe6db864e60cf590b07468297e7cb68d1e",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "stage2/geom/static/prox_c5.f32",
+   "bytes": 102168,
+   "sha256": "b0b27db84980c8e102c88086839167cdd6b48a43de8ff515e19c8b3c3d2e64bf",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "stage2/geom/tables/d198/k10/skin.json",
+   "bytes": 8848,
+   "sha256": "017bc25ecb8ef3d5a2e224075fb9a3cf13fdba4ae62e2b43647b246ce9e05820",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "stage2/geom/tables/d198/k5/skin.json",
+   "bytes": 8888,
+   "sha256": "7b0199cf03b90e6f9fa69d9e13470c068fd3203e5d2049b32c86588f6fbf26ef",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/field/parts/brick_bits.bin",
+   "bytes": 795660,
+   "sha256": "3d77b966df956daf06ba82b42b08d08c887159fd5aa96abfb92815467a7a5db6",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/field/parts/coarse_c0.bin",
+   "bytes": 1393212,
+   "sha256": "47f048516b99a8a36341fad6ea4b046f93043eb70ae431f0cd7ef48763d16940",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/field/parts/coarse_c1.bin",
+   "bytes": 2709476,
+   "sha256": "48c4302289d5d462ac27904ac0a844df18b5bc45b4c7108dacbfe8006567832c",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/field/parts/coarse_c2.bin",
+   "bytes": 911490,
+   "sha256": "513c1ba41208286be8637ab8d1f5b8bbecb1f9f1d450740095f00fc5b95e75f0",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/field/parts/nodes_c0.bin",
+   "bytes": 16713486,
+   "sha256": "236ebcff6a94b45f1c97ee05cb41ec0c7a8eb9972db2960f79ac85a8fd02f08d",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/field/parts/nodes_c1.bin",
+   "bytes": 24543912,
+   "sha256": "e52240d543ac03c2f36d4d213804c72c0d6ff11ac9c076674a42ba7d47fb6b87",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/field/parts/nodes_c2.bin",
+   "bytes": 14676746,
+   "sha256": "e441c7f461a67930be7631a2fae5fb210bc0500640b8b3679c8b258cf1133d7e",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/hairmo/parts/arc_mm.hdr",
+   "bytes": 128,
+   "sha256": "41895fb350ceb89b1517347a24a79e99b0c2934f88b76d6b3d5ac8e1af1db8ce",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/hairmo/parts/blist_off.cnt",
+   "bytes": 301096,
+   "sha256": "446445c3c5f8cb00829ce3c1b449ab6b0d4690ddc6395c9a0c5408333ad10db8",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/hairmo/parts/guard_pl.sp32",
+   "bytes": 1366060,
+   "sha256": "5caf54714f08fd6ae101cc6f49bdd696fc4efaaf9d0abe51aef701658464081a",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/hairmo/parts/guard_pt.sp32",
+   "bytes": 492964,
+   "sha256": "cb29d60c5d62994f2bc5a05eac5a69cb0c7aafd98f8ee3618a5a0019fddc2d61",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/hairmo/parts/k10_skin.rng",
+   "bytes": 3926368,
+   "sha256": "a157ee5d244f13bcd72728e2fefd882e5f42c6bc856a422b73bdbb01cc3f217c",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/hairmo/parts/k5_skin.rng",
+   "bytes": 722568,
+   "sha256": "de2eebcf037ffc8095cee2df6816a90c4c591697d47966900438d1cc11537ba4",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/hairmo/parts/skin_fib_i32.u16x13",
+   "bytes": 1072500,
+   "sha256": "53cdce10d674a91615e2e35dfd3037f571482c8ce7994656ade4cf044f1ada14",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/hairmo/parts/tlev.sp32",
+   "bytes": 25588,
+   "sha256": "e34f63368c5180d5c5f9ce8040c328e713adccb618243903eaed47ac38fc380c",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/leg/parts/leg_idx_runs.bin",
+   "bytes": 1563684,
+   "sha256": "46252aa94cf44578781e8a0d8ba2b13333f5024af6ac5865db5fc4fff1d92e9f",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/leg/parts/rest_pos.d2v",
+   "bytes": 14776286,
+   "sha256": "b0567c85043ea578b039891c1f67d545cba65c733beed08e704bb276ebaa235f",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/leg/parts/skin_pt_rest.d2v",
+   "bytes": 14568421,
+   "sha256": "a2c74ed0ac00f525f0e2ff5dd56c4239e687f39ba94f92c675fc1b8aa208d16c",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/leg/parts/skin_pt_tau.d2v",
+   "bytes": 6503512,
+   "sha256": "75c0471ec167512e79963e00dc08cc896eee687e4025f81766c9b9da43ed5346",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/lists/parts/blist_idx.bin",
+   "bytes": 4762128,
+   "sha256": "9bd3a03e0f9b8c91d2b542a65823afc9bc679848cbba1dfef8b64b14fb9a91b7",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/lists/parts/radius.bin",
+   "bytes": 882760,
+   "sha256": "3e5fbf5d92091764b726df5e43858ea8036f3dc4195c9fd6e575b82bcb7066d6",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/lists/parts/tfield.bin",
+   "bytes": 9189571,
+   "sha256": "f05c79734636f5d1ae04ded1a32b3418ff8f8551bf5e2ef38530ecb9d138e16e",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/lists/parts/tq_cnt.bin",
+   "bytes": 796624,
+   "sha256": "3e9507737520349d4c6796051ce552f0bd67175959bddc7781a0303448a9b23f",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/lists/parts/tq_idx.bin",
+   "bytes": 9352690,
+   "sha256": "f068241952a2faa51495bc3d2694eed221a98b9decb29fc47e50d981fc488bb2",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/lists/parts/tris.bin",
+   "bytes": 21935225,
+   "sha256": "184056976020bda06882740d8474ad05ac80c935c11957b7950250e1762cc886",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/pack/parts/kept_alpha.bin",
+   "bytes": 127696,
+   "sha256": "53ae35e0d724390e8702272fa6577625cd1ef23d0e4ab432c9045c996a843382",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/pack/parts/kept_patch.bin",
+   "bytes": 74344,
+   "sha256": "368eb72d2bcc396e3e1bfa9f657df861962bda1c5d9610ada12a6d4e7c935d24",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/pack/parts/meta.bin",
+   "bytes": 388,
+   "sha256": "7a97eaab9815c6504c04a3db17cfb6721c34a9ff166cb88fe597e10216bfb0a9",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/pack/parts/still_patch_ceiling.bin",
+   "bytes": 270784,
+   "sha256": "be18bab3a58f443effd9c7153904e16e31c16fac7f246e532e5af12767586b30",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/pack/parts/still_patch_lamp.bin",
+   "bytes": 270784,
+   "sha256": "92a2e18d1169d57ea75824195a5d32ace46559936f62c7bb4bae7cc1ee36322a",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/pack/parts/still_patch_screen.bin",
+   "bytes": 270784,
+   "sha256": "edb8d9f67f5f39e3a68079ccb55ecec3932e0f9cac9416f73e75b3de2bcbd7ae",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/pack/parts/still_patch_sky.bin",
+   "bytes": 270784,
+   "sha256": "a0da8a15560e898b878796279e89656b80610382b1f8af0863c39eb1b2355fb9",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/pack/parts/still_patch_sun.bin",
+   "bytes": 270784,
+   "sha256": "436597594825f7eaa91b3804a9c5d16bc2f07f36b68f0fe78c5e2bb0b2cf109f",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/planes/parts/clock_val_c0_14.raw",
+   "bytes": 41007848,
+   "sha256": "8f9616316c804d38bd4014d326aca0133350caa123423aa90b85f68dd292d0f5",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/planes/parts/clock_val_c15.cm",
+   "bytes": 408076,
+   "sha256": "41c122e9755dabd7c3a8389cab2e8e19c930f1ab8111c2d2897ee5706bd529bb",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/planes/parts/full_ceiling.pal",
+   "bytes": 14180164,
+   "sha256": "bd50608b905653318ed6360872d2feb518f9bc50efce7c90efe37669fccadd6b",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/planes/parts/full_lamp.pal",
+   "bytes": 14179512,
+   "sha256": "4babea02f4dd54c974fa606fa2ca496b55160c2d0ef7b2f0768e0e29d3f252ce",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/planes/parts/full_screen.pal",
+   "bytes": 14177828,
+   "sha256": "cd2173765ce6ced101ff17f519454de926b32d516bab1ee229319dc2d2da1fa2",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/planes/parts/full_sky.pal",
+   "bytes": 14176640,
+   "sha256": "bf0038b8f25d862115ce01751460ab8e8d40c1aca327aca6930121a79d3fa467",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/planes/parts/full_sun.pal",
+   "bytes": 14179868,
+   "sha256": "b7928df6906cb055436138f4033c4d97e956c8d770674d4658e353ca01de432d",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/planes/parts/lut_N129.cm",
+   "bytes": 19569780,
+   "sha256": "34acc0e283c711c4580ab848ea080b57181d640845ab7ae493b5e4aa02e71be4",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/planes/parts/sun_vis.cm",
+   "bytes": 324548,
+   "sha256": "140ff1f2207a000259a52e44bc9ffcad0746d848e886bc385ed73250c09cfe2b",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/room/parts/albedo_rgb.bin",
+   "bytes": 3145856,
+   "sha256": "9072968a0664767c2d8e5c3aec47f4f643346d6896e258e2cb9ab1a8c4182df7",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin",
+   "bytes": 9344,
+   "sha256": "bed43f5a41d6d0ee8276a365fe40bef0b9c30ae53c9868e59fc0c8bf56450bfe",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/room/parts/layers_armillary_back_ceiling.rect",
+   "bytes": 294500,
+   "sha256": "42ab799701851c3323692410bc51344ee3d2fb554a9a30cd524f8661f012e2cc",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/room/parts/layers_armillary_back_lamp.rect",
+   "bytes": 294500,
+   "sha256": "a9ea0ff270336e817158db2af75797a1745cd4bf91e1bffb679469ee88e1899c",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/room/parts/layers_armillary_back_screen.rect",
+   "bytes": 294500,
+   "sha256": "083e74c8385b52e80bcda39a465f4e96826a023c522f9f699a41d29d286c3395",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/room/parts/layers_armillary_back_sky.rect",
+   "bytes": 294500,
+   "sha256": "f8b9d29518ef0473171af8e7bf13991ceac5a4214f2f30823a59ba26ab2f415a",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/room/parts/layers_armillary_back_sun.rect",
+   "bytes": 294500,
+   "sha256": "f6cac3d18890b7fffd6773ee85649a91f926326ee92c295942557718104d16cf",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/room/parts/layers_armillary_coverage.rect",
+   "bytes": 98252,
+   "sha256": "b05bf3ffdaec002dcdf48cd2f838e0f3de9cc257a5b08146b0e65cb1ebee082d",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/room/parts/layers_armillary_depth_back.rect",
+   "bytes": 196376,
+   "sha256": "45478f7f6ca1783c2add2ac8bde7e0af78b5ec043b945d745c3325ee084085b8",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/room/parts/layers_desk_lamp_back_ceiling.rect",
+   "bytes": 308528,
+   "sha256": "ef286a17d49acb2cc0384504561137d0ebad63915fbe5a9c2bee096cc8642b26",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/room/parts/layers_desk_lamp_back_lamp.rect",
+   "bytes": 308528,
+   "sha256": "0c5f7bbab69611130c9c520caf9cbdbc673b4448c4c761ace61c0744ba44fb84",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/room/parts/layers_desk_lamp_back_screen.rect",
+   "bytes": 308528,
+   "sha256": "f65f4976c16dbe6ea37b2146d0472709dd25dfad625eae1517448efc638780a7",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/room/parts/layers_desk_lamp_back_sky.rect",
+   "bytes": 308528,
+   "sha256": "76f075b83790c94132dc30582631d3c5267d80902a37703feb2a0ad4e8d7e386",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/room/parts/layers_desk_lamp_back_sun.rect",
+   "bytes": 308528,
+   "sha256": "38f6d4744b3752ddff9e4fbab2b578895244930a12157d423bcb49bf9c77d6e8",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/room/parts/layers_desk_lamp_coverage.rect",
+   "bytes": 102928,
+   "sha256": "91f106c4cae68e548f4b139ef20ce54cacc7e6f9488a474c900bebd3a6179fc5",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/room/parts/layers_desk_lamp_depth_back.rect",
+   "bytes": 205728,
+   "sha256": "850d0b2ba2d30634f66095d61c1a5aacc1478155989d200c655dddcba27536c4",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/room/parts/layers_shelf_back_ceiling.rect",
+   "bytes": 76736,
+   "sha256": "7fe0f2e16de282bf81b9ab6ac61f63131cafc67388b5685d9ec91fd641637561",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/room/parts/layers_shelf_back_lamp.rect",
+   "bytes": 76736,
+   "sha256": "0024d2ee2e9242121b48b8c3c3f5d86ab9643a613319f5b4ce3f88dd129e3263",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/room/parts/layers_shelf_back_screen.rect",
+   "bytes": 76736,
+   "sha256": "0bd548e492c1d4737d34bc52fb7d44f0ca028204c5fb400b1f556ef532425e64",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/room/parts/layers_shelf_back_sky.rect",
+   "bytes": 76736,
+   "sha256": "e122296c25fb0c5424309b8d089fdfeeb3d85bd826dbb30f94dde6a7bc4eb2dc",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/room/parts/layers_shelf_back_sun.rect",
+   "bytes": 76736,
+   "sha256": "e5e11586ffb3b08e8665c4105a3720f561e379a28b0754bd08118c9aac79439e",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/room/parts/layers_shelf_coverage.rect",
+   "bytes": 25664,
+   "sha256": "4bd90731e432b3ca4f27c53926d37bdc47dbef0320ee25999fd5917a6ff98bbf",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/room/parts/layers_shelf_depth_back.rect",
+   "bytes": 51200,
+   "sha256": "bae5921f23990c0afc2a3904b28c1f994ddf513038f68020d2dcc914e2b20627",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/room/parts/s0_ceiling.crop",
+   "bytes": 4203968,
+   "sha256": "47e55d5ee2e9819e8f747b58e4d799087632acf9bad4e8de6084caa1db8770dc",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/room/parts/s0_lamp.crop",
+   "bytes": 4203968,
+   "sha256": "e051fd85e6b3496fe3ef31dada774e96c79a907c302a056b869f0e016f6b1ff8",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/room/parts/s0_screen.crop",
+   "bytes": 4203968,
+   "sha256": "79fd87e4c85a63253743bf5550474ebaa19d7ceb26042a82a2649cb5f30cad30",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/room/parts/s0_sky.crop",
+   "bytes": 4203968,
+   "sha256": "a4036c0783b1d351529d3839ba5cc38883a5f247dcbcb62c239c39553361ca16",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/room/parts/s0_sun.crop",
+   "bytes": 4203968,
+   "sha256": "e124bf566b1bafa92ddb866e794f9c6a09af537997faf4352c74f41be6348e6e",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/room/parts/static_depth.patch",
+   "bytes": 47988,
+   "sha256": "65f72c3a9cd9f81899e07868a9496641b079dbc8094fdd125318f4492265b788",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/room/parts/tab0.odd",
+   "bytes": 1718088,
+   "sha256": "76c2508113c3dce76138e8c9977892192a46bc7f287d5e0e50b84a37c8c284fe",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/room/parts/tab1.odd",
+   "bytes": 2290784,
+   "sha256": "d5aff1b47a8ee91d19c42a5e6aec5c489a2e325a9a08009f528e729afb0c851b",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/room/parts/tab2.odd",
+   "bytes": 2290784,
+   "sha256": "34f4bd1aaff0bcd683909c7739625b76280313e9b75e41fd9292d07d19b9c9d2",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/room/parts/tab3.odd",
+   "bytes": 2290784,
+   "sha256": "b1c4cceaa0be2e266bd4627df1689e970ec71261c3aaf21b11337013002ddb10",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/room/parts/tab4.odd",
+   "bytes": 2290784,
+   "sha256": "800118da2b55e962bccccf061e9c4fe10b883be52e978c6fa67baa4371d255ff",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/room/parts/tab5.odd",
+   "bytes": 2290784,
+   "sha256": "64aaff82a3ed290f7c3e0a438ec93dc179dbe0725d4d544ff36ab82b59d6fd2a",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/room/parts/tab6.odd",
+   "bytes": 2290784,
+   "sha256": "71c2579bf3b9544494b2c01a61a2345710ed88cbb618c96b71da40a207c65740",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vf_pack/lean/room/parts/tabs_code.u8",
+   "bytes": 350320,
+   "sha256": "0044d6024ccdae71c48b8959a8f763893704d7f69fdc7275da679263abd9988a",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  }
+ ],
+ "built": [
+  {
+   "path": "her_3d/tail_live/da_frame/view/lut_N129.npy",
+   "family": "planes",
+   "kind": "exact",
+   "bytes": 25760396,
+   "sha256": "697be58426e9966604978aec66c8402a28ecb4bc4cf6f0fa121c88665af0a46c",
+   "builtSha256": "697be58426e9966604978aec66c8402a28ecb4bc4cf6f0fa121c88665af0a46c",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/planes/parts/lut_N129.cm"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/db_tail/prep/radius.npy",
+   "family": "lists",
+   "kind": "exact",
+   "bytes": 9286980,
+   "sha256": "4909e41690be9701f0c2a0664f0cec8d3fa8ec115f927f1f46d2f7c7b07987dc",
+   "builtSha256": "4909e41690be9701f0c2a0664f0cec8d3fa8ec115f927f1f46d2f7c7b07987dc",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/lists/parts/radius.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/db_tail/prep/rest_pos.npy",
+   "family": "leg",
+   "kind": "exact",
+   "bytes": 27860684,
+   "sha256": "ecf776ce01843bd1817a1320a4f59c7931e75ed31a3bf3a401582c846758122d",
+   "builtSha256": "ecf776ce01843bd1817a1320a4f59c7931e75ed31a3bf3a401582c846758122d",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/leg/parts/rest_pos.d2v"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/eb_motion/prep/blist_idx.u32",
+   "family": "lists",
+   "kind": "exact",
+   "bytes": 17200340,
+   "sha256": "f708399b10e4f3fa955af583cf0c1538d030ff78a9ed4692dfdde4fe001e4a62",
+   "builtSha256": "f708399b10e4f3fa955af583cf0c1538d030ff78a9ed4692dfdde4fe001e4a62",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/lists/parts/blist_idx.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/eb_motion/prep/blist_off.u32",
+   "family": "hairmo",
+   "kind": "exact",
+   "bytes": 12730564,
+   "sha256": "49d07b38fe91feb96e394af7d0d694e35ec12b78ded8116b503aecf026136385",
+   "builtSha256": "49d07b38fe91feb96e394af7d0d694e35ec12b78ded8116b503aecf026136385",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/hairmo/parts/blist_off.cnt"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/eb_motion/prep/blist_tris.f32",
+   "family": "lists",
+   "kind": "exact",
+   "bytes": 107090856,
+   "sha256": "578c44e72a456f6cfe7242f467e524fac16f4a4d4b5b03659b09791df09e443f",
+   "builtSha256": "578c44e72a456f6cfe7242f467e524fac16f4a4d4b5b03659b09791df09e443f",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/lists/parts/tris.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/eb_motion/prep/field_coarse.u16",
+   "family": "field",
+   "kind": "unread-zero",
+   "bytes": 25461120,
+   "sha256": "b931e316c5d18cd777242c5fe26a3870b2054f11dd5652d9dd214119ea861c55",
+   "builtSha256": "69247dc77c1de5b731ecece15354aa1b5ba9ff3221409042722eb7018b1f5c65",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/field/parts/brick_bits.bin",
+    "her_3d/tail_live/vf_pack/lean/field/parts/coarse_c0.bin",
+    "her_3d/tail_live/vf_pack/lean/field/parts/coarse_c1.bin",
+    "her_3d/tail_live/vf_pack/lean/field/parts/coarse_c2.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/eb_motion/prep/field_core.u8",
+   "family": "field",
+   "kind": "exact",
+   "bytes": 3182640,
+   "sha256": "7d28380ab75e9d9b02ec4af33b765f77d7f1a59480172f48d8eef045a147e240",
+   "builtSha256": "7d28380ab75e9d9b02ec4af33b765f77d7f1a59480172f48d8eef045a147e240",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/field/parts/brick_bits.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/eb_motion/prep/field_nodes.u16",
+   "family": "field",
+   "kind": "unread-zero",
+   "bytes": 237118464,
+   "sha256": "c010f720a9eba8fc14728bf4b6131bc632899aa2fb37194930a6181b410a6802",
+   "builtSha256": "50711216b49ae983249f2e6198fe5b9c79970e51bfe1cb167c4ba0ff54690a34",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/field/parts/brick_bits.bin",
+    "her_3d/tail_live/vf_pack/lean/field/parts/nodes_c0.bin",
+    "her_3d/tail_live/vf_pack/lean/field/parts/nodes_c1.bin",
+    "her_3d/tail_live/vf_pack/lean/field/parts/nodes_c2.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/eb_motion/prep/field_table.i32",
+   "family": "field",
+   "kind": "exact",
+   "bytes": 12730560,
+   "sha256": "1ebccc56960039166a7ff89eb31ddd118e738d405de2f4400fc27b12cfa29158",
+   "builtSha256": "1ebccc56960039166a7ff89eb31ddd118e738d405de2f4400fc27b12cfa29158",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/field/parts/brick_bits.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/eb_motion/prep/guard_pt.f32",
+   "family": "hairmo",
+   "kind": "exact",
+   "bytes": 9286852,
+   "sha256": "192efc307524746869bdd19e9fa05c18a81686b7eec14752a6241e9a897669b3",
+   "builtSha256": "192efc307524746869bdd19e9fa05c18a81686b7eec14752a6241e9a897669b3",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/hairmo/parts/guard_pt.sp32"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/eb_motion/prep/skin_fib_i32.bin",
+   "family": "hairmo",
+   "kind": "exact",
+   "bytes": 2640000,
+   "sha256": "10c276c943d2d3d1150e5c7c2f91a76d69ee566858ff8f1c9a0dce58841e334c",
+   "builtSha256": "10c276c943d2d3d1150e5c7c2f91a76d69ee566858ff8f1c9a0dce58841e334c",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/hairmo/parts/skin_fib_i32.u16x13"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/eb_motion/prep/skin_pt_fib.bin",
+   "family": "hairmo",
+   "kind": "exact",
+   "bytes": 9286852,
+   "sha256": "7a95804fb131a5a5277962e285532a18128873cc65fd43aeb672f6dc4a1477a7",
+   "builtSha256": "7a95804fb131a5a5277962e285532a18128873cc65fd43aeb672f6dc4a1477a7",
+   "tiers": [
+    "live"
+   ],
+   "parts": [],
+   "uses": [
+    "her_3d/tail_live/db_tail/prep/fibre_off.npy"
+   ]
+  },
+  {
+   "path": "her_3d/tail_live/eb_motion/prep/skin_pt_rest.bin",
+   "family": "leg",
+   "kind": "exact",
+   "bytes": 27860556,
+   "sha256": "50dc4acbeabd6cf0a5069f42578f1c46d3db6ff4525374cf3abc6286385aed50",
+   "builtSha256": "50dc4acbeabd6cf0a5069f42578f1c46d3db6ff4525374cf3abc6286385aed50",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/leg/parts/skin_pt_rest.d2v"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/eb_motion/prep/skin_pt_tau.bin",
+   "family": "leg",
+   "kind": "exact",
+   "bytes": 9286852,
+   "sha256": "2ae877b961830801809134de633a6a5c5900029106666667dee40fc7ddd82b7a",
+   "builtSha256": "2ae877b961830801809134de633a6a5c5900029106666667dee40fc7ddd82b7a",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/leg/parts/skin_pt_tau.d2v"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/fa_frame/groups_full/ceiling.npy",
+   "family": "planes",
+   "kind": "exact",
+   "bytes": 28311680,
+   "sha256": "7b2f8a6ca840a1c29d85babf9095dd595c99787c97583f42fb77e37bb612d37c",
+   "builtSha256": "7b2f8a6ca840a1c29d85babf9095dd595c99787c97583f42fb77e37bb612d37c",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/planes/parts/full_ceiling.pal"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/fa_frame/groups_full/lamp.npy",
+   "family": "planes",
+   "kind": "exact",
+   "bytes": 28311680,
+   "sha256": "50f1567a38ae2362254a397c7083deb78f382ee6fa21d0bb67459ca7bb9af52f",
+   "builtSha256": "50f1567a38ae2362254a397c7083deb78f382ee6fa21d0bb67459ca7bb9af52f",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/planes/parts/full_lamp.pal"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/fa_frame/groups_full/screen.npy",
+   "family": "planes",
+   "kind": "exact",
+   "bytes": 28311680,
+   "sha256": "f84bd1e2233b549c50d327e85460d3d89fbab71cfe0cd043de7308be1d265ebc",
+   "builtSha256": "f84bd1e2233b549c50d327e85460d3d89fbab71cfe0cd043de7308be1d265ebc",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/planes/parts/full_screen.pal"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/fa_frame/groups_full/sky.npy",
+   "family": "planes",
+   "kind": "exact",
+   "bytes": 28311680,
+   "sha256": "10a7d34cc10a8399edd9f9d30f25936a1e92a51332ac9cd075c6106f7efae378",
+   "builtSha256": "10a7d34cc10a8399edd9f9d30f25936a1e92a51332ac9cd075c6106f7efae378",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/planes/parts/full_sky.pal"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/fa_frame/groups_full/sun.npy",
+   "family": "planes",
+   "kind": "exact",
+   "bytes": 28311680,
+   "sha256": "85cdef83e6bde30dc5ecf13163402536b75fcd65a13a16123d9bf3fe60180625",
+   "builtSha256": "85cdef83e6bde30dc5ecf13163402536b75fcd65a13a16123d9bf3fe60180625",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/planes/parts/full_sun.pal"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/fb_hold/set/arc_mm.npy",
+   "family": "hairmo",
+   "kind": "exact",
+   "bytes": 9286980,
+   "sha256": "083398e7dcd57817a4c690ab3eb67c30f4f13ca7b04e8166e4e1a7e236bc9e31",
+   "builtSha256": "083398e7dcd57817a4c690ab3eb67c30f4f13ca7b04e8166e4e1a7e236bc9e31",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/hairmo/parts/arc_mm.hdr"
+   ],
+   "uses": [
+    "her_3d/tail_live/db_tail/prep/rest_pos.npy",
+    "her_3d/tail_live/db_tail/prep/fibre_off.npy"
+   ]
+  },
+  {
+   "path": "her_3d/tail_live/ga_bake/bake/sun_vis.npy",
+   "family": "planes",
+   "kind": "exact",
+   "bytes": 1659992,
+   "sha256": "04f69923f0654b352b1da0e5fed6924760e3e25e805e7b13ceafdae4d6b49af2",
+   "builtSha256": "04f69923f0654b352b1da0e5fed6924760e3e25e805e7b13ceafdae4d6b49af2",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/planes/parts/sun_vis.cm"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/ha_mid/prep/guard_pl.f32",
+   "family": "hairmo",
+   "kind": "exact",
+   "bytes": 27860556,
+   "sha256": "e8273da20de783b1e41d4fb635b427372fb3ec45e1af43804a16d11fd0ee9e07",
+   "builtSha256": "e8273da20de783b1e41d4fb635b427372fb3ec45e1af43804a16d11fd0ee9e07",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/hairmo/parts/guard_pl.sp32"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/rb_draw/prep/albedo_rgba8.npy",
+   "family": "room",
+   "kind": "exact",
+   "bytes": 4194432,
+   "sha256": "1ce43173ce9ac0d7d2066d7e479a27013b5e059cecd659df5b1bcb2abc792149",
+   "builtSha256": "1ce43173ce9ac0d7d2066d7e479a27013b5e059cecd659df5b1bcb2abc792149",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/albedo_rgb.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/rb_draw/prep/rib/adj.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 216748,
+   "sha256": "e837e85a31843c451de6a8fb2474470f68dce2001da7bef46074a4a85fe8eb45",
+   "builtSha256": "9b50cf4e2b0979ae338968c89e99bb95f4de9b249a13da8480f5e6a40853ba7d",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/rb_draw/prep/rib/inc.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 205524,
+   "sha256": "ff16d500f778d057f1251dda07ca6acc5f5b01e76bafb062c8e239d047cca764",
+   "builtSha256": "4a4705c00c829d27a931d8d6935c4cc7843703a34b9077e579c4e54abea6f31d",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/rb_draw/prep/rib/tie_tri.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 1148288,
+   "sha256": "b11b97f6bdd4f9fa2f4183ad8b770debaabe31214865d8ff9062691049d3621b",
+   "builtSha256": "0aa6a7b9a02201b9498e9b97c3bec16ce7a482ff3f9272b376f7ba5ca7a17f70",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/rb_draw/prep/s0_ceiling.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 28311680,
+   "sha256": "76e207bb11fbfeff6ceb0a2c0e0885c7788f4aa17451a4312e610e3a77a694c2",
+   "builtSha256": "6528d597b9ec86d68e87de891c1c5eb447d224deabd3ceeb019e0b53ff5691a5",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/s0_ceiling.crop"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/rb_draw/prep/s0_lamp.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 28311680,
+   "sha256": "f77dd19e255d2c18f224090bce3e70b456556c9da2af83d531d137fda0f38c97",
+   "builtSha256": "a227f3e11fc90849f15932f3b2c99a32515647a6fb1e3cbfa90151103b86fd7f",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/s0_lamp.crop"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/rb_draw/prep/s0_screen.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 28311680,
+   "sha256": "3ab4a9602da697e3a14606cbbff37db48e516c136880aff253441aed0010957d",
+   "builtSha256": "2ce6b4e4c93e5a5a7a0ddcf79e3f73d85e8507392ef7ef3322cf43104eee927a",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/s0_screen.crop"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/rb_draw/prep/s0_sky.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 28311680,
+   "sha256": "7b1856f35ef11fffe8176508633fbb51bdc38d6bed556b1ac82ceeb4d8024c59",
+   "builtSha256": "4167ff393f6af55f5113b6039228b4ece1725de39da7e83a545e813f3de04a9b",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/s0_sky.crop"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/rb_draw/prep/s0_sun.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 28311680,
+   "sha256": "0a38e8a02fb2b3c9690c2af1bc6a3c7563556d161974a373818087cde86d27c2",
+   "builtSha256": "afdc8a9868d946dd6e87d451259331153c9be084d35b846fcfc377ab16abed98",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/s0_sun.crop"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/rb_draw/prep/tab0.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 5605248,
+   "sha256": "16b4151e19241696014e632589e51214a9d4e68103c985adc3b3d65206f1943b",
+   "builtSha256": "055ae7e971f7ea0bc4e7d2bec33793efe9dd891027aa5ae0c210c6c05133aa26",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin",
+    "her_3d/tail_live/vf_pack/lean/room/parts/tabs_code.u8",
+    "her_3d/tail_live/vf_pack/lean/room/parts/tab0.odd"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/rb_draw/prep/tab1.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 5605248,
+   "sha256": "1393c9ed51930668782ea101464acd0d0dfa17f61c5b6bd4310e738c518f24d0",
+   "builtSha256": "230db3358afd3b102fbbd8ccd2fb57808c637e3ab5ead5439b248984c9ea944f",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin",
+    "her_3d/tail_live/vf_pack/lean/room/parts/tabs_code.u8",
+    "her_3d/tail_live/vf_pack/lean/room/parts/tab1.odd"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/rb_draw/prep/tab2.npy",
+   "family": "room",
+   "kind": "exact",
+   "bytes": 5605248,
+   "sha256": "bfb8e4923f40ea5d1f731a138f5814a89ae7ca3280ad6e9826e5257ab2bade54",
+   "builtSha256": "bfb8e4923f40ea5d1f731a138f5814a89ae7ca3280ad6e9826e5257ab2bade54",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin",
+    "her_3d/tail_live/vf_pack/lean/room/parts/tabs_code.u8",
+    "her_3d/tail_live/vf_pack/lean/room/parts/tab2.odd"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/rb_draw/prep/tab3.npy",
+   "family": "room",
+   "kind": "exact",
+   "bytes": 5605248,
+   "sha256": "9df47075e93762a5a3dafd1eb23ea5d5a2f9898fc13698788ef1e1e08db93e41",
+   "builtSha256": "9df47075e93762a5a3dafd1eb23ea5d5a2f9898fc13698788ef1e1e08db93e41",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin",
+    "her_3d/tail_live/vf_pack/lean/room/parts/tabs_code.u8",
+    "her_3d/tail_live/vf_pack/lean/room/parts/tab3.odd"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/rb_draw/prep/tab4.npy",
+   "family": "room",
+   "kind": "exact",
+   "bytes": 5605248,
+   "sha256": "29b030ff65c8b272b4ff1e1b30342af660e1beeb82ef38236746e3bfd7fd766c",
+   "builtSha256": "29b030ff65c8b272b4ff1e1b30342af660e1beeb82ef38236746e3bfd7fd766c",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin",
+    "her_3d/tail_live/vf_pack/lean/room/parts/tabs_code.u8",
+    "her_3d/tail_live/vf_pack/lean/room/parts/tab4.odd"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/rb_draw/prep/tab5.npy",
+   "family": "room",
+   "kind": "exact",
+   "bytes": 5605248,
+   "sha256": "c25cb557c7a3e4ea28c1a019b140f5162d4ca9a99446336571b41d19cc790f25",
+   "builtSha256": "c25cb557c7a3e4ea28c1a019b140f5162d4ca9a99446336571b41d19cc790f25",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin",
+    "her_3d/tail_live/vf_pack/lean/room/parts/tabs_code.u8",
+    "her_3d/tail_live/vf_pack/lean/room/parts/tab5.odd"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/rb_draw/prep/tab6.npy",
+   "family": "room",
+   "kind": "exact",
+   "bytes": 5605248,
+   "sha256": "879a5fa92b3870b9d41dc3378e97bcc2cb49734814fba140e7a36b8d24bce859",
+   "builtSha256": "879a5fa92b3870b9d41dc3378e97bcc2cb49734814fba140e7a36b8d24bce859",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin",
+    "her_3d/tail_live/vf_pack/lean/room/parts/tabs_code.u8",
+    "her_3d/tail_live/vf_pack/lean/room/parts/tab6.odd"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/rc_draw/prep/static_depth.npy",
+   "family": "room",
+   "kind": "exact",
+   "bytes": 9437312,
+   "sha256": "c59ff00c7e093df5fb49cb86c657ae4f42c06c873921946bd7426c322268a1ea",
+   "builtSha256": "c59ff00c7e093df5fb49cb86c657ae4f42c06c873921946bd7426c322268a1ea",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/static_depth.patch"
+   ],
+   "uses": [
+    "her_3d/tail_live/rb_draw/prep/still_depth.npy"
+   ]
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/armillary/back_ceiling.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 686750,
+   "sha256": "a13f0bdfaf66cb458e92b421bcfab8a9d18f518fc1c4a97982a46101078b183e",
+   "builtSha256": "d67d2de2a4ab9f5c716c24ce18a867274e1a95590294437252cfe1be1e3ab9eb",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/layers_armillary_back_ceiling.rect"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/armillary/back_lamp.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 686750,
+   "sha256": "3f970ad771af5148699440b58d46f9d7d3e539a638113a035bbed4121822fb11",
+   "builtSha256": "096544ea458cc47957fcbf2d6ca6d165e5da807ae0eb9c1d09de62a40d8ee33c",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/layers_armillary_back_lamp.rect"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/armillary/back_screen.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 686750,
+   "sha256": "68240e1139a3a698a56ce90c32de4ffcf24c5e2151ad3733997c35830e1a31fa",
+   "builtSha256": "8b38b9df80f0cae659f1a8888d33118a0ee2f97be5662c9d9e74040764ad9154",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/layers_armillary_back_screen.rect"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/armillary/back_sky.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 686750,
+   "sha256": "caa5883dcf12ab2c2a497534a1ab0ed4cedf7d332d2dc0639eecf9bb297795c5",
+   "builtSha256": "2ad9f60c46115c17aafc30b070f693103748ca6f6e58ba4850987e0fc4e9a109",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/layers_armillary_back_sky.rect"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/armillary/back_sun.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 686750,
+   "sha256": "bdc1e788d769668c333fe1bb6cc818daece0caaed2e131aef57a4ab384c56652",
+   "builtSha256": "d48d02cb1cfbdf75723508158ced8f7c310571b97243f01faaaf09d700518050",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/layers_armillary_back_sun.rect"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/armillary/coverage.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 229002,
+   "sha256": "6f2ea5597774c51f7753c66a473e38f4a629cabf325495d4a0e164fdf78df139",
+   "builtSha256": "2b312ad43d91bde1e6299c3667bba8dc8ba13fb587f4be139b0e884139193a3d",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/layers_armillary_coverage.rect"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/armillary/depth_back.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 457876,
+   "sha256": "c9ddd7f7030507f46e488a570b893089ab7cd0088c370caea4fd9f32a21e8c10",
+   "builtSha256": "168212fa87fe2c7ec63005ff0f72f2e03e4d67b45635b0c7079b7f074522490d",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/layers_armillary_depth_back.rect"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/armillary/depth_plate.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 457876,
+   "sha256": "d7709f3fdbd1974ecdeb7da435096e0ac0afa7fb4cf8295d36381dfd939642df",
+   "builtSha256": "1660dce0fff1a037e94851073024ddbe0ba6229bb2c25d00fcc544dcc1298465",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/desk+lamp/back_ceiling.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 913394,
+   "sha256": "cba22620aa6603a73786e29007b735e55084f9c8303a827305459b40c580fd22",
+   "builtSha256": "0f7b1a3ee4087d8fdad039699700e66529ec8102d3ef5e192ee10e7f147cbd10",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/layers_desk_lamp_back_ceiling.rect"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/desk+lamp/back_lamp.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 913394,
+   "sha256": "c605e57ab4b1c92147cb21e8cb1a004754119db9b05d1d9fbd20bfcd4cb03f19",
+   "builtSha256": "b01185a03e553791b3b511dc315e90c0da38821f61f1d84432273b5ad1db57f7",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/layers_desk_lamp_back_lamp.rect"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/desk+lamp/back_screen.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 913394,
+   "sha256": "430cc0bb59ae5be37ed51e7f519482572e83f77d4c777905741ee00c97f36614",
+   "builtSha256": "ad0829bec0cc557f9cc4b6eebf09822b68a262577cc657eadd26b14000308542",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/layers_desk_lamp_back_screen.rect"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/desk+lamp/back_sky.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 913394,
+   "sha256": "3ff315a25917cbc4f2dba5e65724cdffd188e69bc5fa98aa76c0f4b43c2e29ef",
+   "builtSha256": "5874915076063bf9e78a45b5f976a45fe9f150295f09b8f2c38d14453bb94906",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/layers_desk_lamp_back_sky.rect"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/desk+lamp/back_sun.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 913394,
+   "sha256": "5142b293ba09fb714c50cfbdd0f9432c87accd9b5d43495e8c6f0595c480a349",
+   "builtSha256": "f1249a9acc83d5323125b86644c408120464598814f11d1e031ceac770939c94",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/layers_desk_lamp_back_sun.rect"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/desk+lamp/coverage.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 304550,
+   "sha256": "01da65542b9633e91b07170bf76eebf21ecb7441444f3887de35ca477d5802d4",
+   "builtSha256": "10c51329ba9d586a5d02e967c3f98eb961b609511f5d0197a6b434cab8705023",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/layers_desk_lamp_coverage.rect"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/desk+lamp/depth_back.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 608972,
+   "sha256": "3524501bef772cf8476edf8354f8b07a68e7660854e3937c75b35fa64b96ebea",
+   "builtSha256": "c1c507f6abb5d84a7a43ed30d051b2bf4c0ba680fb36d4ac2126c9f0fe33992b",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/layers_desk_lamp_depth_back.rect"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/desk+lamp/depth_plate.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 608972,
+   "sha256": "ac5a3091676e90fa7e81bfccd96547795d0ecf3132a09c4d933b29d25f3f0716",
+   "builtSha256": "64b8207d01874f71e11f7aaedc053eb7f8ab6ee0b9bda05a52570c36ab1473b2",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/shelf/back_ceiling.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 156080,
+   "sha256": "51bdd62c77c097f4500fa0d1e53968e4ef1e52eb722792e03222c1820026454c",
+   "builtSha256": "e4d91abe675fd176148ce0048f99a860c1a254eaa7ef3efd1ac2dcdc3e73501d",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/layers_shelf_back_ceiling.rect"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/shelf/back_lamp.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 156080,
+   "sha256": "2d6bd60e9f9ef2bb93929f343a6df160307908e70ce01006b36c467003d440fd",
+   "builtSha256": "112b63387185fc803e96b0d29cd7af25ff8ba6a7a2f50ffeb274c09fb08d26f0",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/layers_shelf_back_lamp.rect"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/shelf/back_screen.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 156080,
+   "sha256": "9217b24c888fd59be5d1bc17e2c28ea22dc6d41a7d830e3da644e52a8ebb69e4",
+   "builtSha256": "8942327510871a371eb0dacf21b604e19d4d1329331776a0cb58e5964c7bedef",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/layers_shelf_back_screen.rect"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/shelf/back_sky.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 156080,
+   "sha256": "0d2a2ccc3545abeaddade4f3a34ee0658e75a576aa5c212ae9e1701cd647ae8e",
+   "builtSha256": "84aa50eca05626d0e135d8d6105135b37690f18ee1f72c95a1fb5c2170631499",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/layers_shelf_back_sky.rect"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/shelf/back_sun.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 156080,
+   "sha256": "28606c4b47e43519cace9c4c9a00e1183f973fe1fc4e8ef52a6f172b7bc634b4",
+   "builtSha256": "313b392527ac14463babe47d0d72bd4571e1ec853044b68a7680a41ef0566b69",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/layers_shelf_back_sun.rect"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/shelf/coverage.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 52112,
+   "sha256": "10c40238424afe9151b147c65c2beafccb30023a514210191d26b1b2a04d5ca7",
+   "builtSha256": "0e40d0af6e1ce63a1ac5b18703b81eb0dbddbd3c48b7495da622fe5f9e92ee0c",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/layers_shelf_coverage.rect"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/shelf/depth_back.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 104096,
+   "sha256": "0f4b54e6ec6e93ac49b7f44297d150a0c7722694d7611491ab335ef97a25567b",
+   "builtSha256": "4ba261b1e93daf866e97afc52a4339443b720fecb543e4a952aaec6867092fcd",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/layers_shelf_depth_back.rect"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/shelf/depth_plate.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 104096,
+   "sha256": "7416f75657dbff3e7cfa7b1aa78e65030cb37c7ff11c76e8625f9ab8ef25e1ba",
+   "builtSha256": "f47aa9ad3a83e24760e84c7ee7fa73a3d0163e1af0389de623c43511598ffa7b",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_1225_613/back_ceiling.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 56984,
+   "sha256": "ef6d02b60dff8b2bfce796416a11e806de534b84696779f1ab98c6a1ec115c41",
+   "builtSha256": "8e4969b3b51dfb3394a7392d67da92cd4230903f8c8b2c761928881843d0791a",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_1225_613/back_lamp.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 56984,
+   "sha256": "2d1e8dc7dc91bb19e87a38e5a86ab0b00fb69bb150f27fa0d03b52812f3f080f",
+   "builtSha256": "8e4969b3b51dfb3394a7392d67da92cd4230903f8c8b2c761928881843d0791a",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_1225_613/back_screen.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 56984,
+   "sha256": "817b07e1b22c37e2d6e8b95919c37581379f6b028931c4aa287e1386d229cc6a",
+   "builtSha256": "8e4969b3b51dfb3394a7392d67da92cd4230903f8c8b2c761928881843d0791a",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_1225_613/back_sky.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 56984,
+   "sha256": "cafb0550ea63bf59ce7aaa3a3cccc30a8b6958ba3d30378bad2cd8164df5b076",
+   "builtSha256": "8e4969b3b51dfb3394a7392d67da92cd4230903f8c8b2c761928881843d0791a",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_1225_613/back_sun.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 56984,
+   "sha256": "e268ccb204a481b0bb30f145325a3c662492fc31c5cbd243c639132e62dfd7b1",
+   "builtSha256": "8e4969b3b51dfb3394a7392d67da92cd4230903f8c8b2c761928881843d0791a",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_1225_613/coverage.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 19080,
+   "sha256": "e82d81306d33742d85c6bf4441fc5e8a4d480446d3a21a5d10b4f55e76ad524d",
+   "builtSha256": "e82d81306d33742d85c6bf4441fc5e8a4d480446d3a21a5d10b4f55e76ad524d",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_1225_613/depth_back.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 38032,
+   "sha256": "0885498d496ba9d4665322cd8c360a53eb957cb66b33c1913b9d52095578c27a",
+   "builtSha256": "54fc2837a4678994ffd564dfb56587b0c9b5e52f866703c1aba133f57ceeeade",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_1225_613/depth_plate.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 38032,
+   "sha256": "0885498d496ba9d4665322cd8c360a53eb957cb66b33c1913b9d52095578c27a",
+   "builtSha256": "54fc2837a4678994ffd564dfb56587b0c9b5e52f866703c1aba133f57ceeeade",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_1368_895/back_ceiling.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 5546,
+   "sha256": "5ef1c30cb2ac6aad7416e912f18081011f7ee1e1cdfcf5fc05f4c10d3ed1449b",
+   "builtSha256": "cb3ce59a2af1aa788d2116bf70b6c9c122d40f1d0f48ab8068d2ae6fdf135c11",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_1368_895/back_lamp.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 5546,
+   "sha256": "35ad9a339d70b21cc5e3a9f0c4a8784188358c7fc7aa240714f2b46adf7d4cea",
+   "builtSha256": "cb3ce59a2af1aa788d2116bf70b6c9c122d40f1d0f48ab8068d2ae6fdf135c11",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_1368_895/back_screen.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 5546,
+   "sha256": "463ab86c16d6469004edc3edc834169fc0a89d06b44ef551e397ba720528b047",
+   "builtSha256": "cb3ce59a2af1aa788d2116bf70b6c9c122d40f1d0f48ab8068d2ae6fdf135c11",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_1368_895/back_sky.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 5546,
+   "sha256": "adc17ff77d0193fedf59bf2a54f55254b0fe452d4cbde501dd559ba498023ab3",
+   "builtSha256": "cb3ce59a2af1aa788d2116bf70b6c9c122d40f1d0f48ab8068d2ae6fdf135c11",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_1368_895/back_sun.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 5546,
+   "sha256": "f320f486af49f70168514ba87fb90502d047b6b2d7ff95bbe3115b4cbe8491ff",
+   "builtSha256": "cb3ce59a2af1aa788d2116bf70b6c9c122d40f1d0f48ab8068d2ae6fdf135c11",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_1368_895/coverage.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 1934,
+   "sha256": "aea9990480595c218d14552bae1a8ce66366ce23c51f25311d202486cc5b8e5b",
+   "builtSha256": "aea9990480595c218d14552bae1a8ce66366ce23c51f25311d202486cc5b8e5b",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_1368_895/depth_back.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 3740,
+   "sha256": "ce58354ff093b5e4f8edcc237ce6ef305e8aa87f38031eea757fed1bf9b84bc7",
+   "builtSha256": "7407995f05fa2817cf29fc16654be8cd4d67faced33adb354adb5c3200ec7347",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_1368_895/depth_plate.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 3740,
+   "sha256": "ce58354ff093b5e4f8edcc237ce6ef305e8aa87f38031eea757fed1bf9b84bc7",
+   "builtSha256": "7407995f05fa2817cf29fc16654be8cd4d67faced33adb354adb5c3200ec7347",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_1428_899/back_ceiling.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 23312,
+   "sha256": "e4f2dbd93dad2cb55c624eda3ababb7132df1c436285ed41030f28301ed78062",
+   "builtSha256": "9b572db048d8358ec266fae9d5cbf8055be4ac1f99468c134346484d92f7e6b0",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_1428_899/back_lamp.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 23312,
+   "sha256": "c5e7e8bb408a9605a43ba9c560f3fbbbe16b55da7228899cf53d5a3aa12f3fb2",
+   "builtSha256": "9b572db048d8358ec266fae9d5cbf8055be4ac1f99468c134346484d92f7e6b0",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_1428_899/back_screen.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 23312,
+   "sha256": "6d684f47100faf84dd42a70372b592fc14ef737a5f26f96743b0a5adbdd95da8",
+   "builtSha256": "9b572db048d8358ec266fae9d5cbf8055be4ac1f99468c134346484d92f7e6b0",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_1428_899/back_sky.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 23312,
+   "sha256": "4ae4aa05fd4e49456ed6d872f7a11402fb07d98d4453a7572426b22963b17dfa",
+   "builtSha256": "9b572db048d8358ec266fae9d5cbf8055be4ac1f99468c134346484d92f7e6b0",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_1428_899/back_sun.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 23312,
+   "sha256": "bf80c0e8e07e985bae4174c7fba898f5fa5f1662db7c5e6287a36aba6e678bfb",
+   "builtSha256": "9b572db048d8358ec266fae9d5cbf8055be4ac1f99468c134346484d92f7e6b0",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_1428_899/coverage.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 7856,
+   "sha256": "36d0f4ad9e1c0562cfcd9bc71a4949076a86a0f8af3dc9af47b8c3590c969734",
+   "builtSha256": "36d0f4ad9e1c0562cfcd9bc71a4949076a86a0f8af3dc9af47b8c3590c969734",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_1428_899/depth_back.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 15584,
+   "sha256": "ad053bb609a38a658f176bc175dd70ab3a4151be145d049e89acbb2049da64ea",
+   "builtSha256": "6939e907b9f9d542c35aeb3fc055537786abcd1b19a67a6e537738699e9ba02c",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_1428_899/depth_plate.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 15584,
+   "sha256": "ad053bb609a38a658f176bc175dd70ab3a4151be145d049e89acbb2049da64ea",
+   "builtSha256": "6939e907b9f9d542c35aeb3fc055537786abcd1b19a67a6e537738699e9ba02c",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_194_317/back_ceiling.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 18272,
+   "sha256": "8a7b6f710b72aa6081cc367667d52d4a38973eb751d00599e2b6db3a593b5f73",
+   "builtSha256": "7ef9bb2f31db532a9c6c62f1c04ddfe71831d04f25433bb3c9dfeecca6d47d60",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_194_317/back_lamp.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 18272,
+   "sha256": "ba39b0f107ee4dd49d0123aa05e6e951e60f70a7e089338fdee5a781df004b7c",
+   "builtSha256": "7ef9bb2f31db532a9c6c62f1c04ddfe71831d04f25433bb3c9dfeecca6d47d60",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_194_317/back_screen.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 18272,
+   "sha256": "bf178241a3e2e55a97e39d59057c091573c5337b4d7b9c056d8628612c06982e",
+   "builtSha256": "7ef9bb2f31db532a9c6c62f1c04ddfe71831d04f25433bb3c9dfeecca6d47d60",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_194_317/back_sky.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 18272,
+   "sha256": "4b4b01e572a28e7119cd01afe1987b9fc9fbcabd541d5c1ff4e502988e9182b6",
+   "builtSha256": "7ef9bb2f31db532a9c6c62f1c04ddfe71831d04f25433bb3c9dfeecca6d47d60",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_194_317/back_sun.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 18272,
+   "sha256": "db3552fbaa8c1771ff4c5cc6d1640b95dd1313ed6046fbe68ce0f02ef69f4ad4",
+   "builtSha256": "7ef9bb2f31db532a9c6c62f1c04ddfe71831d04f25433bb3c9dfeecca6d47d60",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_194_317/coverage.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 6176,
+   "sha256": "6560677a5f7d2ec5f188c994a6c2ee1721c9960b76297887c1fb3b475a5e4824",
+   "builtSha256": "6560677a5f7d2ec5f188c994a6c2ee1721c9960b76297887c1fb3b475a5e4824",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_194_317/depth_back.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 12224,
+   "sha256": "da53510f98028ea04265b471b741f81fdb2f538b9f9c25362efe95d44ef47080",
+   "builtSha256": "119f539d67e749cd4bed621053beee63b7ec5552b3ae75c49f3058958273f7f6",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_194_317/depth_plate.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 12224,
+   "sha256": "da53510f98028ea04265b471b741f81fdb2f538b9f9c25362efe95d44ef47080",
+   "builtSha256": "119f539d67e749cd4bed621053beee63b7ec5552b3ae75c49f3058958273f7f6",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_808_853/back_ceiling.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 15962,
+   "sha256": "721e28c90718f1cf3393b170c10b03b12b0dc33469b969f7286c084f6d085b0d",
+   "builtSha256": "b3535b7db25e7c52064860396b7998ec9130fe033f9ba4ac6126acd8c821bf3c",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_808_853/back_lamp.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 15962,
+   "sha256": "b68f5b36db467b8f4d13d685397abffb0249ec1685258521f05a43d7ccef670b",
+   "builtSha256": "b3535b7db25e7c52064860396b7998ec9130fe033f9ba4ac6126acd8c821bf3c",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_808_853/back_screen.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 15962,
+   "sha256": "7a60c341398d13556ce5572741bc75e8ae17f7f0e7b9624abc31d7db113d069f",
+   "builtSha256": "b3535b7db25e7c52064860396b7998ec9130fe033f9ba4ac6126acd8c821bf3c",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_808_853/back_sky.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 15962,
+   "sha256": "cb37802496fe6aafc2318c1637f057e7790275c671319a80d7989d6217fbce6f",
+   "builtSha256": "b3535b7db25e7c52064860396b7998ec9130fe033f9ba4ac6126acd8c821bf3c",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_808_853/back_sun.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 15962,
+   "sha256": "d27b6b302fd85d455ceb2398731fe2cca0848c232c0cad86ebcaab3fdace176a",
+   "builtSha256": "b3535b7db25e7c52064860396b7998ec9130fe033f9ba4ac6126acd8c821bf3c",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_808_853/coverage.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 5406,
+   "sha256": "f85c43cbb3b0458d729a19567aa857b81eb343d73f4c3f7c32845d1c73717f96",
+   "builtSha256": "f85c43cbb3b0458d729a19567aa857b81eb343d73f4c3f7c32845d1c73717f96",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_808_853/depth_back.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 10684,
+   "sha256": "963243d410a01460c9cf89ad37e4087f31e40acb880c2a53e0caaebe59b5397a",
+   "builtSha256": "b943b2dc5e09b84bfaa7f43c3ad75b5a5fc3ff8922b4b59e8ece7c724a73be37",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/layers/static_808_853/depth_plate.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 10684,
+   "sha256": "963243d410a01460c9cf89ad37e4087f31e40acb880c2a53e0caaebe59b5397a",
+   "builtSha256": "b943b2dc5e09b84bfaa7f43c3ad75b5a5fc3ff8922b4b59e8ece7c724a73be37",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/armillary/ceiling_r0.300.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 49280,
+   "sha256": "24ce669e05b570f70d37e8176dad0001ac21dbe265385e487f80b061b7bd7169",
+   "builtSha256": "0d0de0de591cff09341f565987c578d37c452de908b83121362866fe22bf80bc",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/armillary/lamp_r0.300.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 49280,
+   "sha256": "628c0877951a441c0f46b3535b736161efa86bda528174ff2959dde9b60d55ec",
+   "builtSha256": "0d0de0de591cff09341f565987c578d37c452de908b83121362866fe22bf80bc",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/armillary/screen_r0.300.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 49280,
+   "sha256": "a2a5dddd14216a10b47c832bab5dee41ebef89b5e9f5742a86fcd6a2f39a90ba",
+   "builtSha256": "0d0de0de591cff09341f565987c578d37c452de908b83121362866fe22bf80bc",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/armillary/sky_r0.300.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 49280,
+   "sha256": "55322c497543e90ea38523119c4d5994e860751ede43c9ea4497a5243b532aa0",
+   "builtSha256": "0d0de0de591cff09341f565987c578d37c452de908b83121362866fe22bf80bc",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/armillary/sun_r0.300.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 49280,
+   "sha256": "4f2ee8447fdd40537fba4610989322eb43c778b79bebd23f5140874752e20a23",
+   "builtSha256": "0d0de0de591cff09341f565987c578d37c452de908b83121362866fe22bf80bc",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/lamp/ceiling_r0.300.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 49280,
+   "sha256": "8dd7963d02f742977999d7222062d45cc62ca0f2b0f09ec1f0023a162a0b0a96",
+   "builtSha256": "0d0de0de591cff09341f565987c578d37c452de908b83121362866fe22bf80bc",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/lamp/ceiling_r0.350.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 49280,
+   "sha256": "7647010f8c1bf774cf535116df1cae43bd894175344caf9ed70593cbf924efb7",
+   "builtSha256": "0d0de0de591cff09341f565987c578d37c452de908b83121362866fe22bf80bc",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/lamp/ceiling_r0.450.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 49280,
+   "sha256": "ee7bc8e1c1fb313343ee59f67310fe801d67d7bf62a111dda37c36a4b27e072e",
+   "builtSha256": "0d0de0de591cff09341f565987c578d37c452de908b83121362866fe22bf80bc",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/lamp/lamp_r0.300.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 49280,
+   "sha256": "05720ae88b3cf6d736e7cc842fe40629638b5b3fd4e3fb03100114aca7e0fabf",
+   "builtSha256": "0d0de0de591cff09341f565987c578d37c452de908b83121362866fe22bf80bc",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/lamp/lamp_r0.350.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 49280,
+   "sha256": "a08e8e71edebc3c63b9f6ebdc9b57f35053bf2090dc9e5c80ed2e4775a4fa0de",
+   "builtSha256": "0d0de0de591cff09341f565987c578d37c452de908b83121362866fe22bf80bc",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/lamp/lamp_r0.450.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 49280,
+   "sha256": "0e3cb706f276f98e98258b830809ee15e36428905296eefdae84b271d92c680c",
+   "builtSha256": "0d0de0de591cff09341f565987c578d37c452de908b83121362866fe22bf80bc",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/lamp/screen_r0.300.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 49280,
+   "sha256": "01c4067dfc4c0a638bef168938865ec64359f3568a9fa232928be6488c35f613",
+   "builtSha256": "0d0de0de591cff09341f565987c578d37c452de908b83121362866fe22bf80bc",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/lamp/screen_r0.350.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 49280,
+   "sha256": "e2d2b1b6fec697b7c5afbbea6abc2b83748f1ec691f47eefdce9b9dae1318eab",
+   "builtSha256": "0d0de0de591cff09341f565987c578d37c452de908b83121362866fe22bf80bc",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/lamp/screen_r0.450.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 49280,
+   "sha256": "648b198c5d2ba636268f501afe633e61b22d8124ecfb76cc0ec5e0d43aac9d53",
+   "builtSha256": "0d0de0de591cff09341f565987c578d37c452de908b83121362866fe22bf80bc",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/lamp/sky_r0.300.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 49280,
+   "sha256": "0de1fca390054c7b666911d195ac51426ff94d025cde02c3c863c5eee9bf30c4",
+   "builtSha256": "0d0de0de591cff09341f565987c578d37c452de908b83121362866fe22bf80bc",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/lamp/sky_r0.350.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 49280,
+   "sha256": "5cc73f3d35cdb213ac29f74a127d9dee321583148a1c793198725766108eea22",
+   "builtSha256": "0d0de0de591cff09341f565987c578d37c452de908b83121362866fe22bf80bc",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/lamp/sky_r0.450.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 49280,
+   "sha256": "a5f576601593e6138783d82cc13d449fe38f2b96fec33a53b3e63bbb63aa2850",
+   "builtSha256": "0d0de0de591cff09341f565987c578d37c452de908b83121362866fe22bf80bc",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/lamp/sun_r0.300.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 49280,
+   "sha256": "0b4f5feafc0b094fb957902d54ef9f0dd11fb10c1cf66173b36cf1556749e271",
+   "builtSha256": "0d0de0de591cff09341f565987c578d37c452de908b83121362866fe22bf80bc",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/lamp/sun_r0.350.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 49280,
+   "sha256": "f0da4df66b422ecc3f4cb7b9fba7060c14b708951913dc560a0e6072a834797f",
+   "builtSha256": "0d0de0de591cff09341f565987c578d37c452de908b83121362866fe22bf80bc",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/sa_room/probe/lamp/sun_r0.450.npy",
+   "family": "room",
+   "kind": "unread-zero",
+   "bytes": 49280,
+   "sha256": "115d60a8b931f76a280598c6f0f2173a56fca355a39e857bef81911fa584b912",
+   "builtSha256": "0d0de0de591cff09341f565987c578d37c452de908b83121362866fe22bf80bc",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/room/parts/headers.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/tb_tie/prep/tfield.u16",
+   "family": "lists",
+   "kind": "exact",
+   "bytes": 50462862,
+   "sha256": "b9dd01c472ce6e03397a4495a69429a9fd8cbeb504fcafccae72c302edb22234",
+   "builtSha256": "b9dd01c472ce6e03397a4495a69429a9fd8cbeb504fcafccae72c302edb22234",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/lists/parts/tfield.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/tb_tie/prep/tlev.f32",
+   "family": "hairmo",
+   "kind": "exact",
+   "bytes": 46434260,
+   "sha256": "7da1a2e1d65a2252046c8a8cfe27f5003813f97c622e8f86f8fbe2b08dc57cca",
+   "builtSha256": "7da1a2e1d65a2252046c8a8cfe27f5003813f97c622e8f86f8fbe2b08dc57cca",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/hairmo/parts/tlev.sp32"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/tb_tie/prep/tq_idx.u32",
+   "family": "lists",
+   "kind": "exact",
+   "bytes": 32709760,
+   "sha256": "9965d42513e88048e328c641be26c310a6e7986432c9028783696cb3d26b52a6",
+   "builtSha256": "9965d42513e88048e328c641be26c310a6e7986432c9028783696cb3d26b52a6",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/lists/parts/tq_cnt.bin",
+    "her_3d/tail_live/vf_pack/lean/lists/parts/tq_idx.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/tb_tie/prep/tq_off.u32",
+   "family": "lists",
+   "kind": "exact",
+   "bytes": 1593244,
+   "sha256": "0a64109d8601eb918af3b7625df586d75d065fa98d96e50ee388a443874d88c1",
+   "builtSha256": "0a64109d8601eb918af3b7625df586d75d065fa98d96e50ee388a443874d88c1",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/lists/parts/tq_cnt.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/vd_stage/pack/rtx/kept.npy",
+   "family": "pack",
+   "kind": "exact",
+   "bytes": 28025728,
+   "sha256": "e74010290e1bc7eea959af54938a6a023f6109c399059da9adf4a9904aaf3a14",
+   "builtSha256": "e74010290e1bc7eea959af54938a6a023f6109c399059da9adf4a9904aaf3a14",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/pack/parts/meta.bin",
+    "her_3d/tail_live/vf_pack/lean/pack/parts/kept_alpha.bin",
+    "her_3d/tail_live/vf_pack/lean/pack/parts/kept_patch.bin"
+   ],
+   "uses": [
+    "her_3d/tail_live/vd_stage/pack/rtx/still_full_sun.npy",
+    "her_3d/tail_live/vd_stage/pack/rtx/still_full_sky.npy",
+    "her_3d/tail_live/vd_stage/pack/rtx/still_full_lamp.npy",
+    "her_3d/tail_live/vd_stage/pack/rtx/still_full_screen.npy",
+    "her_3d/tail_live/vd_stage/pack/rtx/still_full_ceiling.npy"
+   ]
+  },
+  {
+   "path": "her_3d/tail_live/vd_stage/pack/rtx/still_full_ceiling.npy",
+   "family": "pack",
+   "kind": "exact",
+   "bytes": 37748864,
+   "sha256": "df8c00a31b0f78c1f62b2ca6859fa4da8ff68636d5e55b27d254394aa36a89b5",
+   "builtSha256": "df8c00a31b0f78c1f62b2ca6859fa4da8ff68636d5e55b27d254394aa36a89b5",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/pack/parts/meta.bin",
+    "her_3d/tail_live/vf_pack/lean/pack/parts/still_patch_ceiling.bin"
+   ],
+   "uses": [
+    "her_3d/tail_live/fa_frame/groups_full/ceiling.npy",
+    "her_3d/tail_live/hair_layers/A1.f32",
+    "her_3d/tail_live/hair_layers/Layout.json",
+    "her_3d/tail_live/sa_room/layers/static_194_317/ramp.npy",
+    "her_3d/tail_live/sa_room/layers/armillary/ramp.npy",
+    "her_3d/tail_live/sa_room/layers/static_808_853/ramp.npy",
+    "her_3d/tail_live/sa_room/layers/static_1225_613/ramp.npy",
+    "her_3d/tail_live/sa_room/layers/shelf/ramp.npy",
+    "her_3d/tail_live/sa_room/layers/static_1368_895/ramp.npy",
+    "her_3d/tail_live/sa_room/layers/static_1428_899/ramp.npy",
+    "her_3d/tail_live/sa_room/layers/desk+lamp/ramp.npy",
+    "her_3d/tail_live/sa_room/layers/static_194_317/plate_ceiling.npy",
+    "her_3d/tail_live/sa_room/layers/armillary/plate_ceiling.npy",
+    "her_3d/tail_live/sa_room/layers/static_808_853/plate_ceiling.npy",
+    "her_3d/tail_live/sa_room/layers/static_1225_613/plate_ceiling.npy",
+    "her_3d/tail_live/sa_room/layers/shelf/plate_ceiling.npy",
+    "her_3d/tail_live/sa_room/layers/static_1368_895/plate_ceiling.npy",
+    "her_3d/tail_live/sa_room/layers/static_1428_899/plate_ceiling.npy",
+    "her_3d/tail_live/sa_room/layers/desk+lamp/plate_ceiling.npy"
+   ]
+  },
+  {
+   "path": "her_3d/tail_live/vd_stage/pack/rtx/still_full_lamp.npy",
+   "family": "pack",
+   "kind": "exact",
+   "bytes": 37748864,
+   "sha256": "767a0710f944e58cd37121cbfb7d539d82022f24a3f680fa77ba815e31d3d6ba",
+   "builtSha256": "767a0710f944e58cd37121cbfb7d539d82022f24a3f680fa77ba815e31d3d6ba",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/pack/parts/meta.bin",
+    "her_3d/tail_live/vf_pack/lean/pack/parts/still_patch_lamp.bin"
+   ],
+   "uses": [
+    "her_3d/tail_live/fa_frame/groups_full/lamp.npy",
+    "her_3d/tail_live/hair_layers/A1.f32",
+    "her_3d/tail_live/hair_layers/Layout.json",
+    "her_3d/tail_live/sa_room/layers/static_194_317/ramp.npy",
+    "her_3d/tail_live/sa_room/layers/armillary/ramp.npy",
+    "her_3d/tail_live/sa_room/layers/static_808_853/ramp.npy",
+    "her_3d/tail_live/sa_room/layers/static_1225_613/ramp.npy",
+    "her_3d/tail_live/sa_room/layers/shelf/ramp.npy",
+    "her_3d/tail_live/sa_room/layers/static_1368_895/ramp.npy",
+    "her_3d/tail_live/sa_room/layers/static_1428_899/ramp.npy",
+    "her_3d/tail_live/sa_room/layers/desk+lamp/ramp.npy",
+    "her_3d/tail_live/sa_room/layers/static_194_317/plate_lamp.npy",
+    "her_3d/tail_live/sa_room/layers/armillary/plate_lamp.npy",
+    "her_3d/tail_live/sa_room/layers/static_808_853/plate_lamp.npy",
+    "her_3d/tail_live/sa_room/layers/static_1225_613/plate_lamp.npy",
+    "her_3d/tail_live/sa_room/layers/shelf/plate_lamp.npy",
+    "her_3d/tail_live/sa_room/layers/static_1368_895/plate_lamp.npy",
+    "her_3d/tail_live/sa_room/layers/static_1428_899/plate_lamp.npy",
+    "her_3d/tail_live/sa_room/layers/desk+lamp/plate_lamp.npy"
+   ]
+  },
+  {
+   "path": "her_3d/tail_live/vd_stage/pack/rtx/still_full_screen.npy",
+   "family": "pack",
+   "kind": "exact",
+   "bytes": 37748864,
+   "sha256": "2f5c8425438dd3d80eeb68f7016aee7a601a0048d2b55f37456afcedc097ab0c",
+   "builtSha256": "2f5c8425438dd3d80eeb68f7016aee7a601a0048d2b55f37456afcedc097ab0c",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/pack/parts/meta.bin",
+    "her_3d/tail_live/vf_pack/lean/pack/parts/still_patch_screen.bin"
+   ],
+   "uses": [
+    "her_3d/tail_live/fa_frame/groups_full/screen.npy",
+    "her_3d/tail_live/hair_layers/A1.f32",
+    "her_3d/tail_live/hair_layers/Layout.json",
+    "her_3d/tail_live/sa_room/layers/static_194_317/ramp.npy",
+    "her_3d/tail_live/sa_room/layers/armillary/ramp.npy",
+    "her_3d/tail_live/sa_room/layers/static_808_853/ramp.npy",
+    "her_3d/tail_live/sa_room/layers/static_1225_613/ramp.npy",
+    "her_3d/tail_live/sa_room/layers/shelf/ramp.npy",
+    "her_3d/tail_live/sa_room/layers/static_1368_895/ramp.npy",
+    "her_3d/tail_live/sa_room/layers/static_1428_899/ramp.npy",
+    "her_3d/tail_live/sa_room/layers/desk+lamp/ramp.npy",
+    "her_3d/tail_live/sa_room/layers/static_194_317/plate_screen.npy",
+    "her_3d/tail_live/sa_room/layers/armillary/plate_screen.npy",
+    "her_3d/tail_live/sa_room/layers/static_808_853/plate_screen.npy",
+    "her_3d/tail_live/sa_room/layers/static_1225_613/plate_screen.npy",
+    "her_3d/tail_live/sa_room/layers/shelf/plate_screen.npy",
+    "her_3d/tail_live/sa_room/layers/static_1368_895/plate_screen.npy",
+    "her_3d/tail_live/sa_room/layers/static_1428_899/plate_screen.npy",
+    "her_3d/tail_live/sa_room/layers/desk+lamp/plate_screen.npy"
+   ]
+  },
+  {
+   "path": "her_3d/tail_live/vd_stage/pack/rtx/still_full_sky.npy",
+   "family": "pack",
+   "kind": "exact",
+   "bytes": 37748864,
+   "sha256": "600327ac751f66941b0eb6d69d1dc3b87f39ff25fe825b1d7645dc440033341c",
+   "builtSha256": "600327ac751f66941b0eb6d69d1dc3b87f39ff25fe825b1d7645dc440033341c",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/pack/parts/meta.bin",
+    "her_3d/tail_live/vf_pack/lean/pack/parts/still_patch_sky.bin"
+   ],
+   "uses": [
+    "her_3d/tail_live/fa_frame/groups_full/sky.npy",
+    "her_3d/tail_live/hair_layers/A1.f32",
+    "her_3d/tail_live/hair_layers/Layout.json",
+    "her_3d/tail_live/sa_room/layers/static_194_317/ramp.npy",
+    "her_3d/tail_live/sa_room/layers/armillary/ramp.npy",
+    "her_3d/tail_live/sa_room/layers/static_808_853/ramp.npy",
+    "her_3d/tail_live/sa_room/layers/static_1225_613/ramp.npy",
+    "her_3d/tail_live/sa_room/layers/shelf/ramp.npy",
+    "her_3d/tail_live/sa_room/layers/static_1368_895/ramp.npy",
+    "her_3d/tail_live/sa_room/layers/static_1428_899/ramp.npy",
+    "her_3d/tail_live/sa_room/layers/desk+lamp/ramp.npy",
+    "her_3d/tail_live/sa_room/layers/static_194_317/plate_sky.npy",
+    "her_3d/tail_live/sa_room/layers/armillary/plate_sky.npy",
+    "her_3d/tail_live/sa_room/layers/static_808_853/plate_sky.npy",
+    "her_3d/tail_live/sa_room/layers/static_1225_613/plate_sky.npy",
+    "her_3d/tail_live/sa_room/layers/shelf/plate_sky.npy",
+    "her_3d/tail_live/sa_room/layers/static_1368_895/plate_sky.npy",
+    "her_3d/tail_live/sa_room/layers/static_1428_899/plate_sky.npy",
+    "her_3d/tail_live/sa_room/layers/desk+lamp/plate_sky.npy"
+   ]
+  },
+  {
+   "path": "her_3d/tail_live/vd_stage/pack/rtx/still_full_sun.npy",
+   "family": "pack",
+   "kind": "exact",
+   "bytes": 37748864,
+   "sha256": "e57908a6ae797197c4f216da018b1048e2020c2825f8263652e997dd72872cb4",
+   "builtSha256": "e57908a6ae797197c4f216da018b1048e2020c2825f8263652e997dd72872cb4",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/pack/parts/meta.bin",
+    "her_3d/tail_live/vf_pack/lean/pack/parts/still_patch_sun.bin"
+   ],
+   "uses": [
+    "her_3d/tail_live/fa_frame/groups_full/sun.npy",
+    "her_3d/tail_live/hair_layers/A1.f32",
+    "her_3d/tail_live/hair_layers/Layout.json",
+    "her_3d/tail_live/sa_room/layers/static_194_317/ramp.npy",
+    "her_3d/tail_live/sa_room/layers/armillary/ramp.npy",
+    "her_3d/tail_live/sa_room/layers/static_808_853/ramp.npy",
+    "her_3d/tail_live/sa_room/layers/static_1225_613/ramp.npy",
+    "her_3d/tail_live/sa_room/layers/shelf/ramp.npy",
+    "her_3d/tail_live/sa_room/layers/static_1368_895/ramp.npy",
+    "her_3d/tail_live/sa_room/layers/static_1428_899/ramp.npy",
+    "her_3d/tail_live/sa_room/layers/desk+lamp/ramp.npy",
+    "her_3d/tail_live/sa_room/layers/static_194_317/plate_sun.npy",
+    "her_3d/tail_live/sa_room/layers/armillary/plate_sun.npy",
+    "her_3d/tail_live/sa_room/layers/static_808_853/plate_sun.npy",
+    "her_3d/tail_live/sa_room/layers/static_1225_613/plate_sun.npy",
+    "her_3d/tail_live/sa_room/layers/shelf/plate_sun.npy",
+    "her_3d/tail_live/sa_room/layers/static_1368_895/plate_sun.npy",
+    "her_3d/tail_live/sa_room/layers/static_1428_899/plate_sun.npy",
+    "her_3d/tail_live/sa_room/layers/desk+lamp/plate_sun.npy"
+   ]
+  },
+  {
+   "path": "her_3d/tail_live/wd_shadow/bake/val.f32",
+   "family": "planes",
+   "kind": "exact",
+   "bytes": 43741696,
+   "sha256": "b66e5cc06d6a9e8a928a3999dfb150f4aed6bb8322c1cb3cfc3a202451d16c78",
+   "builtSha256": "b66e5cc06d6a9e8a928a3999dfb150f4aed6bb8322c1cb3cfc3a202451d16c78",
+   "tiers": [
+    "flat",
+    "rest",
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/planes/parts/clock_val_c0_14.raw",
+    "her_3d/tail_live/vf_pack/lean/planes/parts/clock_val_c15.cm"
+   ],
+   "uses": []
+  },
+  {
+   "path": "her_3d/tail_live/xg_swing/bake/idx.u32",
+   "family": "leg",
+   "kind": "exact",
+   "bytes": 33461164,
+   "sha256": "af207060f13574f4cc4df524f087cff2ead14efa63372887dcf74b1c9095ad91",
+   "builtSha256": "af207060f13574f4cc4df524f087cff2ead14efa63372887dcf74b1c9095ad91",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/leg/parts/leg_idx_runs.bin"
+   ],
+   "uses": []
+  },
+  {
+   "path": "stage2/geom/static/dtrue_c5.f32",
+   "family": "hairmo",
+   "kind": "unread-zero",
+   "bytes": 14814360,
+   "sha256": "3d05f4bba5315fb0a4d6ec3d6dbb2f0d62b6c0b61b4d03e3cc8e236d3cbdfd34",
+   "builtSha256": "ce22972a136fd8b0397cbf53a934b803b058b4f46c104f4f8a444db3cc85af1d",
+   "tiers": [
+    "live"
+   ],
+   "parts": [],
+   "uses": []
+  },
+  {
+   "path": "stage2/geom/static/fol_bp.f32",
+   "family": "hairmo",
+   "kind": "unread-zero",
+   "bytes": 93696,
+   "sha256": "2bd02300a22cd35cc9cbb4271d927e8b4c87ee1b04d41c7f9ca7602158a34597",
+   "builtSha256": "0fb8ba87bc67ea60eb85ab3aa783f456a6093adf402ca1a5ba52354d3a1af2b0",
+   "tiers": [
+    "live"
+   ],
+   "parts": [],
+   "uses": []
+  },
+  {
+   "path": "stage2/geom/static/fol_nb.i32",
+   "family": "hairmo",
+   "kind": "unread-zero",
+   "bytes": 755424,
+   "sha256": "dea500a53890cd3f1b8098e6fa08be3dbaa3bf47fdb9bd8fa0bb3e09f96b37a3",
+   "builtSha256": "020aae73f1f3872619636faa69c29c189b0e89cc4c78e1c14bdc3e89e71a44fb",
+   "tiers": [
+    "live"
+   ],
+   "parts": [],
+   "uses": []
+  },
+  {
+   "path": "stage2/geom/static/fol_nt.f32",
+   "family": "hairmo",
+   "kind": "unread-zero",
+   "bytes": 755424,
+   "sha256": "fa4e42781e7c5a3e954eec967050a763ca4184d15cf4d7c9a613d7cd8203cfd7",
+   "builtSha256": "020aae73f1f3872619636faa69c29c189b0e89cc4c78e1c14bdc3e89e71a44fb",
+   "tiers": [
+    "live"
+   ],
+   "parts": [],
+   "uses": []
+  },
+  {
+   "path": "stage2/geom/static/fol_srow.i32",
+   "family": "hairmo",
+   "kind": "unread-zero",
+   "bytes": 732,
+   "sha256": "cdd086c2d24507defaffd6dd5105fad7e96cd154258ec6380f02767c9ef04c02",
+   "builtSha256": "37e58b86de0358dccb1639f19b89157fbff05b9828a9ccd1c28c79db69b89772",
+   "tiers": [
+    "live"
+   ],
+   "parts": [],
+   "uses": []
+  },
+  {
+   "path": "stage2/geom/static/fol_w.f32",
+   "family": "hairmo",
+   "kind": "unread-zero",
+   "bytes": 93696,
+   "sha256": "1f6be1a9b135568f8085a43b2ebc952c74f31d69bf5512cd0a4d030831bc59c5",
+   "builtSha256": "0fb8ba87bc67ea60eb85ab3aa783f456a6093adf402ca1a5ba52354d3a1af2b0",
+   "tiers": [
+    "live"
+   ],
+   "parts": [],
+   "uses": []
+  },
+  {
+   "path": "stage2/geom/static/sx_bind.f32",
+   "family": "hairmo",
+   "kind": "unread-zero",
+   "bytes": 184832,
+   "sha256": "1a9120bb23d25e5f4268fa0343a6127c35f5e29f1569c3d3ceecd7ef8af26aee",
+   "builtSha256": "b0a064a05bea7c3740466d0f1e78c5233e1041b71ab2dd3715969473224e87c8",
+   "tiers": [
+    "live"
+   ],
+   "parts": [],
+   "uses": []
+  },
+  {
+   "path": "stage2/geom/static/sx_dom4.i32",
+   "family": "hairmo",
+   "kind": "unread-zero",
+   "bytes": 1444,
+   "sha256": "e4c042e82223be4ced230a8c4b25b9dd2869570387b5fc5ca98c22a09d971e01",
+   "builtSha256": "90ebb694c6e15523caa8196f148f47d1c9c477a48c49d638354530e0c2b811ba",
+   "tiers": [
+    "live"
+   ],
+   "parts": [],
+   "uses": []
+  },
+  {
+   "path": "stage2/geom/static/sx_dom6.i32",
+   "family": "hairmo",
+   "kind": "unread-zero",
+   "bytes": 1444,
+   "sha256": "bd11807714a1334786725d0113d003fade0a4ba2c92113f7de3853904eed860b",
+   "builtSha256": "90ebb694c6e15523caa8196f148f47d1c9c477a48c49d638354530e0c2b811ba",
+   "tiers": [
+    "live"
+   ],
+   "parts": [],
+   "uses": []
+  },
+  {
+   "path": "stage2/geom/static/sx_ids.i32",
+   "family": "hairmo",
+   "kind": "unread-zero",
+   "bytes": 1444,
+   "sha256": "87103dfc3270d4a6d908fba9663c7a5263a96ea3f6ba4e7e400fa4a48f5cbf41",
+   "builtSha256": "90ebb694c6e15523caa8196f148f47d1c9c477a48c49d638354530e0c2b811ba",
+   "tiers": [
+    "live"
+   ],
+   "parts": [],
+   "uses": []
+  },
+  {
+   "path": "stage2/geom/static/sx_lock.i32",
+   "family": "hairmo",
+   "kind": "unread-zero",
+   "bytes": 1444,
+   "sha256": "9ae7995048af95836117fffbcec29a858c7b57d6154c753a48676e855954b51f",
+   "builtSha256": "90ebb694c6e15523caa8196f148f47d1c9c477a48c49d638354530e0c2b811ba",
+   "tiers": [
+    "live"
+   ],
+   "parts": [],
+   "uses": []
+  },
+  {
+   "path": "stage2/geom/static/sx_near4.i32",
+   "family": "hairmo",
+   "kind": "unread-zero",
+   "bytes": 5776,
+   "sha256": "f285fc493a5be4d24140e5bbc703ecb9710a78716570ebc18028efb682cf34e7",
+   "builtSha256": "f440d6087e5a50c4aef861dbe0f0dd7752e43e8d6fb7b0a6393f704d359bba12",
+   "tiers": [
+    "live"
+   ],
+   "parts": [],
+   "uses": []
+  },
+  {
+   "path": "stage2/geom/static/sx_near6.i32",
+   "family": "hairmo",
+   "kind": "unread-zero",
+   "bytes": 8664,
+   "sha256": "10d6e47fa87e55f6effdd9d1f3a907aaff17c40dc2d45605c4f28b3e1b03b2f2",
+   "builtSha256": "f4bd02594372d0dd1c870df95e7367a161dbbe5bcd0feb025ca856910013152c",
+   "tiers": [
+    "live"
+   ],
+   "parts": [],
+   "uses": []
+  },
+  {
+   "path": "stage2/geom/static/sx_rest.f32",
+   "family": "hairmo",
+   "kind": "unread-zero",
+   "bytes": 554496,
+   "sha256": "096b4a84e494cdf9a476152bb1d2001e7a7f27b352ca1a126b3558c411ea995f",
+   "builtSha256": "69aa97c0cf08e6ea45913b4d6e1209f5ca7ffb6ae3977746bfc7d37fce882846",
+   "tiers": [
+    "live"
+   ],
+   "parts": [],
+   "uses": []
+  },
+  {
+   "path": "stage2/geom/static/sx_tail.f32",
+   "family": "hairmo",
+   "kind": "unread-zero",
+   "bytes": 184832,
+   "sha256": "831172925ea7c0213beef084d85591c9169769d6027f3e6e23cc2bfd79c91459",
+   "builtSha256": "b0a064a05bea7c3740466d0f1e78c5233e1041b71ab2dd3715969473224e87c8",
+   "tiers": [
+    "live"
+   ],
+   "parts": [],
+   "uses": []
+  },
+  {
+   "path": "stage2/geom/static/sx_w4.f64",
+   "family": "hairmo",
+   "kind": "unread-zero",
+   "bytes": 11552,
+   "sha256": "2ed80ea1735f33022aaed71e0c2243c245b1d13ad3a8e51ca8095fe7810f378b",
+   "builtSha256": "e517f1e05f7607354559e1a27013b4467c304368a0bf1ae96b89b3d329e2177f",
+   "tiers": [
+    "live"
+   ],
+   "parts": [],
+   "uses": []
+  },
+  {
+   "path": "stage2/geom/static/sx_w6.f64",
+   "family": "hairmo",
+   "kind": "unread-zero",
+   "bytes": 17328,
+   "sha256": "8f7459cf7197c19a186f5356792943f2ef0cb0bdd6170f1606eba425981dffe6",
+   "builtSha256": "a08af69dc074a200f405a92cbfd2cfc6f4e56fb11ad198b95f61ba00b16d4a29",
+   "tiers": [
+    "live"
+   ],
+   "parts": [],
+   "uses": []
+  },
+  {
+   "path": "stage2/geom/tables/d198/k10/skin.bin",
+   "family": "hairmo",
+   "kind": "unread-zero",
+   "bytes": 4470792,
+   "sha256": "47539be3f502313cf9c502ef6b96f4394db5c15ee6dbf474f5d6f629093c4f14",
+   "builtSha256": "6ef023b497b19c8b2080cf7d78d969f0d6799fc47c46ef7844447ef685d526d4",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/hairmo/parts/k10_skin.rng"
+   ],
+   "uses": []
+  },
+  {
+   "path": "stage2/geom/tables/d198/k5/skin.bin",
+   "family": "hairmo",
+   "kind": "unread-zero",
+   "bytes": 5034984,
+   "sha256": "92960d72291ce04d22aaa1314b25fa47ba28d4810fc4415ef5c52a79075cc1a8",
+   "builtSha256": "d7b4d7e333a7bad5e871857c9d349fc5cf57af1ae18f53c9a1501ad0bb405900",
+   "tiers": [
+    "live"
+   ],
+   "parts": [
+    "her_3d/tail_live/vf_pack/lean/hairmo/parts/k5_skin.rng"
+   ],
+   "uses": []
+  }
+ ]
+}

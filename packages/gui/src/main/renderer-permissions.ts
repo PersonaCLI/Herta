@@ -1,3 +1,5 @@
+import { isRoomRequester } from "./room/room-pins.js";
+
 /**
  * The one renderer permission the app grants. Audit BL22 denied them all:
  * Electron grants every permission by default, and a blanket deny meant a
@@ -13,7 +15,16 @@
  * with NotAllowedError and the button's own catch hid it, so the shipped
  * feature never reached the clipboard. The lab and the test had both
  * replaced `writeText` with a spy.
+ *
+ * The room (ADR 0090) is a frame in the same window on the same session,
+ * and it gets no permission at all, this one included: a request that names
+ * the room's origin as its requester is refused before the permission is
+ * looked at. `requesters` are the addresses Electron names for who asks.
  */
-export function rendererPermissionAllowed(permission: string): boolean {
+export function rendererPermissionAllowed(
+  permission: string,
+  ...requesters: readonly (string | null | undefined)[]
+): boolean {
+  if (isRoomRequester(...requesters)) return false;
   return permission === "clipboard-sanitized-write";
 }

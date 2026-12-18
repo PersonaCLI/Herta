@@ -1,0 +1,191 @@
+import type { RoomForm } from "./room-form.js";
+import { ROOM_ORIGIN } from "./room-origin.js";
+
+/**
+ * What the room's page is told when it starts (ADR 0090): the settings the
+ * engine's host script asks its door for. They are the settings the study's
+ * own host gave the page in every measured session, less everything that
+ * was a test's: no test switch, no signal script, no recorder.
+ *
+ * Pure, and with no path of this PC in it: the page knows the data folder
+ * by a made-up name, which the data worker maps (`room-data.ts`).
+ */
+
+/** The name the page knows the data folder by. Never a real folder. */
+export const ROOM_PAGE_ENGINE = "X:/room";
+
+export interface RoomPageConfig {
+  readonly backend: "webgpu";
+  /**
+   * The engine asks for an adapter by this word; Chromium gives the room
+   * the adapter of the app's GPU process whatever it asks (ADR 0090 §9, as
+   * amended). `low` is the request that wakes nothing where one is honoured.
+   */
+  readonly gpu: "low";
+  readonly testUrl: string;
+  readonly test: string;
+  readonly roots: {
+    readonly engine: string;
+    readonly h3: string;
+    readonly live: string;
+    readonly s2: string;
+  };
+  readonly params: Readonly<Record<string, string>>;
+  readonly out: null;
+  readonly label: string;
+  readonly show: true;
+  /** The form the page opens first: the picture alone, or the rest view. */
+  readonly form: "flat" | "rest";
+  readonly page: "room";
+  readonly study: false;
+}
+
+/** The study's recorder and player, all off, and the keys and pointer on. */
+export const ROOM_HOST_SETTINGS = Object.freeze({
+  record: false,
+  play: null,
+  playCut: null,
+  playAgain: null,
+  countsEvery: 30,
+  hidden: false,
+  eventsDom: true,
+  ticksClock: true,
+});
+export type RoomHostSettings = typeof ROOM_HOST_SETTINGS;
+
+/** The scene's own settings, as every measured session of the page had them. */
+const ENGINE_PARAMS: Readonly<Record<string, string>> = {
+  set: "fc",
+  hold: "1",
+  K: "3",
+  rulemod: "tb_tie/rule_perf.mjs",
+  M: "1",
+  indexed: "1",
+  strandsmod: "wa_weights/strands_ordered.mjs",
+  rib: "1",
+  fac: "lf_page/prep/fac.npy",
+  shade: "lf_page/prep/shade_lf.json",
+  light: "lf_page/prep/light_lf.json",
+  mode: "live",
+  level: "A",
+  lamp: "auto",
+  todrate: "0",
+  leg: "swing:100000000:1",
+  // Her leg swings by itself: first 20 s after the scene appears, then
+  // after a wait of 40 to 90 s each time. A press does not start the wait
+  // again; it only holds a swing back while the pointer is down (the
+  // owner, 2026-12-18: at 90 s without a press, then four to ten minutes,
+  // the swing was never seen).
+  swingfirst: "20000",
+  swingmin: "40000",
+  swingmax: "90000",
+  swingpress: "hold",
+  props: "1",
+  // Her stocking can be pulled (the owner, 2026-12-18; question 11 held it
+  // back until then). The engine makes the pull unless it is told
+  // `stocking: "0"`, so nothing is sent for it.
+  // While nothing in the scene moves and nothing is pressed, its loop waits
+  // this many milliseconds between two ticks, or until an event comes.
+  // Without it the loop ran as fast as the GPU answered: about 350 ticks a
+  // second in a shown window, most of one core, with nothing to draw (the
+  // owner's look, 2026-12-18).
+  sleeptick: "33",
+  // The pointer is an open hand over what a press would take, and a closed
+  // one while a thing is held (the owner, 2026-12-19: nothing showed what
+  // could be taken). The room's page decides it by the scene's own pick;
+  // nothing of it reaches main.
+  hand: "1",
+  ticks: "clock",
+  events: "dom",
+  vcwin: "1",
+  touchpos: "0",
+  vbread: "0",
+  png: "0",
+  vid: "0",
+  pbpng: "0",
+  vbchunk: "10",
+  last: "1000000000",
+  weighted: "1",
+  accu: "rg32float",
+  stream: "1",
+  prime: "1",
+  held: "1",
+  history: "1",
+  overlap: "1",
+  late: "1",
+  warm: "1",
+  stage: "rest",
+  wake: "fast",
+  prewarmwait: "1",
+};
+
+/** A name the page must never be given by the app: each is a test's. */
+const TEST_ONLY = [
+  "test",
+  "sig",
+  "demo",
+  "app",
+  "screen",
+  "timehold",
+  "restticks",
+  "glass",
+  "coat",
+  "lutfull",
+  "glassgl",
+  "vkreq",
+  "vkrec",
+  "playclock",
+];
+
+/** The machine's time of day, `HH:MM:SS`: the room's light is the clock's. */
+export function roomTimeOfDay(now: Date): string {
+  const two = (n: number): string => String(n).padStart(2, "0");
+  return `${two(now.getHours())}:${two(now.getMinutes())}:${two(now.getSeconds())}`;
+}
+
+export interface RoomPageConfigOptions {
+  /** The form main decided on (`room-form.ts`). */
+  readonly form: RoomForm;
+  readonly now: Date;
+  /** The manifest's `hostParams`: which saved rest picture and warm-up list. */
+  readonly hostParams: Readonly<Record<string, unknown>>;
+  /**
+   * Reduced motion (§9): the room starts in its still mode. It shows its
+   * picture, steps the clock once a minute, answers no touch, and both
+   * ways are a cut.
+   */
+  readonly still?: boolean;
+}
+
+export function roomPageConfig(opts: RoomPageConfigOptions): RoomPageConfig {
+  const params: Record<string, string> = { ...ENGINE_PARAMS };
+  for (const [key, value] of Object.entries(opts.hostParams)) {
+    if (typeof value === "string" && /^[a-z0-9_]+$/i.test(key)) {
+      params[key] = value;
+    }
+  }
+  params.tod = roomTimeOfDay(opts.now);
+  for (const name of TEST_ONLY) delete params[name];
+  // Main's alone to say: the manifest cannot start a room still.
+  if (opts.still === true) params.still = "1";
+  else delete params.still;
+  return {
+    backend: "webgpu",
+    gpu: "low",
+    testUrl: `${ROOM_ORIGIN}/live/vd_stage/room.mjs`,
+    test: "her_3d/tail_live/vd_stage/room.mjs",
+    roots: {
+      engine: ROOM_PAGE_ENGINE,
+      h3: `${ROOM_PAGE_ENGINE}/her_3d`,
+      live: `${ROOM_PAGE_ENGINE}/her_3d/tail_live`,
+      s2: `${ROOM_PAGE_ENGINE}/stage2`,
+    },
+    params,
+    out: null,
+    label: "Herta",
+    show: true,
+    form: opts.form === "flat" ? "flat" : "rest",
+    page: "room",
+    study: false,
+  };
+}

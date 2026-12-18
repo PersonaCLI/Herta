@@ -59,15 +59,30 @@ export function runShortcut(id: ShortcutId): boolean {
   return top.run() !== false;
 }
 
+/** Set while one overlay takes every key: the room entered by standby,
+ *  where any key is the way back and is not passed on (ADR 0090 §6). */
+let everyKeyTaken = false;
+
+/** Take every key, or give them back. While taken, no window shortcut
+ *  runs, the cheat sheet's included: this listener sees a key before the
+ *  overlay's own does, and a shortcut it ran would have used the key. */
+export function takeEveryKey(on: boolean): void {
+  everyKeyTaken = on;
+}
+
 /** Whether an overlay that owns the keyboard is open: Settings, the key
  *  prompt, the lightbox, a card menu, the cheat sheet. A pending approval
  *  (the lowest layer) does not count — each command decides for itself, as
  *  its button does. */
-function keyboardOwned(id: ShortcutId): boolean {
+export function keyboardOwned(id: ShortcutId): boolean {
+  if (everyKeyTaken) return true;
   // Ctrl+/ opens the sheet over any of them — it is above them all — and
   // closes the sheet it opened (ADR 0082 amendment 2026-10-21: Settings'
   // nav foot opens it over Settings, so the key does too).
   if (id === "showShortcuts") return false;
+  // The room's own key takes it back out while the room is the top overlay
+  // (ADR 0090 §6); over anything above the room it waits, as every key does.
+  if (id === "toggleRoom" && topOverlay() === "room") return false;
   const z = topOverlayZ();
   return z !== null && z > OVERLAY_Z.approval;
 }

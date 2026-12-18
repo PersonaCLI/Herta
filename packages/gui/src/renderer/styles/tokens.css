@@ -192,13 +192,15 @@
   --ease-in: cubic-bezier(0.4, 0, 1, 1);
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --ease-signature: cubic-bezier(0.2, 0.85, 0.2, 1);
-  /* Three loops, by rhythm: pulse the quick one (a live dot, a caret),
+  /* Four loops, by rhythm: pulse the quick one (a live dot, a caret),
      shimmer the middle (a sweep, a skeleton), breathe the slow one (an
-     idle glow, a label's shimmer). A loop runs linear, ease-in-out or in
-     steps. */
+     idle glow, a label's shimmer), wait for a short wait the app cannot
+     shorten (the room opening, about a second). A loop runs linear,
+     ease-in-out or in steps. */
   --loop-pulse: 1.2s;
   --loop-shimmer: 1.6s;
   --loop-breathe: 2.8s;
+  --loop-wait: 1s;
 
   /* Type, the same in both themes. The system's own interface fonts, never
      a downloaded one (owner 2026-12-04): Windows 11's Segoe UI Variable with

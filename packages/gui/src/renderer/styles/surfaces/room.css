@@ -1,0 +1,80 @@
+/* ── The room, 离屏 (ADR 0090 §3, §6) ──────────────────────────────────────
+   The room's frame over the whole window, at its overlay level (OVERLAY_Z.room
+   in lib/overlay-stack.ts). Its container is a no-drag region: without it the
+   top bar's drag regions under it kept moving the window and swallowed the
+   room's clicks (the spike, amendment 2026-12-14). Unseen and out of reach
+   until the app's picture is laid on her monitor; the picture is the app
+   where it was, so the reveal shows nothing new. The room's picture is
+   content, as the device card's scene is, and is not re-toned (§11). */
+.room-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  -webkit-app-region: no-drag;
+  opacity: 0;
+  pointer-events: none;
+}
+.room-layer.is-revealed {
+  opacity: 1;
+  pointer-events: auto;
+}
+/* The way back ends on a short cross-fade to the live app, which may have
+   moved on while the room covered it (§6). */
+.room-layer.is-revealed.is-fading {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-base) var(--ease-in);
+}
+.room-frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+/* How to leave, for a screen reader: read, never drawn. */
+.room-how {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* The strip that moves the window: the app's own element after the room in
+   the document (a strip declared inside the frame does nothing). It leaves
+   the window's buttons free on Windows and Linux. */
+.room-drag {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 20px;
+  z-index: 46;
+  -webkit-app-region: drag;
+}
+.app:not(.is-mac) .room-drag {
+  right: 140px;
+}
+/* The button while the room opens (amendment 2026-12-18, 4): a soft pulse of
+   the icon from the click until the move starts; with reduced motion the
+   button stays pressed instead (RoomButton). */
+@media (prefers-reduced-motion: no-preference) {
+  .room-button.is-opening .sidebar-header-icon-svg {
+    animation: room-opening var(--loop-wait) ease-in-out infinite;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .room-layer.is-revealed.is-fading {
+    transition: none;
+  }
+}
+@keyframes room-opening {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}

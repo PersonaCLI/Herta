@@ -338,6 +338,36 @@ if (existsSync(SHERPA_PKG)) {
     ],
   });
 }
+/**
+ * The room's engine (ADR 0090): `sc_libm.mjs` is a port of fdlibm 5.3's sin,
+ * cos and tanh, a plain module under `room/code` that no bundle manifest
+ * lists. fdlibm's notice asks only to be preserved; the file carries it, and
+ * this document repeats it. Gated on the file, which is in the repository,
+ * so every build and the daily check list it alike.
+ */
+const ROOM_LIBM = resolve(
+  HERE,
+  "../room/code/her_3d/tail_live/sc_props/sc_libm.mjs",
+);
+if (existsSync(ROOM_LIBM)) {
+  const text = readFileSync(
+    resolve(HERE, "../resources/licenses/fdlibm-NOTICE.txt"),
+    "utf8",
+  )
+    .replace(/\r\n?/g, "\n")
+    .replace(/[ \t]+$/gm, "")
+    .trim();
+  extras.push({
+    name: "fdlibm (sin, cos and tanh, ported for the room)",
+    version: "5.3",
+    license: "SunPro",
+    author: "Sun Microsystems, Inc.",
+    url: "https://www.netlib.org/fdlibm/",
+    sections: new Set(["renderer"]),
+    shipped: "room/code/ (the room's page; a port in JavaScript)",
+    files: [{ name: "NOTICE", text }],
+  });
+}
 const listed = [...entries, ...extras].sort(
   (a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version),
 );

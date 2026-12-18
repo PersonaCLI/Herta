@@ -30,6 +30,10 @@ export const OVERLAY_Z = {
    *  card, which still draws above it, and under every dialog. */
   flow: 30,
   approval: 40,
+  /** The room, 离屏 (ADR 0090 §3): over the approval card (which never
+   *  waits under it: the room closes for one), under Settings and the
+   *  cheat sheet, which open over it. */
+  room: 45,
   settings: 60,
   keyPrompt: 60,
   lightbox: 64,

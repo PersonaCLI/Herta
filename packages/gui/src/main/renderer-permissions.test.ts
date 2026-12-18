@@ -26,4 +26,21 @@ describe("rendererPermissionAllowed — the renderer's one permission (2026-09-3
       expect(rendererPermissionAllowed(denied), denied).toBe(false);
     }
   });
+
+  it("grants the room nothing, the clipboard's write included (ADR 0090)", () => {
+    const write = "clipboard-sanitized-write";
+    expect(rendererPermissionAllowed(write, "herta-app://app/")).toBe(true);
+    expect(rendererPermissionAllowed(write, undefined, null)).toBe(true);
+    for (const room of [
+      "herta-room://room",
+      "herta-room://room/",
+      "herta-room://room/app/room.html",
+    ]) {
+      expect(rendererPermissionAllowed(write, room), room).toBe(false);
+      // Whichever of the addresses names it.
+      expect(rendererPermissionAllowed(write, "herta-app://app/", room)).toBe(
+        false,
+      );
+    }
+  });
 });

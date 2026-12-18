@@ -20,6 +20,7 @@ import {
 import { useT } from "../../i18n/LocaleProvider.js";
 import { afterLaunch } from "../../lib/launch-gate.js";
 import { useRailParked } from "../FileViewer/file-viewer-context.js";
+import { useRoomCovered } from "../Room/room-store.js";
 import { CardMenu } from "./CardMenu.js";
 import { DeviceGlow } from "./DeviceGlow.js";
 import { detectDeviceScenePath } from "./device-scene/capability.js";
@@ -191,6 +192,16 @@ export function DeviceCard(
     setSceneState("pending");
     setWaits((n) => n + 1);
   }, []);
+  // One GPU scene draws at a time (ADR 0090 §3): while the room covers the
+  // app the card's scene is unmounted, and on return it is built again
+  // behind the glass, as a lost scene is.
+  const roomCovered = useRoomCovered();
+  const wasCovered = useRef(roomCovered);
+  useEffect(() => {
+    const was = wasCovered.current;
+    wasCovered.current = roomCovered;
+    if (was && !roomCovered && mountScene) onScenePending();
+  }, [roomCovered, mountScene, onScenePending]);
   // The frosted-glass picture is the scene's OWN last rendering, kept per
   // theme across launches (frost-store.ts), and the bundled rendering of
   // the scene until one exists — never the flat art, which is the device
@@ -289,7 +300,7 @@ export function DeviceCard(
       data-scene={sceneState === "flat" ? undefined : sceneState}
       aria-label={t("device.ariaLabel", { state: t(DEVICE_STATE_KEY[state]) })}
     >
-      {mountScene && (
+      {mountScene && !roomCovered && (
         <DeviceScene
           state={state}
           theme={theme}

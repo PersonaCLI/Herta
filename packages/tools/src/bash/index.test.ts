@@ -711,24 +711,43 @@ d("bash tool (real bash)", () => {
       ['echo "never closed', "bash_unfinished"],
       ["cat <<EOF\nno terminator", "bash_unfinished"],
     ];
-    for (const [line, code] of cases) {
-      const r = await tool.run(call(line, "c2"), ctx, noopProgress);
-      expect(r.ok, line).toBe(false);
-      expect(r.error?.code, line).toBe(code);
-      expect(r.suggestion, line).toBeTruthy();
+    // A line that is not refused holds its call. Say which, instead of
+    // the test running out of time with no word of it (0.2.0's first
+    // mac-build: under macOS's bash 3.2, one of the four).
+    const soon = <T>(run: Promise<T>, line: string): Promise<T> =>
+      Promise.race([
+        run,
+        new Promise<never>((_, reject) => {
+          setTimeout(
+            () => reject(new Error(`not refused within 8 s: ${line}`)),
+            8_000,
+          ).unref();
+        }),
+      ]);
+    try {
+      for (const [line, code] of cases) {
+        const r = await soon(
+          tool.run(call(line, "c2"), ctx, noopProgress),
+          line,
+        );
+        expect(r.ok, line).toBe(false);
+        expect(r.error?.code, line).toBe(code);
+        expect(r.suggestion, line).toBeTruthy();
+      }
+      // All four at once, not after a timeout, and the shell kept its state.
+      expect(Date.now() - t0).toBeLessThan(10_000);
+      const after = await tool.run(call("echo $MARK", "c3"), ctx, noopProgress);
+      expect(after.modelText).toBe("9\n");
+      // What looked unfinished to the cheap look but is whole still runs.
+      const whole = await tool.run(
+        call('echo "a <<EOF"', "c4"),
+        ctx,
+        noopProgress,
+      );
+      expect(whole.modelText).toBe("a <<EOF\n");
+    } finally {
+      await ctx.bg.stopAll();
     }
-    // All four at once, not after a timeout, and the shell kept its state.
-    expect(Date.now() - t0).toBeLessThan(10_000);
-    const after = await tool.run(call("echo $MARK", "c3"), ctx, noopProgress);
-    expect(after.modelText).toBe("9\n");
-    // What looked unfinished to the cheap look but is whole still runs.
-    const whole = await tool.run(
-      call('echo "a <<EOF"', "c4"),
-      ctx,
-      noopProgress,
-    );
-    expect(whole.modelText).toBe("a <<EOF\n");
-    await ctx.bg.stopAll();
   });
 
   it("refuses an empty command with a model-facing message and no shell spawn", async () => {

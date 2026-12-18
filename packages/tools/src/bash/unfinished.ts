@@ -21,6 +21,17 @@ import { childProcessEnv } from "../child-env.js";
  * refused. If bash cannot be asked (it fails to start, or takes longer than
  * `timeoutMs`), nothing is refused either: the line runs as it did before.
  *
+ * bash's silence is not yet "whole" (2026-12-19). The warning for a heredoc
+ * that ends with the input came with bash 4.0; an older bash takes the end of
+ * input for the terminator and says nothing, and macOS's own `/bin/bash` is
+ * 3.2. There the heredoc case went through unrefused and held the call
+ * (0.2.0's first mac-build). So when bash has nothing to say it is asked once
+ * more, with a line after the text that no shell can read as a command
+ * (`PROBE`). Whole text leaves that line to be read as one, and bash objects
+ * to it. Text that is still open takes the line for its own, as it would take
+ * the harness's closing lines, and bash is silent again: unfinished, on every
+ * version. A bash that warned the first time is never asked twice.
+ *
  * Not covered: an `if` with no `fi`, a `for` with no `done`, a `$(` with no
  * `)`. Those do not hang. The shell reports a syntax error and exits at once
  * (measured the same day), and the next call starts a fresh one.
@@ -29,15 +40,36 @@ export async function unfinishedInput(
   command: string,
   bashPath: string,
   timeoutMs = 5_000,
+  ask: AskBash = bashParse,
 ): Promise<string | null> {
   if (!mayBeUnfinished(command)) return null;
-  const said = await bashParse(command, bashPath, timeoutMs);
+  const said = await ask(command, bashPath, timeoutMs);
   if (said === null) return null;
   const line = said.split("\n").find((l) => INCOMPLETE.test(l));
-  return line === undefined
-    ? null
-    : line.replace(/^.*?: line \d+: /, "").trim();
+  if (line !== undefined) return line.replace(/^.*?: line \d+: /, "").trim();
+  // Something else to say (a syntax error of the text's own): the shell
+  // says it too, at once, and nothing waits.
+  if (said.trim() !== "") return null;
+  const probed = await ask(`${command}\n${PROBE}`, bashPath, timeoutMs);
+  return probed !== null && probed.trim() === "" ? SWALLOWED : null;
 }
+
+/** How bash is asked: the text to parse, the program, the time it may take;
+ *  what it wrote to stderr, or null when it could not be asked. A parameter
+ *  so a test can stand in for a bash that does not warn. */
+export type AskBash = (
+  text: string,
+  bashPath: string,
+  timeoutMs: number,
+) => Promise<string | null>;
+
+/** A line no shell reads as a command where one may begin: a syntax error
+ *  after whole text, part of the body after text still open. */
+const PROBE = ")";
+
+/** What is reported when bash itself had no words for it: the wording of
+ *  the warning a newer bash gives. */
+const SWALLOWED = "here-document delimited by end-of-file";
 
 /** What `bash -n` says when the text ends inside something: an open quote,
  *  an unterminated heredoc (a warning, exit 0), a construct left open. */
@@ -120,7 +152,7 @@ function quoteOpenAtEnd(text: string): boolean {
 
 /** `bash -n` over the text: what it wrote to stderr, or null when it could
  *  not be asked. Never rejects. */
-function bashParse(
+export function bashParse(
   command: string,
   bashPath: string,
   timeoutMs: number,

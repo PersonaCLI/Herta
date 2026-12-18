@@ -6,9 +6,7 @@
  * stylesheet, and the app never learns it is embedded.
  */
 import "@gui/styles/index.css";
-import "./demo-overrides.css";
 import { App } from "@gui/App";
-import { startOpeningGlyphSheet } from "@gui/components/Opening/glyph-sheet";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { createDemoBridge } from "./demo-bridge.js";
@@ -36,9 +34,8 @@ if (demoTheme === "dark") {
   document.documentElement.dataset.theme = "dark";
 }
 
-// The opening's glyph sheet, as the desktop app starts it at boot — after
-// the theme stamp, because the sheet is drawn in the theme's ink.
-startOpeningGlyphSheet();
+// No opening here: the site shows none, and vite.config.ts swaps the app's
+// overlay for a stub that fetches nothing (src/demo-opening.tsx).
 
 createRoot(rootEl).render(
   <StrictMode>

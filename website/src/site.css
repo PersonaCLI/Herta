@@ -673,10 +673,11 @@ html {
 
 /* ── the desk — the visible features, with pictures (2026-09-10) ──────
    Three glass cards like the feature cards, each led by a picture: the
-   device's day (four renders of the real scene, crossfading), the
-   repository card beside its commit tab (the app itself), and the composer
-   while she speaks. The pictures are WebP twins chosen per theme (and per
-   language for the one with words) — never the 3D scene or its assets. */
+   device's day (four renders of the real scene, crossfading), her room
+   beside its render layers (a frame of the 0.2.0 film, the same for both
+   themes), and the composer while she speaks. The pictures are WebP,
+   chosen per theme (and per language for the one with words) where they
+   differ — never the 3D scene or its assets. */
 .desk-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
@@ -720,24 +721,6 @@ html {
   display: block;
   width: 100%;
   height: auto;
-}
-/* The repository card and the commit tab side by side; on a phone the
-   tab goes under the card. Both are app screenshots at 2×. */
-.desk-card__pic--two {
-  display: grid;
-  grid-template-columns: 1fr 1.28fr;
-  gap: 8px;
-  border-radius: 0;
-  overflow: visible;
-}
-.desk-card__pic--two img {
-  border-radius: 12px;
-  border: 1px solid var(--site-hairline);
-}
-@media (max-width: 420px) {
-  .desk-card__pic--two {
-    grid-template-columns: 1fr;
-  }
 }
 /* The device's day: four pictures stacked, each visible a quarter of a
    20 s loop with a 1.5 s crossfade; the hour label rides the same clock.

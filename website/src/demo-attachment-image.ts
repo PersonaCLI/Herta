@@ -8,8 +8,11 @@
  * is exactly what an unserveable path IS here (staging is refused in the
  * demo, so no other stored path can ever reach an <img>).
  */
-import panelAfter from "./assets/demo-panel-after.png";
-import panelAlerts from "./assets/demo-panel-alerts.png";
+// Lossless WebP of the two 640×400 pictures: the same pixels at 11 KB each
+// instead of 35 (owner 2026-12-19). The stored paths below keep `.png`,
+// which is what the showcase record names.
+import panelAfter from "./assets/demo-panel-after.webp";
+import panelAlerts from "./assets/demo-panel-alerts.webp";
 
 export const ATTACHMENT_SCHEME = "herta-attachment";
 

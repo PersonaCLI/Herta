@@ -1,30 +1,35 @@
 import { useEffect, useRef, useState } from "react";
-// WebP, not the .png twins beside them: these are UI screenshots, and a
-// 256-colour palette PNG spends its ramp on the dark chrome and drops the
-// blue @板砖 chip to grey (measured 2026-08-03). WebP q92 keeps the accent
-// and the CJK text at a quarter of the bytes. The .png originals stay on
-// disk unbundled — the public README links demo-poster.png as its hero.
+// WebP, not PNG: these are UI screenshots, and a 256-colour palette PNG
+// spends its ramp on the dark chrome and drops the blue @板砖 chip to grey
+// (measured 2026-08-03). Shot again for the 0.2.0 interface and kept at two
+// widths (owner 2026-12-19): 1640 px, and 1200 px for a phone, which is
+// about 38 KB instead of 60. The public README shows demo-poster.webp as
+// its hero; no PNG copy is kept.
 import demoPoster from "./assets/demo-poster.webp";
+import demoPosterSmall from "./assets/demo-poster-1200.webp";
 import demoPosterDark from "./assets/demo-poster-dark.webp";
+import demoPosterDarkSmall from "./assets/demo-poster-dark-1200.webp";
 import demoPosterEn from "./assets/demo-poster-en.webp";
+import demoPosterEnSmall from "./assets/demo-poster-en-1200.webp";
 import demoPosterEnDark from "./assets/demo-poster-en-dark.webp";
+import demoPosterEnDarkSmall from "./assets/demo-poster-en-dark-1200.webp";
 // The desk section's pictures (2026-09-10, owner: "flat device images
 // instead of 3D models"): the device card is the REAL scene rendered at four
 // hours through the release film's driven mode (trailer-materials/film,
 // DeviceStill) — the site loads no three.js and none of the scene's assets;
-// the repository card and the commit tab are the desktop app itself over
-// CDP, per theme; her speaking is the app's composer and bubble from the
-// same film kit, per language and theme. All WebP, 8–45 KB each.
+// her room (owner 2026-12-19, in the repository card's place) is one frame
+// of the 0.2.0 film: the study's 3D model beside four of its render layers,
+// cropped to them, at two widths for `srcset`; her speaking is the app's
+// composer and bubble from the same film kit, per language and theme. All
+// WebP, 8–45 KB each.
 import deviceDusk from "./assets/device-dusk.webp";
 import deviceMorning from "./assets/device-morning.webp";
 import deviceNight from "./assets/device-night.webp";
 import deviceNoon from "./assets/device-noon.webp";
 import dreamCycleSvg from "./assets/dream-cycle.svg";
 import dreamCycleSvgEn from "./assets/dream-cycle-en.svg";
-import gitCardDark from "./assets/feature-git-card-dark.webp";
-import gitCardLight from "./assets/feature-git-card-light.webp";
-import gitCommitDark from "./assets/feature-git-commit-dark.webp";
-import gitCommitLight from "./assets/feature-git-commit-light.webp";
+import roomLayers from "./assets/feature-room-640.webp";
+import roomLayers2x from "./assets/feature-room-1280.webp";
 import voiceEnDark from "./assets/feature-voice-en-dark.webp";
 import voiceEnLight from "./assets/feature-voice-en-light.webp";
 import voiceZhDark from "./assets/feature-voice-zh-dark.webp";
@@ -152,17 +157,26 @@ function DemoFrame(props: {
     // The poster follows the site language AND theme, like the live demo:
     // four captures keyed on lang × theme (the EN ones show @Brick + English
     // chrome; the dark ones show the app's night mode).
-    const poster =
+    const [poster, posterSmall] =
       props.lang === "en"
         ? props.theme === "dark"
-          ? demoPosterEnDark
-          : demoPosterEn
+          ? [demoPosterEnDark, demoPosterEnDarkSmall]
+          : [demoPosterEn, demoPosterEnSmall]
         : props.theme === "dark"
-          ? demoPosterDark
-          : demoPoster;
+          ? [demoPosterDark, demoPosterDarkSmall]
+          : [demoPoster, demoPosterSmall];
     return (
       <figure className="demo-poster">
-        <img src={poster} alt="Herta desktop app" loading="lazy" />
+        <img
+          src={poster}
+          srcSet={`${posterSmall} 1200w, ${poster} 1640w`}
+          sizes="88vw"
+          width={1640}
+          height={1025}
+          alt="Herta desktop app"
+          loading="lazy"
+          decoding="async"
+        />
         <figcaption>{props.posterNote}</figcaption>
       </figure>
     );
@@ -238,19 +252,21 @@ function DeskPicture(props: {
       </figure>
     );
   }
-  if (props.id === "git") {
+  if (props.id === "room") {
+    // One picture for both themes: the frame is its own night sky. A card
+    // is about 330 CSS px wide on a desktop, so a 1× screen takes the
+    // 640-px file (17 KB) and only a dense one the 1280-px file (43 KB).
     return (
-      <figure className="desk-card__pic desk-card__pic--two">
+      <figure className="desk-card__pic">
         <img
-          src={dark ? gitCardDark : gitCardLight}
+          src={roomLayers}
+          srcSet={`${roomLayers} 640w, ${roomLayers2x} 1280w`}
+          // Measured: 286 CSS px of a 375-px phone (the page's and the
+          // card's padding take the rest), about 330 on a desktop.
+          sizes="(max-width: 700px) 78vw, 340px"
+          width={1280}
+          height={720}
           alt={props.alt}
-          loading="lazy"
-          decoding="async"
-        />
-        <img
-          src={dark ? gitCommitDark : gitCommitLight}
-          alt=""
-          aria-hidden="true"
           loading="lazy"
           decoding="async"
         />
@@ -349,7 +365,7 @@ interface GroundingCard extends Card {
 /** One of the desk section's three features; the picture is chosen by
  *  the JSX from `id`, the words come from the copy. */
 interface DeskCard extends Card {
-  readonly id: "device" | "git" | "voice";
+  readonly id: "device" | "room" | "voice";
   readonly alt: string;
 }
 
@@ -364,8 +380,8 @@ interface SiteCopy {
   /** aria-label for the theme toggle (the visible face is a glyph). */
   readonly themeToggleLabel: string;
   readonly eyebrow: string;
-  readonly h1a: string;
-  readonly h1b: string;
+  /** The title: the first half of the sentence alone (owner 2026-12-19). */
+  readonly h1: string;
   readonly heroEn: string;
   readonly sub: React.ReactNode;
   readonly ctaDl: string;
@@ -435,9 +451,8 @@ const ZH: SiteCopy = {
   langToggle: "EN",
   themeToggleLabel: "切换昼夜主题",
   eyebrow: "the self that uses the agent · desktop",
-  h1a: "给自我以模型，",
-  h1b: "而不是给模型以自我。",
-  heroEn: "Give the model to a self — not a self to the model.",
+  h1: "给自我以模型。",
+  heroEn: "Give the model to a self.",
   sub: (
     <>
       你通过终端与<b>黑塔</b>
@@ -526,7 +541,7 @@ const ZH: SiteCopy = {
   dreamTitle: "入梦",
   dreamSub: " · she dreams, therefore she remembers",
   dreamCaption:
-    "入梦默认关闭，可在设置中开启；它会消耗你的 DeepSeek API 额度。开启后，你离开期间，" +
+    "入梦默认关闭，可在设置中开启；它会消耗你的 API 额度（默认使用 DeepSeek）。开启后，你离开期间，" +
     "她会回顾已经结束的会话。值得记住的片段要通过几道检查：值不值得记、写下来像不像她、" +
     "是否与已有的记忆重复。通过的片段写进她的记忆，之后的每次对话都会带着。" +
     "记忆随时间变淡，被再次提起时得到巩固；淡去的记忆被遗忘时，其中关于你的认识会写进她的自传。" +
@@ -538,7 +553,8 @@ const ZH: SiteCopy = {
   diagramHint: "← 左右滑动查看完整图示 →",
   deskKicker: "终端 · the live terminal",
   deskH2: "动态终端。",
-  deskLead: "差分协处理器 PBR 动态渲染，Git 仓库适配，本地/云端实时语音。",
+  deskLead:
+    "差分协处理器 PBR 动态渲染，离屏时实时绘制的书房，本地/云端实时语音。",
   desk: [
     {
       id: "device",
@@ -550,13 +566,13 @@ const ZH: SiteCopy = {
       alt: "板砖设备卡片在清晨、正午、黄昏与深夜的四张渲染",
     },
     {
-      id: "git",
-      title: "Git 前端",
-      sub: "the repository at hand",
+      id: "room",
+      title: "离屏",
+      sub: "Off-screen · her room",
       body:
-        "工作区适配 Git 仓库：分支与上游、未提交的改动、最近的提交，自动刷新。" +
-        "点一处改动看它的差异，点一个提交看它改了什么，翻历史不用离开对话。",
-      alt: "仓库卡片，以及在对话旁边打开的提交标签页",
+        "应用的画面退入她桌上的显示器，镜头拉远，呈现她的书房。" +
+        "书房由三维模型分层渲染、实时合成，光线随本机时间变化。仅 Windows 版提供。",
+      alt: "书房的三维模型，以及由它渲染出的四个图层，最后一层是成品画面",
     },
     {
       id: "voice",
@@ -617,10 +633,11 @@ const ZH: SiteCopy = {
   // product (audit 2026-08-05, B2). README.md already had the honest framing
   // ("Nothing is uploaded anywhere ELSE") — this restores the qualifier. The
   // cloud voice (ADR 0062) sends her lines to MiniMax, so it is named too
-  // (2026-09-24).
+  // (2026-09-24). Since 0.2.0 a role can run on Claude, GPT or Gemini (ADR
+  // 0088), and its turns then go to that provider: said as well.
   dlFine:
     // A no-break space before each dot keeps it at a line's end on a phone.
-    "Windows 10/11 x64 · macOS 13+ · Linux x64 AppImage · 对话只发送给 DeepSeek API（开启云端语音时，她的台词另发送给 MiniMax）；密钥保存在本机，系统密钥链可用时加密",
+    "Windows 10/11 x64 · macOS 13+ · Linux x64 AppImage · 对话默认只发送给 DeepSeek API；在设置中改用 Claude、GPT 或 Gemini 时，发送给所选的服务商（开启云端语音时，她的台词另发送给 MiniMax）；密钥保存在本机，系统密钥链可用时加密",
   footer: "本页演示运行的就是应用本身的界面代码。",
   fanNotice:
     "黑塔是《崩坏：星穹铁道》的角色，版权归米哈游所有。本项目为非官方同人作品，与米哈游无关，亦未获其认可。",
@@ -637,9 +654,8 @@ const EN: SiteCopy = {
   langToggle: "中",
   themeToggleLabel: "Toggle light / dark theme",
   eyebrow: "the self that uses the agent · desktop",
-  h1a: "Give the model to a self,",
-  h1b: "not a self to the model.",
-  heroEn: "给自我以模型，而不是给模型以自我。",
+  h1: "Give the model to a self.",
+  heroEn: "给自我以模型。",
   sub: (
     <>
       You talk with <b>Herta</b> in a terminal. She hands the coding work to a
@@ -749,7 +765,7 @@ const EN: SiteCopy = {
   dreamTitle: "Dreaming",
   dreamSub: " · she dreams, therefore she remembers",
   dreamCaption:
-    "Dreaming is off by default; turn it on in Settings. It uses your DeepSeek API quota. Once " +
+    "Dreaming is off by default; turn it on in Settings. It uses your API quota (DeepSeek by default). Once " +
     "it is on, she looks back over finished sessions while you are away. A moment worth keeping " +
     "has to pass several checks: is it worth remembering, does it read like her, and is it " +
     "already remembered. What passes goes into her memory and comes with her into every later " +
@@ -765,7 +781,7 @@ const EN: SiteCopy = {
   deskKicker: "the terminal · 终端",
   deskH2: "A live terminal.",
   deskLead:
-    "The coprocessor's device rendered live in PBR, the Git repository fitted to the workspace, and real-time voice, local or cloud, in Chinese sessions.",
+    "The coprocessor's device rendered live in PBR, her study drawn in real time when the app goes off-screen, and real-time voice, local or cloud, in Chinese sessions.",
   desk: [
     {
       id: "device",
@@ -778,14 +794,14 @@ const EN: SiteCopy = {
       alt: "The coprocessor's device card rendered at morning, noon, dusk and night",
     },
     {
-      id: "git",
-      title: "The repository at hand",
-      sub: "Git 前端",
+      id: "room",
+      title: "Off-screen",
+      sub: "离屏 · her room",
       body:
-        "The workspace fits its Git repository: branch and upstream, uncommitted changes and " +
-        "recent commits, refreshed on their own. Click a change for its diff or a commit for " +
-        "what it touched, and page through the history without leaving the conversation.",
-      alt: "The repository card, and a commit tab opened beside the conversation",
+        "The app's picture moves into the monitor on her desk, and the view pulls back to " +
+        "her study: a 3D model rendered in layers and composed in real time, lit by the " +
+        "time on your PC. Windows only for now.",
+      alt: "The 3D model of her study and four of its render layers, the last one the finished picture",
     },
     {
       id: "voice",
@@ -851,9 +867,10 @@ const EN: SiteCopy = {
   // No Baidu Pan for EN: it needs an account and is slow outside China, so
   // GitHub Releases is the better link for these visitors.
   dlPan: null,
-  // See the zh note above — "fully local" was false; turns go to DeepSeek.
+  // See the zh note above — "fully local" was false; turns go to DeepSeek,
+  // or since 0.2.0 to the provider chosen in Settings.
   dlFine:
-    "Windows 10/11 x64 · macOS 13+ · Linux x64 AppImage · your conversation goes only to the DeepSeek API (with cloud voice on, her lines also go to MiniMax) · your key stays on your machine, encrypted by the OS keychain when one is available",
+    "Windows 10/11 x64 · macOS 13+ · Linux x64 AppImage · by default your conversation goes only to the DeepSeek API; choose Claude, GPT or Gemini in Settings and it goes to the provider you chose (with cloud voice on, her lines also go to MiniMax) · your keys stay on your machine, encrypted by the OS keychain when one is available",
   footer: "the demo on this page runs the app's own interface code.",
   fanNotice:
     "Herta is a character from Honkai: Star Rail, © HoYoverse. Unofficial fan project, unaffiliated with and not endorsed by HoYoverse.",
@@ -978,11 +995,7 @@ export function Site(): JSX.Element {
             <img src={hertaIcon} alt="Herta" />
           </span>
           <p className="eyebrow reveal">{t.eyebrow}</p>
-          <h1 className="reveal">
-            {t.h1a}
-            <br />
-            {t.h1b}
-          </h1>
+          <h1 className="reveal">{t.h1}</h1>
           <p className="hero-en reveal">{t.heroEn}</p>
           <p className="sub reveal">{t.sub}</p>
           <div className="cta-row reveal">
@@ -1039,10 +1052,17 @@ export function Site(): JSX.Element {
           </div>
           <figure className="diagram reveal">
             {/* The diagrams follow the site language like the demo poster:
-                hand-authored -en twins, since the text lives inside the SVG. */}
+                hand-authored -en twins, since the text lives inside the SVG.
+                Fetched when the visitor nears them (owner 2026-12-19); the
+                width and height are the drawing's own, so the frame keeps
+                its place before the file arrives. */}
             <img
               src={lang === "en" ? visionSvgEn : visionSvg}
               alt={t.visionAlt}
+              width={940}
+              height={620}
+              loading="lazy"
+              decoding="async"
             />
           </figure>
           <p className="diagram-hint" aria-hidden="true">
@@ -1091,6 +1111,10 @@ export function Site(): JSX.Element {
               <img
                 src={lang === "en" ? turnFlowSvgEn : turnFlowSvg}
                 alt={t.turnAlt}
+                width={1160}
+                height={560}
+                loading="lazy"
+                decoding="async"
               />
             </figure>
             <p className="diagram-hint" aria-hidden="true">
@@ -1107,6 +1131,10 @@ export function Site(): JSX.Element {
               <img
                 src={lang === "en" ? dreamCycleSvgEn : dreamCycleSvg}
                 alt={t.dreamAlt}
+                width={1160}
+                height={650}
+                loading="lazy"
+                decoding="async"
               />
             </figure>
             <p className="diagram-hint" aria-hidden="true">

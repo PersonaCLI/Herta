@@ -2102,6 +2102,19 @@ export function createDemoBridge(
     // Flow (ADR 0084): a staged issue that gathers once on load and lands
     // unread, so the top bar's radio and the REAL panel play (demo-flow.ts).
     ...createDemoFlow(lang),
+    // The room (离屏, ADR 0090): the top bar carries its button, as the app
+    // does. The site draws no room (the scene's data is far past a page's
+    // weight), so an entry is refused, standby is off, and the button
+    // answers hover only (freeze-chrome.ts).
+    roomDecision: async () => ({ form: "flat", passed: [] }),
+    roomSettings: async () => ({
+      on: true,
+      form: "flat",
+      standby: false,
+      standbyMinutes: 10,
+      knowsWayBack: false,
+    }),
+    roomEnter: async () => false,
     // The four settings the demo answers, through the app's one keyed pair;
     // every other Settings row hides. The theme pins the app's theme
     // controller to the SITE's effective theme (2026-07-16): without it the

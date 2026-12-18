@@ -4,8 +4,9 @@ import { defineConfig } from "vite";
 
 // The website mounts the REAL GUI renderer (packages/gui/src/renderer) on a
 // scripted demo bridge — @gui deep-imports the sources directly, so the demo
-// stays pixel-identical to the app by construction (WebGL aura, ASCII opening,
-// paced streaming all run as the app's own code). Each imported file resolves
+// stays pixel-identical to the app by construction (WebGL aura, paced
+// streaming all run as the app's own code; the seams are the aliases below,
+// each with its reason). Each imported file resolves
 // its own deps from packages/gui/node_modules (pnpm file-relative resolution);
 // react is deduped so both packages share one copy.
 export default defineConfig({
@@ -36,8 +37,8 @@ export default defineConfig({
       // The device card's two pictures (ADR 0057 §2.14) are 570–800 KB
       // PNGs in the app, where they are local; the site serves half-size
       // lossy WebP twins of the same renders (scripts/device-art-export.mjs
-      // writes both), swapped at the import (owner, 2026-09-07). The shadow
-      // and lamp layers are small and come through as they are.
+      // writes both), swapped at the import (owner, 2026-09-07). The lamp
+      // layer is small and comes through as it is.
       {
         find: /^.*\/assets\/agent_device\.png$/,
         replacement: resolve(__dirname, "src/assets/agent_device.webp"),
@@ -45,6 +46,12 @@ export default defineConfig({
       {
         find: /^.*\/assets\/agent_device_night\.png$/,
         replacement: resolve(__dirname, "src/assets/agent_device_night.webp"),
+      },
+      // The device's shadow layer: a 16 KB PNG in the app, the same pixels
+      // as a 1.5 KB lossless WebP here (owner 2026-12-19).
+      {
+        find: /^.*\/assets\/agent_shadow\.png$/,
+        replacement: resolve(__dirname, "src/assets/agent_shadow.webp"),
       },
       // The galaxy row's four planet/station icons are 1254² palette PNGs
       // in the app (31–85 KB each); the row shows them at a few dozen CSS
@@ -103,6 +110,15 @@ export default defineConfig({
       {
         find: /^.*\/device-scene\/capability\.js$/,
         replacement: resolve(__dirname, "src/demo-device-capability.ts"),
+      },
+      // No opening on the site (owner 2026-07-06), and none of its weight
+      // (owner 2026-12-19): the app's overlay fetched a 770 to 840 KB
+      // segment (190 to 370 KB after gzip) for a splash the site hid. A
+      // stub takes the import and reports the opening over at once
+      // (src/demo-opening.tsx).
+      {
+        find: /^.*\/Opening\/OpeningAscii\.js$/,
+        replacement: resolve(__dirname, "src/demo-opening.tsx"),
       },
       {
         find: "@gui",

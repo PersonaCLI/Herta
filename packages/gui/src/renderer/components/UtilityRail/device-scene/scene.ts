@@ -50,6 +50,7 @@ import {
 } from "./lighting.js";
 import { watchDevicePixelRatio } from "./pixel-ratio-watch.js";
 import { pictureChanged, type ShownPicture } from "./render-gate.js";
+import { watchDisposeListeners } from "./shared-listeners.js";
 
 /**
  * The 3D device card's scene (ADR 0057 §2, amended §2.1b: the pale room):
@@ -726,6 +727,13 @@ async function buildDeviceScene(
 
   const profile = opts.profile === true;
   const driven = opts.driven;
+  // three's module-level resources (the one geometry of its full-screen
+  // passes, its empty and lookup textures) collect a listener from every
+  // renderer, and those kept every disposed one alive (shared-listeners.ts).
+  // Opened before anything of three's is made, and owned first, so a release
+  // runs it last, after the renderer's own dispose.
+  const releaseShared = watchDisposeListeners();
+  scope.own(releaseShared);
   const renderer = new THREE.WebGPURenderer({
     canvas,
     antialias: true,
@@ -1443,6 +1451,7 @@ async function buildDeviceScene(
     pmrem.dispose();
     graph.dispose();
     renderer.dispose();
+    releaseShared();
   };
   // From here the scene's own dispose stands for everything made so far.
   scope.adopt(dispose);

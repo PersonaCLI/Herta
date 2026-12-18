@@ -95,6 +95,45 @@ describe("snapshot — the reset payload (UX review 2026-09-22, item 7)", () => 
     });
   });
 
+  it("mid-turn it carries the record as the chat was sent it, and her line so far (ADR 0085 amendment 2026-12-18)", () => {
+    const sent = [
+      {
+        kind: "herta" as const,
+        surface: "speech" as const,
+        text: "你来得正好。",
+      },
+      { kind: "user" as const, text: "讲一段长一点的。" },
+    ];
+    const s = {
+      ...base,
+      // `record` trails the chat until the turn ends: the message is not in it.
+      record: [sent[0]],
+      sentRecord: sent,
+      liveSpeech: "第1句，这一句只是",
+      turnInFlight: true,
+      backendActive: false,
+    } as unknown as Session;
+    const snap = snapshot(s);
+    expect(snap.record).toEqual(sent);
+    expect(snap.turn).toEqual({
+      backendActive: false,
+      speech: "第1句，这一句只是",
+    });
+  });
+
+  it("with no line of hers under way the turn carries no speech, and a host without sentRecord sends its record", () => {
+    const s = {
+      ...base,
+      record: [{ kind: "user" as const, text: "hi" }],
+      liveSpeech: null,
+      turnInFlight: true,
+      backendActive: false,
+    } as unknown as Session;
+    const snap = snapshot(s);
+    expect(snap.record).toEqual([{ kind: "user", text: "hi" }]);
+    expect(snap.turn).toEqual({ backendActive: false });
+  });
+
   it("an idle session with nothing staged carries neither", () => {
     const s = {
       ...base,

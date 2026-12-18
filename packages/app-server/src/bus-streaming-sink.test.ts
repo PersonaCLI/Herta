@@ -559,6 +559,77 @@ describe("BusActorStreamingSink.flushBlocks (canonical-diff record emit)", () =>
   });
 });
 
+describe("BusActorStreamingSink.sentRecord (a reset mid-turn, ADR 0085 amendment 2026-12-18)", () => {
+  it("is what the chat was sent: the blocks a sounding beat holds back are left to their own events", async () => {
+    vi.useFakeTimers();
+    const bus = new InMemoryEventBus<AgentEvent>();
+    const emitted: RecordEvent[] = [];
+    const sink = new BusActorStreamingSink(
+      bus,
+      () => undefined,
+      (ev) => emitted.push(ev),
+      () => 0.5,
+    );
+    const user = { kind: "user" as const, text: "@板砖 写个五子棋" };
+    const read: TerminalRecordBlock = {
+      kind: "system",
+      label: "差分协处理器",
+      body: "Reading src",
+    };
+    const beat: TerminalRecordBlock = {
+      kind: "herta",
+      surface: "speech",
+      text: "结构不算糟，先让测试兜住再说。",
+    };
+    const run: TerminalRecordBlock = {
+      kind: "system",
+      label: "差分协处理器",
+      body: "Running node --test",
+    };
+    sink.seedEmittedCount(1, [user]);
+    sink.flushBlocks([user, read]);
+    sink.beginHertaStream("speech");
+    sink.streamHertaToken(beat.text);
+    sink.endHertaStream();
+    sink.flushBlocks([user, read, beat, run]);
+    const kinds = (r: readonly { kind: string }[] | null | undefined) =>
+      r?.map((b) => b.kind);
+    // The beat still sounds: its block and the row behind it are held.
+    expect(kinds(sink.sentRecord())).toEqual(["user", "system"]);
+    expect(kinds(sink.flushedRecord())).toEqual([
+      "user",
+      "system",
+      "herta",
+      "system",
+    ]);
+    const atSnapshot = emitted.length;
+    await vi.advanceTimersByTimeAsync(30_000);
+    // What follows a snapshot taken then is exactly the rest: no repeat, no gap.
+    const after = emitted
+      .slice(atSnapshot)
+      .map((e) => (e.kind === "block" ? e.block.kind : e.kind));
+    expect(after).toEqual(["herta", "system"]);
+    expect(kinds(sink.sentRecord())).toEqual([
+      "user",
+      "system",
+      "herta",
+      "system",
+    ]);
+    vi.useRealTimers();
+  });
+
+  it("is null while the mirror is out of step, as flushedRecord is", () => {
+    const sink = new BusActorStreamingSink(
+      new InMemoryEventBus<AgentEvent>(),
+      () => undefined,
+      () => undefined,
+      () => 0.5,
+    );
+    sink.seedEmittedCount(2);
+    expect(sink.sentRecord()).toBeNull();
+  });
+});
+
 describe("BusActorStreamingSink.resyncRecord (record-drop heal)", () => {
   it("re-emits seeded + flushed blocks as one reset, with the stamped copies", () => {
     const bus = new InMemoryEventBus<AgentEvent>();

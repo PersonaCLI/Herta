@@ -280,6 +280,34 @@ describe("a jump outside the loaded window", () => {
     vi.unstubAllGlobals();
   });
 
+  it("a window reloaded while she speaks finds her line where it stands: no rise, its text so far there at once (ADR 0085 amendment 2026-12-18)", async () => {
+    vi.stubGlobal("matchMedia", () => ({
+      matches: false,
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    // No frame runs: what is on screen is what was drawn at once.
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation(() => 1);
+    const s = open(1000, true, true);
+    act(() => {
+      s.mock.emitReset({
+        sessionId: "s",
+        workspaceRoot: "/r",
+        record: s.full.slice(990),
+        recordStart: 990,
+        overlay: null,
+        backendWorkspace: "/r",
+        backendWorkspaceIsDefault: true,
+        turn: { backendActive: false, speech: "She is mid-sentence" },
+      });
+    });
+    const bubble = await screen.findByTestId("streaming-bubble");
+    expect(document.querySelector(".morph-clone")).toBeNull();
+    expect(bubble.style.visibility).toBe("");
+    expect(bubble.textContent).toContain("She is mid-sentence");
+    vi.unstubAllGlobals();
+  });
+
   it("a block already in the window asks main for nothing", async () => {
     const s = open();
     s.jump(995);

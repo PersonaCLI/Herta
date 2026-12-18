@@ -68,6 +68,7 @@ const conversationFields = (s: SessionSnapshotView) => ({
   latestLandings: s.latestLandings,
   status: s.status,
   streamingText: s.streamingText,
+  streamingResumed: s.streamingResumed,
   retryText: s.retryText,
   pendingUser: s.pendingUser,
   pendingUserImages: s.pendingUserImages,
@@ -139,11 +140,14 @@ export const Conversation = memo(function Conversation(): JSX.Element {
   // is under way, was streaming all along: it appears where it stands, with
   // no rise and no second typing (ADR 0085 amendment 2026-12-10; before it,
   // it rose for a second and typed itself again from the first character).
+  // A window reloaded while she spoke finds her line the same way: the
+  // reset brought it, and it stands where it is (amendment 2026-12-18).
   const lastLiveRef = useRef({ live: recordLive, sessionId });
   const resumed =
-    recordLive &&
-    !lastLiveRef.current.live &&
-    lastLiveRef.current.sessionId === sessionId;
+    (recordLive &&
+      !lastLiveRef.current.live &&
+      lastLiveRef.current.sessionId === sessionId) ||
+    (recordLive && session.streamingResumed);
   useEffect(() => {
     lastLiveRef.current = { live: recordLive, sessionId };
   }, [recordLive, sessionId]);

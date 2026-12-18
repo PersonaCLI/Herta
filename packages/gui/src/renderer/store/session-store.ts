@@ -95,6 +95,11 @@ export interface SessionSnapshotView {
    *  screen and jump in the wrong transcript. */
   readonly pendingJump: { sessionId: string; blockIndex: number } | null;
   readonly streamingText: string | null;
+  /** `streamingText` came with a reset — the window reloaded while she spoke
+   *  — so her bubble appears where it stands, with no rise and no second
+   *  typing (ADR 0085 amendment 2026-12-18). Read on the stream's
+   *  null→value edge only; false again once `streamingText` is null. */
+  readonly streamingResumed: boolean;
   /** The Trailblazer's likely next message, offered in the composer after a
    *  finished turn (composer predictions, owner 2026-10-10): Tab fills it
    *  in, typing replaces it. Null when there is none; cleared when a turn
@@ -360,6 +365,7 @@ const INITIAL: SessionSnapshotView = {
   latestLandings: 0,
   pendingJump: null,
   streamingText: null,
+  streamingResumed: false,
   prediction: null,
   overlay: null,
   status: "idle",
@@ -1152,6 +1158,11 @@ export class SessionStore {
   }
 
   private emit(next: SessionSnapshotView): void {
+    // A resumed stream is one stream: whatever clears the text ends it, so a
+    // later line of hers in the same turn rises as any other does.
+    if (next.streamingText === null && next.streamingResumed) {
+      next = { ...next, streamingResumed: false };
+    }
     // Shape guard at the commit boundary (the speech-commit-guard pattern):
     // pictures ride a carrier — the echo, the draft, the no-key hold — and
     // MUST clear with it. The carriers are cleared from many sites (turn
@@ -1190,6 +1201,10 @@ export class SessionStore {
       this.emit({ ...INITIAL, error: e.error });
       return;
     }
+    const speech =
+      e.turn?.speech !== undefined && e.turn.speech.length > 0
+        ? e.turn.speech
+        : null;
     this.emit({
       sessionId: e.sessionId,
       // Pin the conversation's language for the 板砖→Brick alias (absent on
@@ -1218,7 +1233,11 @@ export class SessionStore {
         this.snapshot.pendingJump?.sessionId === e.sessionId
           ? this.snapshot.pendingJump
           : null,
-      streamingText: null,
+      // Her line so far, when the window reloaded while she spoke (ADR 0085
+      // amendment 2026-12-18): before, the bubble came back empty, rose
+      // again, and typed on from the middle of a sentence.
+      streamingText: speech,
+      streamingResumed: speech !== null,
       prediction: null,
       overlay: e.overlay,
       // A reset that lands mid-turn — a window reloaded while Herta or 板砖
@@ -1226,7 +1245,12 @@ export class SessionStore {
       // hold window, the live timers. Idle was the only state a reset knew,
       // and a running turn showed no Stop until it ended. The timers start
       // at the reset: when the turn really began, this window never saw.
-      status: e.turn !== undefined ? "thinking" : "idle",
+      status:
+        e.turn === undefined
+          ? "idle"
+          : speech !== null
+            ? "speaking"
+            : "thinking",
       error: null,
       pendingUser: null,
       pendingUserImages: null,

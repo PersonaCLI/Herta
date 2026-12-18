@@ -1,4 +1,5 @@
 import type { AgentEvent, EventBus } from "@herta/core";
+import { createLiveSpeech } from "./live-speech.js";
 import type {
   OverlayEvent,
   RecordEvent,
@@ -109,6 +110,9 @@ export class SessionEventProjector {
   // Set by close() so that subscriptions created after close immediately
   // yield done without blocking.
   private _closed = false;
+  // Her line so far, kept in the order the streams are dispatched in, for a
+  // window that reloads mid-reply (ADR 0085 amendment 2026-12-18).
+  private readonly speech = createLiveSpeech();
 
   constructor(opts: SessionEventProjectorOpts = {}) {
     this.capacity = opts.queueCapacity ?? 1000;
@@ -120,6 +124,7 @@ export class SessionEventProjector {
   // ───── public emit (used by Session for non-bus events) ─────
 
   emitRecord(ev: RecordEvent): void {
+    this.speech.onRecord(ev);
     for (const q of this.recordSubs) q.push(ev);
   }
 
@@ -132,10 +137,12 @@ export class SessionEventProjector {
   }
 
   emitTurnLifecycle(ev: TurnLifecycleEvent): void {
+    this.speech.onTurn(ev);
     for (const q of this.turnSubs) q.push(ev);
   }
 
   emitSpeech(ev: SpeechControlEvent): void {
+    this.speech.onSpeech(ev);
     for (const q of this.speechSubs) q.push(ev);
   }
 
@@ -200,6 +207,12 @@ export class SessionEventProjector {
   }
 
   // Test-only counters used by session-event-projector.test.ts.
+  /** Her line as the chat has been sent it so far in the turn in flight, or
+   *  null when none is streaming (`live-speech.ts`). */
+  liveSpeech(): string | null {
+    return this.speech.text();
+  }
+
   recordSubscriberCount(): number {
     return this.recordSubs.size;
   }
@@ -288,6 +301,7 @@ export class SessionEventProjector {
     // (see docs/superpowers/specs/2026-06-01-gui-record-stream-ordering-design.md).
     // Keeping a second projection here would double-publish and re-introduce
     // the arrival-order ordering bug.
+    this.speech.onAgent(event);
     this.emitAgent({ kind: "agent", event });
   }
 }

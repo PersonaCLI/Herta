@@ -319,7 +319,13 @@ export function snapshot(s: Session): SessionSnapshot {
   // in one message or mounts thousands of renderer rows. `recordStart` is the
   // absolute index the window begins at; older blocks page in on demand via
   // CMD.recordSlice below.
-  const tail = recordTail(s.record);
+  // Mid-turn, `record` trails what the chat was sent (it catches up when the
+  // turn ends): a window reloaded then lost the Trailblazer's message and
+  // all the turn had shown, for good, since later blocks follow from the
+  // sink's cursor (ADR 0085 amendment 2026-12-18). `sentRecord` is what the
+  // chat holds, less the blocks a voiced beat still holds back.
+  const tail = recordTail(s.sentRecord ?? s.record);
+  const speech = s.liveSpeech ?? null;
   return {
     sessionId: s.sessionId,
     workspaceRoot: s.workspaceRoot,
@@ -339,8 +345,15 @@ export function snapshot(s: Session): SessionSnapshot {
     // snapshot used to carry no turn state, so a running turn showed no
     // Stop and no bubble, and staged pictures vanished while main still
     // counted them.
+    // And her line so far, which the bubble shows where it stands instead
+    // of rising again and typing on from the middle of a sentence.
     ...(s.turnInFlight
-      ? { turn: { backendActive: s.backendActive ?? false } }
+      ? {
+          turn: {
+            backendActive: s.backendActive ?? false,
+            ...(speech !== null ? { speech } : {}),
+          },
+        }
       : {}),
     ...(s.stagedImageList !== undefined && s.stagedImageList.length > 0
       ? { stagedImages: s.stagedImageList }

@@ -141,6 +141,70 @@ describe("useRevealedText — a reply already under way (ADR 0085 amendment 2026
   });
 });
 
+describe("useRevealedText — a window shown again (ADR 0085 amendment 2026-12-18)", () => {
+  type P = { readonly t: string | null };
+  function visibility(initial: DocumentVisibilityState) {
+    let state = initial;
+    vi.spyOn(document, "visibilityState", "get").mockImplementation(
+      () => state,
+    );
+    return (next: DocumentVisibilityState): void => {
+      state = next;
+      act(() => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+    };
+  }
+
+  it("what arrived while it was hidden is there at once, and what comes after is typed", () => {
+    vi.useFakeTimers();
+    mockAsyncRaf();
+    const show = visibility("visible");
+    const { result, rerender } = renderHook(
+      (p: P) => useRevealedText(p.t, false, "zh"),
+      {
+        initialProps: { t: null } as P,
+      },
+    );
+    rerender({ t: "开头" });
+    act(() => {
+      vi.advanceTimersByTime(160);
+    });
+    expect(result.current).toBe("开头");
+    // Hidden: no frame runs, and her text goes on arriving.
+    show("hidden");
+    const backlog = `开头${"藏着的时候她接着说，".repeat(15)}`;
+    rerender({ t: backlog });
+    expect(result.current).toBe("开头");
+    show("visible");
+    expect(result.current).toBe(backlog);
+    rerender({ t: `${backlog}然后` });
+    act(() => {
+      vi.advanceTimersByTime(16);
+    });
+    expect(result.current).toBe(`${backlog}然`);
+  });
+
+  it("hiding alone changes nothing", () => {
+    vi.useFakeTimers();
+    mockAsyncRaf();
+    const show = visibility("visible");
+    const { result, rerender } = renderHook(
+      (p: P) => useRevealedText(p.t, false, "zh"),
+      {
+        initialProps: { t: null } as P,
+      },
+    );
+    rerender({ t: "x".repeat(40) });
+    act(() => {
+      vi.advanceTimersByTime(16);
+    });
+    const typed = (result.current ?? "").length;
+    show("hidden");
+    expect((result.current ?? "").length).toBe(typed);
+  });
+});
+
 describe("useRevealedText — EN word-stream rule", () => {
   it("reveals a server-paced word delta promptly (whole word in one frame, not letter-by-letter)", () => {
     vi.useFakeTimers();

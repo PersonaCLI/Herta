@@ -799,6 +799,15 @@ export interface Session {
   /** The record as the chat was sent it, stamps included: what a page of
    *  older blocks answers from. Absent: `record`. */
   readonly shownRecord?: TerminalRecord;
+  /** The record as the chat has been sent it, without the blocks a voiced
+   *  beat still holds back — what a reset snapshot carries mid-turn (ADR 0085
+   *  amendment 2026-12-18). Absent: `record`. */
+  readonly sentRecord?: TerminalRecord;
+  /** Her line as the chat has been sent it so far in the turn in flight, or
+   *  null — a window that reloads mid-reply shows it where it stands (ADR
+   *  0085 amendment 2026-12-18). Optional: hosts without the GUI's session
+   *  omit it. */
+  readonly liveSpeech?: string | null;
   /** Synchronous snapshot of the current pending overlay, or null when idle. */
   readonly overlay: ApprovalOverlayState | null;
   /** Current session title (generated after the first turn, or the user's

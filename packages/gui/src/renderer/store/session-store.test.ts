@@ -94,6 +94,64 @@ describe("SessionStore — a reset that lands mid-turn (UX review 2026-09-22, it
     expect(store.getSnapshot().status).toBe("idle");
   });
 
+  it("a window that reloads while she speaks has her line so far, speaking, marked to stand where it is (ADR 0085 amendment 2026-12-18)", () => {
+    const mock = createMockHertaBridge();
+    const store = new SessionStore();
+    store.connect(mock.bridge);
+    mock.emitReset({
+      sessionId: "s",
+      workspaceRoot: "/r",
+      record: [{ kind: "user", text: "讲一段长一点的。" }],
+      overlay: null,
+      backendWorkspace: "/r",
+      backendWorkspaceIsDefault: true,
+      turn: { backendActive: false, speech: "第1句，这一句只是" },
+    });
+    let s = store.getSnapshot();
+    expect(s.streamingText).toBe("第1句，这一句只是");
+    expect(s.streamingResumed).toBe(true);
+    expect(s.status).toBe("speaking");
+    // The deltas after the reset carry on from it.
+    mock.emitAgent({
+      kind: "agent",
+      event: { type: "assistant.delta", layer: "actor", text: "为了" } as never,
+    });
+    expect(store.getSnapshot().streamingText).toBe("第1句，这一句只是为了");
+    // Her committed line ends the stream, and the mark with it: a later
+    // line of hers rises as any other.
+    mock.emitRecord({
+      kind: "block",
+      blockId: "b",
+      block: {
+        kind: "herta",
+        surface: "speech",
+        text: "第1句，这一句只是为了。",
+      },
+    });
+    s = store.getSnapshot();
+    expect(s.streamingText).toBeNull();
+    expect(s.streamingResumed).toBe(false);
+  });
+
+  it("a reset mid-turn with no line of hers yet is thinking, with nothing to show", () => {
+    const mock = createMockHertaBridge();
+    const store = new SessionStore();
+    store.connect(mock.bridge);
+    mock.emitReset({
+      sessionId: "s",
+      workspaceRoot: "/r",
+      record: [{ kind: "user", text: "hi" }],
+      overlay: null,
+      backendWorkspace: "/r",
+      backendWorkspaceIsDefault: true,
+      turn: { backendActive: false },
+    });
+    const s = store.getSnapshot();
+    expect(s.streamingText).toBeNull();
+    expect(s.streamingResumed).toBe(false);
+    expect(s.status).toBe("thinking");
+  });
+
   it("connecting asks main for the state — a reloaded page's first reset can have gone out before it subscribed", () => {
     const mock = createMockHertaBridge();
     let asked = 0;

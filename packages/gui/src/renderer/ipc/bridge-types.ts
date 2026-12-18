@@ -101,7 +101,12 @@ export interface SessionSnapshot {
   /** Present while a turn is in flight: a window that reloads mid-turn
    *  learns it is busy — Stop, the hold window — instead of coming back idle
    *  over a running turn (UX review 2026-09-22, item 7). Absent = idle. */
-  readonly turn?: { readonly backendActive: boolean };
+  readonly turn?: {
+    readonly backendActive: boolean;
+    /** Her line so far, when she is speaking (ADR 0085 amendment
+     *  2026-12-18): the bubble comes back where it stands. Absent: none. */
+    readonly speech?: string;
+  };
   /** A 继续 is on offer (ADR 0071 §1.4): a reloaded window's strip comes
    *  back. Optional on the wire; absent = no offer. */
   readonly resumable?: boolean;

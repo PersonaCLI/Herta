@@ -7,7 +7,7 @@ afterEach(() => {
 });
 
 describe("usePresence", () => {
-  it("mounts immediately on activation, opens one frame later", () => {
+  it("mounts immediately on activation, opens two frames later", () => {
     vi.useFakeTimers();
     const { result, rerender } = renderHook(
       ({ a }: { a: boolean }) => usePresence(a, 160),
@@ -17,10 +17,35 @@ describe("usePresence", () => {
     rerender({ a: true });
     expect(result.current.mounted).toBe(true);
     expect(result.current.open).toBe(false); // the collapsed mount frame
+    // One frame is not enough: an activation committed before that frame's
+    // style pass would be styled open at once and pop in (ADR 0089
+    // amendment 2026-12-18).
     act(() => {
-      vi.advanceTimersByTime(32); // the arming rAF fires
+      vi.advanceTimersToNextFrame();
+    });
+    expect(result.current.open).toBe(false);
+    act(() => {
+      vi.advanceTimersToNextFrame();
     });
     expect(result.current.open).toBe(true);
+  });
+
+  it("a deactivation between the two frames leaves it closed", () => {
+    vi.useFakeTimers();
+    const { result, rerender } = renderHook(
+      ({ a }: { a: boolean }) => usePresence(a, 160),
+      { initialProps: { a: false } },
+    );
+    rerender({ a: true });
+    act(() => {
+      vi.advanceTimersToNextFrame();
+    });
+    rerender({ a: false });
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
+    expect(result.current.open).toBe(false);
+    expect(result.current.mounted).toBe(false);
   });
 
   it("closes immediately on deactivation, unmounts after exitMs", () => {

@@ -906,6 +906,18 @@ export class SessionImpl implements Session {
     return this.sink.flushedRecord() ?? this._record;
   }
 
+  /** What a reset snapshot carries (ADR 0085 amendment 2026-12-18): the
+   *  record as the chat has been sent it, held-back blocks excluded, so the
+   *  events that follow the reset neither repeat nor skip a block. */
+  get sentRecord(): TerminalRecord {
+    return this.sink.sentRecord() ?? this._record;
+  }
+
+  /** Her line so far in the turn in flight, or null (`live-speech.ts`). */
+  get liveSpeech(): string | null {
+    return this.projector.liveSpeech();
+  }
+
   get overlay(): ApprovalOverlayState | null {
     return this._overlay;
   }

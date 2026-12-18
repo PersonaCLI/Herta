@@ -11,10 +11,15 @@ import { useEffect, useRef, useState } from "react";
  *   - `mounted` — render gate. Turns true immediately on activation and
  *     stays true through the exit, dropping `exitMs` after deactivation.
  *     Set `exitMs` >= the exit transition's duration.
- *   - `open` — the CSS class driver. Flips true one FRAME after mount (the
- *     mount frame renders in the collapsed/hidden base state, so the
- *     entrance transition has a from-state to leave) and false the moment
- *     `active` drops, starting the exit while the element is still mounted.
+ *   - `open` — the CSS class driver. Flips true TWO frames after mount (the
+ *     base state must have been styled once, so the entrance transition has
+ *     a from-state to leave) and false the moment `active` drops, starting
+ *     the exit while the element is still mounted. One frame was not
+ *     always enough: an activation committed during a heavy synchronous
+ *     update (a far jump) runs its effect before that frame's style pass,
+ *     the one callback lands in the same frame, and the element is first
+ *     styled already open — it popped in with no fade (ADR 0089 amendment
+ *     2026-12-18).
  *
  * Re-activation mid-exit cancels the pending unmount and re-opens in place.
  * Under reduced motion the CSS side disables its transitions, so the
@@ -36,7 +41,9 @@ export function usePresence(
       }
       mountedRef.current = true;
       setMounted(true);
-      const raf = requestAnimationFrame(() => setOpen(true));
+      let raf = requestAnimationFrame(() => {
+        raf = requestAnimationFrame(() => setOpen(true));
+      });
       return () => cancelAnimationFrame(raf);
     }
     setOpen(false);

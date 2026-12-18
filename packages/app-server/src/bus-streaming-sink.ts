@@ -437,6 +437,21 @@ export class BusActorStreamingSink implements ActorStreamingSink {
   }
 
   /**
+   * The record as the chat has been SENT it: the mirror less the blocks a
+   * voiced beat still holds back (`queuedRecord`, always the mirror's tail),
+   * which reach the chat as events once the beat ends. What a reset snapshot
+   * carries mid-turn (ADR 0085 amendment 2026-12-18): `SessionImpl`'s
+   * `_record` trails the chat until the turn ends, and a window that
+   * reloaded mid-turn lost the Trailblazer's message and everything the turn
+   * had shown so far. Null when the mirror invariant does not hold, like
+   * `flushedRecord`.
+   */
+  sentRecord(): TerminalRecord | null {
+    if (this.mirror.length !== this.emittedCount) return null;
+    return this.mirror.slice(0, this.mirror.length - this.queuedRecord.length);
+  }
+
+  /**
    * Re-emit the full live record as a `reset` through the record stream
    * (renderer-requested heal after a record-channel overflow drop). Emitting
    * through the SAME channel as block events makes the heal race-free by

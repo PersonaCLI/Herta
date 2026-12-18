@@ -45,6 +45,12 @@ export const EN_MAX_REVEAL_PER_FRAME = 48;
  * is already under way at its length so far, and types only what arrives
  * after: the chat coming back to the live end mid-reply (ADR 0085 amendment
  * 2026-12-10) finds her reply where it stands instead of typing it again.
+ *
+ * A hidden window gets no animation frames, so the reveal stops while her
+ * text goes on arriving. When the window is shown again, what arrived
+ * meanwhile appears at once and the typing goes on from there (ADR 0085
+ * amendment 2026-12-18): before, the backlog typed itself out at the burst
+ * cap, about 150 characters in a second after fifteen seconds away.
  */
 export function useRevealedText(
   target: string | null,
@@ -69,6 +75,18 @@ export function useRevealedText(
       setLen(target.length);
     }
   }, [target, startFull]);
+
+  useEffect(() => {
+    const onShown = (): void => {
+      if (document.visibilityState !== "visible") return;
+      const full = targetRef.current.length;
+      if (lenRef.current >= full) return;
+      lenRef.current = full;
+      setLen(full);
+    };
+    document.addEventListener("visibilitychange", onShown);
+    return () => document.removeEventListener("visibilitychange", onShown);
+  }, []);
 
   useEffect(() => {
     if (target === null) {

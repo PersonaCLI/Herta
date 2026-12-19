@@ -532,20 +532,17 @@ const ZH: SiteCopy = {
   turnSub: " · one turn",
   turnCaption: (
     <>
-      你在终端里与黑塔对话。把文件拖进输入栏，她会看到文件的内容，长文档的全文由板砖查阅；板砖读过或改过的文件，在记录里点一下就会在对话旁边打开。需要修改代码时，她会在自己的话里写上
+      你只和黑塔对话。需要读文件或改代码时，她会在话里写上
       <b className="banzhuan-ink">@板砖</b>
-      ，这是她给编码协处理器起的名字。协处理器的每一步都写进同一份终端记录，你和黑塔都看得到，最后由她给出结论。
+      ，这是她给编码协处理器起的名字。板砖做的每一步都写进同一份记录，你和她看到的一样，最后由她下结论。
     </>
   ),
   turnAlt: "一次回合：开拓者、黑塔与差分协处理器围绕同一份终端记录协作",
   dreamTitle: "入梦",
   dreamSub: " · she dreams, therefore she remembers",
   dreamCaption:
-    "入梦默认关闭，可在设置中开启；它会消耗你的 API 额度（默认使用 DeepSeek）。开启后，你离开期间，" +
-    "她会回顾已经结束的会话。值得记住的片段要通过几道检查：值不值得记、写下来像不像她、" +
-    "是否与已有的记忆重复。通过的片段写进她的记忆，之后的每次对话都会带着。" +
-    "记忆随时间变淡，被再次提起时得到巩固；淡去的记忆被遗忘时，其中关于你的认识会写进她的自传。" +
-    "重新打开一段她回顾过的会话时，只要会话原文还完整地在她的上下文里，相关的记忆就先收起不用。",
+    "入梦默认关闭，可在设置中开启，会消耗你的 API 额度。开启后，她会在你离开时回顾已经结束的会话，" +
+    "把值得记住的片段留下，带进之后的每一次对话。",
   dreamAlt:
     "入梦循环：离开时触发，经过几道检查，写入记忆与自传，之后的对话随身携带",
   visionAlt:
@@ -750,14 +747,10 @@ const EN: SiteCopy = {
   turnSub: " · 一次回合",
   turnCaption: (
     <>
-      You talk with Herta in the terminal. Drop a file into the composer and she
-      sees what is in it; for a long document, Brick reads the full text. A file
-      Brick has read or changed opens beside the conversation when you click it
-      in the record. When code needs changing, she writes{" "}
-      <b className="banzhuan-ink">@Brick</b> in her line, her name for the
-      coding coprocessor. Every step it takes goes into the same terminal
-      record, where you and Herta can both see it, and she gives the conclusion
-      at the end.
+      You talk only to Herta. When a file needs reading or code needs changing,
+      she writes <b className="banzhuan-ink">@Brick</b> in her line, her name
+      for the coding coprocessor. Everything Brick does goes into the same
+      record, so you and she see the same thing, and the conclusion is hers.
     </>
   ),
   turnAlt:
@@ -765,14 +758,9 @@ const EN: SiteCopy = {
   dreamTitle: "Dreaming",
   dreamSub: " · she dreams, therefore she remembers",
   dreamCaption:
-    "Dreaming is off by default; turn it on in Settings. It uses your API quota (DeepSeek by default). Once " +
-    "it is on, she looks back over finished sessions while you are away. A moment worth keeping " +
-    "has to pass several checks: is it worth remembering, does it read like her, and is it " +
-    "already remembered. What passes goes into her memory and comes with her into every later " +
-    "conversation. Memories fade with time and grow firmer when brought up again; when a faded " +
-    "memory is forgotten, what it knew about you is written into her autobiography. When you " +
-    "reopen a conversation she has dreamed about, memories of it are set aside for as long as " +
-    "the conversation itself is still fully in her context.",
+    "Dreaming is off by default; turn it on in Settings. It uses your API quota. Once it is on, " +
+    "she looks back over finished sessions while you are away, keeps the moments worth " +
+    "remembering, and brings them into every later conversation.",
   dreamAlt:
     "The dream cycle: triggered while you are away, several checks, written into her memory and autobiography, carried into later conversations",
   visionAlt:

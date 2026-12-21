@@ -256,6 +256,14 @@ describe("the window as the guard reads it", () => {
     );
   });
 
+  it("reads a minimised window as minimised though it is reported as not visible", () => {
+    // Windows: a minimised window is not visible. Read as hidden, its room
+    // was cut at once and §9's five minutes never applied.
+    expect(roomWindowState({ ...live, visible: false, minimized: true })).toBe(
+      "minimized",
+    );
+  });
+
   it("counts an unseen run's window as on screen while it lives", () => {
     const unseen = { visible: false, minimized: false, unseen: true };
     expect(roomWindowState({ ...unseen, destroyed: false })).toBe("shown");

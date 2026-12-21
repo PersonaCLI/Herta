@@ -27,7 +27,7 @@ self.onmessage = async (ev) => {
       se = await createSession({ read, tod: m.tod, rate: m.rate, hold: m.hold || 0, slice: m.slice || 0, clockDir: m.clockDir || undefined });   // VE4: clockDir   // VE2: hold   // VE3: slice
       postMessage({ type: "ready", stats: se.stats, filesRead: se.F.filesRead });
     } else if (m.type === "tick") {
-      const { row, parts } = se.step(m.ms);   // VE3: parts (was rect, rgba)
+      const { row, parts } = se.step(m.ms, { still: m.still === true });   // VU: still (vj_flat.mjs's still mode)   // VE3: parts (was rect, rgba)
       const day = { sec: row.day.sec, lam: row.day.lam, clk: row.clk };
       postMessage({ type: "frame", parts, stats: se.stats, row: day }, parts.map((q) => q.rgba.buffer));   // VE3
     } else if (m.type === "sha") {

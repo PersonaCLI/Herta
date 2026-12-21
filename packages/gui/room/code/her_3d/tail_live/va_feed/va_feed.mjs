@@ -68,7 +68,7 @@ export function createFeed(o) {
   const fabricMode = o.fabricMode || "step";
   if (fabricMode !== "step" && fabricMode !== "live") throw new Error("va_feed: fabricMode step | live");
   const MAXS = o.propsMaxSteps === undefined ? 8 : o.propsMaxSteps;
-  const dayU0 = toU(o.dayStartMs);
+  let dayU0 = typeof o.dayStartMs === "function" ? null : toU(o.dayStartMs);   // VU (2026-12-20): a function is asked at the first tick: the day's time AT that tick (a scene built minutes after its page's tod=)
   const queue = [];
   let qIn = -Infinity;
   let n = 0, Q0 = null, Qp = null, day = null;
@@ -98,7 +98,7 @@ export function createFeed(o) {
   function tick(ms, world = {}) {
     const Q = toU(ms);
     if (n > 0 && !(Q > Qp)) throw new Error("va_feed: ticks must increase");
-    if (n === 0) { Q0 = Q; day = createDay({ tod: o.tod, wa: o.wa, dayU0, Q0 }); }
+    if (n === 0) { Q0 = Q; if (dayU0 === null) dayU0 = toU(o.dayStartMs()); day = createDay({ tod: o.tod, wa: o.wa, dayU0, Q0 }); }   // VU: dayU0
     const out = { n, ms, q: Q, hair: { frame: n, s: [] }, props: { ops: [] }, fabric: [], took: [], released: [], keys: [], ignored: [] };
     // 1. the chain's clicks of the last frame
     const clicks = world.propsClicks | 0;

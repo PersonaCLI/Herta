@@ -16,8 +16,8 @@ const manifest = JSON.parse(
 ) as { hostParams: Record<string, string>; files: { path: string }[] };
 
 const at = new Date(2026, 11, 18, 7, 5, 9);
-const config = (form: "flat" | "rest" | "live" = "rest") =>
-  roomPageConfig({ form, now: at, hostParams: manifest.hostParams });
+const config = (form: "flat" | "rest" | "live" = "rest", scene = true) =>
+  roomPageConfig({ form, now: at, hostParams: manifest.hostParams, scene });
 
 /** The page's settings in the study's long session of 2026-12-18, less the
  *  three that were the session's own (its events file, its signal script,
@@ -83,7 +83,23 @@ describe("roomPageConfig", () => {
       swingmin: "40000",
       swingmax: "90000",
       swingpress: "hold",
+      // The measured sessions had no picture-only form; in the app its
+      // day runs with the clock.
+      flatrate: "1",
     });
+  });
+
+  it("asks for the scene's warm-up only in a room that builds the scene", () => {
+    expect("prewarm" in config("live", true).params).toBe(false);
+    expect(config("live", false).params.prewarm).toBe("0");
+    expect(config("rest", false).params.prewarm).toBe("0");
+    const sly = roomPageConfig({
+      form: "rest",
+      now: at,
+      hostParams: { prewarm: "1" },
+      scene: false,
+    });
+    expect(sly.params.prewarm).toBe("0");
   });
 
   it("takes the rest picture and warm-up list from the manifest", () => {
@@ -92,6 +108,7 @@ describe("roomPageConfig", () => {
       form: "rest",
       now: at,
       hostParams: { restpack: "b", warmlist: "c", "bad key": "x", n: 3 },
+      scene: false,
     });
     expect(other.params.restpack).toBe("b");
     expect(other.params.warmlist).toBe("c");
@@ -104,6 +121,7 @@ describe("roomPageConfig", () => {
       form: "rest",
       now: at,
       hostParams: { still: "1" },
+      scene: false,
     });
     expect("still" in plain.params).toBe(false);
     const still = roomPageConfig({
@@ -111,6 +129,7 @@ describe("roomPageConfig", () => {
       now: at,
       hostParams: {},
       still: true,
+      scene: false,
     });
     expect(still.params.still).toBe("1");
   });
@@ -126,6 +145,7 @@ describe("roomPageConfig", () => {
         screen: "0",
         vkrec: "1",
       },
+      scene: false,
     });
     for (const name of ["test", "sig", "demo", "screen", "vkrec", "app"]) {
       expect(sly.params[name], name).toBeUndefined();

@@ -32,6 +32,7 @@ const CLEAR: RoomInterfaceFacts = {
   overlayOpen: false,
   voicePlaying: false,
   reducedMotion: false,
+  pageHidden: false,
 };
 
 function world(over: Partial<World> = {}): World {
@@ -139,6 +140,11 @@ describe("standby's watch", () => {
   it.each([
     ["an overlay", { iface: { ...CLEAR, overlayOpen: true } }, "overlay"],
     ["her voice", { iface: { ...CLEAR, voicePlaying: true } }, "voice"],
+    [
+      "a covered window",
+      { iface: { ...CLEAR, pageHidden: true } },
+      "page_hidden",
+    ],
     [
       "reduced motion",
       { iface: { ...CLEAR, reducedMotion: true } },

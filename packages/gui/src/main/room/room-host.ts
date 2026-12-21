@@ -258,6 +258,11 @@ export function createRoomHost<Port>(deps: RoomHostDeps<Port>): RoomHost {
     if (guard.phase !== "closed") return false;
     const chosen = (await decision()).form;
     if (chosen === null || guard.phase !== "closed") return false;
+    // A page that counts as hidden has drawn nothing since it was last
+    // seen: the picture taken of it for the monitor would be an old frame,
+    // the room itself when the room was the last thing drawn (ADR 0090
+    // amendment 2026-12-20, question 46).
+    if (iface?.pageHidden === true) return false;
     const next = stepRoomGuard(guard, { kind: "enter", by }, deps.now());
     guard = next.state;
     if (next.action !== "open") return false;
@@ -292,6 +297,8 @@ export function createRoomHost<Port>(deps: RoomHostDeps<Port>): RoomHost {
           now: deps.today(),
           hostParams: deps.hostParams,
           still,
+          // As `room-scene.ts` builds: by hand, touchable, not still.
+          scene: chosen === "live" && by === "hand" && !still,
         }),
         host: ROOM_HOST_SETTINGS,
         picture,

@@ -19,6 +19,13 @@ export type RoomWindow = "shown" | "minimized" | "hidden";
  * lab's unseen run (`lab-unseen.ts`, a run from the source tree only) a
  * living window counts as on screen: it is never shown, and a room does
  * not open in a window that is not.
+ *
+ * "Minimised" is asked before "visible". On Windows a minimised window is
+ * reported as not visible, so asked the other way round it read as closed
+ * to the tray and its room was cut at once, where §9 keeps it five minutes
+ * (ADR 0090 amendment 2026-12-20, question 45). A window minimised and
+ * then closed to the tray reads as minimised too: its room goes with the
+ * five minutes, counted from the minimising.
  */
 /**
  * Whether a navigation that starts in the window is the interface's own
@@ -43,8 +50,8 @@ export function roomWindowState(facts: {
 }): RoomWindow {
   if (facts.destroyed) return "hidden";
   if (facts.unseen) return "shown";
-  if (!facts.visible) return "hidden";
-  return facts.minimized ? "minimized" : "shown";
+  if (facts.minimized) return "minimized";
+  return facts.visible ? "shown" : "hidden";
 }
 
 export interface RoomGuardState {

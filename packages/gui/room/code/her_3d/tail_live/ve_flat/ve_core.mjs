@@ -374,9 +374,9 @@ export async function createSession({ read, tod, rate = 1, variant, packDir, lut
   const stats = { setupMs: +(now() - t0).toFixed(1), frames: 0, drawn: 0, remakes: 0, lastRemakeMs: null, lastPatchMs: null, lastFrameMs: null, tod, rate, hold, slice, sweeps: 0, sweepFrames: 0, lastSweepMs: null, lastSliceMs: null, maxFrameMs: 0 };   // VE2: hold   // VE3: slice, sweeps, sweepFrames, lastSweepMs, lastSliceMs, maxFrameMs
   return {
     F, S, stats,
-    step(ms) {
+    step(ms, opt) {   // VU: opt ({ still }) handed to the frame
       const t = now();
-      const row = S.frame(ms);
+      const row = S.frame(ms, opt);
       const rect = unionRect(row.rects);
       const rgba = rect && !row.slice ? F.rectRGBA(rect) : null;   // VE3: no union on a frame of a sweep
       const parts = row.slice ? row.rects.map((r) => ({ rect: r, rgba: F.rectRGBA(r) })) : rect ? [{ rect, rgba }] : [];   // VE3
@@ -440,7 +440,7 @@ export function createRestState(F, { tod, prm, events = [], fabric = "step", rat
     t0: WCD.t0, w0: W0, st, feed,
     clockTime: () => ({ Th: clk.Th, Tp: clk.Tp }),   // VE3
     // one frame at page time ms (strictly increasing): returns what was drawn
-    frame(ms) {
+    frame(ms, opt) {   // VU: opt.still: the picture of the day's minute (the hands on the minute and the pendulum as vd_rest.mjs's still() has them; a change of the light made whole on this frame, no sweep)
       if (!(ms > lastMs)) throw new Error(`VE: tick at ${ms} ms is not after ${lastMs}`);
       lastMs = ms;
       if (ms0 === null) ms0 = ms;
@@ -451,9 +451,11 @@ export function createRestState(F, { tod, prm, events = [], fabric = "step", rat
       if (dayhold) { if (o.day.lam !== lamHeld) { lamHeld = o.day.lam; Lw = weights15(rowAt(tod, WCD.t0 / 60), o.day.lam); } }
       else if (o.day.w) Lw = o.day.w.slice();
       const pageS = rate === 1 ? o.clock.pageS : (ms - ms0) / 1000;
-      clk = { Th: o.clock.daySec * 60, Tp: WCD.t0 * 60 + pageS * 60 };
+      const stillF = !!(opt && opt.still);   // VU
+      if (stillF) { const m60 = Math.floor(o.clock.daySec / 60) * 60; clk = { Th: m60 * 60, Tp: m60 * 60 }; }   // VU: as frame 0 of a view started on that minute
+      else clk = { Th: o.clock.daySec * 60, Tp: WCD.t0 * 60 + pageS * 60 };
       const fast = !!(o.day.ramping || o.day.gliding);   // VE2
-      const quick = fast || wasFast;   // VE3: the lamp's ramp, a glide, or the frame after one
+      const quick = fast || wasFast || stillF;   /* VU: || stillF */   // VE3: the lamp's ramp, a glide, or the frame after one
       const due = !(lightHoldS > 0) || quick || ms - lastRemakeAt >= lightHoldS * 1000;   // VE2   // VE3: quick (the same value as fast || wasFast)
       wasFast = fast;   // VE2
       let cut = false;   // VE3: a sweep cut short by a ramp or a glide: the whole picture is made on this frame

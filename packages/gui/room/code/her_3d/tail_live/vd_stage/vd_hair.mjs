@@ -455,7 +455,12 @@ function zcMake(ctx, { device, R, res, spec, read8 }) {   // ZC: the controller;
     const XrefRest = Float64Array.from(restPs.X0);
     const worker = new Worker("/live/zh_pull/worker_perf.mjs", { type: "module" });
     const W = { received: 0, posted: 0, waiters: [], mapWaiters: new Map(), mapId: 0, liveSink: null, errors: [] };
-    worker.onerror = (e) => W.errors.push(String(e.message || e));
+    worker.onerror = (e) => {   // VU (2026-12-20): the worker's error ends what waits on it (a call waited for ever: the scene's loop stood on its await and nothing said so); the scene's run throws, and the room goes back to the rest view
+      const msg = "ZC: the fabric's worker failed: " + String(e.message || e);
+      W.errors.push(msg); W.dead = msg;
+      for (const w of W.waiters.splice(0)) w({ vuDead: true, message: msg });
+      for (const [id, r] of [...W.mapWaiters]) { W.mapWaiters.delete(id); r({ vuDead: true, message: msg }); }
+    };
     worker.onmessage = (e) => {
       W.received++;
       const m = e.data;
@@ -465,8 +470,8 @@ function zcMake(ctx, { device, R, res, spec, read8 }) {   // ZC: the controller;
       if (w) w(m); else W.errors.push(`unexpected ${m.type}`);
     };
     const post = (msg, transfer = []) => { W.posted++; worker.postMessage(msg, transfer); };
-    const call = (msg, transfer = []) => new Promise((r) => { W.waiters.push(r); post(msg, transfer); });
-    const mapCall = (type) => (src, Wd, Hd) => new Promise((r) => { const id = ++W.mapId; W.mapWaiters.set(id, (m) => r(m.out)); post({ type, id, src: src.slice(), W: Wd, H: Hd }); });
+    const call = (msg, transfer = []) => (W.dead ? Promise.reject(new Error(W.dead)) : new Promise((ok, no) => { W.waiters.push((m) => (m && m.vuDead ? no(new Error(m.message)) : ok(m))); post(msg, transfer); }));   // VU: a dead worker's calls fail
+    const mapCall = (type) => (src, Wd, Hd) => (W.dead ? Promise.reject(new Error(W.dead)) : new Promise((ok, no) => { const id = ++W.mapId; W.mapWaiters.set(id, (m) => (m && m.vuDead ? no(new Error(m.message)) : ok(m.out))); post({ type, id, src: src.slice(), W: Wd, H: Hd }); }));   // VU: a dead worker's calls fail
     const sOk = await call({ type: "static", index, staticBin: staticBin.slice(0), tethers, XrefRest });
     if (sOk.type !== "static_ok") throw new Error("ZC: static " + sOk.type);
     const zh = await createZgDraw(device, {   /* VK: async (VK1) */ label: "zc", maps: { safeOf: mapCall("safe_of"), outsideOf: mapCall("outside_of") } });
@@ -2933,6 +2938,15 @@ async function runSleep(ctx, { device, be, res, N, skin, rule, LM, R, ST, prm, r
     if (qaDrawn(p)) { R.encodePoints(enc); R.encodeOrder(enc); R.encodeDraw(enc, { order: "gpu" }); }
   };
   let pbStillPos = null;   // PB r2: the drawn positions at STILL's entry
+  // VU (2026-12-20): two things of the STILL state that ran in the app's scene about thirty times a second with nothing moving.
+  // (a) vuPullWas: a STILL frame is drawn through the awake path for the pull only while a pull is in hand, and on the frame after it
+  //     ends (it was `!!ZCP`: with the stocking's pull made, EVERY STILL frame). With no pull in hand ZCP draws and encodes nothing,
+  //     and the frame is the page's without a pull: only the clock's layer composed over out8 (the header's own rule).
+  // (b) vuStillCheck: the two read-backs after a STILL frame (the drawn positions, 12 N bytes = 27.9 MB compared byte by byte with
+  //     STILL's entry, and the cloth's nodes) are a test's. They are made where the run reads its pictures back (every mode but live
+  //     with vbread=0), or with stillcheck=1; the app's scene (vbread=0) makes neither, and keeps no copy of the positions.
+  let vuPullWas = false;
+  const vuStillCheck = prm.stillcheck === "1" || !(VB_LIVE && prm.vbread === "0");
   const pbNoPng = PBT && prm.pbpng === "0";   // PB r2
   const pbOut8 = PBT && prm.pbout8 === "1";   // PB r2
   const rows = [];
@@ -3114,7 +3128,8 @@ async function runSleep(ctx, { device, be, res, N, skin, rule, LM, R, ST, prm, r
     L.eventsName = prm.events || "dom";
     const EV = L.eventsName === "dom" ? { dayStartMs: WCD.t0 * 1000, events: [] } : await readJsonVB(L.eventsName);
     if (EV.dayStartMs !== WCD.t0 * 1000) throw new Error(`VB: the events' dayStartMs ${EV.dayStartMs} is not tod= (${WCD.t0 * 1000})`);
-    L.feed = createFeed({ tod: SC_TOD, wa: { rowAt, lampDefault, weights15, toMin }, dayStartMs: EV.dayStartMs, legRows: LEG.seq.length, fabricMode: prm.fabric || "step" });
+    const vuDay0 = L.eventsName === "dom" && L.ticksName === "clock" && VDS.ctxvd && typeof VDS.ctxvd.dayStartMs === "function" ? VDS.ctxvd.dayStartMs : null;   // VU (2026-12-20): the page's own time of day at this scene's tick 0 (room.mjs: a scene built again starts at the time it is, not at the entry's)
+    L.feed = createFeed({ tod: SC_TOD, wa: { rowAt, lampDefault, weights15, toMin }, dayStartMs: vuDay0 || EV.dayStartMs, legRows: LEG.seq.length, fabricMode: prm.fabric || "step" });   // VU: vuDay0
     if (VDS.ctxvd && VDS.ctxvd.wrapFeed) L.feed = VDS.ctxvd.wrapFeed(L.feed);   // VJ
     for (const e of EV.events) L.feed.event(e);
     window.vbLive = { event: (e) => { const r = L.feed.event(e); if (L.wakeFn) L.wakeFn(); return r; }, get frames() { return L.nLines + L.lines.length; }, get idleWaits() { return L.idleWaits; },
@@ -3372,7 +3387,8 @@ async function runSleep(ctx, { device, be, res, N, skin, rule, LM, R, ST, prm, r
         const handCh = !!(CLK && pbLast.clk && (ck.m !== pbLast.clk.m || ck.h !== pbLast.clk.h));
         const legCh = !!(LEG && legTag !== pbLast.legTag);
         const scCh = !!(scD && scD.dirty.size);   // SC: a thing moved: the frame is drawn
-        const change = pbAlways || wCh || legCh || handCh || !!ZCP || scCh;   // SC: || scCh
+        const zcCh = !!(ZCP && (ZCP.active || vuPullWas)); vuPullWas = !!(ZCP && ZCP.active);   // VU: a pull in hand, or ended on the frame before
+        const change = pbAlways || wCh || legCh || handCh || zcCh || scCh;   // VU: zcCh (was !!ZCP)   // SC: || scCh
         await timer.beginFrame(rows.length);
         if (ZCP) ZCP.draw();
         const enc = device.createCommandEncoder({ label: change ? "pb-still-draw" : "pb-still" });
@@ -3384,7 +3400,7 @@ async function runSleep(ctx, { device, be, res, N, skin, rule, LM, R, ST, prm, r
           if (LEG && qaDrawn(p) && LEG.encodeLive(enc, legF, WCUR, VB_LIVE ? VB_LIVE.legTag : null)) row.legPath = "live";
           pbLast.legTag = legTag; pbLast.clk = ck;
           row.stillDraw = true; pbStillDraws++;
-          row.stillWhy = [pbAlways && "always", wCh && "weights", legCh && "leg", handCh && "hand", ZCP && "pull", scCh && "props"].filter(Boolean);   // SC: props
+          row.stillWhy = [pbAlways && "always", wCh && "weights", legCh && "leg", handCh && "hand", zcCh && "pull", scCh && "props"].filter(Boolean);   // SC: props
         }
         curTex = out8;
         if (ZCP) curTex = ZCP.encode(enc, WCUR, curTex, "live");
@@ -3395,8 +3411,8 @@ async function runSleep(ctx, { device, be, res, N, skin, rule, LM, R, ST, prm, r
         timer.endFrame(); row.a1Submit = performance.now();
         await device.queue.onSubmittedWorkDone();
         row.still = true; row.a1Complete = performance.now(); row.wall = row.a1Complete - t0; pbStillFrames++;
-        if (row.stillDraw) { const pq = new Uint8Array(await readBuffer(R.B.pos, N * 12)); let dif = 0; for (let i = 0; i < pq.length; i++) if (pq[i] !== pbStillPos[i]) dif++; row.stillPosDiffer = dif; }   // PB r2: after the frame's timing
-        if (cloth) { const sx = await readSx(); row.sxUnchanged = sx.every((v, i) => Object.is(v, stillSx[i])); }
+        if (vuStillCheck && row.stillDraw) { const pq = new Uint8Array(await readBuffer(R.B.pos, N * 12)); let dif = 0; for (let i = 0; i < pq.length; i++) if (pq[i] !== pbStillPos[i]) dif++; row.stillPosDiffer = dif; }   // PB r2: after the frame's timing
+        if (vuStillCheck && cloth) { const sx = await readSx(); row.sxUnchanged = sx.every((v, i) => Object.is(v, stillSx[i])); }   // VU: vuStillCheck (this line and the one above)
       } else {
         const lead = VB_LIVE?.lead;
         if (lead && lead.p !== p) throw Error("Stale A1 worker frame");
@@ -3539,7 +3555,7 @@ async function runSleep(ctx, { device, be, res, N, skin, rule, LM, R, ST, prm, r
           }
           if (enter) {
             still = true; stillRun = 0;
-            pbStillPos = new Uint8Array(await readBuffer(R.B.pos, N * 12));   // PB r2 (outside the frame's timing: row.wall is taken)
+            if (vuStillCheck) pbStillPos = new Uint8Array(await readBuffer(R.B.pos, N * 12));   // VU: only where it is compared   // PB r2 (outside the frame's timing: row.wall is taken)
             if (cloth) stillSx = sxv;   // VB: sxv
             const xs = (await Wk.xsha()).sha256;
             events.push({ p: p + 1, event: "still from", why, lastAwakeFrame: p, solverXsha256: xs, stillN: fr.stillN, clothStillN: cloth ? clN : null });

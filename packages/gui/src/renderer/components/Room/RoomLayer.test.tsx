@@ -406,6 +406,7 @@ describe("RoomLayer: standby (ADR 0090 §7)", () => {
     overlayOpen: false,
     voicePlaying: false,
     reducedMotion: false,
+    pageHidden: false,
   };
 
   /** Main's own entry: nothing is asked here. */
@@ -450,6 +451,30 @@ describe("RoomLayer: standby (ADR 0090 §7)", () => {
       popOverlay("settings");
     });
     expect(s.room.calls.facts.at(-1)).toEqual(CLEAR);
+  });
+
+  it("tells main when its page counts as hidden, and when it is seen again", async () => {
+    const s = setup();
+    await ready(s.room);
+    let hidden = true;
+    Object.defineProperty(document, "hidden", {
+      configurable: true,
+      get: () => hidden,
+    });
+    try {
+      act(() => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      expect(s.room.calls.facts.at(-1)).toEqual({ ...CLEAR, pageHidden: true });
+      hidden = false;
+      act(() => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      expect(s.room.calls.facts.at(-1)).toEqual(CLEAR);
+    } finally {
+      // The prototype's own getter again.
+      Reflect.deleteProperty(document, "hidden");
+    }
   });
 
   it("does not count the room itself as an overlay that is open", async () => {

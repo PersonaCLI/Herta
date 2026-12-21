@@ -3,6 +3,7 @@ import {
   ROOM_IDLE,
   ROOM_PING_EVERY_MS,
   ROOM_PONG_DEAD_MS,
+  ROOM_TICK_COUNTED_MAX_MS,
   ROOM_WATCH_MS,
   type RoomEffect,
   type RoomEvent,
@@ -430,6 +431,44 @@ describe("the watch (ADR 0090 §3)", () => {
     );
     expect(silent.state.phase).toBe("idle");
     expect(silent.effects.at(-1)).toEqual({ do: "dead" });
+  });
+
+  it("counts a late tick as one second at most: a window covered and seen again keeps its room", () => {
+    expect(ROOM_TICK_COUNTED_MAX_MS).toBe(1_000);
+    const shown = play(TO_SHOWN).state;
+    // Covered for two minutes: the slowed timer ticks once a minute, the
+    // document hidden. Seen again, the next tick carries 45 s.
+    const back = play(
+      [tick(60_000, true), tick(60_000, true), tick(45_000)],
+      shown,
+    );
+    expect(back.state.phase).toBe("shown");
+    expect(back.effects.filter((e) => e.do === "dead")).toEqual([]);
+    expect(back.state.sincePong).toBe(1_000);
+    // It pings at once, and the answer clears the count.
+    expect(back.effects.at(-1)).toMatchObject({ do: "ping" });
+    expect(
+      stepRoom(back.state, { type: "pong", n: back.state.pingN }).state
+        .sincePong,
+    ).toBe(0);
+    // A room that is in fact gone is still called dead: ten seconds of
+    // ticks with no answer.
+    const silent = play(
+      Array.from({ length: 10 }, () => tick(1_000)),
+      back.state,
+    );
+    expect(silent.state.phase).toBe("idle");
+    expect(silent.effects.at(-1)).toEqual({ do: "dead" });
+  });
+
+  it("counts a late tick as one second of a bound too", () => {
+    const { state } = play([{ type: "ask" }, { type: "open", open: OPEN }]);
+    const late = stepRoom(state, tick(120_000));
+    expect(late.state.phase).toBe("opening");
+    expect(late.state.watch).toEqual({
+      kind: "hello",
+      left: ROOM_WATCH_MS.hello - 1_000,
+    });
   });
 
   it("stops watching once the frame is fading or gone", () => {

@@ -346,6 +346,7 @@ export async function createRest(ctx, { device, be, prm, events = [], mark = () 
       // VJ: the still mode (decision 8): one picture with the clock and the day's light held at daySec (seconds of the day); the
       // weights wcDay({ ...prm, tod: that time }).at(0) (a rest view started there), the clock at that second; remade and presented
       async still(daySec, { read = false } = {}) {   // VJ
+        daySec = ((Number(daySec) % 86400) + 86400) % 86400;   // VU: a time of day whatever the caller counted (24:00:00 is none: wcDay refuses it)
         const hh = Math.floor(daySec / 3600), mm = Math.floor((daySec % 3600) / 60), ss = Math.floor(daySec % 60);   // VJ
         const todS = `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}:${String(ss).padStart(2, "0")}`;   // VJ
         const Wd = wcDay({ ...prm, tod: todS }, tod);   // VJ

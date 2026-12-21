@@ -1,8 +1,8 @@
 {
  "what": "The room's files (ADR 0090): the code in room/code, the data beside the app's archive, and the files rebuilt at load. Written by scripts/room-code.mjs; never edited by hand.",
  "from": {
-  "manifestSha256": "c3cc3228b7b0cccb4da0c25c9435f974cc0589b20da6efe728f82d22a8aef61a",
-  "provenanceUnit": "VT"
+  "manifestSha256": "0f9dfd76790a7f7343f3c6ccc0a38dc0a534a6555153cb9b35b82e7b69eee23d",
+  "provenanceUnit": "VU"
  },
  "layout": "as <engine>: her_3d/tail_live/..., her_3d/..., stage2/..., combined1/...",
  "hostParams": {
@@ -414,8 +414,8 @@
   },
   {
    "path": "her_3d/tail_live/va_feed/va_feed.mjs",
-   "bytes": 14897,
-   "sha256": "46084a4543508b023a37e608a29177240e3967f79b6164e39f74cd6b17c3a2e1",
+   "bytes": 15138,
+   "sha256": "8329379f3afdc496f0360dab444b739e5e152edde49c27f493cc6da647ff76d8",
    "tiers": [
     "flat",
     "rest",
@@ -455,8 +455,8 @@
   },
   {
    "path": "her_3d/tail_live/vc_window/host/vc_shell.mjs",
-   "bytes": 6157,
-   "sha256": "173016bebf3e769cf9d98fd98b0df80f49e9b28fd3ccbd457c7999c7d790bf91",
+   "bytes": 6999,
+   "sha256": "ea10f1041c7e0e471e0146d16ff797ddb4d2a3107df07f13c24de6a8be75554e",
    "tiers": [
     "rest",
     "live"
@@ -493,8 +493,8 @@
   },
   {
    "path": "her_3d/tail_live/vd_stage/vd_hair.mjs",
-   "bytes": 291674,
-   "sha256": "7edcf4230495ebd074831e1a291bbececb9cc04a7e6a06a0d1a92ad285bf1ad8",
+   "bytes": 294102,
+   "sha256": "86b882feb6d135fca22ccd2b48758f61c8dad6f58bc8c54da250d95fb2bbf61b",
    "tiers": [
     "live"
    ],
@@ -512,8 +512,8 @@
   },
   {
    "path": "her_3d/tail_live/vd_stage/vd_rest.mjs",
-   "bytes": 34270,
-   "sha256": "1e347328701d4bdc06f3bb6ffc69a4acb028a0a6ad32ff1bf6bae7609cf19edb",
+   "bytes": 34419,
+   "sha256": "7ab5f1d92675b41788738bb7f6c4bba878227b99b5b9c4a0068681992b0a98ef",
    "tiers": [
     "rest",
     "live"
@@ -558,8 +558,8 @@
   },
   {
    "path": "her_3d/tail_live/ve_flat/ve_core.mjs",
-   "bytes": 35958,
-   "sha256": "fab7e1479903bc855a43a20795c1c2729ec4a0f977ad2d945f04d4aa0ccf74db",
+   "bytes": 36456,
+   "sha256": "896f5f9a74ef0a6c278ef7b5c9ce6751f0a633b69418879bdbeabeae2aea1a82",
    "tiers": [
     "flat"
    ],
@@ -576,8 +576,8 @@
   },
   {
    "path": "her_3d/tail_live/ve_flat/ve_worker.mjs",
-   "bytes": 2625,
-   "sha256": "aae7a5160ded1d9e7c06d91326c4fa4dcb4b26499e2db9a004f8485f5b5d4c81",
+   "bytes": 2696,
+   "sha256": "532c25e96294f756c8503a5d42b04c5c2dcb77257f33a746a597e69a55b476b5",
    "tiers": [
     "flat"
    ],
@@ -989,8 +989,8 @@
   },
   {
    "path": "her_3d/tail_live/vd_stage/room.mjs",
-   "bytes": 52299,
-   "sha256": "fe0836b0c2c9b69f663da9b01b00c07f733cbe1d7626d2d36b77eaa15aeec15d",
+   "bytes": 54878,
+   "sha256": "a4f20195cd27eb958ca025afed7c9c8b695529bf703b476989880aad808db31a",
    "tiers": [
     "flat",
     "rest",
@@ -1009,8 +1009,8 @@
   },
   {
    "path": "her_3d/tail_live/vd_stage/vj_flat.mjs",
-   "bytes": 3802,
-   "sha256": "3ab4a2e140d7accbf290526de1939f4f74e96ae4794b9e41927cc095e7a57e42",
+   "bytes": 5664,
+   "sha256": "f725e0816390a902b8f95cefcb65c70f6e6a7ab2603911d2535291688e7615f1",
    "tiers": [
     "flat"
    ],
@@ -1029,8 +1029,8 @@
   },
   {
    "path": "her_3d/tail_live/vc_window/host/room_host.mjs",
-   "bytes": 43096,
-   "sha256": "eeed20c5351557323cc76515fb9a4e15f43d2eaa7aa3fba5db653102cd14c33e",
+   "bytes": 44182,
+   "sha256": "d42b529a69b460297e42ed3e594afeb348e18c5c58432f24c7f1a2baeba9f06a",
    "tiers": [
     "flat",
     "rest",
@@ -1102,8 +1102,8 @@
   },
   {
    "path": "her_3d/tail_live/vs_join/screen.mjs",
-   "bytes": 44314,
-   "sha256": "2958d368898ad11040e4d83232006f086bfa37bd8e6de6591dc8fb60e9cee8a9",
+   "bytes": 45960,
+   "sha256": "b1874c1335ed1a31acad9585d19c9af91b8a63c2e2e1425e9c49c4a20928e640",
    "tiers": [
     "flat",
     "rest",

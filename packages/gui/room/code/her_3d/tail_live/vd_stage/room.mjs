@@ -147,6 +147,10 @@ async function roomPage(ctx, prm, t0) {
     restEvents = EV.events.filter((e) => !cut || e.ms < cut.ms);
   }
   const daySec0 = (() => { const m = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(String(prm.tod)); return m ? Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3] || 0) : 0; })();
+  // VU (2026-12-20): the page's own time of day NOW: on the clock tod= plus the rest view's clock (as HO.daySec below), else tod=.
+  const hmsOf = (s) => { const v = ((Math.floor(s) % 86400) + 86400) % 86400; return [Math.floor(v / 3600), Math.floor((v % 3600) / 60), v % 60].map((x) => String(x).padStart(2, "0")).join(":"); };
+  const dayMsNow = () => (daySec0 * 1000 + (RS.R && RS.R.t0c !== undefined ? Math.max(0, performance.now() - RS.R.t0c) : 0)) % 86400000;
+  const nowTod = () => (clockMode && prm.tod !== undefined ? hmsOf(dayMsNow() / 1000) : String(prm.tod));
   const restPngs = restOnly ? new Set(String(prm.png || "").split(",").concat(String(prm.restpng || "").split(",")).filter((s) => s !== "").map(Number)) : new Set();
 
   // ---- the rest tier: RS.R the module; fixed ticks: a 60 Hz pacer of R.frame (every frame read back and hashed); clock: R.runClock
@@ -173,7 +177,7 @@ async function roomPage(ctx, prm, t0) {
       RS.k++;
       try {
         if (ST.stillOn) {   // decision 8: a picture only when the day's minute changes (and, under test=1, the picture read every 30th frame)
-          const minute = Math.floor((daySec0 + RS.ticks[k] / 1000) / 60);
+          const minute = Math.floor(((daySec0 + RS.ticks[k] / 1000) % 86400) / 60);   // VU: % 86400 (past midnight the day starts over)
           let row = null;
           if (RS.stillMin !== minute) { RS.inflight = RS.R.still(minute * 60, { read: TEST }); row = await RS.inflight; row.k = k; row.ms = RS.ticks[k]; row.drew = true; RS.stillMin = minute; }
           else if (TEST && k % 30 === 0) { RS.inflight = RS.R.readPicture(); row = { k, ms: RS.ticks[k], drew: false, imgSha256: await RS.inflight }; }
@@ -197,7 +201,7 @@ async function roomPage(ctx, prm, t0) {
     async on() { RS.R.stop(); await clockStill.draw(); },
     async draw() {
       if (!ST.stillOn || RS.dead) return;
-      const sec = daySec0 + (performance.now() - RS.R.t0c) / 1000, minute = Math.floor(sec / 60);
+      const sec = (daySec0 + (performance.now() - RS.R.t0c) / 1000) % 86400, minute = Math.floor(sec / 60);   // VU: % 86400: past midnight the day starts over (it asked for the picture of 24:00:00, which is no time of day: the rest view threw and the room fell to the picture-only form)
       try { if (RS.stillMin !== minute) { await RS.R.still(minute * 60); RS.stillMin = minute; } } catch (e) { restFailed(e); return; }
       const next = (minute + 1) * 60 - sec;
       RS.stillTimer = setTimeout(clockStill.draw, Math.max(50, next * 1000 + 5));
@@ -233,7 +237,13 @@ async function roomPage(ctx, prm, t0) {
     if (ST.dwGone) { failNow("the picture-only form cannot be opened: the data worker is gone"); return; }
     try {
       const { createFlat } = await import("./vj_flat.mjs");
-      FLAT = await createFlat({ runner: window.runner, parent: document.body, tod: String(prm.tod), rate: Number(prm.todrate || 0), hold: numP(prm.flathold, 6), slice: numP(prm.flatslice, 8) });
+      // VU (2026-12-20): the form starts at the page's time NOW (it started at the entry's tod= however late it opened); flatrate=1 lets its
+      // day run with the clock (its rate was todrate's, which the scene needs at 0: the light and the hands stood at the entry time while
+      // the pendulum moved); it starts still when the room is and follows the 'still' signal; a worker's error after the first picture
+      // ends the form (it stood on its last picture and nothing said so).
+      FLAT = await createFlat({ runner: window.runner, parent: document.body, tod: nowTod(), rate: prm.flatrate !== undefined ? Number(prm.flatrate) : Number(prm.todrate || 0), hold: numP(prm.flathold, 6), slice: numP(prm.flatslice, 8), still: ST.stillOn,
+        onError: (e) => { if (FLAT) failNow("the picture-only form failed: " + (e && e.message)); } });
+      if (FLAT.error) { failNow("the picture-only form failed: " + FLAT.error); return; }   // VU: an error between the first picture and here
       state("flat");
     } catch (e) { failNow("the picture-only form failed: " + (e && e.message)); }
   }
@@ -350,7 +360,13 @@ async function roomPage(ctx, prm, t0) {
         },
       };
       if (ss.prefix) vd.prefix = ss.prefix;
-      const p2 = { ...prm, ...(TEST ? {} : { vjlogcap: String(LOGCAP) }) };
+      // VU (2026-12-20): THE SCENE'S DAY STARTS NOW. It was built with the entry's tod=: its clock and its light went back to the entry
+      // time at every hand-over, by the build's seconds the first time and by the whole stay when a scene let go was built again. On
+      // the clock the build takes the page's own time of day as its tod=, and its feed's day starts at that time's value at the
+      // scene's tick 0 (vd.dayStartMs, asked by va_feed.mjs at its first tick). Under fixed ticks nothing changes.
+      const vuNow = clockMode && prm.tod !== undefined;
+      if (vuNow) vd.dayStartMs = () => dayMsNow();
+      const p2 = { ...prm, ...(vuNow ? { tod: nowTod() } : {}), ...(TEST ? {} : { vjlogcap: String(LOGCAP) }) };
       const ctx2 = LF.ctx; ctx2.params = p2; ctx2.vd = vd;   // VJ-R2: the frame's ctx (its backend, its reader's readNpy / writeNpy, this page's writes)
       if (window.runner.form) { const fsl = await window.runner.form("live"); ss.form = fsl; if (!fsl.ok) throw new Error("the touchable form is refused: " + fsl.why); }
       if (ST.failBuild) { ST.failBuild = false; throw new Error("VJ TEST: a build that throws (test buildthrow)"); }
@@ -430,6 +446,7 @@ async function roomPage(ctx, prm, t0) {
       const on = m.on === true || m.on === "on" || m.on === 1;
       if (on === ST.stillOn) return true;
       ST.stillOn = on;
+      if (FLAT && FLAT.setStill) FLAT.setStill(on);   // VU: the picture-only form too (a picture a minute, its pendulum held)
       if (HO.screenStill) HO.screenStill(on);   // VS: still mode for the screen too (decision 9: the move a cut, the clock and the glass on the minute)
       if (on) { if (LIVE.active) LIVE.stopReq = true; enqueue(async () => { if (clockMode && !RS.dead) await clockStill.on(); if (!RS.dead) state("still"); }); }
       else enqueue(async () => { if (clockMode && !RS.dead) clockStill.off(); RS.stillMin = null; if (!RS.dead && ST.mode !== "flat") state("rest"); });
@@ -464,7 +481,7 @@ async function roomPage(ctx, prm, t0) {
   if (HO.form === "rest" || HO.form === "live") {
     try { await restBuild(); } catch (e) { restFailed(e); }
     if (!RS.dead) { mark("rest tier drawing"); state(ST.stillOn ? "still" : "rest"); }
-    if (!RS.dead && prm.prewarm !== undefined) {   // vd_page.mjs's warm-up: ONCE per page life
+    if (!RS.dead && prm.prewarm !== undefined && prm.prewarm !== "0") {   // VU: prewarm=0: none (a room that builds no scene: standby's, a still one, the rest form's; wake=fast asked for the warm-up in every room)   // vd_page.mjs's warm-up: ONCE per page life
       if (prm.prewarm !== "1") throw new Error("VD2 stage: prewarm=1 (nothing else)");
       const vend = String((ctx.be.info && ctx.be.info.vendor) || "").toLowerCase(), vfNamed = prm.warmlist !== undefined ? String(prm.warmlist) : prm.profile !== undefined ? String(prm.profile) : null, ad = vfNamed !== null ? (["rtx", "780m"].includes(vfNamed) ? vfNamed : null) : vend.includes("nvidia") ? "rtx" : vend.includes("amd") ? "780m" : null;
       if (!ad) throw new Error("VD2 stage: unknown adapter vendor " + vend);

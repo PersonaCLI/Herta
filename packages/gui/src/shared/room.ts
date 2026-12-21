@@ -66,7 +66,8 @@ export interface RoomPageReportWire {
 /**
  * What the interface knows and main does not (ADR 0090 §7): standby waits
  * on each, and reduced motion also decides how a room entered by hand is
- * shown (§9). Main holds its own facts whatever the interface says here.
+ * shown (§9). A hidden page refuses every entry (amendment 2026-12-20).
+ * Main holds its own facts whatever the interface says here.
  */
 export interface RoomInterfaceFacts {
   /** Settings, the shortcut sheet, a menu or any other overlay is open. */
@@ -74,6 +75,12 @@ export interface RoomInterfaceFacts {
   /** Her voice is playing. */
   readonly voicePlaying: boolean;
   readonly reducedMotion: boolean;
+  /**
+   * The page counts as hidden (`document.hidden`): its window is covered,
+   * minimised or on another desktop, and it draws nothing. The picture main
+   * takes of it for the monitor would be the last frame it drew.
+   */
+  readonly pageHidden: boolean;
 }
 
 /** The interface's facts read from the wire; null for anything else. */
@@ -83,13 +90,15 @@ export function readRoomInterfaceFacts(v: unknown): RoomInterfaceFacts | null {
   if (
     typeof r.overlayOpen !== "boolean" ||
     typeof r.voicePlaying !== "boolean" ||
-    typeof r.reducedMotion !== "boolean"
+    typeof r.reducedMotion !== "boolean" ||
+    typeof r.pageHidden !== "boolean"
   )
     return null;
   return {
     overlayOpen: r.overlayOpen,
     voicePlaying: r.voicePlaying,
     reducedMotion: r.reducedMotion,
+    pageHidden: r.pageHidden,
   };
 }
 

@@ -78,6 +78,13 @@ export type RoomWatchKind = keyof typeof ROOM_WATCH_MS;
 export const ROOM_PING_EVERY_MS = 2_000;
 export const ROOM_PONG_DEAD_MS = 10_000;
 
+/** The most one tick counts as time the room was watched. A covered or
+ *  minimised window's timers are slowed, so the first tick after the
+ *  window is seen again can carry a long gap, and the document is no
+ *  longer hidden by then. Counted in full, that one tick called a healthy
+ *  room dead and marked its form failed (ADR 0090 amendment 2026-12-20). */
+export const ROOM_TICK_COUNTED_MAX_MS = 1_000;
+
 /** What main sent with `open`. */
 export interface RoomOpen {
   readonly by: RoomEntryBy;
@@ -426,7 +433,9 @@ export function stepRoom(state: RoomState, event: RoomEvent): RoomStep {
     case "tick": {
       if (!mounted || state.phase === "fading") return same(state);
       const ms = Number.isFinite(event.ms) && event.ms > 0 ? event.ms : 0;
-      const counted = event.hidden ? 0 : ms;
+      // A late tick is a clock that did not run, not a room that did not
+      // answer: nobody pinged it meanwhile.
+      const counted = event.hidden ? 0 : Math.min(ms, ROOM_TICK_COUNTED_MAX_MS);
       let next = state;
       if (next.watch !== null) {
         const left = next.watch.left - counted;

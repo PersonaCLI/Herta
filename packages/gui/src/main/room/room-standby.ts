@@ -32,6 +32,8 @@ export interface StandbyFacts {
   /** The window is on screen (not closed to the tray). */
   readonly windowShown: boolean;
   readonly windowMinimized: boolean;
+  /** The interface's page counts as hidden: a covered window. */
+  readonly pageHidden: boolean;
   readonly screenLocked: boolean;
   readonly turnInFlight: boolean;
   readonly runInFlight: boolean;
@@ -53,6 +55,7 @@ export type StandbyRefusal =
   | "assistive"
   | "hidden"
   | "minimized"
+  | "page_hidden"
   | "locked"
   | "approval"
   | "turn"
@@ -78,6 +81,9 @@ export function standbyRefusal(f: StandbyFacts): StandbyRefusal | null {
   if (f.assistiveTechnology) return "assistive";
   if (!f.windowShown) return "hidden";
   if (f.windowMinimized) return "minimized";
+  // A covered window draws nothing: nobody would see the room, and the
+  // picture taken for its monitor would be an old frame.
+  if (f.pageHidden) return "page_hidden";
   if (f.screenLocked) return "locked";
   if (f.approvalWaiting) return "approval";
   if (f.turnInFlight) return "turn";

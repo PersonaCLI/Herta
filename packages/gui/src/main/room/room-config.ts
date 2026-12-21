@@ -70,6 +70,10 @@ const ENGINE_PARAMS: Readonly<Record<string, string>> = {
   level: "A",
   lamp: "auto",
   todrate: "0",
+  // The picture-only form has no scene, and its day runs with the clock.
+  // Its rate was `todrate`'s, which the scene needs at 0: its light and its
+  // hands stood at the entry time while the pendulum moved.
+  flatrate: "1",
   leg: "swing:100000000:1",
   // Her leg swings by itself: first 20 s after the scene appears, then
   // after a wait of 40 to 90 s each time. A press does not start the wait
@@ -155,6 +159,14 @@ export interface RoomPageConfigOptions {
    * ways are a cut.
    */
   readonly still?: boolean;
+  /**
+   * The touchable scene is built in this room: entered by hand in the
+   * touchable form, and not still. Only then does the page compile the
+   * scene's shaders ahead while the rest view shows. A room that builds
+   * no scene (standby's, a still one, a lower form's) is told not to: the
+   * engine's `wake: "fast"` asked for it in every room.
+   */
+  readonly scene: boolean;
 }
 
 export function roomPageConfig(opts: RoomPageConfigOptions): RoomPageConfig {
@@ -169,6 +181,9 @@ export function roomPageConfig(opts: RoomPageConfigOptions): RoomPageConfig {
   // Main's alone to say: the manifest cannot start a room still.
   if (opts.still === true) params.still = "1";
   else delete params.still;
+  // Main's alone to say, as `still` is.
+  if (opts.scene) delete params.prewarm;
+  else params.prewarm = "0";
   return {
     backend: "webgpu",
     gpu: "low",

@@ -151,6 +151,7 @@ describe("registerRoomIpc", () => {
       overlayOpen: false,
       voicePlaying: false,
       reducedMotion: false,
+      pageHidden: false,
     });
     await call(CMD.roomPress);
     for (const fn of Object.values(host)) expect(fn).not.toHaveBeenCalled();
@@ -180,6 +181,7 @@ describe("registerRoomIpc", () => {
       overlayOpen: true,
       voicePlaying: false,
       reducedMotion: true,
+      pageHidden: false,
     };
     await call(CMD.roomFacts, { ...facts, extra: 1 });
     expect(host.facts).toHaveBeenLastCalledWith(facts);
@@ -190,6 +192,8 @@ describe("registerRoomIpc", () => {
       {},
       { ...facts, overlayOpen: 1 },
       { overlayOpen: false, voicePlaying: false },
+      { overlayOpen: false, voicePlaying: false, reducedMotion: false },
+      { ...facts, pageHidden: "no" },
     ]) {
       await call(CMD.roomFacts, bad);
       expect(host.facts).toHaveBeenLastCalledWith(null);
@@ -198,15 +202,21 @@ describe("registerRoomIpc", () => {
 });
 
 describe("readRoomInterfaceFacts", () => {
-  it("keeps the three facts and nothing else", () => {
+  it("keeps the four facts and nothing else", () => {
     expect(
       readRoomInterfaceFacts({
         overlayOpen: false,
         voicePlaying: true,
         reducedMotion: false,
+        pageHidden: true,
         focus: "x",
       }),
-    ).toEqual({ overlayOpen: false, voicePlaying: true, reducedMotion: false });
+    ).toEqual({
+      overlayOpen: false,
+      voicePlaying: true,
+      reducedMotion: false,
+      pageHidden: true,
+    });
   });
 });
 

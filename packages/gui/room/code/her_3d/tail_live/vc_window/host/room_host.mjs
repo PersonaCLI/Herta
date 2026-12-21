@@ -97,6 +97,7 @@ const SH = createShellState(window.innerWidth, window.innerHeight);
 const PRM0 = cfg0.params || {};   // VS
 const SCREEN_ON = !(TEST && PRM0.screen === "0");   // VS
 const DEMO = PRM0.demo === "1";   // VS
+const KEYS = PRM0.keys === "1" || TEST || !!H.play;   // VU (2026-12-20): the study's keys (L ] [ 0 S D H) reach the scene only in the study: keys=1, a test, or a played file. The app gives none of the three, so no key of the page changes her room (ADR 0090: the study's test keys are not the app's)
 let ROOMXF = null, SCR = null, LEAVEON = "escape";   // VS
 const SG = { gate: [], askLeave: 0, droppedMove: 0, droppedT: 0, droppedHit: 0, keysTaken: 0, refused: 0, reports: [], msgs: 0, mv: {} };   // VS-R2: mv, TEST ONLY: the downs that arrived during each move (uncapped), and how many passed the gate   // VS: the screen's counts (reports kept under test=1 only)
 const LUTTAP = { path: null, p: null, by: new Set(), done: false };   // VT: one read of the view table, shared by the glass and the rest view (VS: the rest view's own read, handed to the glass)
@@ -107,9 +108,10 @@ function placeRoomXf(c) {   // VS-R2: with the layers on, the canvas at its fram
 }
 function roomCanvases() { const a = [...document.querySelectorAll("canvas")].filter((c) => !c.classList.contains("scr")); for (const f of document.querySelectorAll("iframe")) { let d = null; try { d = f.contentDocument; } catch {} if (d) a.push(...d.querySelectorAll("canvas")); } return a; }   // VS
 function fitOne(c) { if (c.classList && c.classList.contains("scr")) return; c.style.position = "fixed"; placeRoomXf(c); }   // VS-R2: the box is placeRoomXf's (VR's fit with no layers, unchanged)   // VS: the screen's layers are not fitted; the room's picture placed by view(t)
-function fit() { shellEvent(SH, { type: "resize", innerW: window.innerWidth, innerH: window.innerHeight }, null); for (const c of document.querySelectorAll("canvas")) fitOne(c); for (const f of document.querySelectorAll("iframe")) { let d = null; try { d = f.contentDocument; } catch {} if (d) for (const c of d.querySelectorAll("canvas")) fitOne(c); } }   // VJ-R2: a scene's frame's canvases too
+function fit() { shellEvent(SH, { type: "resize", innerW: window.innerWidth, innerH: window.innerHeight }, null); if (SCR && SCR.resize) SCR.resize({ w: window.innerWidth, h: window.innerHeight }, window.devicePixelRatio || 1); /* VU: the screen's layers, the room's picture and the way back's place follow the window (screen.mjs's resize; it places the room's canvases) */ for (const c of document.querySelectorAll("canvas")) fitOne(c); for (const f of document.querySelectorAll("iframe")) { let d = null; try { d = f.contentDocument; } catch {} if (d) for (const c of d.querySelectorAll("canvas")) fitOne(c); } }   // VJ-R2: a scene's frame's canvases too
 fit();
 window.addEventListener("resize", fit);
+{ const watchDpr = () => { const mq = window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`); mq.addEventListener("change", () => { fit(); watchDpr(); }, { once: true }); }; try { watchDpr(); } catch {} }   // VU: the pixel ratio can change with no resize (the window moved to another display)
 new MutationObserver((recs) => { for (const r of recs) for (const n of r.addedNodes) if (n.nodeName === "CANVAS") fitOne(n); }).observe(document.body, { childList: true, subtree: true });
 // ---- VS: the screen made, and its messages
 const ROOMREF = { room: null };   // VS: the room's door, once main() has made it (its daySec)
@@ -241,6 +243,7 @@ if (SCREEN_ON) {
     onWholeTable: TEST ? (buf) => { FRW.register(buf, 0); WHOLE.registered = true; WHOLE.bytes = buf.byteLength; } : null,   // VS: TEST ONLY: is the whole view table collected (VS6)
   });
 }
+if (SCR) fit();   // VU: a window sized again while the screen was being made
 SCREEN_READY = true;   // VS: main's screen messages that came before the screen was made are taken now
 for (const m of screenEarly.splice(0)) screenMsg(m);   // VS
 function noteRoomState(m) {   // VS: the room's first state (its first picture, or its first form's)   // VT: no longer gates 'enter' or the glass
@@ -285,6 +288,7 @@ function handle(ev) {
   if (TEST && SCR && SCR.moving && ev.type === "pointerdown") { const k = String(SCR.S.moves.length); const r = SG.mv[k] || (SG.mv[k] = { downs: 0, passed: 0, reverse: null }); r.downs++; ev.__vsMv = r; }   // VS-R2: TEST ONLY
   { const took = screenGate(ev); if (TEST && (ev.type === "pointerdown" || ev.type === "keydown") && SG.gate.length < 400) SG.gate.push({ type: ev.type, x: ev.clientX, y: ev.clientY, key: ev.key, t: SCR ? SCR.t : null, moving: SCR ? SCR.moving : null, screen: took, pageT: +performance.now().toFixed(1) }); if (ev.__vsMv && !took) ev.__vsMv.passed++; if (took) return; }   // VS-R2: passed, TEST ONLY   // VS: the way back and the move (ruling 20, decisions 5 and 6), before the shell; TEST ONLY: each down and key with whose it was
   if (!H.eventsDom) return;
+  if (ev.type === "keydown" && !KEYS) return;   // VU: Escape was the screen's, above; no other key is the app's
   const c = clk();
   if (!c) { if (ev.type !== "resize") dropped++; return; }
   const out = shellEvent(SH, ev, c);
@@ -304,7 +308,7 @@ if (!H.hidden) {
   hit.addEventListener("pointercancel", (e) => handle(pev(e)));
   hit.addEventListener("pointerleave", (e) => handle(pev(e)));
   hit.addEventListener("contextmenu", (e) => e.preventDefault());
-  window.addEventListener("keydown", (e) => { if (!e.ctrlKey && !e.altKey && !e.metaKey) { if (["l", "L", "]", "[", "0", "s", "S", "d", "D", "h", "H"].includes(e.key)) e.preventDefault(); handle({ type: "keydown", key: e.key, repeat: e.repeat, timeStamp: e.timeStamp }); } });
+  window.addEventListener("keydown", (e) => { if (!e.ctrlKey && !e.altKey && !e.metaKey) { if (KEYS && ["l", "L", "]", "[", "0", "s", "S", "d", "D", "h", "H"].includes(e.key)) e.preventDefault();   /* VU: KEYS */ handle({ type: "keydown", key: e.key, repeat: e.repeat, timeStamp: e.timeStamp }); } });
 }
 // ---- APP (2026-12-19, ADR 0090 question 39; the owner: "Yes, a hand"): THE POINTER'S SHAPE. With hand=1 the pointer is an open hand over
 // what a press would take at that moment, and a closed one while a thing is held: a prop's moving part and a grip point of her stocking

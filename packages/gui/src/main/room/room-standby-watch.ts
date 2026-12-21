@@ -128,6 +128,7 @@ export function createStandbyWatch(deps: StandbyWatchDeps): StandbyWatch {
       focusedAtLastInput: track.focusedAtLastInput,
       windowShown: room.window !== "hidden",
       windowMinimized: room.window === "minimized",
+      pageHidden: iface.pageHidden,
       screenLocked: deps.locked(),
       turnInFlight: turn,
       // A run is part of its turn: the turn is in flight until it ends.

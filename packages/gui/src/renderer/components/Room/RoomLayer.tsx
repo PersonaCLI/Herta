@@ -93,6 +93,18 @@ const KEEP = ".room-layer, .room-drag, .scrim";
 /** An overlay other than the room itself is open. */
 const otherOverlayOpen = (): boolean => overlayOpenAbove(-1, ["room"]);
 
+/** Whether the page counts as hidden, kept current. */
+function usePageHidden(): boolean {
+  const [hidden, setHidden] = useState(() => document.hidden);
+  useEffect(() => {
+    const read = (): void => setHidden(document.hidden);
+    document.addEventListener("visibilitychange", read);
+    read();
+    return () => document.removeEventListener("visibilitychange", read);
+  }, []);
+  return hidden;
+}
+
 export function RoomLayer(props: {
   readonly transport?: RoomTransportFor;
 }): JSX.Element | null {
@@ -102,6 +114,7 @@ export function RoomLayer(props: {
   const approvalPending = useApprovalPending();
   const reduced = useReducedMotion();
   const voicePlaying = useVoicePlaying();
+  const pageHidden = usePageHidden();
   const overlayOpen = useSyncExternalStore(
     subscribeOverlayStack,
     otherOverlayOpen,
@@ -223,15 +236,17 @@ export function RoomLayer(props: {
   const isTop = useModalOverlay("room", revealed, OVERLAY_Z.room);
 
   // What main cannot see of the interface (§7): standby waits on each,
-  // and reduced motion starts a room still. Said again whenever one
-  // changes; until the first word main starts no standby.
+  // reduced motion starts a room still, and a hidden page gets no room.
+  // Said again whenever one changes; until the first word main starts no
+  // standby.
   useEffect(() => {
     bridge.roomFacts?.({
       overlayOpen,
       voicePlaying,
       reducedMotion: reduced,
+      pageHidden,
     });
-  }, [bridge, overlayOpen, voicePlaying, reduced]);
+  }, [bridge, overlayOpen, voicePlaying, reduced, pageHidden]);
 
   // What main asks.
   useEffect(

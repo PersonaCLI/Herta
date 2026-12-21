@@ -163,7 +163,7 @@ export function runMove(D, P) {
 
 export async function createScreen(o) {
   const doc = o.doc || document, body = doc.body;
-  const WIN = { w: o.win.w, h: o.win.h }, DPR = o.dpr || 1;
+  const WIN = { w: o.win.w, h: o.win.h }; let DPR = o.dpr || 1;   // VU: let (resize, below)
   const prm = o.prm || {}, TEST = !!o.test;
   const LOD = TEST && prm.lod === "min" ? "min" : "mean";   // TEST ONLY lod=min (VQ's); "mean" by default (ruling 9)
   const S = {
@@ -545,6 +545,25 @@ export async function createScreen(o) {
   }
   function placeRoom(t) { if (o.placeRoom) o.placeRoom(M.cssMatrix3d(M.view(t, WIN)), M.FRAME_W, M.FRAME_H); }   // VS-R2: the canvas at its frame size under view(t) at every t, as VQ's page (round 1: roomMatrix(t), relative to VR's fit box, none at t = 1)
 
+  // VU (2026-12-20): THE WINDOW SIZED AGAIN, or moved to a display of another pixel ratio. Before this the screen kept the size it
+  // was made at: the layers, the room's picture and the way back's place stayed where the first window had them, while the shell
+  // (vc_shell.mjs) mapped the pointer by the new one. Every place is computed from WIN and DPR at each setT, so the two are changed
+  // and the screen is laid again at its t; a move in flight takes them at its next frame. The app's picture is the one captured at
+  // 'enter' (its own pixels, APPP.w x APPP.h) drawn over the new window: stretched if the shape changed, until the next 'enter'.
+  function resize(win, dpr) {
+    const w = Math.round(Number(win && win.w)), h = Math.round(Number(win && win.h)), d = Number(dpr) > 0 ? Number(dpr) : 1;
+    if (!(w > 0) || !(h > 0)) return false;
+    if (w === WIN.w && h === WIN.h && d === DPR) return false;
+    WIN.w = w; WIN.h = h; DPR = d; S.dpr = d;
+    for (const el of [shadowEl, appEl]) { el.style.width = w + "px"; el.style.height = h + "px"; }
+    if (appPic) { if (appPic.el.tagName === "IMG") { appPic.el.width = w; appPic.el.height = h; } appPic.el.style.width = w + "px"; appPic.el.style.height = h + "px"; }
+    else { APPP.w = w; APPP.h = h; }
+    if (GL.gl && GL.el) { GL.el.width = Math.round(w * d); GL.el.height = Math.round(h * d); GL.el.style.width = w + "px"; GL.el.style.height = h + "px"; }   // the WebGL2 glass layer is the window's size; VQ's own layer is placed by a transform
+    S.counts.resizes = (S.counts.resizes || 0) + 1;
+    setT(S.t);
+    return true;
+  }
+
   // ---- the move (decision 5): played on the page's clock; t listed per frame under test
   // VT: played by runMove (module level, above) on the two stages' clock (move.mjs forwardClock / backClock); the way in is told when
   // the room's first picture is there (opts.isReady / opts.readyP); stopMove(why) ends the move in flight where it is.
@@ -611,7 +630,7 @@ export async function createScreen(o) {
   setT(1);
   armTimers();
   const API = {
-    S, setT, play, stopMove, setApp, setStill, breathe, initGlass, setClock, glassTick, hitQuad: () => hitQuad(WIN), inHit: (x, y) => inHit(x, y, WIN),
+    S, setT, resize, play, stopMove, setApp, setStill, breathe, initGlass, setClock, glassTick, hitQuad: () => hitQuad(WIN), inHit: (x, y) => inHit(x, y, WIN),
     appCopiesInPage, appZeroInPage,
     get t() { return S.t; }, get moving() { return S.moving; }, get movingForward() { return S.moving && !S.movingReverse; },   // VT: stopMove, movingForward
     get hasApp() { return APPP.has; },

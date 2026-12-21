@@ -35,7 +35,7 @@ const KEYMAP = { l: "L", L: "L", "]": "]", "[": "[", "0": "0", s: "S", S: "S", d
 const EPS_MS = 0.001;
 
 export function createShellState(innerW, innerH) {
-  return { R: fitRect(innerW, innerH), down: false, pid: null, inside: false, lastMs: -Infinity };
+  return { R: fitRect(innerW, innerH), down: false, pid: null, inside: false, lastMs: -Infinity, origin: undefined };   // VU: origin, the clock0 the kept times are of
 }
 
 export function shellEvent(state, ev, clk) {
@@ -43,6 +43,12 @@ export function shellEvent(state, ev, clk) {
   if (!ev || !ev.type) return out;
   if (ev.type === "resize") { state.R = fitRect(ev.innerW, ev.innerH); return out; }
   if (!clk || clk.clock0 === null || clk.clock0 === undefined || !(clk.lastTickMs > -Infinity)) return out;   // the page has no clock yet
+  // VU (2026-12-20): THE PAGE'S CLOCK CHANGES when the rest view hands over to the scene, when the scene is let go, and when it is
+  // built again (clk.clock0 is another number). The times of one clock mean nothing on the next: the last ms given starts over, and
+  // a press or a place kept from the old clock is forgotten (the scene that would take its `up` is gone). Before this a move over the
+  // rest view left lastMs minutes ahead of the new scene's clock; every later event was given that late time, and the feed took a
+  // drag only when its own clock got there (after a scene let go, five minutes or more).
+  if (state.origin !== clk.clock0) { state.origin = clk.clock0; state.lastMs = -Infinity; state.down = false; state.pid = null; state.inside = false; }
   const msOf = (e) => {
     let ms = e && typeof e.timeStamp === "number" ? e.timeStamp - clk.clock0 : clk.nowMs;
     if (ms > clk.nowMs) ms = clk.nowMs;

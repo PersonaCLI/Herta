@@ -168,7 +168,33 @@ describe("entering", () => {
     expect(open.config.form).toBe("rest");
     expect(open.config.params.tod).toBe("21:30:00");
     expect(open.config.params.restpack).toBe("rtx");
+    // By hand in the touchable form the scene is built: its warm-up runs.
+    expect("prewarm" in open.config.params).toBe(false);
+    expect(open.config.params.flatrate).toBe("1");
     expect(s.host.state().phase).toBe("opening");
+  });
+
+  it("asks for no warm-up in a room that builds no scene", async () => {
+    const standby = setup();
+    standby.host.adapter(STRONG);
+    expect(await standby.host.enter("standby")).toBe(true);
+    const byItself = standby.events[0];
+    if (byItself?.type !== "open") throw new Error("not open");
+    expect(byItself.form).toBe("live");
+    expect(byItself.config.params.prewarm).toBe("0");
+
+    const still = setup();
+    still.host.adapter(STRONG);
+    still.host.facts({
+      overlayOpen: false,
+      voicePlaying: false,
+      reducedMotion: true,
+      pageHidden: false,
+    });
+    expect(await still.host.enter("hand")).toBe(true);
+    const reduced = still.events[0];
+    if (reduced?.type !== "open") throw new Error("not open");
+    expect(reduced.config.params.prewarm).toBe("0");
   });
 
   it("opens without a picture when the capture fails", async () => {
@@ -450,6 +476,7 @@ describe("what the interface says of itself", () => {
       overlayOpen: false,
       voicePlaying: false,
       reducedMotion: false,
+      pageHidden: false,
     };
     s.host.facts(facts);
     expect(s.host.interfaceFacts()).toEqual(facts);
@@ -463,9 +490,29 @@ describe("what the interface says of itself", () => {
       overlayOpen: false,
       voicePlaying: false,
       reducedMotion: false,
+      pageHidden: false,
     });
     s.host.reload();
     expect(s.host.interfaceFacts()).toBeNull();
+  });
+
+  it("opens no room while the interface's page counts as hidden, by hand or by standby", async () => {
+    const s = setup();
+    s.host.adapter(STRONG);
+    const seen = {
+      overlayOpen: false,
+      voicePlaying: false,
+      reducedMotion: false,
+    };
+    s.host.facts({ ...seen, pageHidden: true });
+    expect(await s.host.enter("hand")).toBe(false);
+    expect(await s.host.enter("standby")).toBe(false);
+    // Nothing was started: no data worker, no picture, no word to the page.
+    expect(s.events).toEqual([]);
+    expect(s.host.state().phase).toBe("closed");
+    s.host.facts({ ...seen, pageHidden: false });
+    expect(await s.host.enter("hand")).toBe(true);
+    expect(s.events.some((e) => e.type === "open")).toBe(true);
   });
 
   it("starts the room still with reduced motion, and not without", async () => {
@@ -474,6 +521,7 @@ describe("what the interface says of itself", () => {
       overlayOpen: false,
       voicePlaying: false,
       reducedMotion: true,
+      pageHidden: false,
     });
     await opened(still);
     const open = still.events.find((e) => e.type === "open");
@@ -612,6 +660,7 @@ describe("the touchable scene (§6, §9)", () => {
       overlayOpen: false,
       voicePlaying: false,
       reducedMotion: true,
+      pageHidden: false,
     });
     await opened(still);
     for (const s of [standby, rest, still]) {

@@ -14,7 +14,7 @@ export const VD_WARM_VERSION = "vd-warm-1";   // VD2
 // joined by one NUL character. WARM_FINGERPRINT is the fingerprint of the WGSL this code makes, per list shipped (the rtx list, which the
 // 780M uses too, warmlist=rtx): recorded by unit VK (run vk_ready/runs/VK_W_rec_high) and checked against the live module's own WGSL by
 // the VK1 recorder. A list whose fingerprint is not this is skipped by the page (room.mjs). Re-record the list and this value together.
-export const WARM_FINGERPRINT = Object.freeze({ rtx: "f63849b7862e6150b417824ff0b3f037c1f1130b82a411611bb9c2abd0df8e1d" });   // VK
+export const WARM_FINGERPRINT = Object.freeze({ rtx: "198d74d64d03db6f6987e245d5a0d3a114fd4ea1350828b1bd58e157154aa51d" });   // VK
 export async function warmFingerprint(man) {   // VK
   const b = new TextEncoder().encode(man.modules.map((m) => String(m.code)).join("\u0000"));   // VK
   const d = await crypto.subtle.digest("SHA-256", b);   // VK
@@ -69,8 +69,56 @@ export function recordPipelines(device) {   // VD2
 }   // VD2
 
 // ---- the warm-up: every pipeline of the manifest asked for with the async call on `device`, all at once; resolved when all have answered
-export async function warmPipelines(device, man) {   // VD2
+async function warmBatches(device,man,standby){
+  const start=performance.now(),errors=[],modules=[],layouts=[],requests=[],completed=[];
+  const order=["ta_tfix","ha_mid","ra-step","hb_pguard_co"];
+  const rank=p=>{const i=order.indexOf(p.desc.label);return i<0?order.length:i;};
+  const sorted=[...man.pipelines.entries()].sort((a,b)=>rank(a[1])-rank(b[1]));
+  const message=e=>String(e?.message??e).slice(0,300);
+  let tAsk;
+  device.pushErrorScope("validation");
+  try{
+    const groups=man.bindGroupLayouts.map(d=>device.createBindGroupLayout(d));
+    function decode(v){
+      if(!v||typeof v!=="object")return v;
+      if(Array.isArray(v))return v.map(decode);
+      if(Object.keys(v).length===1){
+        if(v.$b!==undefined)return groups[v.$b];
+        if(v.$l!==undefined)return layouts[v.$l];
+        if(v.$m!==undefined){
+          const m=man.modules[v.$m];
+          return modules[v.$m]??=device.createShaderModule({code:m.code,label:"warm "+(m.label||"")});
+        }
+      }
+      return Object.fromEntries(Object.entries(v).map(([k,x])=>[k,decode(x)]));
+    }
+    for(const d of man.pipelineLayouts)layouts.push(device.createPipelineLayout(decode(d)));
+    tAsk=performance.now();
+    for(let j=0;j<sorted.length;j++){
+      if(j===2)await standby;
+      if(j&&j%2===0)await new Promise(done=>setTimeout(done,22));
+      const [i,p]=sorted[j],t=performance.now(),d=decode(p.desc);
+      const label=p.desc.label||null,kind=p.kind;
+      const pr=kind==="compute"?device.createComputePipelineAsync(d):device.createRenderPipelineAsync(d);
+      const note=ok=>{completed[i]={kind,label,ms:+(performance.now()-t).toFixed(1),ok};};
+      requests.push(pr.then(()=>note(true),e=>{
+        note(false);errors.push({label,message:message(e)});
+      }));
+    }
+  }finally{
+    const validation=await device.popErrorScope();
+    if(validation)errors.push({label:"warm list",message:message(validation)});
+    await Promise.all(requests);
+  }
+  const slow=completed.filter(x=>x.ms>=100).sort((a,b)=>b.ms-a.ms).slice(0,12);
+  return {version:man.version,modules:modules.filter(Boolean).length,pipelines:completed.length,
+    ok:completed.filter(x=>x.ok).length,setupMs:+(tAsk-start).toFixed(1),
+    ms:+(performance.now()-tAsk).toFixed(1),slow,errors};
+}
+
+export async function warmPipelines(device, man, standby=null) {
   if (!man || man.version !== VD_WARM_VERSION) throw new Error("VD2 warm: the manifest is not " + VD_WARM_VERSION);   // VD2
+  if(standby)return warmBatches(device,man,standby);
   const t0 = performance.now();   // VD2
   const errors = [];   // VD2
   device.pushErrorScope("validation");   // VD2: around the synchronous creations only (popped before any await)

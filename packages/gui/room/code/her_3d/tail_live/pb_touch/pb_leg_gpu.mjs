@@ -8,7 +8,7 @@
 //             with the leg's k). encodeHeld takes the pose's tag from the caller (the leg holds its pose while the fabric is held).
 //   Nothing else changed.
 // JOB L5b, unit XC (own): the leg's swing on the page (LEG_PLAN.md XC; the rulings 20 to 22). The bake is XF's (tail_live/xf_bake/bake:
-// index.json, idx.u32 = (y - B.y0) * B.w + (x - B.x0), val.f16 = 15 halves an entry: D sun rgb, sky, lamp, screen, ceiling; per pose,
+// index.json, idx.u32 = (y - B.y0) * B.w + (x - B.x0), poses.u16 = 5 RGB indices an entry: D sun rgb, sky, lamp, screen, ceiling; per pose,
 // linear, against its batch's rest). wb_clock/wb_clock_gpu.mjs is the pattern: only the pixels a pose holds are touched, and a frame whose
 // pose is rest runs no pass at all.
 //
@@ -36,7 +36,7 @@
 //         held value at a pose pixel: code8(view(Lh + X)), Lh = the held picture's own linear value: the page's lin at frame 0 (keepHold, B
 //         only) when the weights do not change in the run; else the page's kept rest groups (WA's keepGroups, inside the region) or F_g
 //         outside it, at the weights in force (WA's wa_rest arithmetic). A frame whose pose is rest shows the held picture itself.
-// DATA: nothing of the bake is read at start-up. Per frame, the pose's slices of idx.u32 and val.f16 are read (window.runner.readRange) and
+// DATA: only the palette and index are read at start-up. Per frame, the pose's slices of idx.u32 and poses.u16 are read (window.runner.readRange) and
 // written into one of two GPU slots (idx u32, the halves as u32 pairs), the slot of the pose before kept for the held restore. The next
 // frame's pose is read ahead while this one is drawn. The slots and legShown / linHold are made when the first non-rest pose comes, and
 // freed by free() (the page calls it when the swing has ended).
@@ -66,8 +66,14 @@ struct VO { @builtin(position) pos: vec4f, @location(0) @interpolate(flat) e: u3
   o.e = i;
   return o;
 }
-fn hv(e: u32, k: u32) -> f32 { let h = e * 15u + k; let v = unpack2x16float(evh[h >> 1u]); return select(v.x, v.y, (h & 1u) == 1u); }
-fn dg(e: u32, g: u32) -> vec3f { return vec3f(hv(e, 3u * g), hv(e, 3u * g + 1u), hv(e, 3u * g + 2u)); }
+
+@group(0) @binding(11) var<storage,read> palette:array<f32>;
+fn dg(e:u32,g:u32)->vec3f {
+  let h=5u*e+g;
+  let entry=(evh[h >> 1u] >> ((h&1u)*16u))&65535u;
+  let off=3u*(g*65536u+entry);
+  return vec3f(palette[off],palette[off+1u],palette[off+2u]);
+}
 fn xsum(e: u32) -> vec3f {
   return dg(e, 0u) * lu.c0.xyz + dg(e, 1u) * lu.c1.xyz + dg(e, 2u) * lu.c2.xyz + dg(e, 3u) * lu.c3.xyz + dg(e, 4u) * lu.c4.xyz;
 }
@@ -231,15 +237,6 @@ fn ramp(c: f32) -> f32 { return clamp((c - ${COV_LO}) / ${COV_LO}, 0.0, 1.0); }
   return vec4f(code8(view_transform(Lh + xprime(q), lu.vt)), 1.0);
 }`;
 // ZC: a half (IEEE binary16) as a float
-const H2F = (() => {
-  const f = new Float32Array(65536);
-  for (let h = 0; h < 65536; h++) {
-    const s = h & 0x8000 ? -1 : 1, e = (h >> 10) & 31, m = h & 1023;
-    f[h] = e === 0 ? s * m * 2 ** -24 : e === 31 ? (m ? NaN : s * Infinity) : s * (1 + m / 1024) * 2 ** (e - 15);
-  }
-  return f;
-})();
-
 // the rows of a swing (tags in play order; "rest" for the rest rows) and the poses by index (0 = rest, then the swing's order)
 export function legRows(index) {
   const sr = index.swing_rows;
@@ -263,7 +260,14 @@ export async function createLeg(device, { spec, lut, lo, hi, W, H, full, R, regi
   const ribOn = !!ribTex;
   const index = await readJson(LEG_BAKE + "/index.json");
   const [bx0, by0, bx1, by1] = index.B_xyxy, bw = bx1 - bx0, bh = by1 - by0;
-  if (bw !== index.B_w || bh !== index.B_h || index.values_per_entry !== 15 || index.value_dtype !== "float16") throw new Error("XC: bake index");
+  if (bw !== index.B_w || bh !== index.B_h || index.values_per_entry !== 5 || index.value_dtype !== "rgb-palette-u16") throw new Error("XC: bake index");
+  
+  const length=5*65536*3*4;
+  const data=await readRange(LEG_BAKE+"/palette.f32",0,length);
+  if(data.byteLength!==length) throw Error("Leg palette truncated");
+  const table=new Float32Array(data.buffer.slice(data.byteOffset,data.byteOffset+length));
+  const colors=device.createBuffer({size:length,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_DST,label:"Leg response palette"});
+  device.queue.writeBuffer(colors,0,table);
   const rows = legRows(index);
   let poseTag = null;
   if (spec.kind === "pose") {
@@ -283,11 +287,13 @@ export async function createLeg(device, { spec, lut, lo, hi, W, H, full, R, regi
   const mHeld = device.createShaderModule({ code: WGSL_HELD, label: "xc_leg_held" });
   const mRest = device.createShaderModule({ code: WGSL_RESTORE, label: "xc_leg_restore" });
   const bglLive = device.createBindGroupLayout({ label: "xc-live-bgl", entries: [
+    { binding: 11, visibility: GPUShaderStage.FRAGMENT, buffer: {type:"read-only-storage"} },
     { binding: 0, visibility: C_, buffer: { type: "uniform" } }, { binding: 1, visibility: C_, buffer: { type: "read-only-storage" } },
     { binding: 2, visibility: C_, buffer: { type: "read-only-storage" } }, { binding: 3, visibility: C_, texture: { sampleType: UF, viewDimension: "3d" } },
     { binding: 4, visibility: C_, texture: { sampleType: UF } }, { binding: 5, visibility: C_, texture: { sampleType: UF, viewDimension: "2d-array" } },
     { binding: 6, visibility: C_, texture: { sampleType: UF } }, { binding: 7, visibility: C_, texture: { sampleType: UF, viewDimension: "2d-array" } }] });
   const bglHeld = device.createBindGroupLayout({ label: "xc-held-bgl", entries: [
+    { binding: 11, visibility: GPUShaderStage.FRAGMENT, buffer: {type:"read-only-storage"} },
     { binding: 0, visibility: C_, buffer: { type: "uniform" } }, { binding: 1, visibility: C_, buffer: { type: "read-only-storage" } },
     { binding: 2, visibility: C_, buffer: { type: "read-only-storage" } }, { binding: 3, visibility: C_, texture: { sampleType: UF, viewDimension: "3d" } },
     { binding: 4, visibility: C_, texture: { sampleType: UF } }, { binding: 5, visibility: C_, texture: { sampleType: UF, viewDimension: "2d-array" } },
@@ -314,7 +320,7 @@ export async function createLeg(device, { spec, lut, lo, hi, W, H, full, R, regi
   const SB = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST;
   const ensure = () => {
     if (G) return G;
-    const mkSlot = (k) => ({ idx: device.createBuffer({ size: maxN * 4, usage: SB, label: `xc-idx${k}` }), val: device.createBuffer({ size: Math.ceil((maxN * 30) / 4) * 4, usage: SB, label: `xc-val${k}` }), tag: null, n: 0 });
+    const mkSlot = (k) => ({ idx: device.createBuffer({ size: maxN * 4, usage: SB, label: `xc-idx${k}` }), val: device.createBuffer({ size: Math.ceil((maxN * 10) / 4) * 4, usage: SB, label: `xc-val${k}` }), tag: null, n: 0 });
     G = { slots: [mkSlot(0), mkSlot(1)], cur: -1, uLive: mkU("xc-u-live"), uHeld: mkU("xc-u-held"), uRest: mkU("xc-u-rest"), legShown: null, shown: { valid: false, lastF: -2, tag: null, wkey: null }, bgs: new Map() };
     st.made++;
     return G;
@@ -336,7 +342,7 @@ export async function createLeg(device, { spec, lut, lo, hi, W, H, full, R, regi
     if (pending.has(tag)) return pending.get(tag);
     const [o, n] = index.tags[tag];
     const t0 = performance.now();
-    const p = Promise.all([readRange(LEG_BAKE + "/idx.u32", o * 4, n * 4), readRange(LEG_BAKE + "/val.f16", o * 30, n * 30)]).then(([a, b]) => ({ tag, n, a, b, ms: performance.now() - t0 }));
+    const p = Promise.all([readRange(LEG_BAKE + "/idx.u32", o * 4, n * 4), readRange(LEG_BAKE + "/poses.u16", o * 10, n * 10)]).then(([a, b]) => ({ tag, n, a, b, ms: performance.now() - t0 }));
     pending.set(tag, p);
     return p;
   };
@@ -352,7 +358,7 @@ export async function createLeg(device, { spec, lut, lo, hi, W, H, full, R, regi
       if (k < 0) {
         const d = await fetchTag(tag);
         pending.delete(tag);
-        if (d.a.byteLength !== d.n * 4 || d.b.byteLength !== d.n * 30) throw new Error("XC: short read of " + tag);
+        if (d.a.byteLength !== d.n * 4 || d.b.byteLength !== d.n * 10) throw new Error("XC: short read of " + tag);
         k = G.cur === 0 ? 1 : 0;
         const s = G.slots[k];
         device.queue.writeBuffer(s.idx, 0, d.a.buffer, d.a.byteOffset, d.a.byteLength);
@@ -371,6 +377,7 @@ export async function createLeg(device, { spec, lut, lo, hi, W, H, full, R, regi
   const bgLive = (s) => {
     const key = "live" + s;
     if (!G.bgs.has(key)) G.bgs.set(key, device.createBindGroup({ layout: bglLive, entries: [
+      { binding: 11, resource:{buffer:colors} },
       { binding: 0, resource: { buffer: G.uLive } }, { binding: 1, resource: { buffer: G.slots[s].idx } }, { binding: 2, resource: { buffer: G.slots[s].val } },
       { binding: 3, resource: lutView }, { binding: 4, resource: R.T.lin.createView() }, { binding: 5, resource: R.T.reg.createView({ dimension: "2d-array" }) },
       { binding: 6, resource: R.T.accU.createView() }, { binding: 7, resource: (ribOn ? ribTex : dummyA).createView({ dimension: "2d-array" }) }] }));
@@ -379,6 +386,7 @@ export async function createLeg(device, { spec, lut, lo, hi, W, H, full, R, regi
   const bgHeld = (s) => {
     const key = "held" + s + (kept ? "k" : "") + (linHold ? "h" : "");
     if (!G.bgs.has(key)) G.bgs.set(key, device.createBindGroup({ layout: bglHeld, entries: [
+      { binding: 11, resource:{buffer:colors} },
       { binding: 0, resource: { buffer: G.uHeld } }, { binding: 1, resource: { buffer: G.slots[s].idx } }, { binding: 2, resource: { buffer: G.slots[s].val } },
       { binding: 3, resource: lutView }, { binding: 4, resource: (linHold || dummy2).createView() }, { binding: 5, resource: (kept || dummyA).createView({ dimension: "2d-array" }) },
       ...GROUPS.map((g, i) => ({ binding: 6 + i, resource: full[g].createView() }))] }));
@@ -404,7 +412,7 @@ export async function createLeg(device, { spec, lut, lo, hi, W, H, full, R, regi
   };
   return {
     version: LEG_VERSION, spec, B: index.B_xyxy, rows, seq, tagAt, st, maxN, poseTag,
-    get bytes() { return (G ? 2 * (maxN * 4 + Math.ceil((maxN * 30) / 4) * 4) + (G.legShown ? W * H * 4 : 0) : 0) + (linHold ? bw * bh * 16 : 0); },
+    get bytes() { return length + (G ? 2 * (maxN * 4 + Math.ceil((maxN * 10) / 4) * 4) + (G.legShown ? W * H * 4 : 0) : 0) + (linHold ? bw * bh * 16 : 0); },
     swingEnd: spec.kind === "swing" ? spec.f0 + seq.length : null,
     load, loadT,
     // WA's kept rest groups (the weights change in the run): the held value reads them
@@ -524,8 +532,8 @@ export async function createLeg(device, { spec, lut, lo, hi, W, H, full, R, regi
       let held = 0;
       if (tag !== "rest") {
         const [o, n] = index.tags[tag];
-        const [a, b] = await Promise.all([readRange(LEG_BAKE + "/idx.u32", o * 4, n * 4), readRange(LEG_BAKE + "/val.f16", o * 30, n * 30)]);
-        if (a.byteLength !== n * 4 || b.byteLength !== n * 30) throw new Error("ZC: short read of " + tag);
+        const [a, b] = await Promise.all([readRange(LEG_BAKE + "/idx.u32", o * 4, n * 4), readRange(LEG_BAKE + "/poses.u16", o * 10, n * 10)]);
+        if (a.byteLength !== n * 4 || b.byteLength !== n * 10) throw new Error("ZC: short read of " + tag);
         const ia = new Uint32Array(a.buffer.slice(a.byteOffset, a.byteOffset + a.byteLength));
         const hb = new Uint16Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));
         const f32 = new Float32Array(1);
@@ -533,7 +541,7 @@ export async function createLeg(device, { spec, lut, lo, hi, W, H, full, R, regi
           const p = ia[k], x = bx0 + (p % bw), y = by0 + Math.floor(p / bw);
           if (x < rx0 || y < ry0 || x >= rx1 || y >= ry1) continue;
           const d = ((y - ry0) * rw + (x - rx0)) * 15;
-          for (let c = 0; c < 15; c++) { f32[0] = base[d + c] + H2F[hb[15 * k + c]]; base[d + c] = f32[0]; }
+          for (let c = 0; c < 15; c++) { f32[0] = base[d + c] + table[3*(65536*Math.floor(c/3)+hb[5*k+Math.floor(c/3)])+(c%3)]; base[d + c] = f32[0]; }
           held++;
         }
       }

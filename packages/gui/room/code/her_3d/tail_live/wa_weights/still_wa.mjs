@@ -39,16 +39,32 @@ struct SU {
 @group(0) @binding(3) var tabs: texture_2d_array<f32>;
 @group(0) @binding(4) var outT: texture_storage_2d_array<rgba32float, write>;
 const ICO = array<vec3f, 12>(${ICO.map((v) => `vec3f(${v.map((x) => x.toFixed(9)).join(", ")})`).join(", ")});
-fn march(p0: vec3f, dir: vec3f) -> f32 {
+@group(0) @binding(5) var<storage, read> shadowBox: array<u32, 6>;
+fn march(p0: vec3f, dir: vec3f, boxLo: vec3f, boxHi: vec3f) -> f32 {
   let dm = vec3f(f32(su.dD.x), f32(su.dD.y), f32(su.dD.z));
   let h = su.oD.w;
+  let parallel = abs(dir) < vec3f(1e-6);
+  if (any(parallel & ((p0 < boxLo) | (p0 > boxHi)))) { return 0.0; }
+  let inv = vec3f(1.0) / select(dir, vec3f(1.0), parallel);
+  let a = (boxLo - p0) * inv;
+  let b = (boxHi - p0) * inv;
+  let t0 = select(min(a,b), vec3f(-1e10), parallel);
+  let t1 = select(max(a,b), vec3f(1e10), parallel);
+  let enter = max(max(t0.x, t0.y), max(t0.z, 0.0));
+  let leave = min(min(t1.x, t1.y), t1.z);
+  let n = f32(su.dD.w);
+  let reach = h * n * (1.0 + 0.5 * (n - 1.0) * su.prm.w);
+  if (enter > min(leave, reach + h)) { return 0.0; }
   var tau = 0.0;
   var s = 0.0;
   for (var i = 0u; i < su.dD.w; i++) {
     let ds = h * (1.0 + f32(i) * su.prm.w);
+    if (s > leave) { break; }
     let g = (p0 + dir * (s + 0.5 * ds) - su.oD.xyz) / h;
     if (any(g < vec3f(0.0)) || any(g > dm - vec3f(1.0))) { break; }
-    tau += textureSampleLevel(dtex, smp, (g + 0.5) / dm, 0.0).x * ds;
+    if (s + 0.5 * ds >= enter) {
+      tau += textureSampleLevel(dtex, smp, (g + 0.5) / dm, 0.0).x * ds;
+    }
     s += ds;
     if (tau * su.prm.x > 12.0) { break; }
   }
@@ -69,11 +85,17 @@ fn teff(T: f32) -> f32 { return su.prm.y + (1.0 - su.prm.y) * T; }
   let n = t1.xyz;
   let kap = su.prm.x;
   let p = t0.xyz + n * su.toSun.w;
+  // Linear interpolation reaches one adjacent density node. Leave a
+  // second cell on each side for filtering precision and f32 roundoff.
+  let lo = su.dD.xyz - vec3u(shadowBox[0], shadowBox[1], shadowBox[2]);
+  let hi = vec3u(shadowBox[3], shadowBox[4], shadowBox[5]);
+  let boxLo = su.oD.xyz + (vec3f(lo) - vec3f(2.0)) * su.oD.w;
+  let boxHi = su.oD.xyz + (vec3f(hi) + vec3f(2.0)) * su.oD.w;
   var sw = 0.0;
   var st = 0.0;
   for (var a = 0u; a < 12u; a++) {
     let c = dot(n, ICO[a]);
-    if (c > 0.0) { sw += c; st += c * exp(-kap * march(p, ICO[a])); }
+    if (c > 0.0) { sw += c; st += c * exp(-kap * march(p, ICO[a], boxLo, boxHi)); }
   }
   var tamb = 1.0;
   if (sw > 0.0) { tamb = st / sw; }
@@ -81,11 +103,11 @@ fn teff(T: f32) -> f32 { return su.prm.y + (1.0 - su.prm.y) * T; }
   for (var j = 0u; j < 5u; j++) {
     let md = textureLoad(tabs, q, i32(2u + j), 0);
     var t = tamb;
-    if (md.w > 0.0) { t = md.w * exp(-kap * march(p, md.xyz)) + (1.0 - md.w) * tamb; }
+    if (md.w > 0.0) { t = md.w * exp(-kap * march(p, md.xyz, boxLo, boxHi)) + (1.0 - md.w) * tamb; }
     tg[j] = t;
   }
   var tsd = 1.0;
-  if (t1.w > 0.0 && dot(n, su.toSun.xyz) > 0.0) { tsd = exp(-kap * march(p, su.toSun.xyz)); }
+  if (t1.w > 0.0 && dot(n, su.toSun.xyz) > 0.0) { tsd = exp(-kap * march(p, su.toSun.xyz, boxLo, boxHi)); }
   let tsun = t1.w * (su.prm.z + (1.0 - su.prm.z) * tsd) + (1.0 - t1.w) * teff(tg[0]);
   textureStore(outT, q, 0, vec4f(tsun, teff(tg[1]), teff(tg[2]), teff(tg[3])));
   textureStore(outT, q, 1, vec4f(teff(tg[4]), 0.0, 0.0, 0.0));
@@ -138,7 +160,7 @@ struct SU {
 // dTex: GB's density texture (LM.textures.dTex); dD, h: its dims and spacing (LM.dD, 0.004); origin: GA's probe origin;
 // tabs: 2d-array rgba32float texture of 7 layers over the region (gc_prep.py's tab0..tab6); params: GB's frozen numbers
 // outRest / outNow: GPUTextureView of a 2-layer rgba32float 2d-array (storage) for the rest and the live values
-export async function createStillShadow(device, { dTex, dD, h, origin, toSun, tabs, regionW, regionH, params, outRest, outNow, steps = 48, grow = 1 / 16, errors = [] }) {
+export async function createStillShadow(device, { dTex, shadowBox, dD, h, origin, toSun, tabs, regionW, regionH, params, outRest, outNow, steps = 48, grow = 1 / 16, errors = [] }) {
   device.pushErrorScope("validation");
   const module = device.createShaderModule({ code: WGSL_STILL, label: "gc_still" });
   const ci = await module.getCompilationInfo();
@@ -167,11 +189,11 @@ export async function createStillShadow(device, { dTex, dD, h, origin, toSun, ta
   const smp = device.createSampler({ magFilter: "linear", minFilter: "linear", addressModeU: "clamp-to-edge", addressModeV: "clamp-to-edge", addressModeW: "clamp-to-edge" });
   const mkBG = (out) => device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [
     { binding: 0, resource: { buffer: ub } }, { binding: 1, resource: dTex.createView() }, { binding: 2, resource: smp },
-    { binding: 3, resource: tabs.createView({ dimension: "2d-array" }) }, { binding: 4, resource: out }] });
+    { binding: 3, resource: tabs.createView({ dimension: "2d-array" }) }, { binding: 4, resource: out }, { binding: 5, resource: { buffer: shadowBox } }] });
   const BG = { rest: mkBG(outRest), now: mkBG(outNow) };
   const BGH = device.createBindGroup({ layout: pipeH.getBindGroupLayout(0), entries: [
     { binding: 0, resource: { buffer: ub } }, { binding: 1, resource: dTex.createView() }, { binding: 2, resource: smp },
-    { binding: 3, resource: tabs.createView({ dimension: "2d-array" }) }, { binding: 4, resource: halfTex.createView({ dimension: "2d-array" }) }] });   // QB
+    { binding: 3, resource: tabs.createView({ dimension: "2d-array" }) }, { binding: 4, resource: halfTex.createView({ dimension: "2d-array" }) }, { binding: 5, resource: { buffer: shadowBox } }] });   // QB
   const mkBGU = (out) => device.createBindGroup({ layout: pipeU.getBindGroupLayout(0), entries: [
     { binding: 0, resource: { buffer: ub } }, { binding: 3, resource: tabs.createView({ dimension: "2d-array" }) }, { binding: 4, resource: out },
     { binding: 5, resource: halfTex.createView({ dimension: "2d-array" }) }] });   // QB

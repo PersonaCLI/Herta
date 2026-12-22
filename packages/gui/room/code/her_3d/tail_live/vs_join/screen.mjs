@@ -185,17 +185,29 @@ export async function createScreen(o) {
   // ---- the copies (VO): copy 0 is the element itself, copies 1..5 canvases after it
   const DESKP = { name: "desk", el0: deskEl, copies: [null], w: M.DESK.w, h: M.DESK.h, clock: null, cls: "desk" };
   const APPP = { name: "app", el0: appEl, copies: [null], w: WIN.w, h: WIN.h, cls: "app", has: false };
-  function makeCopies(src, w, h) {   // VO's: each from the one above at half its size, smoothing on
+  // VV (the owner, 2026-12-22: the app's window had jagged edges on the monitor): a layer cut at its own border is cut hard, and two
+  // copies laid over each other cut it harder. Each copy has EDGE clear pixels round it, so its border lies inside its picture and is
+  // smoothed with it; the window's round corner is drawn into copy 1 and comes down to the smaller ones.
+  const EDGE = 2, RIM = 0.35;
+  function makeCopies(src, w, h, radius = 0) {   // VO's: each from the one above at half its size, smoothing on; VV: radius, in picture pixels
     const out = [null];
-    let prev = src;
+    let prev = src, ps = null;
     for (let k = 1; k <= M.LEVELS; k++) {
       const s = M.levelSize(w, h, k), cv = doc.createElement("canvas");
-      cv.width = s.w; cv.height = s.h; cv.style.width = s.w + "px"; cv.style.height = s.h + "px";
+      cv.width = s.w + 2 * EDGE; cv.height = s.h + 2 * EDGE; cv.style.width = cv.width + "px"; cv.style.height = cv.height + "px";   // VV
       const c = cv.getContext("2d");
       c.imageSmoothingEnabled = true;
-      c.drawImage(prev, 0, 0, s.w, s.h);
+      if (ps) c.drawImage(prev, EDGE, EDGE, ps.w, ps.h, EDGE, EDGE, s.w, s.h);   // VV
+      else {
+        if (radius > 0) { c.beginPath(); c.roundRect(EDGE, EDGE, s.w, s.h, { x: (radius * s.w) / w, y: (radius * s.h) / h }); c.clip(); }
+        c.drawImage(prev, EDGE, EDGE, s.w, s.h);
+      }
+      if (radius > 0) {   // VV: the outermost pixel lets the desktop through a little: the edge takes about two pixels of the screen, as the room's own edges do
+        c.globalCompositeOperation = "destination-out"; c.strokeStyle = `rgba(0, 0, 0, ${RIM})`; c.lineWidth = 1;
+        c.beginPath(); c.roundRect(EDGE + 0.5, EDGE + 0.5, s.w - 1, s.h - 1, { x: Math.max(0, (radius * s.w) / w - 0.5), y: Math.max(0, (radius * s.h) / h - 0.5) }); c.stroke();
+      }
       out.push(cv);
-      prev = cv;
+      prev = cv; ps = s;
     }
     return out;
   }
@@ -228,9 +240,9 @@ export async function createScreen(o) {
       if (!(w > 0) || !shown) { el.style.display = "none"; continue; }
       el.style.display = "block";
       if (k > 0) {
-        el.style.transform = M.cssMatrix3d(M.levelMatrix(Hpic, P.w, P.h, k));
+        const H = M.levelMatrix(Hpic, P.w, P.h, k);   // VV: moved back by the clear border
+        el.style.transform = M.cssMatrix3d([H[0], H[1], H[2] - EDGE * (H[0] + H[1]), H[3], H[4], H[5] - EDGE * (H[3] + H[4]), H[6], H[7], H[8] - EDGE * (H[6] + H[7])]);
         el.style.opacity = first ? "" : String(w);
-        if (radiusWin !== null) { const s = M.levelSize(P.w, P.h, k), rx = (radiusWin * s.w) / WIN.w, ry = (radiusWin * s.h) / WIN.h; el.style.borderRadius = radiusWin > 0 ? `${rx}px / ${ry}px` : ""; }
       }
       drawn.push([k, first ? 1 : w]);
       first = false;
@@ -302,7 +314,7 @@ export async function createScreen(o) {
       el0 = cv;
     } else throw new Error("VS screen: enter needs a picture (a Blob or an ImageBitmap)");
     el0.classList.add("scr", "app0");
-    const copies = makeCopies(el0, pw, ph);
+    const copies = makeCopies(el0, pw, ph, (M.chrome(1, WIN).fullRadius * pw) / WIN.w);   // VV
     const old = appPic;
     appEl.replaceChildren(el0);
     if (old) { if (old.url) URL.revokeObjectURL(old.url); if (old.el.tagName === "CANVAS") { old.el.width = 0; old.el.height = 0; } else old.el.src = ""; S.counts.appSetsLetGo++; }
@@ -526,6 +538,8 @@ export async function createScreen(o) {
     appEl.style.borderRadius = ch.radius > 0 ? ch.radius + "px" : "";
     shadowEl.style.borderRadius = appEl.style.borderRadius;
     shadowEl.style.boxShadow = ch.shadow.alpha > 0 ? `0 ${ch.shadow.dy}px ${2 * ch.shadow.sigma}px rgba(${ch.shadow.rgb.join(",")},${ch.shadow.alpha})` : "none";
+    const sh = (f) => `rgba(${ch.shadow.rgb.join(",")},${+(ch.shadow.alpha * f).toFixed(4)})`;   // VV: a box's shadow stops at the box; the box is filled with the shadow's own strength at its top and bottom edge, so no line shows under the window's edge
+    shadowEl.style.background = ch.shadow.alpha > 0 ? `linear-gradient(${sh(0.325)}, ${sh(0.675)})` : "";
     shadowEl.style.display = APPP.has ? "" : "none";
     glowEl.style.transform = M.cssMatrix3d(M.homography(UNIT1000, M.monitorQuad(t, WIN)));
     const lv = { desk: placeLevels(DESKP, t, D, null, true), app: placeLevels(APPP, t, M.appPictureMatrix(t, WIN, APPP.w, APPP.h), ch.radius, APPP.has) };

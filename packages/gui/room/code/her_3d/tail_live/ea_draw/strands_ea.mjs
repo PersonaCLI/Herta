@@ -307,7 +307,10 @@ ${WGSL_VIEW_TRANSFORM}
 ${FS_TRI}
 struct CO { @location(0) c8: vec4f, @location(1) lin: vec4f, }
 fn g2(a: texture_2d<f32>, b: texture_2d<f32>, q: vec2i, m: f32) -> vec3f {
-  return mix(textureLoad(a, q, 0).xyz, textureLoad(b, q, 0).xyz, m);
+  let r=q-vec2i(779,389);
+  let f=textureLoad(a,q,0).xyz;
+  if(any(r<vec2i(0)) || any(r>=vec2i(464,755))){ return f; }
+  return mix(f,textureLoad(b,r,0).xyz,m);
 }
 @fragment fn fs_compose(@builtin(position) pos: vec4f) -> CO {
   let q = vec2i(pos.xy);

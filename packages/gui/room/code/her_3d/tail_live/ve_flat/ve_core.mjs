@@ -1,3 +1,4 @@
+import {flatPlates,clockLayers} from "../vd_stage/scene_codec.mjs";
 // VE (unit VE): THE REST PICTURE ON THE CPU. Plain JavaScript on typed arrays: no DOM, no Node-only API, no GPU. A port of the
 // rest tier's picture (vd_stage/vd_rest.mjs): the wa_rest pass (vd_rest.mjs 62-89, makeWRest 90-115), the clock's compose
 // (wc_day/wc_clock_gpu.mjs 49-118 WGSL_COMPOSE, encode 199-235) and the view transform + code8 (gpu/frame_pass.mjs 15-54), and
@@ -151,10 +152,9 @@ export async function createFlat({ read, packDir = "vd_stage/pack/rtx", lut = "d
   const lutNpy = parseNpy(new Uint8Array(await rd(lut)));
   const N = lutNpy.shape[0];
   if (lutNpy.dtype !== "float32" || lutNpy.shape.join(",") !== `${N},${N},${N},3`) throw new Error("VE: the colour table's shape");
-  const full = [];
-  for (const g of GROUPS) full.push(npyF32View(await rd(`${packDir}/still_full_${g}.npy`), [H, W, 4]));
+
+  const {full, kept}=flatPlates(await rd(packDir+"/rest.bin"));
   const KW = CROP[2] - CROP[0], KH = CROP[3] - CROP[1];
-  const kept = npyF32View(await rd(`${packDir}/kept.npy`), [5, KH, KW, 4]);
   const KL = KW * KH * 4;   // one kept layer, floats
   let vt8 = makeKernel(lutNpy.data, N, V);
   let sum5 = makeSum(V);
@@ -236,8 +236,8 @@ export async function createFlat({ read, packDir = "vd_stage/pack/rtx", lut = "d
   // (wc_clock_gpu.mjs 203-204), else the last and current pixels of the parts whose position changed (211, 226-227).
   const C = await rj(`${clockDir}/clock.json`);   // VE4
   const index = await rj(`${clockDir}/bake/index.json`);   // VE4
-  const ib = await rd(`${clockDir}/bake/idx.u32`), vb = await rd(`${clockDir}/bake/val.f32`);   // VE4
-  const idx = new Uint32Array(ib), val = new Float32Array(vb);
+  const ib = await rd(`${clockDir}/bake/idx.u32`), vb = await rd(`${clockDir}/bake/val.q16`);   // VE4
+  const idx = new Uint32Array(ib), val = clockLayers(vb,idx.length);
   if (idx.length * 16 !== val.length || idx.length !== index.entries) throw new Error("VE: the clock's bake sizes");
   if (String(index.crop) !== String(C.crop)) throw new Error("VE: the clock's bake and clock.json name different crops");   // VE4
   const [x0, y0, x1, y1] = C.crop, CW = x1 - x0, CH = y1 - y0, npx = CW * CH;

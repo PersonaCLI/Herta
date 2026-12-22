@@ -1,3 +1,4 @@
+import {fieldNodes} from "../../vd_stage/field_codec.mjs";
 // JOB L3c2, unit EB: the live chain in the page, and its gate measures (own code). Called by eb_test.mjs mode=live.
 //   Worker (solver + rows) -> rows / lockT upload -> GPU skin -> GPU rule (point pass, fibre sweeps) -> EA's drawing
 //   (ea_draw/strands_ea.mjs, unchanged: its points pass forms rest + d', its GPU order, its strands and compose).
@@ -30,13 +31,22 @@ function parseFrames(s) {
   return new Set(s.split(",").map(Number));
 }
 
-export async function loadField(step = null) {   // app step 7: step(name), if given, is awaited before each file (the host may hold the build there)
+export async function loadField(step = null, device=null, verify=false, streams=null) {
+  if(streams){
+    if(!device)throw Error("Unsupported field layout");
+    if(step)await step("decode");
+    const [field,nodes]=await Promise.all([
+      streams.take("collision"),fieldNodes(device,VF.live,readBytes,verify,streams.take("bricks"))
+    ]);
+    return {...field,nodes};
+  }   // app step 7: step(name), if given, is awaited before each file (the host may hold the build there)
   const meta = await readJson(EBP + "/field.json");
-  const u8 = async (n) => { if (step) await step(n); return (await readBytes(EBP + "/" + n)).slice(); };
-  const t = await u8("field_table.i32"), c = await u8("field_core.u8"), co = await u8("field_coarse.u16"), no = await u8("field_nodes.u16");
+  const u8 = async (n) => { if (step) await step(n); const u=await readBytes(EBP + "/" + n); return !u.byteOffset && u.byteLength===u.buffer.byteLength ? u : u.slice(); };
+  const t = await u8("field_table.i32"), c = await u8("field_core.u8"), co = await u8("field_coarse.u16"), no = device
+    ? await fieldNodes(device,VF.live,readBytes,verify) : await u8("field_nodes.u16");
   const blist = { meta: await readJson(EBP + "/blists.json"), off: new Uint32Array((await u8("blist_off.u32")).buffer), idx: new Uint32Array((await u8("blist_idx.u32")).buffer),
     tris: new Float32Array((await u8("blist_tris.f32")).buffer), guard: new Float32Array((await u8("guard_pt.f32")).buffer) };
-  return { meta, table: new Int32Array(t.buffer), core: c, coarse: new Uint16Array(co.buffer), nodes: new Uint16Array(no.buffer), blist };
+  return { meta, table: new Int32Array(t.buffer), core: c, coarse: new Uint16Array(co.buffer), nodes: device ? no : new Uint16Array(no.buffer), blist };
 }
 
 export async function setupChain(ctx, { device, be, rest, N, restBuf, skin, draw = true, light = true }) {

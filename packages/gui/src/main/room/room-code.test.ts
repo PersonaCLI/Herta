@@ -86,7 +86,7 @@ describe("the room's code folder", () => {
   });
 
   it("holds no data: the data is never in git", () => {
-    expect(data.length).toBeGreaterThan(300);
+    expect(data.length).toBeGreaterThan(250);
     const present = new Set(listFiles(ROOM));
     expect(data.filter((f) => present.has(`code/${f.path}`))).toEqual([]);
     expect(listFiles(ROOM).filter((p) => !p.startsWith("code/"))).toEqual([

@@ -1,3 +1,5 @@
+import {stageBuffer,ruleSlots} from "/live/vd_stage/scene_codec.mjs";
+// pony_lab: first-hit specialization of dc7ca57f3558b47ca7fcaa6ad9b7e742362324ffee8b66ca4cc99ebc48b56d06
 // VD2 (unit VD, part 3, 2026-12-13, the orchestrator's own): A COPY of tb_tie/rule_perf.mjs (sha256 cb980940213ea98d0e25025b72bd7d454bb1099b9c43f697880371f4099bb10f),
 // VD2 made by workflow/l7b3_vd2_make_rule.py. Changed (every changed or added line carries VD2): the seven shader modules are compiled
 // VD2 together and the thirteen compute pipelines are asked for together with createComputePipelineAsync and awaited together, where the
@@ -220,7 +222,6 @@ const WGSL_POINT = WGSL_FIELD + /* wgsl */ `
 @group(0) @binding(5) var<storage, read> lev: array<f32>;
 @group(0) @binding(6) var<storage, read> dU: array<f32>;
 @group(0) @binding(7) var<storage, read_write> lam: array<f32>;
-@group(0) @binding(8) var<storage, read_write> ints: array<vec4f>;      // per point KI / 2 x (a0, b0, a1, b1)
 @group(0) @binding(9) var<storage, read_write> pflag: array<u32>;
 @group(0) @binding(10) var<storage, read> boff: array<u32>;
 @group(0) @binding(11) var<storage, read> bidx: array<u32>;
@@ -331,14 +332,15 @@ fn exactDB(q: vec3f) -> f32 {
   let BS = 4.0 * fu.h;
   let c0 = vec3i(floor(q / BS));
   var best = 1.0;
-  for (var i = -1; i <= 1; i++) { for (var j = -1; j <= 1; j++) { for (var k = -1; k <= 1; k++) {
+  for (var cell=0u; cell<fu.nb.w; cell++){
+    let i=i32(cell/9u)-1; let j=i32((cell/3u)%3u)-1; let k=i32(cell%3u)-1;
     let bid = brickId(c0 + vec3i(i, j, k));
     if (bid < 0) { continue; }
     for (var e = boff[bid]; e < boff[bid + 1]; e++) {
       let t = bidx[e];
       best = min(best, closestD2(q, triV(t, 0u), triV(t, 1u), triV(t, 2u)));
     }
-  } } }
+  }
   return sqrt(best);
 }
 
@@ -449,14 +451,15 @@ fn coExactDB(q: vec3f, lid: u32) -> f32 {
   let BS = 4.0 * fu.h;
   let c0 = vec3i(floor(q / BS));
   var best = 1.0;
-  for (var i = -1; i <= 1; i++) { for (var j = -1; j <= 1; j++) { for (var k = -1; k <= 1; k++) {
+  for (var cell=0u; cell<fu.nb.w; cell++){
+    let i=i32(cell/9u)-1; let j=i32((cell/3u)%3u)-1; let k=i32(cell%3u)-1;
     let bid = brickId(c0 + vec3i(i, j, k));
     if (bid < 0) { continue; }
     for (var e = boff[bid] + lid; e < boff[bid + 1]; e += WGS) {
       let t = bidx[e];
       best = min(best, closestD2(q, triV(t, 0u), triV(t, 1u), triV(t, 2u)));
     }
-  } } }
+  }
   return sqrt(coMin(best, lid));
 }
 const MAXIT = 6000u;
@@ -464,99 +467,41 @@ const MAXIT = 6000u;
   let b = gid.x;
   if (b >= u32(fu.nPoints)) { return; }
   let d = vec3f(dU[3u * b], dU[3u * b + 1u], dU[3u * b + 2u]);
-  for (var q = 0u; q < ${KI / 2}u; q++) { ints[b * ${KI / 2}u + q] = vec4f(2.0); }
   if (d.x == 0.0 && d.y == 0.0 && d.z == 0.0) { lam[b] = 1.0; pflag[b] = 0u; return; }
   let r = vec3f(rest[3u * b], rest[3u * b + 1u], rest[3u * b + 2u]);
   let level = lev[b];
   let len = length(d);
   let vr = fieldAt(r);
   let g0 = sU(vr) - level;
-  let clear = g0 - SQ3 * len >= 0.0;
+  if (g0 - SQ3 * len >= 0.0) { lam[b] = 1.0; pflag[b] = 0u; return; }
   let k = 1.0 / (SQ3 * 1.0001 * len);
-  var flags = 0u;
-  // the march over [0, 1]; below-level stretches recorded (all of them in (ii); the first one in (i))
   var t = 0.0;
   var g = max(g0, 0.0);
   var gs = max(sS(vr) - level, 0.0);
-  var below = false;
-  var nI = 0u;
-  var ia = array<f32, ${KI + 1}>(); var ib = array<f32, ${KI + 1}>(); var iS = array<bool, ${KI + 1}>();
-  var first = 1.0;
-  var firstSet = false;
-  var tS = 1.0;
-  var endB = false;
-  var endS = false;
   var it = 0u;
   var tPrev = 0.0;
   loop {
-    if (clear) { break; }
     it++;
-    if (it > MAXIT) { flags |= 16u; break; }
+    if (it > MAXIT) { lam[b] = min(1.0, tPrev); pflag[b] = 16u; return; }
     let step = max(min(abs(g), abs(gs)), fu.gMin) * k;
     tPrev = t;
     t = min(t + step, 1.0);
     let v = fieldAt(r + t * d);
     let gn = sU(v) - level;
     gs = sS(v) - level;
-    if (below && gs < 0.0 && tS >= 1.0) { tS = ia[min(nI - 1u, ${KI}u)]; flags |= 64u; break; }   // S inside a stretch that B began: held at the stretch's entry
-    if (!below && gn < 0.0) {
+    if (gn < 0.0) {
       // entry between tPrev (clear) and t: bisect, keep the clear side
       var a = tPrev; var bb = t;
       for (var s = 0; s < 24; s++) { let mm = 0.5 * (a + bb); if (sU(fieldAt(r + mm * d)) - level >= 0.0) { a = mm; } else { bb = mm; } }
-      let vb = fieldAt(r + bb * d);
-      let isS = sS(vb) - level < 0.0;
-      if (!firstSet) { first = a; firstSet = true; }
-      if (isS && tS >= 1.0) { tS = a; }
-      if (nI < ${KI + 1}u) { ia[nI] = a; ib[nI] = 1.0; iS[nI] = isS; }
-      nI++;
-      below = true;
-      if (fu.variant < 1.5) { break; }
-      if (tS < 1.0) { break; }          // (ii): past an S hit nothing further matters
-    } else if (below && gn >= 0.0) {
-      // exit between tPrev (below) and t (clear): bisect, keep the clear side
-      var a = tPrev; var bb = t;
-      for (var s = 0; s < 24; s++) { let mm = 0.5 * (a + bb); if (sU(fieldAt(r + mm * d)) - level >= 0.0) { bb = mm; } else { a = mm; } }
-      if (nI - 1u < ${KI + 1}u) { ib[nI - 1u] = bb; }
-      below = false;
+      lam[b] = a;
+      pflag[b] = 1u;
+      return;
     }
     g = gn;
-    if (t >= 1.0) {
-      if (below) { endB = sU(v) - level < 0.0 && !(sS(v) - level < 0.0); endS = sS(v) - level < 0.0; }
-      break;
-    }
+    if (t >= 1.0) { break; }
   }
-  if (firstSet) { flags |= 1u; }
-  if (endB) { flags |= 2u; }
-  if (endS) { flags |= 8u; }
-  var l = 1.0;
-  if (fu.variant < 1.5) {
-    if (firstSet) { l = first; }
-    if ((flags & 16u) != 0u) { l = min(l, tPrev); }
-  } else {
-    l = tS;
-    if (below && nI >= 1u && nI - 1u < ${KI + 1}u && !iS[nI - 1u]) { l = min(l, ia[nI - 1u]); }
-    if ((flags & 16u) != 0u) { l = min(l, first); l = min(l, tPrev); }
-    // the B intervals before l (the path crosses her and comes out free)
-    var kept = 0u;
-    var anyB = false;
-    for (var q = 0u; q < min(nI, ${KI + 1}u); q++) {
-      if (!iS[q] && ia[q] < l) {
-        anyB = true;
-        if (kept < ${KI}u) {
-          let w = b * ${KI / 2}u + kept / 2u;
-          var cur = ints[w];
-          if ((kept & 1u) == 0u) { cur.x = ia[q]; cur.y = min(ib[q], l); } else { cur.z = ia[q]; cur.w = min(ib[q], l); }
-          ints[w] = cur;
-        }
-        kept++;
-      }
-    }
-    if (anyB) { flags |= 4u; }
-    if (kept > ${KI}u || nI > ${KI + 1}u) { flags |= 32u; l = min(l, first); for (var q = 0u; q < ${KI / 2}u; q++) { ints[b * ${KI / 2}u + q] = vec4f(2.0); } }
-  }
-  // HB-1: a guarded point's guard runs in cs_pguard on these values
-  lam[b] = l;
-  pflag[b] = flags;
+  lam[b] = 1.0;
+  pflag[b] = 0u;
 }
 @group(0) @binding(14) var<storage, read> glist: array<u32>;
 override GPW: u32 = 32u;
@@ -648,32 +593,17 @@ struct SwU { nFibres: u32, variant: u32, pad0: u32, pad1: u32, c: f32, p0: f32, 
 @group(0) @binding(2) var<storage, read> restLen: array<f32>;      // per point b: |rest[b + 1] - rest[b]| (the fibre's last point: 0)
 @group(0) @binding(3) var<storage, read> dU: array<f32>;
 @group(0) @binding(4) var<storage, read_write> lam: array<f32>;
-@group(0) @binding(5) var<storage, read> ints: array<vec4f>;
 @group(0) @binding(6) var<storage, read_write> dOut: array<f32>;
 @group(0) @binding(7) var<storage, read_write> fstat: array<atomic<u32>, 8>;   // 0 fibres held, 1 fibres that needed > 1 round, 2 fibres that fell back
 fn dm(b: u32) -> f32 { return length(vec3f(dU[3u * b], dU[3u * b + 1u], dU[3u * b + 2u])); }
-fn snap(b: u32, l: f32) -> f32 {
-  var x = l;
-  for (var q = 0u; q < ${KI / 2}u; q++) {
-    let v = ints[b * ${KI / 2}u + q];
-    if (x > v.x && x < v.y) { x = v.x; }
-    if (x > v.z && x < v.w) { x = v.z; }
-  }
-  return x;
-}
-fn firstEntry(b: u32) -> f32 {
-  var x = 1.0;
-  for (var q = 0u; q < ${KI / 2}u; q++) { let v = ints[b * ${KI / 2}u + q]; x = min(x, min(v.x, v.z)); }
-  return x;
-}
-fn sweeps(b0: u32, b1: u32, useSnap: bool) -> bool {
+fn sweeps(b0: u32, b1: u32) -> bool {
   var changed = false;
   for (var b = b0; b + 1u < b1; b++) {
     let mm = max(dm(b), dm(b + 1u));
     if (mm == 0.0) { continue; }
     let delta = wu.c * restLen[b] / mm;
     let cap = lam[b] + delta;
-    if (lam[b + 1u] > cap) { var x = cap; if (useSnap) { x = snap(b + 1u, x); } lam[b + 1u] = x; changed = true; }
+    if (lam[b + 1u] > cap) { lam[b + 1u] = cap; changed = true; }
   }
   for (var q = b0; q + 1u < b1; q++) {
     let b = b1 - 2u - (q - b0);
@@ -681,7 +611,7 @@ fn sweeps(b0: u32, b1: u32, useSnap: bool) -> bool {
     if (mm == 0.0) { continue; }
     let delta = wu.c * restLen[b] / mm;
     let cap = lam[b + 1u] + delta;
-    if (lam[b] > cap) { var x = cap; if (useSnap) { x = snap(b, x); } lam[b] = x; changed = true; }
+    if (lam[b] > cap) { lam[b] = cap; changed = true; }
   }
   return changed;
 }
@@ -693,22 +623,7 @@ fn sweeps(b0: u32, b1: u32, useSnap: bool) -> bool {
   for (var b = b0; b < b1; b++) { if (lam[b] < 1.0) { any = true; break; } }
   if (any) {
     atomicAdd(&fstat[0], 1u);
-    if (wu.variant == 1u) {
-      _ = sweeps(b0, b1, false);
-    } else {
-      var rounds = 0u;
-      loop {
-        let ch = sweeps(b0, b1, true);
-        rounds++;
-        if (!ch || rounds >= 8u) { break; }
-      }
-      if (rounds > 1u) { atomicAdd(&fstat[1], 1u); }
-      if (rounds >= 8u && sweeps(b0, b1, true)) {
-        atomicAdd(&fstat[2], 1u);
-        for (var b = b0; b < b1; b++) { lam[b] = min(lam[b], firstEntry(b)); }
-        _ = sweeps(b0, b1, false);
-      }
-    }
+    _ = sweeps(b0, b1);
   }
   if (wu.pad0 == 0u) {   // HA: with K > 0 the output is written by cs_ha after the addition (pad0 = 1)
   for (var b = b0; b < b1; b++) {
@@ -1539,7 +1454,7 @@ const WGSL_DOUT = /* wgsl */ `
   else { dOut[3u * b] = l * dU[3u * b]; dOut[3u * b + 1u] = l * dU[3u * b + 1u]; dOut[3u * b + 2u] = l * dU[3u * b + 2u]; }
 }`;
 
-export async function createRuleGPU(device, { gpw = 32, coop = true, field, restBuf, dUBuf, dOutBuf, offBuf, restLen, nPoints, nFibres, errors = [], m = 0.002, gMin = 2.5e-4, c = 0.2, placeGuard = null, K = 0, offBufData = null, tdata = null, useT = 1, nwgE = 1024, nwgF = 1024, pause = null }) {   // HA: placeGuard (N x 3, guard_pl.f32), K; TA: tdata (ta_test.mjs loadTData), useT
+export async function createRuleGPU(device, { gpw = 32, coop = true, field, restBuf, dUBuf, dOutBuf, offBuf, restLen, nPoints, nFibres, errors = [], m = 0.002, gMin = 2.5e-4, c = 0.2, placeGuard = null, K = 0, offBufData = null, tdata = null, useT = 1, nwgE = 1024, nwgF = 1024, pause = null, earlyPipelines = null, shareField=false,sliceUpload=false }) {   // HA: placeGuard (N x 3, guard_pl.f32), K; TA: tdata (ta_test.mjs loadTData), useT
   { (globalThis.__vdRuleMarks ||= []).push({ name: "rule: start", t: performance.now() }); }   // VD2
   if (!coop || !placeGuard || !offBufData || offBufData.some((v,i) => i && v - offBufData[i-1] - 1 > 64)) {
     const reference = await import("/live/tb_tie/rule_tb.mjs");   // VD2: absolute (the copy lives in vd_stage)
@@ -1547,25 +1462,45 @@ export async function createRuleGPU(device, { gpw = 32, coop = true, field, rest
   }
   const SB = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC;
   const mk = (data, label) => { const b = device.createBuffer({ size: Math.max(16, Math.ceil(data.byteLength / 4) * 4), usage: SB, label }); device.queue.writeBuffer(b, 0, data); return b; };
+
+  let since=performance.now();
+  const checkpoint=async()=>{
+    if(!sliceUpload || performance.now()-since<8)return;
+    if(pause)await pause("contact upload");
+    await (globalThis.scheduler?.yield?.()??new Promise(ok=>setTimeout(ok,0)));
+    since=performance.now();
+  };
+  const ordinary=async(data,label)=>{
+    if(!sliceUpload)return mk(data,label);
+    const size=data.byteLength, chunk=8*1024*1024;
+    if(size%4)throw Error("Unaligned "+label);
+    const b=device.createBuffer({size:Math.max(16,size),usage:SB,label});
+    for(let i=0;i<size;i+=chunk){
+      await checkpoint();
+      device.queue.writeBuffer(b,i,data.buffer,data.byteOffset+i,Math.min(size-i,chunk));
+    }
+    return b;
+  };
+
+  const upload=stageBuffer(device,SB,4,ordinary,pause);
+  const initial=stageBuffer(device,SB,4,mk,pause);
   // the table with the core flag in bit 31; non-stored bricks 0x7fffffff
   const tab = new Uint32Array(field.table.length);
   for (let i = 0; i < tab.length; i++) tab[i] = (field.table[i] < 0 ? 0x7fffffff : field.table[i]) | (field.core[i] ? 0x80000000 : 0);
   const F = {
-    table: mk(tab, "eb-ftable"), coarse: mk(field.coarse, "eb-fcoarse"), nodes: mk(field.nodes, "eb-fnodes"),
+    table: await upload(tab, "eb-ftable"), coarse: await upload(field.coarse, "eb-fcoarse"), nodes: field.nodes.gpu || mk(field.nodes, "eb-fnodes"),
     lev: device.createBuffer({ size: nPoints * 4, usage: SB, label: "eb-lev" }),
     lam: device.createBuffer({ size: nPoints * 4, usage: SB, label: "eb-lam" }),
-    ints: device.createBuffer({ size: nPoints * (KI / 2) * 16, usage: SB, label: "eb-ints" }),
     pflag: device.createBuffer({ size: nPoints * 4, usage: SB, label: "eb-pflag" }),
-    restLen: mk(restLen, "eb-restlen"),
+    restLen: await initial(restLen, "eb-restlen"),
     fstat: device.createBuffer({ size: 32, usage: SB, label: "eb-fstat" }),
-    boff: mk(field.blist.off, "eb-boff"), bidx: mk(field.blist.idx, "eb-bidx"), btri: mk(field.blist.tris, "eb-btri"), guard: mk(field.blist.guard, "eb-guard"),
+    boff: await initial(field.blist.off, "eb-boff"), bidx: await upload(field.blist.idx, "eb-bidx"), btri: await upload(field.blist.tris, "eb-btri"), guard: await initial(field.blist.guard, "eb-guard"),
     // HA
     plevg: device.createBuffer({ size: nPoints * 24, usage: SB, label: "ha-plevg" }),
     fneed: device.createBuffer({ size: Math.max(16, nFibres * 4), usage: SB, label: "ha-fneed" }),
     pfib: (() => { const a = new Uint32Array(nPoints); const o = offBufData; for (let f = 0; f < nFibres; f++) for (let b = o[f]; b < o[f + 1]; b++) a[b] = f; return mk(a, "ha-pfib"); })(),
-    pguard: placeGuard ? mk(placeGuard, "ha-pguard") : device.createBuffer({ size: nPoints * 12, usage: SB, label: "ha-pguard0" }),
+    pguard: placeGuard ? await upload(placeGuard, "ha-pguard") : device.createBuffer({ size: nPoints * 12, usage: SB, label: "ha-pguard0" }),
     hstat: device.createBuffer({ size: 64, usage: SB, label: "ha-hstat" }),
-    lamEB: device.createBuffer({ size: nPoints * 4, usage: SB, label: "ha-lamEB" }),
     pmemo: device.createBuffer({ size: nPoints * 12, usage: SB, label: "hb-pmemo" }),   // HB-2
     flist: device.createBuffer({ size: 16 + nFibres * 4, usage: SB, label: "hb-flist" }),   // HB-4
     fargs: device.createBuffer({ size: 16, usage: GPUBufferUsage.INDIRECT | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC, label: "hb-fargs" }),   // HB-4: the indirect args (a copy of flist[0..3])
@@ -1576,8 +1511,9 @@ export async function createRuleGPU(device, { gpw = 32, coop = true, field, rest
   if (!offBufData) throw new Error("HA: offBufData (the fibre offsets) is required");
   const fieldBytes = tab.byteLength + field.coarse.byteLength + field.nodes.byteLength;
   const guardBytes = field.blist.off.byteLength + field.blist.idx.byteLength + field.blist.tris.byteLength + field.blist.guard.byteLength;
-  const bytes = fieldBytes + guardBytes + nPoints * (4 + 4 + (KI / 2) * 16 + 4 + 4) + 32;
+  const bytes = fieldBytes + guardBytes + nPoints * (4 + 4 + 4 + 4) + 32;
   // Guard type is fixed by rest geometry. Group both signs to reduce divergence.
+  await checkpoint();
   const front = [], back = [];
   for (let f=0; f<nFibres; f++) {
     for (let i=offBufData[f]*3; i<offBufData[f+1]*3; i++) {
@@ -1599,7 +1535,7 @@ export async function createRuleGPU(device, { gpw = 32, coop = true, field, rest
     const a = new ArrayBuffer(96), f = new Float32Array(a), u = new Uint32Array(a);
     f.set([meta.lo[0], meta.lo[1], meta.lo[2], 0], 0);
     u.set([meta.n[0], meta.n[1], meta.n[2], 0], 4);
-    u.set([meta.nb[0], meta.nb[1], meta.nb[2], 0], 8);
+    u.set([meta.nb[0], meta.nb[1], meta.nb[2], 27], 8);
     f.set([meta.h, m, gMin, state.useW, c, state.variant, nPoints, nFibres, 0.0005, 0, 0, 0], 12);
     device.queue.writeBuffer(uBuf, 0, a);
     const w = new ArrayBuffer(32);
@@ -1613,32 +1549,20 @@ export async function createRuleGPU(device, { gpw = 32, coop = true, field, rest
     device.queue.writeBuffer(hBuf, 0, h);
   }
   writeU();
+
+  if(shareField && earlyPipelines)return {F,uBuf,WGSL_FIELD,bindRule};
+  return bindRule();
+  async function bindRule(){
+  const [pL, pP, pPG, pPGC, pD, pS, pHG, pHC, pPL, pH, pTC, pTE, pTF] = await (earlyPipelines || requestRule(device,gpw,coop,errors,pause));
   device.pushErrorScope("validation");
-  const comp = async (code, label) => { const mod = device.createShaderModule({ code, label }); const ci = await mod.getCompilationInfo(); for (const x of ci.messages) if (x.type === "error") errors.push({ source: "compilation", pass: label, message: x.message, line: x.lineNum }); return mod; };
-  // VD2: the accepted rule (tb_tie/rule_perf.mjs) compiles its modules and asks for its thirteen pipelines one after another with the
-  // VD2 synchronous call; here the seven modules are compiled together and the thirteen pipelines asked for together with the async call
-  // VD2 and awaited together. Same WGSL, labels, entry points and constants; the bind groups below are made as before.
-  { (globalThis.__vdRuleMarks ||= []).push({ name: "rule: before the modules", t: performance.now() }); }   // VD2
-  if (pause) await pause("rule shader modules");   // app step 7: the host may hold the build here (the way back is playing)
-  const [mL, mP, mS, mD, mPL, mH, mT] = await Promise.all([comp(WGSL_LEVEL, "eb_level"), comp(WGSL_POINT, "eb_point"), comp(WGSL_SWEEP, "eb_sweep"), comp(WGSL_DOUT, "hb_dout"), comp(WGSL_PLEV, "ha_plev"), comp(haSource(true), "ha_mid"), comp(WGSL_T, "ta_t")]);   // VD2
-  { (globalThis.__vdRuleMarks ||= []).push({ name: "rule: 7 modules compiled", t: performance.now() }); }   // VD2
-  const vdTimes = {};   // VD2: each pipeline's own time from the ask to its promise
-  const cpa = (label, module, entryPoint, constants) => { const t0 = performance.now(); return device.createComputePipelineAsync({ label, layout: "auto", compute: constants ? { module, entryPoint, constants } : { module, entryPoint } }).then((p) => { vdTimes[label] = +(performance.now() - t0).toFixed(1); return p; }); };   // VD2
-  if (pause) await pause("rule pipelines");   // app step 7: and here, before the thirteen pipelines are asked for together (the build's longest step for the GPU process)
-  const [pL, pP, pPG, pPGC, pD, pS, pHG, pHC, pPL, pH, pTC, pTE, pTF] = await Promise.all([   // VD2
-    cpa("eb_level", mL, "cs_level"), cpa("eb_point", mP, "cs_point"), cpa("hb_pguard", mP, "cs_pguard", { GPW: gpw }), cpa("hb_pguard_co", mP, "cs_pguard_co"),   // VD2: HB-1, HB-5, HB-6
-    cpa("hb_dout", mD, "cs_dout"), cpa("eb_sweep", mS, "cs_sweep"),   // VD2: HB-3
-    cpa("ha_guard", mH, "cs_hguard"), cpa("ha_check", mH, "cs_hcheck"), cpa("ha_plev", mPL, "cs_plev"), cpa("ha_mid", mH, coop ? "cs_ha_co" : "cs_ha_list"),   // VD2: HB-4, HB-6
-    cpa("ta_tcheck", mT, "cs_tcheck"), cpa("ta_texact", mT, "cs_texact"), cpa("ta_tfix", mT, "cs_tfix")]);   // VD2
-  { (globalThis.__vdRuleMarks ||= []).push({ name: "rule: 13 pipelines made | " + Object.entries(vdTimes).map(([k, v]) => k + " " + v).join(", "), t: performance.now() }); }   // VD2: each pipeline's ms from the ask to its promise, in the name (the page keeps a mark's name and time only)
   const bg = (p, list) => device.createBindGroup({ layout: p.getBindGroupLayout(0), entries: list.map((b, i) => ({ binding: i, resource: { buffer: b } })) });
   const gL = bg(pL, [uBuf, F.table, F.coarse, F.nodes, restBuf, F.lev]);
   const bgN0 = (p, pairs) => device.createBindGroup({ layout: p.getBindGroupLayout(0), entries: pairs.map(([i, b]) => ({ binding: i, resource: { buffer: b } })) });
-  const gP = bgN0(pP, [[0, uBuf], [1, F.table], [2, F.coarse], [3, F.nodes], [4, restBuf], [5, F.lev], [6, dUBuf], [7, F.lam], [8, F.ints], [9, F.pflag]]);
+  const gP = bgN0(pP, [[0, uBuf], [1, F.table], [2, F.coarse], [3, F.nodes], [4, restBuf], [5, F.lev], [6, dUBuf], [7, F.lam], [9, F.pflag]]);
   const gPG = bgN0(pPG, [[0, uBuf], [4, restBuf], [6, dUBuf], [7, F.lam], [9, F.pflag], [10, F.boff], [11, F.bidx], [12, F.btri], [13, F.guard], [14, F.glist]]);
   const gD = bgN0(pD, [[0, F.lam], [1, dUBuf], [2, dOutBuf]]);
   const gPGC = bgN0(pPGC, [[0, uBuf], [4, restBuf], [6, dUBuf], [7, F.lam], [9, F.pflag], [10, F.boff], [11, F.bidx], [12, F.btri], [13, F.guard], [14, F.glist]]);
-  const gS = bg(pS, [wBuf, offBuf, F.restLen, dUBuf, F.lam, F.ints, dOutBuf, F.fstat]);
+  const gS = bgN0(pS, [[0, wBuf], [1, offBuf], [2, F.restLen], [3, dUBuf], [4, F.lam], [6, dOutBuf], [7, F.fstat]]);
   // HA
   const bg1 = (p, list) => device.createBindGroup({ layout: p.getBindGroupLayout(1), entries: list.map((b, i) => ({ binding: i, resource: { buffer: b } })) });
   const gPL0 = bg(pPL, [uBuf, F.table, F.coarse, F.nodes]), gPL1 = bg1(pPL, [restBuf, F.restLen, F.plevg]);
@@ -1655,10 +1579,15 @@ export async function createRuleGPU(device, { gpw = 32, coop = true, field, rest
   const TM = tdata.meta;
   const tWords = tdata.tdat.length;
   const oOff = tdata.oOff, oIdx = tdata.oIdx, oTri = tdata.oTri;
-  F.tdat = mk(tdata.tdat, "ta-tdat");
+  F.tdat = await initial(tdata.tdat, "ta-tdat");
   const tctlWords = 16 + 2 * nFibres + nPoints;
   F.tctl = device.createBuffer({ size: tctlWords * 4, usage: SB, label: "ta-tctl" });
-  F.lamPre = device.createBuffer({ size: nPoints * 4, usage: SB, label: "ta-lamPre" });   // a measuring copy (keepPre), not used by the rule
+  for (const [name, label] of [["lamEB", "ha-lamEB"], ["lamPre", "ta-lamPre"]]) {
+    let buffer;
+    Object.defineProperty(F, name, {
+      get() { return buffer ??= device.createBuffer({ size: nPoints * 4, usage: SB, label }); }
+    });
+  }
   const tBuf = device.createBuffer({ size: 144, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST, label: "ta-tu" });
   const tParams = { m: tdata.m, tol: 1e-6, gMinT: 2.5e-4, ss: 0.001, nbisT: NBIS, rmax: RMAX_T };
   {
@@ -1695,7 +1624,12 @@ export async function createRuleGPU(device, { gpw = 32, coop = true, field, rest
       { const cp = enc.beginComputePass({ label: "ta_tfix" }); cp.setPipeline(pTF); cp.setBindGroup(0, gTF0); cp.setBindGroup(1, gTF1); cp.setBindGroup(2, gTF2); cp.dispatchWorkgroups(nwgF); cp.end(); }
     },
     F, uBuf, bytes, fieldBytes, guardBytes, haBytes, WGSL_FIELD, nGuarded,
-    set(opts) { state = { ...state, ...opts }; writeU(); },
+    set(opts) {
+      const next = { ...state, ...opts };
+      if (next.variant !== 1) throw new Error("Follower kernel requires variant 1");
+      state = next;
+      writeU();
+    },
     get state() { return state; },
     encodeLevel(enc) {
       { const cp = enc.beginComputePass({ label: "eb_level" }); cp.setPipeline(pL); cp.setBindGroup(0, gL); cp.dispatchWorkgroups(Math.ceil(nPoints / 256)); cp.end(); }
@@ -1729,4 +1663,34 @@ export async function createRuleGPU(device, { gpw = 32, coop = true, field, rest
     // TA: the counters (tctl[0..15]) of the frame just encoded are read by the caller (F.tctl)
     clearStats() { device.queue.writeBuffer(F.fstat, 0, new Uint32Array(8)); },
   };
+  }
+}
+
+export async function requestRule(device,gpw,coop,errors,pause){
+  const comp = async (code, label) => { const mod = device.createShaderModule({ code, label }); const ci = await mod.getCompilationInfo(); for (const x of ci.messages) if (x.type === "error") errors.push({ source: "compilation", pass: label, message: x.message, line: x.lineNum }); return mod; };
+  // VD2: the accepted rule (tb_tie/rule_perf.mjs) compiles its modules and asks for its thirteen pipelines one after another with the
+  // VD2 synchronous call; here the seven modules are compiled together and the thirteen pipelines asked for together with the async call
+  // VD2 and awaited together. Same WGSL, labels, entry points and constants; the bind groups below are made as before.
+  { (globalThis.__vdRuleMarks ||= []).push({ name: "rule: before the modules", t: performance.now() }); }   // VD2
+  if (pause) await pause("rule shader modules");   // app step 7: the host may hold the build here (the way back is playing)
+  const [mL, mP, mS, mD, mPL, mH, mT] = await Promise.all([comp(WGSL_LEVEL, "eb_level"), comp(WGSL_POINT, "eb_point"), comp(WGSL_SWEEP, "eb_sweep"), comp(WGSL_DOUT, "hb_dout"), comp(WGSL_PLEV, "ha_plev"), comp(haSource(true), "ha_mid"), comp(WGSL_T, "ta_t")]);   // VD2
+  { (globalThis.__vdRuleMarks ||= []).push({ name: "rule: 7 modules compiled", t: performance.now() }); }   // VD2
+  const vdTimes = {};   // VD2: each pipeline's own time from the ask to its promise
+
+  const slot=ruleSlots(device);
+  const cpa=async(label,module,entryPoint,constants)=>{
+    const scheduled=slot(label);
+    if(scheduled){
+      await scheduled;
+      if(pause)await pause("staged rule pipelines");
+    }
+    const t0=performance.now(); return device.createComputePipelineAsync({ label, layout: "auto", compute: constants ? { module, entryPoint, constants } : { module, entryPoint } }).then((p) => { vdTimes[label] = +(performance.now() - t0).toFixed(1); return p; }); };   // VD2
+  if (pause) await pause("rule pipelines");   // app step 7: and here, before the thirteen pipelines are asked for together (the build's longest step for the GPU process)
+  const [pL, pP, pPG, pPGC, pD, pS, pHG, pHC, pPL, pH, pTC, pTE, pTF] = await Promise.all([   // VD2
+    cpa("eb_level", mL, "cs_level"), cpa("eb_point", mP, "cs_point"), cpa("hb_pguard", mP, "cs_pguard", { GPW: gpw }), cpa("hb_pguard_co", mP, "cs_pguard_co"),   // VD2: HB-1, HB-5, HB-6
+    cpa("hb_dout", mD, "cs_dout"), cpa("eb_sweep", mS, "cs_sweep"),   // VD2: HB-3
+    cpa("ha_guard", mH, "cs_hguard"), cpa("ha_check", mH, "cs_hcheck"), cpa("ha_plev", mPL, "cs_plev"), cpa("ha_mid", mH, coop ? "cs_ha_co" : "cs_ha_list"),   // VD2: HB-4, HB-6
+    cpa("ta_tcheck", mT, "cs_tcheck"), cpa("ta_texact", mT, "cs_texact"), cpa("ta_tfix", mT, "cs_tfix")]);   // VD2
+  { (globalThis.__vdRuleMarks ||= []).push({ name: "rule: 13 pipelines made | " + Object.entries(vdTimes).map(([k, v]) => k + " " + v).join(", "), t: performance.now() }); }   // VD2: each pipeline's ms from the ask to its promise, in the name (the page keeps a mark's name and time only)
+  return [pL, pP, pPG, pPGC, pD, pS, pHG, pHC, pPL, pH, pTC, pTE, pTF];
 }

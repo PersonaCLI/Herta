@@ -9,6 +9,9 @@ import type { RoomEntry } from "./room-guard.js";
  * memory, and carries its one action out.
  *
  * - **Entered by hand** in the touchable form, the scene is built at once.
+ *   The page begins it by itself while the camera still moves
+ *   (`manualentry`, `room-config.ts`); a page that has not is asked when
+ *   the move has ended.
  *   Entered by standby the room is only looked at, and a still room (reduced
  *   motion, standby's rest) answers no touch: neither builds.
  * - **Some minutes without a press**, the scene is let go and the rest view

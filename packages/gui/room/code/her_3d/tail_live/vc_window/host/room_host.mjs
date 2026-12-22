@@ -1,3 +1,37 @@
+function manualEntry({eligible, ready, build, stop, verify}){
+  let current=null;
+  function ask(){
+    if(!current || current.started || !ready())return false;
+    current.started=true;
+    try{build();}
+    catch(e){end(true);throw e;}
+    return true;
+  }
+  function begin(){
+    if(!eligible()||current)return false;
+    let release;
+    const done=new Promise(ok=>{release=ok;});
+    // File validation has no dependency on the standby renderer. It
+    // remains gated by the user's explicit forward request.
+    const check=verify?.();
+    check?.catch(()=>{});
+
+    let finishMove;
+    const motion=new Promise(ok=>{finishMove=ok;});
+    current={started:false,done,release,check,motion,finishMove};
+    ask();
+    return true;
+  }
+  function end(cancelled=false){
+    const gate=current;
+    if(!gate)return;
+    current=null;
+    try{if(cancelled&&gate.started)stop();}
+    finally{gate.finishMove();gate.release();}
+  }
+  return {begin,ask,end,motion:()=>current?.motion??null,played:()=>current?.finishMove(),wait:()=>current?.done??null,active:()=>!!current,checked:()=>current?.check};
+}
+import {entryCache} from "../../vd_stage/entry_cache.mjs";
 // VT (unit VT, 2026-12-18; APP_PAGE_PLAN.md ruling 25; ADR 0090 amendment 2026-12-18 (3)): A COPY of VS's room_host.mjs (sha256 in
 // vt_stage/copies.json); changes marked VT. THE ORDER: the glass is made as soon as the inputs manifest names the view table, and
 // 'enter' lays the app's picture once the screen's layers and the glass are ready, WITHOUT waiting for the room's first state; 'go'
@@ -96,6 +130,7 @@ const SH = createShellState(window.innerWidth, window.innerHeight);
 // 'screentest' signal runs vs_join/screen_test.mjs. demo=1 (with app=day|night|card) plays the app's part for a shown window.
 const PRM0 = cfg0.params || {};   // VS
 const SCREEN_ON = !(TEST && PRM0.screen === "0");   // VS
+const MANUAL = PRM0.manualentry === "1" || PRM0.demo === "1" || TEST;   // VV (2026-12-22): the scene may be built while the camera moves: the app says so for a room opened by hand that will build one
 const DEMO = PRM0.demo === "1";   // VS
 const KEYS = PRM0.keys === "1" || TEST || !!H.play;   // VU (2026-12-20): the study's keys (L ] [ 0 S D H) reach the scene only in the study: keys=1, a test, or a played file. The app gives none of the three, so no key of the page changes her room (ADR 0090: the study's test keys are not the app's)
 let ROOMXF = null, SCR = null, LEAVEON = "escape";   // VS
@@ -114,7 +149,7 @@ window.addEventListener("resize", fit);
 { const watchDpr = () => { const mq = window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`); mq.addEventListener("change", () => { fit(); watchDpr(); }, { once: true }); }; try { watchDpr(); } catch {} }   // VU: the pixel ratio can change with no resize (the window moved to another display)
 new MutationObserver((recs) => { for (const r of recs) for (const n of r.addedNodes) if (n.nodeName === "CANVAS") fitOne(n); }).observe(document.body, { childList: true, subtree: true });
 // ---- VS: the screen made, and its messages
-const ROOMREF = { room: null };   // VS: the room's door, once main() has made it (its daySec)
+const ROOMREF = { room: null, preparing: false };   // VS: the room's door, once main() has made it (its daySec)
 const WHOLE = { registered: false, bytes: null, collected: false, atMs: null };   // VS: TEST ONLY (VS6)
 const FRW = TEST ? new FinalizationRegistry(() => { WHOLE.collected = true; WHOLE.atMs = +performance.now().toFixed(1); }) : null;   // VS
 let roomFirstOk; const ROOM_FIRST = new Promise((ok) => { roomFirstOk = ok; });   // VS: the room's first picture (or its first form's state)
@@ -159,14 +194,17 @@ let SQ = Promise.resolve();   // VS: the screen's messages, taken in order
 // before the hold is then over, and what it cost is a late start, not a cut. With no build in flight only the GPU is asked, 1 to 3 ms.
 const HOLD_AFTER_MS = 600, LEAVE_WAIT_MS = 1000;
 let HOLD = null, holdOk = null, holdAt = null, holdTimer = 0, PARK = null, parkOk = null, BUILD_ON = false;
-const HOLDDEV = { d: null };   // the page's own device (the rest view's), asked for a round trip
+const HEAVY = new Set();   // VV: the build's steps that load the GPU, while they do (vd_hair VDH)
+const HOLDDEV = { d: null, live: null };   // VV: live, the device of the scene in building
+//   // the page's own device (the rest view's), asked for a round trip
 const holdOn = () => { if (holdTimer) { clearTimeout(holdTimer); holdTimer = 0; } if (!HOLD) { holdAt = null; HOLD = new Promise((ok) => { holdOk = ok; }); PARK = new Promise((ok) => { parkOk = ok; }); } };
 const holdOff = () => { if (holdTimer) { clearTimeout(holdTimer); holdTimer = 0; } if (HOLD) { const ok = holdOk; HOLD = null; holdOk = null; PARK = null; parkOk = null; ok(); } };
 const holdOffSoon = () => { if (HOLD && !holdTimer) holdTimer = setTimeout(() => { holdTimer = 0; holdOff(); }, HOLD_AFTER_MS); };
 const holdAsk = (s) => { if (HOLD && holdAt === null) { holdAt = String(s); rep("build held", { at: holdAt }); if (parkOk) { parkOk(); parkOk = null; } } return HOLD; };
-const noteBuild = (m) => { if (!m) return; if (m.kind === "failed") BUILD_ON = false; else if (m.kind === "state") { if (m.state === "building") BUILD_ON = true; else if (["touch", "rest", "still", "flat", "letgo", "fallback"].includes(m.state)) BUILD_ON = false; } };
+const noteBuild = (m) => { noteBuild0(m); if (!BUILD_ON) { HOLDDEV.live = null; HEAVY.clear(); } };   // VV
+const noteBuild0 = (m) => { if (!m) return; if (m.kind === "failed") BUILD_ON = false; else if (m.kind === "state") { if (m.state === "building") BUILD_ON = true; else if (["touch", "rest", "still", "flat", "letgo", "fallback"].includes(m.state)) BUILD_ON = false; } };
 const within = (p, ms, late) => { let h = 0; return Promise.race([p, new Promise((r) => { h = setTimeout(() => r(late), ms); })]).finally(() => clearTimeout(h)); };
-const gpuAnswer = (ms) => { const d = HOLDDEV.d; if (!d) return Promise.resolve(null); const t = performance.now(); return within(d.queue.onSubmittedWorkDone().then(() => +(performance.now() - t).toFixed(1), () => null), ms, -1); };
+const gpuAnswer = (ms) => { const d = HOLDDEV.d; if (!d) return Promise.resolve(null); const t = performance.now(), l = BUILD_ON && HOLDDEV.live; return within(Promise.all([d.queue.onSubmittedWorkDone(), l ? l.queue.onSubmittedWorkDone().catch(() => undefined) : null]).then(() => +(performance.now() - t).toFixed(1), () => null), ms, -1); };
 const gapOf = (mv) => (Array.isArray(mv.gap) ? mv.gap : null);   // the longest time between two frames of a move, and when (ms): the move keeps it (screen.mjs)
 function screenMsg(m) {
   SG.msgs++;
@@ -191,17 +229,31 @@ function screenMsg(m) {
     }
     if (sig === "go") {
       if (!SCR.hasApp || SCR.t !== 0) { SG.refused++; rep("refused", { why: `go: ${SCR.hasApp ? "t is " + SCR.t : "no picture laid"}` }); return; }
-      const mv = await SCR.play(false, { isReady: () => ROOM_FIRST_SEEN, readyP: ROOM_FIRST, onHeld: (ms) => rep("held", { ms }) });   // VT
+      ROOMREF.preparing=true;
+      let mv;
+      try {
+        ROOMREF.room?.prepare();
+        mv = await SCR.play(false, { isReady: () => ROOM_FIRST_SEEN, readyP: ROOM_FIRST, onHeld: (ms) => rep("held", { ms }) });   // VT
+
+        ROOMREF.room?.gate.played();
+      } finally {
+        ROOMREF.preparing=false;
+        ROOMREF.room?.gate.end(!mv||!!mv.stopped);
+      }
       rep("entered", { frames: mv.frames, ms: mv.endT - mv.startT, s1ms: mv.s1Ms, s2ms: mv.s2Ms, heldMs: mv.heldMs, gap: gapOf(mv), ...(mv.stopped ? { stopped: mv.stopped } : {}) });   // VT: s1ms, s2ms, heldMs, stopped
+      if (mv.stopped) return;
       if (DEMO) { const room = ROOMREF.room; if (room && room.demoBuild) room.demoBuild(); }
       return;
     }
     if (sig === "leave") {
+      ROOMREF.preparing=false;
+      ROOMREF.room?.inputs.discard();
       if (!SCR.hasApp) { SG.refused++; rep("refused", { why: "leave: no picture laid" }); holdOffSoon(); return; }
       const w0 = performance.now();   // app step 7: [ms waited before the move, the build reached a mark (null: none in flight), the GPU's answer in ms (-1: not in time)]
       const parked = BUILD_ON && PARK ? await within(PARK.then(() => true), LEAVE_WAIT_MS, false) : null;
+      const quiet = BUILD_ON && HEAVY.size ? await within(Promise.allSettled([...HEAVY]).then(() => true), Math.max(0, LEAVE_WAIT_MS - (performance.now() - w0)), false) : null;   // VV
       const gpuMs = await gpuAnswer(Math.max(50, LEAVE_WAIT_MS - (performance.now() - w0)));
-      const waited = [+(performance.now() - w0).toFixed(1), parked, gpuMs];
+      const waited = [+(performance.now() - w0).toFixed(1), parked, gpuMs, quiet];
       let mv; try { mv = await SCR.play(true); } finally { holdOffSoon(); }   // app step 7: the build held until the move is over
       rep("left", { frames: mv.frames, ms: mv.endT - mv.startT, s2ms: mv.d2Ms, s1ms: mv.d1Ms, gap: gapOf(mv), waited, ...(mv.stopped ? { stopped: mv.stopped } : {}) });   // VT: the two stages' ms
       if (DEMO) { DEMOST.n++; DEMOST.laid = false; SQ = SQ.then(() => (screenMsg({ signal: "enter", app: DEMOST.n % 2 ? DEMOST.other : DEMOST.first }), null)); }
@@ -416,11 +468,48 @@ async function main() {
       catch (e) { report.backendError = String(e && e.message); offered = (await window.runner.form("flat")).ok ? "flat" : null; report.forms.offered = offered; }
     }
     statusEl.textContent = `${offered} ready`;
+
+
+    const inputs=entryCache();
+    const manual=MANUAL && cfg.params.stage==="rest" &&
+      cfg.params.events==="dom" && cfg.params.ticks==="clock" &&
+      cfg.params.still!=="1" && (offered==="rest" || offered==="live");
+    const manualEarly=manual && cfg.params.directentry!=="0";
+    let requested=false;
+    const gate=manualEntry({
+      eligible:()=>manualEarly && (PHASE==="rest"||PHASE==="start"),
+      ready:()=>!!roomSignal && PHASE==="rest",
+      verify:()=>cfg.params.earlycheck!=="0" && cfg.params.concurrent!=="0" ?
+        window.runner.form?.("live") : null,
+      build:()=>{requested=true;roomSignal({signal:"build"});},
+      stop:()=>{if(PHASE==="building")roomSignal({signal:"letgo"});}
+    });
     const room = {
+      inputs, early:manualEarly, gate,position:()=>SCR?.t??1,
+      prepare:()=>{
+        requested=false;
+        if(manualEarly){
+          gate.begin();
+          return;
+        }
+        // A second visit can reuse the live iframe. Do not allocate another
+        // 186 MiB of staged inputs while building, live, flat or held still.
+        if (MANUAL && (PHASE==="start"||PHASE==="rest") &&
+            (offered==="rest"||offered==="live")) inputs.begin(cfg,window.runner);
+      },
       form: offered, test: TEST,
-      send: (m) => { noteBuild(m); noteRoomState(m); return VR.send(m); },   // VS: noteRoomState
-      screen: (m) => screenMsg(m), screenStill: (on) => { if (SCR) SCR.setStill(on); }, demoBuild: () => { if (roomSignal) roomSignal({ signal: "build" }); },   // VS
+      send: (m) => {
+        if (m.kind==="failed" || ["touch","failed","fallback","letgo","still","flat"].includes(m.state)) {
+          ROOMREF.preparing=false;
+          inputs.discard();
+        }
+        noteBuild(m); noteRoomState(m);
+        if(m.state==="rest" && gate.active())queueMicrotask(gate.ask);
+        return VR.send(m); },   // VS: noteRoomState
+      screen: (m) => screenMsg(m), screenStill: (on) => { if (SCR) SCR.setStill(on); }, demoBuild: () => { if(!requested && roomSignal && PHASE==="rest")roomSignal({signal:"build"}); },   // VS
       pause: (s) => holdAsk(s),   // app step 7
+      heavy: (p) => { HEAVY.add(p); const off = () => HEAVY.delete(p); p.then(off, off); },   // VV
+      buildDevice: (d) => { HOLDDEV.live = d; },   // VV
       onSignal: (cb) => { roomSignal = cb; for (const m of early.filter((x) => x.kind !== "dw-gone")) cb(m); },
       onDwGone: (cb) => { dwGoneCb = cb; for (const m of early.filter((x) => x.kind === "dw-gone")) cb(m); },
       phase: (p) => { PHASE = String(p); },
@@ -443,7 +532,8 @@ async function main() {
     };
     if (H.play) play().catch((e) => window.vcHost.log({ playError: String(e && e.stack) }));
     globalThis.VF_ROOTS = Object.freeze({ ...(cfg.roots || {}) });
-    ROOMREF.room = room;   // VS
+    ROOMREF.room = room;
+    if (ROOMREF.preparing) room.prepare();   // VS
     const mod = await import(cfg.testUrl);
     const tt = performance.now();
     report.result = await mod.default(ctx);

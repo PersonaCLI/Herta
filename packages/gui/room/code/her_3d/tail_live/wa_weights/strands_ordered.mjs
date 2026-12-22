@@ -345,14 +345,14 @@ ${ordered ? "" : `  @location(1) @interpolate(flat) fs: u32,
 @vertex fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VO {
   var o: VO;
   ${batched ? `let rank = ii;
-  let s = vi >> 2u;
+  let s = (vi >> 2u) + ((order[rank] >> 16u) & 63u);
   let corner = vi & 3u;` : `let rank = ii >> 6u;
   let s = ii & 63u;`}
-  let f = order[rank];
+  let f = order[rank] & 65535u;
   let o0 = off[f];
   let o1 = off[f + 1u];
   let k = o0 + s;
-  ${ordered ? "o.k = k | select(0u,1073741824u,k>o0) | select(0u,2147483648u,k+2u<o1);" : "o.k = k; o.fs = o0; o.fe = o1 - 1u;"}
+  ${ordered ? "o.k = k | (order[rank] & 0x00c00000u) | select(0u,1073741824u,k>o0) | select(0u,2147483648u,k+2u<o1);" : "o.k = k; o.fs = o0; o.fe = o1 - 1u;"}
   if (k + 1u >= o1) { o.position = vec4f(2.0, 2.0, 2.0, 1.0); return o; }
   let A = proj[k];
   let B = proj[k + 1u];
@@ -471,7 +471,7 @@ ${ordered ? `  let hi = max(c1, c2);
 struct FO { @location(0) col: vec4f, @location(1) u: vec4f, }   // GC-c
 @fragment fn fs(in: VO) -> FO {
   let p = in.position.xy;
-  ${ordered ? "let k = in.k & 1073741823u;" : "let k = in.k;"}
+  ${ordered ? "let k = in.k & 0x003fffffu;" : "let k = in.k;"}
 ${M === 1 && kernel === "tent" ? `
   let centerA = proj[k].xy;
   let centerB = proj[k + 1u].xy;
@@ -515,7 +515,12 @@ ${ordered ? `  for(var at = j0; at<=j1; at++) { seg_cov(&acc,p,at); }` : `  if (
   for (var j = j0; j <= j1; j++) { seg_cov(&acc, p, j); }
 `}
   if (acc.c <= 0.0) { discard; }
-  let a = min(acc.c, 1.0);
+  var a = min(acc.c, 1.0);
+  ${ordered ? `
+  let exponent = (in.k >> 22u) & 3u;
+  if (exponent >= 1u) { a = a*(2.0-a); }
+  if (exponent >= 2u) { a = a*(2.0-a); }
+  if (exponent >= 3u) { a = a*(2.0-a); }` : ""}
   // LB-a: behind the ribbons where they partly cover the pixel
   var cm = 1.0; var bh = 0.0;
   if (lu.on.x > 0.5) {
@@ -651,8 +656,8 @@ fn dg(r: vec2i, g: u32) -> vec3f { return vec3f(dslot(r, g * 3u), dslot(r, g * 3
     var B: array<vec3f, 5>;
     F[0] = textureLoad(f_sun, q, 0).xyz; F[1] = textureLoad(f_sky, q, 0).xyz; F[2] = textureLoad(f_lamp, q, 0).xyz;
     F[3] = textureLoad(f_screen, q, 0).xyz; F[4] = textureLoad(f_ceiling, q, 0).xyz;
-    B[0] = textureLoad(b_sun, q, 0).xyz; B[1] = textureLoad(b_sky, q, 0).xyz; B[2] = textureLoad(b_lamp, q, 0).xyz;
-    B[3] = textureLoad(b_screen, q, 0).xyz; B[4] = textureLoad(b_ceiling, q, 0).xyz;
+    B[0] = textureLoad(b_sun, r, 0).xyz; B[1] = textureLoad(b_sky, r, 0).xyz; B[2] = textureLoad(b_lamp, r, 0).xyz;
+    B[3] = textureLoad(b_screen, r, 0).xyz; B[4] = textureLoad(b_ceiling, r, 0).xyz;
     // LB-b: the shade per group
     var SK = array<f32, 5>(cu.sk.x, cu.sk.y, cu.sk.z, cu.sk.w, cu.sk4.x);
     var SO = array<vec2i, 5>(vec2i(cu.o01.xy), vec2i(cu.o01.zw), vec2i(cu.o23.xy), vec2i(cu.o23.zw), vec2i(cu.o4.xy));
@@ -926,13 +931,19 @@ export async function createTailRendererGC(device, { lut, lo, hi, geo, still, re
     ],
   });
   const strandBG = {};
+  // Word zero selects full (0) or sparse (1) shading for this draw.
+  const needed = device.createBuffer({label:"gb-needed", size:4*(1+Math.ceil(N/32)),
+    usage:GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST});
+  if (N >= 2**22 || F > 65536 || SLOTS !== 64) throw Error("Bundle packing overflow");
+  const bundles = indexed && M === 1 && kernel === "tent"
+    ? await makeBundles(device, compile, errors, W, H, F, B.proj, B.idx, geo.off, [6,12,24], true, rib?.T.ribM, RX0, RY0, needed) : null;
   // LB-a: the strand pass's view of the ribbons
   const luBuf = device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST, label: "lb-lu" });
   const writeLU = (kh = 0, oh = [0, 0]) => { const ab = new ArrayBuffer(32); new Int32Array(ab, 0, 4).set([RX0, RY0, RW, RH]); new Float32Array(ab, 16, 4).set([rib ? 1 : 0, kh, oh[0], oh[1]]); device.queue.writeBuffer(luBuf, 0, ab); };
   writeLU();
   const zDummy = rib ? null : device.createTexture({ size: [1, 1], format: "r32float", usage: GPUTextureUsage.TEXTURE_BINDING, label: "lb-zdummy" });   // LB-a
   const mDummy = rib ? null : device.createTexture({ size: [1, 1, 3], format: "rgba16float", usage: GPUTextureUsage.TEXTURE_BINDING, label: "lb-mdummy" });   // LB-a
-  for (const which of ["gpu", "cpu"]) {
+  for (const which of (bundles ? ["gpu","cpu","runs"] : ["gpu","cpu"])) {
     strandBG[which] = device.createBindGroup({
       layout: strandPipe.getBindGroupLayout(0),
       entries: [
@@ -940,7 +951,7 @@ export async function createTailRendererGC(device, { lut, lo, hi, geo, still, re
         { binding: 1, resource: { buffer: B.proj } },
         { binding: 2, resource: { buffer: B.col } },
         { binding: 3, resource: { buffer: geo.off } },
-        { binding: 4, resource: { buffer: which === "gpu" ? B.idx : B.orderCpu } },
+        { binding: 4, resource: { buffer: which === "runs" ? bundles.order : which === "gpu" ? B.idx : B.orderCpu } },
         { binding: 5, resource: { buffer: B.trav } },
         { binding: 6, resource: (rib ? rib.T.ribM : mDummy).createView({ dimension: "2d-array" }) },   // LB-a (layer 0), LB-b (layer 2)
         { binding: 7, resource: (rib ? rib.T.ribZ : zDummy).createView() },   // LB-a
@@ -1042,6 +1053,26 @@ export async function createTailRendererGC(device, { lut, lo, hi, geo, still, re
   return {
     T,
     B,
+
+    primeIndirect() {
+      if(!bundles || !indexed)return false;
+      const dummy=device.createBuffer({size:20, label:"empty dispatch",usage:GPUBufferUsage.INDIRECT|GPUBufferUsage.COPY_DST});
+      const enc=device.createCommandEncoder();
+      enc.clearBuffer(dummy);
+      const pass=enc.beginRenderPass({
+        label:"prepare strand draw",
+        colorAttachments:[T.accA,T.accU].map(t=>({view:t.createView(),loadOp:"load",storeOp:"store"})),
+        depthStencilAttachment:{view:T.depth1.createView(),depthLoadOp:"load",depthStoreOp:"store"},
+      });
+      pass.setPipeline(strandPipe);
+      pass.setBindGroup(0,strandBG.runs);
+      pass.setIndexBuffer(batchIdx,"uint16");
+      pass.drawIndexedIndirect(dummy,0);
+      pass.end();
+      device.queue.submit([enc.finish()]);
+      dummy.destroy();
+      return true;
+    },
     async prepareHistory() {
       if (clean) return clean.stats;
       const module = await compile(device, composeWgsl(true), "ea_compose_clean", errors);
@@ -1079,11 +1110,11 @@ export async function createTailRendererGC(device, { lut, lo, hi, geo, still, re
       const entries = [[0,puBuf],[1,geo.rest],[2,geo.disp],[3,geo.rad],[5,B.pos],[6,B.proj],[8,B.trav]]
         .map(([binding,buffer]) => ({ binding, resource: { buffer } }));
       const group = device.createBindGroup({layout: pipe.getBindGroupLayout(0), entries});
-      weighted = { pipe, group, puBuf, col: B.col, lit: new WeakSet() };
+      weighted = { pipe, group, puBuf, col:B.col, pos:B.pos, needed, lit:new WeakSet(), pending:new WeakMap() };
       return weighted;
     },
     texBytes,
-    bufBytes,
+    bufBytes: bufBytes + needed.size + (bundles?.bytes || 0),
     steps: steps.length,
     // camU = DA's cameraUniform; w = [sun, sky, lamp, screen, ceiling]; opt = { widthScale, fx }
     setStep(step) {
@@ -1183,9 +1214,19 @@ export async function createTailRendererGC(device, { lut, lo, hi, geo, still, re
     // GB REPAIR COPY (zero-readback test only): composeLoad = true loads the compose targets instead of clearing them
     // (the full-screen triangle writes every pixel, so the output values are the same when the GPU draws every tile)
     // GC-a: the compose targets are always loaded (composeLoad is kept as an argument and ignored)
-    encodeDraw(enc, { history = false, order = "gpu", nFibresDrawn = qa.nDraw, composeLoad = true } = {}) {   // QA-F: the ranks drawn
+    encodeDraw(enc, { useBundles = false, history = false, order = "gpu", nFibresDrawn = qa.nDraw, composeLoad = true } = {}) {   // QA-F: the ranks drawn
+      const compact = useBundles && bundles && !qa.lo && order === "gpu" && nFibresDrawn === F;
       if (rib) rib.encodeCompute(enc);   // RB-a
-      if (rib) rib.encodeColor(enc);   // LB-a: the ribbons' colour, coverage and depth first (rb_depth and the strands read them)
+      if (rib) rib.encodeColor(enc);
+      if (compact) bundles.encode(enc);
+      // Projection wrote positions and bundle selection has marked every
+      // point that a fragment could read, including the M=1 support.
+      const finishLighting = weighted?.pending.get(enc);
+      if (finishLighting) {
+        weighted.pending.delete(enc);
+        if (!compact) enc.clearBuffer(needed,0,4);
+        finishLighting(enc);
+      }   // LB-a: the ribbons' colour, coverage and depth first (rb_depth and the strands read them)
       let rp = enc.beginRenderPass({ label: "ea_depth", colorAttachments: [], depthStencilAttachment: { view: T.depth1.createView(), depthClearValue: 0, depthLoadOp: "clear", depthStoreOp: "store" } });
       rp.setPipeline(depthPipe);
       rp.setBindGroup(0, depthBG);
@@ -1219,10 +1260,11 @@ export async function createTailRendererGC(device, { lut, lo, hi, geo, still, re
         depthStencilAttachment: { view: T.depth1.createView(), depthLoadOp: "load", depthStoreOp: "store" },
       });
       rp.setPipeline(strandPipe);
-      rp.setBindGroup(0, strandBG[order]);
+      rp.setBindGroup(0, strandBG[compact ? "runs" : order]);
       if (indexed) {
         rp.setIndexBuffer(batchIdx, "uint16");
-        rp.drawIndexed(6 * SLOTS, nFibresDrawn);
+        if (compact) rp.drawIndexedIndirect(bundles.args, 0);
+        else rp.drawIndexed(6 * SLOTS, nFibresDrawn);
       }
       else rp.draw(6, nFibresDrawn * SLOTS);
       rp.end();
@@ -1253,4 +1295,239 @@ export async function createTailRendererGC(device, { lut, lo, hi, geo, still, re
       if (active) enc.copyTextureToTexture({texture:clean.target},{texture:T.out8},[W,H,1]);
     },
   };
+}
+
+async function makeBundles(device, compile, errors, W, H, F, proj, sorted, off, thresholds, guard, ribbon, rx, ry, needed) {
+  const tile = 8, layers = 16, run = 4, work = 256, runs = 64 / run;
+  const nx = Math.ceil(W / tile), ny = Math.ceil(H / tile);
+  const groups = Math.ceil(F * runs / work);
+  if (F > 65536 || groups > work * 16) throw Error("Bundle scan capacity exceeded");
+  const storage = (label, count, flags = 0) => device.createBuffer({
+    label: "bundle-" + label, size: count * 4,
+    usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | flags,
+  });
+  const hist = storage("mass", nx * ny * layers, GPUBufferUsage.COPY_DST);
+  const levels = storage("levels", nx * ny);
+  const interior = guard ? storage("interior", nx * ny) : null;
+  const local = storage("local", groups * work);
+  const offsets = storage("starts", groups + 1);
+  const order = storage("order", groups * work);
+  const args = storage("indirect", 5, GPUBufferUsage.INDIRECT);
+  const bytes = [hist, levels, local, offsets, order, args, interior].reduce((s,b) => s + (b?.size || 0), 0);
+
+  const wgsl = /* wgsl */ `
+const F = ${F}u;
+const NX = ${nx}u;
+const NY = ${ny}u;
+const GROUPS = ${groups}u;
+const TILE = ${tile}.0;
+const LIMITS = vec3u(${thresholds.map(x => Math.round(x * tile * tile * 16) + "u").join(",")});
+@group(0) @binding(0) var<storage,read> proj: array<vec4f>;
+@group(0) @binding(1) var<storage,read> sorted: array<u32>;
+@group(0) @binding(2) var<storage,read> off: array<u32>;
+@group(0) @binding(3) var<storage,read_write> mass: array<atomic<u32>>;
+@group(0) @binding(4) var<storage,read_write> levels: array<u32>;
+@group(0) @binding(5) var<storage,read_write> localList: array<u32>;
+@group(0) @binding(6) var<storage,read_write> starts: array<u32>;
+@group(0) @binding(7) var<storage,read_write> compact: array<u32>;
+@group(0) @binding(8) var<storage,read_write> args: array<u32>;
+@group(0) @binding(9) var<storage,read_write> interior: array<u32>;
+
+${ribbon ? "@group(0) @binding(10) var bow: texture_2d_array<f32>;" : ""}
+@group(0) @binding(11) var<storage,read_write> need: array<atomic<u32>>;
+fn tileAt(xy: vec2f) -> u32 {
+  let p = vec2u(clamp(xy / TILE, vec2f(0), vec2f(f32(NX-1u), f32(NY-1u))));
+  return p.y * NX + p.x;
+}
+fn layer(rank: u32) -> u32 { return rank * 16u / F; }
+
+// Two-segment chords approximate projected area. Fixed-point sums are
+// independent of workgroup execution order. Bucket by the actual OVER order.
+@compute @workgroup_size(256)
+fn deposit(@builtin(global_invocation_id) id: vec3u) {
+  let rank = id.x >> 5u;
+  if (rank >= F) { return; }
+  let f = sorted[rank];
+  let a = off[f] + (id.x & 31u) * 2u;
+  let b = min(a+2u, off[f+1u]-1u);
+  if (a >= b) { return; }
+  let p = proj[a]; let q = proj[b];
+  if (min(p.z,q.z) <= 0.0) { return; }
+  let amount = min(4095.0, distance(p.xy,q.xy) * (p.w+q.w) * 8.0);
+  let key = tileAt((p.xy+q.xy)*0.5) * 16u + layer(rank);
+  atomicAdd(&mass[key], u32(amount+0.5));
+}
+
+// Only nearer layers can hide a bundle. Encode all sixteen levels into a
+// single word so classification needs just one small-table fetch per sample.
+@compute @workgroup_size(256)
+fn classify(@builtin(global_invocation_id) id: vec3u) {
+  let i = id.x;
+  if (i >= NX*NY) { return; }
+  var sum = 0u;
+  var mask = 0u;
+  for (var j=15; j>=0; j--) {
+    let l = select(0u,1u,sum>=LIMITS.x) + select(0u,1u,sum>=LIMITS.y) + select(0u,1u,sum>=LIMITS.z);
+    mask |= l << (2u*u32(j));
+    sum += atomicLoad(&mass[16u*i+u32(j)]);
+  }
+  // The live bow's filtered coverage is in layer 2, red. Zero the
+  // overlapping cells, then expand by the usual one-cell halo below.
+  ${ribbon ? `
+  if (mask != 0u) {
+    let corner = vec2i(vec2u(i % NX, i / NX))*8 - vec2i(${rx},${ry});
+    let dims = vec2i(textureDimensions(bow));
+    for (var y=2; y<8; y+=4) {
+      for (var x=2; x<8; x+=4) {
+        let q = corner + vec2i(x,y);
+        if (all(q>=vec2i(0)) && all(q<dims) && textureLoad(bow,q,2,0).x > 0.0001) { mask=0u; }
+      }
+    }
+  }` : ""}
+  levels[i] = mask;
+}
+
+// Retain a one-tile halo along the silhouette of each depth layer, including
+// the gaps created when a lock separates. Work on all 16 layers at once.
+@compute @workgroup_size(256)
+fn protect(@builtin(global_invocation_id) id: vec3u) {
+  let i = id.x;
+  if (i >= NX*NY) { return; }
+  let x = i % NX;
+  let y = i / NX;
+  if (min(x,y)==0u || x+1u==NX || y+1u==NY) { interior[i]=0u; return; }
+  var valid = 0x55555555u; var four = valid; var eight = valid;
+  for (var j=0u;j<3u;j++) {
+    let k = i - NX + j * NX;
+    for (var h=k-1u;h<=k+1u;h++) {
+      let m = levels[h];
+      // Packed minimum across nine cells, separately for each rank.
+      let upper = m >> 1u;
+      valid &= m | upper;
+      four &= upper;
+      eight &= m & upper;
+    }
+  }
+  interior[i] = (four << 1u) | (valid & ~four) | eight;
+}
+
+fn lod(p: vec4f, shift: u32) -> u32 {
+  return select(0u, (${guard ? "interior" : "levels"}[tileAt(p.xy)] >> shift) & 3u, p.z > 0.0);
+}
+fn representative(index: u32) -> u32 {
+  let rank = index >> 4u;
+  if (rank >= F) { return 0u; }
+  let f = sorted[rank];
+  let s = (index & 15u) * 4u;
+  let a = off[f] + s;
+  let b = min(a + 4u,off[f+1u]-1u);
+  if (a >= b) { return 0u; }
+  let shift = layer(rank)*2u;
+  // Protect runs emerging from the bundle. Use a nested, per-fibre
+  // selection so a change in screen position cannot reseed a lock.
+  let ends = min(lod(proj[a],shift), lod(proj[b],shift));
+  let knots = min(lod(proj[a+1u],shift),lod(proj[b-1u],shift));
+  let l = min(ends,min(knots,lod(proj[(a+b)/2u],shift)));
+  let seed = (f * 2654435769u) >> 16u;
+  if ((seed & ((1u << l)-1u)) != 0u) { return 0u; }
+  // A kept run spans [a,b]. seg_cov also integrates one segment
+  // either side. Merge overlaps atomically, with no races writing colour.
+  let lo = max(a,off[f]+1u)-1u;
+  let hi = min(b+1u,off[f+1u]-1u);
+  let bits = (1u << (hi-lo+1u))-1u;
+  let first = lo>>5u;
+  let shiftInWord = lo&31u;
+  atomicOr(&need[1u+first],bits<<shiftInWord);
+  if ((hi>>5u)!=first) { atomicOr(&need[2u+first],bits>>(32u-shiftInWord)); }
+  return 0x80000000u | f | (s << 16u) | (l << 22u);
+}
+
+// Compact in sorted order. An unordered append would change transparency.
+var<workgroup> votes: array<atomic<u32>,8>;
+var<workgroup> bases: array<u32,256>;
+@compute @workgroup_size(256)
+fn choose(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_index) t: u32) {
+  if(id.x==0u) { atomicStore(&need[0],1u); }
+  let code = representative(id.x);
+  let word = t >> 5u;
+  let bit = 1u << (t & 31u);
+  if (code != 0u) { atomicOr(&votes[word],bit); }
+  workgroupBarrier();
+  if (t < 8u) {
+    var n = 0u;
+    for (var i=0u;i<t;i++) { n += countOneBits(atomicLoad(&votes[i])); }
+    bases[t] = n;
+    if (t==7u) { starts[id.x>>8u] = n + countOneBits(atomicLoad(&votes[7])); }
+  }
+  workgroupBarrier();
+  if (code != 0u) {
+    let dst = bases[word] + countOneBits(atomicLoad(&votes[word]) & (bit-1u));
+    localList[id.x - t + dst] = code;
+  }
+}
+
+@compute @workgroup_size(256)
+fn prefix(@builtin(local_invocation_index) t: u32) {
+  let begin = t*16u;
+  let end = min(begin+16u,GROUPS);
+  var n = 0u;
+  for (var i=begin;i<end;i++) { n += starts[i]; }
+  bases[t] = n;
+  workgroupBarrier();
+  for (var d=1u;d<256u;d*=2u) {
+    var extra = 0u;
+    if (t>=d) { extra = bases[t-d]; }
+    workgroupBarrier();
+    bases[t] += extra;
+    workgroupBarrier();
+  }
+  var offset = bases[t]-n;
+  for (var i=begin;i<end;i++) {
+    let count = starts[i];
+    starts[i] = offset;
+    offset += count;
+  }
+  if (t==255u) {
+    starts[GROUPS] = offset;
+    args[0]=24u; args[1]=offset; args[2]=0u; args[3]=0u; args[4]=0u;
+  }
+}
+
+@compute @workgroup_size(256)
+fn scatter(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_index) t: u32) {
+  let g = id.x >> 8u;
+  let dst = starts[g] + t;
+  if (dst < starts[g+1u]) { compact[dst] = localList[id.x]; }
+}`;
+  const module = await compile(device, wgsl, "bundle_runs", errors);
+  const buffers = [proj, sorted, off, hist, levels, local, offsets, order, args, interior, null, needed];
+  async function stage(entryPoint, count, bindings) {
+    const label = "bundle_" + entryPoint;
+    const pipeline = await device.createComputePipelineAsync({
+      label, layout: "auto", compute: { module, entryPoint },
+    });
+    const group = device.createBindGroup({
+      layout: pipeline.getBindGroupLayout(0),
+      entries: bindings.map(binding => ({ binding, resource: binding === 10 ? ribbon.createView({dimension:"2d-array"}) : { buffer: buffers[binding] } })),
+    });
+    return enc => {
+      const pass = enc.beginComputePass({ label });
+      pass.setPipeline(pipeline);
+      pass.setBindGroup(0, group);
+      pass.dispatchWorkgroups(count);
+      pass.end();
+    };
+  }
+  const passes = await Promise.all([
+    stage("deposit", Math.ceil(F * 32 / work), [0,1,2,3]),
+    stage("classify", Math.ceil(nx * ny / work), ribbon ? [3,4,10] : [3,4]),
+    ...(guard ? [stage("protect", Math.ceil(nx * ny / work), [4,9])] : []),
+    stage("choose", groups, [0,1,2,guard ? 9 : 4,5,6,11]),
+    stage("prefix", 1, [6,8]),
+    stage("scatter", groups, [5,6,7]),
+  ]);
+  return { order, args, bytes, encode(enc) {
+    enc.clearBuffer(hist); enc.clearBuffer(needed);
+    for (const pass of passes) pass(enc);
+  }};
 }

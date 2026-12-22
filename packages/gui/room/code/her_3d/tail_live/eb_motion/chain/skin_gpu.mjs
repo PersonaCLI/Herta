@@ -1,3 +1,4 @@
+import {stageBuffer} from "/live/vd_stage/scene_codec.mjs";
 // JOB L3c2, unit EB: THE SKIN ON THE GPU. Own code: the formula of stage2/geom/skin_ref.mjs (createSkinRef.apply, the
 // CPU twin of Stage 2's P1 pass, float32 at every step) per drawn point, then FA's room displacement (skin_fa.mjs
 // roomDisp: d = L (posed - rest), L the linear part of tail_frame.json T_new_from_old). Stage 2's own GPU skin
@@ -90,12 +91,13 @@ export const BOX_INIT = new Uint32Array([0xffffffff, 0xffffffff, 0xffffffff, 0, 
 export async function createSkinGPU(device, { prep, Lin, errors = [] }) {
   const SB = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC;
   const mk = (data, label) => { const b = device.createBuffer({ size: Math.max(16, Math.ceil(data.byteLength / 4) * 4), usage: SB, label }); device.queue.writeBuffer(b, 0, data); return b; };
+  const initial=stageBuffer(device,SB,4,mk);
   const N = prep.nPoints;
   const B = {
     rows: device.createBuffer({ size: 800 * 22 * 4 * 4, usage: SB, label: "eb-rows" }),
     lockT: device.createBuffer({ size: 44 * 22 * 4, usage: SB, label: "eb-lockT" }),
-    prest: mk(prep.prest, "eb-prest"), ptau: mk(prep.ptau, "eb-ptau"), pfib: mk(prep.pfib, "eb-pfib"),
-    fi: mk(prep.fi, "eb-fi"), ff: mk(prep.ff, "eb-ff"),
+    prest: await initial(prep.prest, "eb-prest"), ptau: await initial(prep.ptau, "eb-ptau"), pfib: await initial(prep.pfib, "eb-pfib"),
+    fi: await initial(prep.fi, "eb-fi"), ff: await initial(prep.ff, "eb-ff"),
     dU: device.createBuffer({ size: N * 12, usage: SB, label: "eb-dU" }),
   };
   device.pushErrorScope("validation");

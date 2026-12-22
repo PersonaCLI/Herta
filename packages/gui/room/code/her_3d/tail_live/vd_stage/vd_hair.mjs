@@ -1,3 +1,85 @@
+import {stageBuffer,trackMove} from "/live/vd_stage/scene_codec.mjs";
+function openStreams(runner,proof=false,WorkerType=Worker){
+  const workers=new Set(), pending=new Map(), stats={}, tasks=[];
+  let stopped=false,failure;
+  function finish(error){
+    if(stopped)return;
+    stopped=true;
+    failure=error;
+    for(const worker of workers)worker.terminate();
+    workers.clear();
+    for(const p of pending.values())p.reject(error);
+    pending.clear();
+  }
+  function stream(group,names){
+    const worker=new WorkerType("/live/vd_stage/entry_decode.mjs",{type:"module"});
+    workers.add(worker);
+    const left=new Set(names);
+    for(const name of [...names,group+"Done"]){
+      let resolve,reject;
+      const value=new Promise((yes,no)=>{resolve=yes;reject=no;});
+      value.catch(()=>{}); // a join below propagates a worker failure
+      const slot={resolve,reject,value};
+      pending.set(name,slot);
+      if(name===group+"Done")tasks.push(value);
+    }
+    const fail=e=>finish(new Error("Preparing "+group+": "+String(e)));
+    worker.onerror=e=>fail(e.message||"worker error");
+    worker.onmessageerror=()=>fail("invalid worker message");
+    worker.onmessage=({data})=>{
+      if(stopped)return;
+      if(data.error)return fail(data.error);
+      if(data.done){
+        if(left.size)return fail("incomplete output");
+        stats[group]=data.stats;
+        pending.get(group+"Done").resolve(true);
+        pending.delete(group+"Done");
+        workers.delete(worker);
+        worker.terminate();
+        return;
+      }
+      if(!left.delete(data.name))return fail("unexpected packet "+data.name);
+      const p=pending.get(data.name);
+      p.resolve(data.value);
+    };
+    const port=runner.channel("entry_"+group);
+    try{worker.postMessage({port,group,proof},[port]);}catch(e){port.close();throw e;}
+  }
+  try{
+    stream("groom",["geometry","bricks","tie"]);
+    stream("collision",["skin","guard","collision"]);
+  }catch(e){finish(e);throw e;}
+  return {
+    take:async name=>{
+      if(failure)throw failure;
+      const p=pending.get(name);
+      if(!p||p.claimed)throw Error("Startup packet unavailable: "+name);
+      p.claimed=true;
+      const v=await p.value;
+      pending.delete(name);
+      return v;
+    },
+    async end(){
+      await Promise.all(tasks);
+      if(pending.size)throw Error("Unconsumed startup inputs");
+      finish();
+      return stats;
+    },
+    close:()=>finish(Error("Live view closed during startup"))
+  };
+}
+function onceReady(start,early){
+  let work=early ? start() : null, used=false;
+  work?.catch(()=>{});
+  return ()=>{
+    if(used)throw Error("Startup job was already consumed");
+    used=true;
+    const result=work;
+    work=null;
+    return result??start();
+  };
+}
+import { roomPlates, clockLayers, carriedLayers } from "./scene_codec.mjs";
 // VJ (unit VJ, 2026-12-16; VJ-EDIT-1): a changed copy of VI's (vi_read/code; sha256 in vj_page/code/manifest.json "vj.changed"): two
 // hooks of ctx.vd, both absent = the module exactly as before: wrapFeed(feed) returns the feed the module uses (the room watches the
 // feed's events), beforeTick(p, ms) is called before each tick of the feed (the room may give the feed a key "S" there). Marked VJ.
@@ -440,7 +522,9 @@ function zcMake(ctx, { device, R, res, spec, read8 }) {   // ZC: the controller;
   const readJson = async (p) => JSON.parse(new TextDecoder().decode(await vbRead(p)));   // VB: vbRead (was window.runner.read)
   const u8copy = (u) => { const c = new Uint8Array(u.byteLength); c.set(u); return c; };
   const u8 = (a) => new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
-  async function make(p) {
+
+  let task=null, prepared=null, starting=null, closed=false;
+  async function start(before) {
     const t0 = now();
     const { createZgDraw } = await import("/live/zh_pull/zh_draw_gpu.mjs");
     const { arraysFrom } = await import("/live/zf_pose/zf_posedata.mjs");
@@ -453,13 +537,17 @@ function zcMake(ctx, { device, R, res, spec, read8 }) {   // ZC: the controller;
     const faces = Uint32Array.from(arraysFrom(staticBin, index.static.arrays.filter((a) => a.name === "Fl")).Fl);
     const restPs = arraysFrom(u8copy(await vbRead(`${ZC_TL}/zf_pose/pose/${index.poses.rest.file}`)).buffer,   /* VB: vbRead */ index.poses.rest.arrays.filter((a) => a.name === "X0"));
     const XrefRest = Float64Array.from(restPs.X0);
-    const worker = new Worker("/live/zh_pull/worker_perf.mjs", { type: "module" });
+    if(closed)throw Error("Fabric closed during startup");
+    const worker = starting = new Worker("/live/zh_pull/worker_perf.mjs", { type: "module" });
     const W = { received: 0, posted: 0, waiters: [], mapWaiters: new Map(), mapId: 0, liveSink: null, errors: [] };
-    worker.onerror = (e) => {   // VU (2026-12-20): the worker's error ends what waits on it (a call waited for ever: the scene's loop stood on its await and nothing said so); the scene's run throws, and the room goes back to the rest view
-      const msg = "ZC: the fabric's worker failed: " + String(e.message || e);
-      W.errors.push(msg); W.dead = msg;
-      for (const w of W.waiters.splice(0)) w({ vuDead: true, message: msg });
-      for (const [id, r] of [...W.mapWaiters]) { W.mapWaiters.delete(id); r({ vuDead: true, message: msg }); }
+
+    let failed;
+    worker.onerror=worker.onmessageerror=e=>{
+      failed=new Error("Fabric: "+String(e.message||e));
+      W.errors.push(failed.message);
+      for(const reply of W.waiters.splice(0))reply(Promise.reject(failed));
+      for(const reply of W.mapWaiters.values())reply({out:Promise.reject(failed)});
+      W.mapWaiters.clear();
     };
     worker.onmessage = (e) => {
       W.received++;
@@ -470,10 +558,22 @@ function zcMake(ctx, { device, R, res, spec, read8 }) {   // ZC: the controller;
       if (w) w(m); else W.errors.push(`unexpected ${m.type}`);
     };
     const post = (msg, transfer = []) => { W.posted++; worker.postMessage(msg, transfer); };
-    const call = (msg, transfer = []) => (W.dead ? Promise.reject(new Error(W.dead)) : new Promise((ok, no) => { W.waiters.push((m) => (m && m.vuDead ? no(new Error(m.message)) : ok(m))); post(msg, transfer); }));   // VU: a dead worker's calls fail
-    const mapCall = (type) => (src, Wd, Hd) => (W.dead ? Promise.reject(new Error(W.dead)) : new Promise((ok, no) => { const id = ++W.mapId; W.mapWaiters.set(id, (m) => (m && m.vuDead ? no(new Error(m.message)) : ok(m.out))); post({ type, id, src: src.slice(), W: Wd, H: Hd }); }));   // VU: a dead worker's calls fail
+    const call = (msg, transfer = []) => new Promise((r) => { if(failed)throw failed; W.waiters.push(r); post(msg, transfer); });
+    const mapCall = (type) => (src, Wd, Hd) => new Promise((r) => { if(failed)throw failed; const id = ++W.mapId; W.mapWaiters.set(id, (m) => r(m.out)); post({ type, id, src: src.slice(), W: Wd, H: Hd }); });
     const sOk = await call({ type: "static", index, staticBin: staticBin.slice(0), tethers, XrefRest });
     if (sOk.type !== "static_ok") throw new Error("ZC: static " + sOk.type);
+
+    if(before){
+      prepared=await workerPose({index,arraysFrom,call},"rest");
+      if(ctx.params.warm==="1")await primeSteps(call);
+      res.zc.earlyMs=now()-t0;
+    }
+    return {index,tracks,facts,nV,faces,arraysFrom,worker,W,post,call,mapCall,createZgDraw,sOk,t0};
+  }
+  async function make(p) {
+    const {index,tracks,facts,nV,faces,arraysFrom,worker,W,post,call,mapCall,createZgDraw,sOk,t0}=await (task?task():start(false));
+    task=null;
+    if(closed)throw Error("Fabric closed before material");
     const zh = await createZgDraw(device, {   /* VK: async (VK1) */ label: "zc", maps: { safeOf: mapCall("safe_of"), outsideOf: mapCall("outside_of") } });
     const zbuf = device.createBuffer({ size: rh * rw * 15 * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST, label: "zc-zbuf" });
     const box = await LEG.makeBox({ box: ZC_BOX, region: ZC_REG });
@@ -481,13 +581,18 @@ function zcMake(ctx, { device, R, res, spec, read8 }) {   // ZC: the controller;
     Object.assign(res.zc, { made: true, madeAtFrame: p, makeMs: now() - t0, staticMs: sOk.ms });
     ctx.log(`[zc] made at ${p}: ${(now() - t0).toFixed(1)} ms`);
   }
+
+  async function primeSteps(call){
+    const w=await call({type:"warm"});
+    if(w.type!=="warm_ok")throw Error("fabric startup failed");
+    res.zc.warm={steps:w.steps,ms:w.ms,wasm:w.wasm};
+  }
   function trackOf(name) {
     if (M.tracks.cases[name]) { const c = M.tracks.cases[name]; return { pose: c.pose, track: c.track, stills: ZC_STILLS[name] || [] }; }
     return null;
   }
   const boxOf = (reg, box) => { const w = box[2] - box[0], h = box[3] - box[1], out = new Float32Array(w * h * 15); for (let y = 0; y < h; y++) { const o = ((box[1] - ZC_REG[1] + y) * rw + (box[0] - ZC_REG[0])) * 15; out.set(reg.subarray(o, o + w * 15), y * w * 15); } return out; };
-  async function setPose(tag) {
-    const t0 = now();
+  async function workerPose(M,tag) {
     const P = M.index.poses[tag];
     if (!P) throw new Error("ZC: no ZF pose " + tag);
     if (P.box.join() !== ZC_BOX.join()) throw new Error("ZC: the pose's box " + P.box);
@@ -496,6 +601,12 @@ function zcMake(ctx, { device, R, res, spec, read8 }) {   // ZC: the controller;
     const kind = v.kind.slice(), dep = v.dep.slice();
     const ok = await M.call({ type: "pose", name: tag, poseBin: bin.buffer }, [bin.buffer]);
     if (ok.type !== "pose_ok") throw new Error(`ZC: pose ${tag}: ${ok.type}`);
+    return {P,kind,dep,ok};
+  }
+  async function setPose(tag) {
+    const t0=now();
+    const {P,kind,dep,ok}=tag==="rest"&&prepared?prepared:await workerPose(M,tag);
+    prepared=null;
     const b = await M.box.pullBase(tag);
     const info = await M.zh.setPose({ box: P.box, camera: P.prep_meta.camera, faces: M.faces, nV: M.nV, rest: { X: ok.rest.X, N: ok.rest.N }, kind, dep, idsMeta: P.ids_meta, base: boxOf(b.base, P.box), params: M.facts.params, skin: M.facts.skin });
     M.zh.setTarget(M.zbuf, ZC_REG);
@@ -596,14 +707,15 @@ function zcMake(ctx, { device, R, res, spec, read8 }) {   // ZC: the controller;
     // VB: mode live. prepare (orders.prepare = "pull"): the worker, the module, the rest pose and the grips' pixels, made once
     // Build static mesh, GPU pipelines and the fixed rest-pose material now.
     // The event feed must not see grips before its normal prepare call.
+
+    prepareEarly(){
+      if(task || M || closed)throw Error("Unexpected fabric preparation");
+      task=onceReady(()=>start(true),true);
+    },
     async prime() {
       if (!M) await make(-1);
       if (poseName !== "rest") await setPose("rest");
-      if (ctx.params.warm === "1") {
-        const w = await M.call({type:"warm"});
-        if (w.type !== "warm_ok") throw Error("fabric startup failed");
-        res.zc.warm = {steps:w.steps, ms:w.ms, wasm:w.wasm};
-      }
+      if(ctx.params.warm==="1" && !res.zc.warm)await primeSteps(M.call);
     },
     async prepare(p) {
       if (!M) await make(p);
@@ -767,7 +879,8 @@ function zcMake(ctx, { device, R, res, spec, read8 }) {   // ZC: the controller;
     async finish() {
       if (act) res.zc.errors.push(`pull ${act.tag} still held at the run's end`);
       if (lastZ) { lastZ.msgs = recvN() - span.r0; lastZ.posts = postN() - span.p0; lastZ = null; }   // ZC r2: the last frame's span (before the stats call)
-      if (!M) return;
+      closed=true;
+      if(!M){starting?.terminate();starting=null;task=null;prepared=null;return;}
       res.zc.workerStats = (await M.call({ type: "stats" })).stats;
       res.zc.workerErrors = M.W.errors;
       res.zc.moduleStats = { ...M.zh.stats };
@@ -792,6 +905,9 @@ const VDD = async () => { if (VDS.level >= 2 && WC_DEV) await WC_DEV.queue.onSub
 // drawn by the same GPU process the build loads). Every marks level; null (no host, or nothing held) costs nothing.
 const VDP = (s) => (VDS.ctxvd && VDS.ctxvd.pause ? VDS.ctxvd.pause(s) || null : null);
 const VDM = async (s) => { const w = VDP(s); if (w) await w; if (VDS.level < 1) return; await VDD(); XCM(s); };   // VD: a fine mark (marks >= 1)
+// VV (2026-12-22): a step of the build that loads the GPU. It takes the hold before it starts, and the host is told until the GPU is
+// through with it, so the way back does not begin on top of it (the steps run beside the main line, whose marks say nothing of them).
+const VDH = async (s, device, job) => { const w = VDP(s); if (w) await w; const r = Promise.resolve(job()); if (VDS.ctxvd && VDS.ctxvd.heavy) VDS.ctxvd.heavy(r.then(() => device.queue.onSubmittedWorkDone())); return r; };
 const VDA = async (s) => { const w = VDP(s); if (w) await w; await VDD(); XCM(s); };   // VD: a mark made at every marks level ("first picture", "end")
 const VDW = (rel, data) => (VDS.noWrite ? (VDS.notWritten++, Promise.resolve({ path: null, bytes: 0, dropped: true })) : window.runner.write(VDS.prefix + rel, data));   // VD: the run's writer with ctx.vd.prefix (no prefix: window.runner.write as it was)   // VR: noWrite (step 7)
 let WCD = null;   // WC: the run's day (wc_tod.mjs wcDay) when --param tod is given, else null
@@ -1170,12 +1286,19 @@ const vdDrop = (name, a) => {   // VD4: the array's own ArrayBuffer is handed aw
   try { const ch = new MessageChannel(); ch.port1.postMessage(0, [b]); ch.port1.close(); ch.port2.close(); VD_LEAN.n++; VD_LEAN.bytes += n; VD_LEAN.items[name] = (VD_LEAN.items[name] || 0) + n; } catch (e) { VD_LEAN.failed.push(name + ": " + String((e && e.message) || e)); }   // VD4
 };   // VD4
 let WC_DEV = null;   // WC rework 1 (Sm_high stopped at start-up, exit 77, 6.012 GB tree, 12 s): the device, for a drain before every file read (qb_levels/qb_test_t.mjs's drain; exact: the GPU order is unchanged)
-import {prepareLayers} from '/live/hair_layers/layers.mjs'
-let loadPlate=null
-const readNpyP=async (ctx,name)=>{
- const np=await readOriginalNpy(ctx,name)
- return loadPlate?loadPlate.load(name,np):np
-}
+
+const readNpyP=async(ctx,name)=>{
+  const np=await readOriginalNpy(ctx,name);
+  if (String(name).endsWith("/rb_draw/prep/still_depth.npy") ||
+      String(name).endsWith("/rc_draw/prep/static_depth.npy")){
+    const raw=await readBytes(H3+"/tail_live/vd_stage/pack/rtx/depth.bin");
+    const fix=new Uint32Array(raw.buffer,raw.byteOffset,raw.byteLength/4);
+    const dest=new Uint32Array(np.data.buffer,np.data.byteOffset,np.data.length);
+    if (fix.length!==17887*2 || dest.length!==2048*1152) throw Error("Invalid A1 depth patch");
+    for (let i=0;i<fix.length;i+=2) dest[fix[i]]=fix[i+1];
+  }
+  return np;
+};
 const readOriginalNpy = async (ctx, nameOrPath) => { if (WC_DEV) await WC_DEV.queue.onSubmittedWorkDone(); const raw = await readBytes(ctx.inputs[nameOrPath] || nameOrPath), np = parseNpy(raw); if (np.data.buffer !== raw.buffer) vdDrop("npy file bytes", raw); return np; };   // WC rework 1: the drain   // VD4: was "return parseNpy(await readBytes(...))"; with lean=1 the file's own bytes go once parsed (parseNpy copies the data out of them)
 const readJson = async (p) => JSON.parse(new TextDecoder().decode(await readBytes(p)));
 
@@ -1208,6 +1331,12 @@ async function vdMain(ctx) {   // VD: was "export default async function (ctx)";
   // HB: the rule module (default HA's, unchanged); --param rulemod=hb_cost/... picks a copy
   const RM = await import(prm.rulemod ? "/live/" + prm.rulemod : "/live/ha_mid/rule_ha.mjs");
   const { createRuleGPU, RULE_VERSION, RMAX, NBIS } = RM;
+
+  if (ctx.vd && ctx.vd.buildDevice) ctx.vd.buildDevice(device);   // VV
+  if(VB_LIVE&&prm.concurrent!=="0"&&prm.lean==="1")trackMove(device,ctx.vd?.afterMove?.());
+  const earlyPipelines=RM.requestRule?.(device,Number(prm.gpw || 32),prm.coop!=="0",be.errors,s=>VDP(s));
+  earlyPipelines?.catch(()=>{}); // rejection propagated at the join
+
   // HB: the drawing module (default GC's, unchanged); --param strandsmod=hb_cost/strands_hb.mjs with accu=r32float, M=n
   const SM = await import(prm.strandsmod ? "/live/" + prm.strandsmod : "/live/gc_still/strands_gc.mjs");
   await VDM("modules imported");   // VD
@@ -1216,20 +1345,43 @@ async function vdMain(ctx) {   // VD: was "export default async function (ctx)";
   const readBuffer = makeReader(device);
   const SB = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC;
   const mk = (data, label) => { const b = device.createBuffer({ size: Math.max(16, Math.ceil(data.byteLength / 4) * 4), usage: SB, label }); device.queue.writeBuffer(b, 0, data); return b; };
+  const initial=stageBuffer(device,SB,4,mk);
   const mkEmpty = (size, label) => device.createBuffer({ size, usage: SB, label });
   // ---- the chain (as gb_test.mjs)
-  const rest = await readNpyP(ctx, "rest_pos");
+  
+  const concurrent=!!VB_LIVE && prm.concurrent!=="0" && prm.lean==="1";
+  const later=job=>onceReady(job,concurrent);
+  // Only startup() and subsequent prop draws touch the plate textures.
+  // Share the same object, and populate it before joining the setup.
+  const still={};
+  const nextProps=prm.props==="1" && mode==="sleep" && String(prm.level)==="A" ?
+    later(()=>VDH("props start",device,()=>createSCProps(device,{prm,still,readBytes,parseNpy,sha256:b=>ctx.sha256(b),W,H,log:s=>ctx.log(s)}))) : null;
+
+  const streams=concurrent && prm.fastprep!=="0" && prm.hold==="1" &&
+    prm.rulemod==="vd_stage/vd_rule_async.mjs" && prm.fastfield!=="0" && prm.coop!=="0"
+    ? openStreams(window.runner,prm.checkprep==="1") : null;
+  VDS.preparing=streams;
+  const readSkin=later(()=>streams?streams.take("skin"):loadSkinPrep(ctx));
+  const geometry=streams?await streams.take("geometry"):null;
+  const [rest,arcNpy]=geometry?[geometry.rest,geometry.arc]:await Promise.all([readNpyP(ctx,"rest_pos"),
+    prm.hold==="1"?readNpyP(ctx,H3+"/tail_live/fb_hold/set/arc_mm.npy"):null]);
+
+  const nextTie=later(()=>streams?streams.take("tie"):loadTData(ctx,arcNpy?.data));
   const N = rest.shape[0];
-  const restBuf = mk(rest.data, "gc-rest");
-  res.restSha256 = await ctx.sha256(rest.data);
+  const restBuf = await initial(rest.data, "gc-rest");
+  res.restSha256 = geometry?.restHash ?? await ctx.sha256(rest.data);
   await VDM("rest read");   // VD
-  const prep = await loadSkinPrep(ctx);
+  const prep = await readSkin();
   await VDM("skin prep read");   // VD
   const skinRaw = await createSkinGPU(device, { prep, Lin: await linFromTailFrame(ctx), errors: be.errors });   // FC: the skin as it is; skin below
   await VDM("skin made");   // VD
-  const fibreOff = (await readNpyP(ctx, "fibre_off")).data;
+  const fibreOff = geometry?.fibreOff ?? (await readNpyP(ctx, "fibre_off")).data;
   const F = fibreOff.length - 1;
   const off32 = new Uint32Array(fibreOff.buffer, fibreOff.byteOffset, fibreOff.length);
+  const nextField=later(()=>loadField(n=>VDP("field "+n),
+    prm.rulemod==="vd_stage/vd_rule_async.mjs" && prm.fastfield!=="0" && prm.coop!=="0"
+      && !off32.some((v,i)=>i&&v-off32[i-1]-1>64) ? device : null,prm.verifyfield==="1",streams));
+  const nextGuard=later(()=>streams?streams.take("guard"):readBytes(HA+"/prep/guard_pl.f32"));
   const offBuf = mk(off32, "gc-off");
   await VDM("fibre_off read");   // VD
   // FC: the hold pass (fc_ramp/hold_fc.mjs) after the skin; with --param hold=1 every reader of the skin's D (the rule, the
@@ -1237,9 +1389,9 @@ async function vdMain(ctx) {   // VD: was "export default async function (ctx)";
   const HOLDON = prm.hold === "1";
   let hold = null;
   if (HOLDON) {
-    const arcNpy = await readNpyP(ctx, H3 + "/tail_live/fb_hold/set/arc_mm.npy");
+
     if (arcNpy.data.length !== N) throw new Error("arc length");
-    res.arcSha256 = await ctx.sha256(arcNpy.data);
+    res.arcSha256 = geometry?.arcHash ?? await ctx.sha256(arcNpy.data);
     hold = await createHoldFC(device, { dBuf: skinRaw.B.dU, restBuf, arcData: arcNpy.data, offBuf, nFibres: F, nPoints: N, errors: be.errors });
     res.hold = { HOLD_VERSION, hold: hold.hold, ramp: hold.ramp, bytes: hold.bytes };
     await VDM("hold made");   // VD
@@ -1282,34 +1434,86 @@ async function vdMain(ctx) {   // VD: was "export default async function (ctx)";
   const dispBuf = mkEmpty(N * 12, "gc-disp");
   const zeroDispBuf = mkEmpty(N * 12, "gc-zero");
   const rd = rest.data;
-  const restLen = new Float32Array(N);
-  for (let f = 0; f < F; f++) for (let b = fibreOff[f]; b < fibreOff[f + 1] - 1; b++) restLen[b] = Math.hypot(rd[3 * b + 3] - rd[3 * b], rd[3 * b + 4] - rd[3 * b + 1], rd[3 * b + 5] - rd[3 * b + 2]);
-  const pgRaw = await readBytes(HA + "/prep/guard_pl.f32");
-  const placeGuard = new Float32Array(pgRaw.slice().buffer);
-  res.placeGuardSha256 = await ctx.sha256(placeGuard);
+  const restLen = geometry?.restLen ?? new Float32Array(N);
+  if(!geometry)for (let f = 0; f < F; f++) {
+    if(f && f%8192===0 && concurrent) {
+      const pause=VDP("segment lengths"); if(pause)await pause;
+      await (globalThis.scheduler?.yield?.()??new Promise(ok=>setTimeout(ok,0)));
+    }
+    for (let b = fibreOff[f]; b < fibreOff[f + 1] - 1; b++) restLen[b] = Math.hypot(rd[3 * b + 3] - rd[3 * b], rd[3 * b + 4] - rd[3 * b + 1], rd[3 * b + 5] - rd[3 * b + 2]);
+  }
+  const preparedGuard=await nextGuard();
+  const pgRaw=streams?null:preparedGuard;
+  const placeGuard=streams?preparedGuard.guard:new Float32Array(pgRaw.slice().buffer);
+  res.placeGuardSha256 = streams?preparedGuard.hash:await ctx.sha256(placeGuard);
   await VDM("placeGuard read");   // VD
   const Kp = Number(prm.K ?? 1);
   setWorker(startWorker);   // TB: the measuring modes run the page's Worker
-  const tdata = await loadTData(ctx);   // TB: T's data (the measuring kernels use it with either rule)
+  
+  const tdata=await nextTie();
+  if (arcNpy) vdDrop("arc",arcNpy.data);   // TB: T's data (the measuring kernels use it with either rule)
   await VDM("tdata read");   // VD
-  const field = await loadField((n) => VDP("field " + n));   // app step 7: a hold point before each of its files
+  const field=await nextField();
+  if(streams){res.prepared=await streams.end();VDS.preparing=null;}
+  res.roomField={decoded:!!field.nodes.gpu,verified:!!field.nodes.verified,bytes:field.nodes.byteLength};   // app step 7: a hold point before each of its files
   await VDM("field read");   // VD
   await device.queue.onSubmittedWorkDone();   // QB rework (exit 77 at start-up): the uploads so far drained first (exact: the GPU order is unchanged)
   await VDM("drain 1213");   // VD
-  const rule = await createRuleGPU(device, { pause: (s) => VDP(s),   /* app step 7 */ gpw: Number(prm.gpw || 32), ...(prm.coop !== undefined ? { coop: prm.coop !== "0" } : {}), field, restBuf, dUBuf: skin.B.dU, dOutBuf: dispBuf, offBuf, restLen, nPoints: N, nFibres: F, errors: be.errors, placeGuard, K: Kp, offBufData: off32,
+
+  const nextRoom=later(async()=>{
+  const plateTime=performance.now();
+  const plateRoot=H3+"/tail_live/vd_stage/pack/rtx/";
+  const pack=await readJson(plateRoot+"pack.json");
+  const [main,extra]=await Promise.all([readBytes(plateRoot+"rest.bin"),readBytes(plateRoot+"overlays.bin")]);
+
+  // A delayed click leaves enough time to upload the live room in
+  // separate light layers. Near the end, keep the standby picture and
+  // defer the one large allocation until the last animation callback.
+  if((ctx.vd?.position?.()??1)>0.565)await ctx.vd?.afterMove?.();
+  Object.assign(still,await VDH("room plates upload",device,()=>roomPlates(device,main,extra,pack.layout)));   // VV
+  vdDrop("rest indices",main); vdDrop("overlay indices",extra);
+    return {plateTime,pack};
+  });
+  const nextLut=later(()=>readNpyP(ctx,"lut"));
+  const nextRadius=later(()=>readNpyP(ctx,"radius"));
+
+  let rule = await createRuleGPU(device, {
+    shareField:concurrent && mode==="sleep" && prm.overlaprule!=="0",
+    sliceUpload:concurrent && prm.sliceupload!=="0",earlyPipelines, pause: (s) => VDP(s),   /* app step 7 */ gpw: Number(prm.gpw || 32), ...(prm.coop !== undefined ? { coop: prm.coop !== "0" } : {}), field, restBuf, dUBuf: skin.B.dU, dOutBuf: dispBuf, offBuf, restLen, nPoints: N, nFibres: F, errors: be.errors, placeGuard, K: Kp, offBufData: off32,
     ...(RM.NEEDS_TDATA ? { tdata, useT: prm.useT === "0" ? 0 : 1 } : {}) });   // TB
-  rule.set({ variant: 1, useW: 1, K: Kp });
   if (VD_LEAN) {   // VD4: the rule has written all of these into its GPU buffers (mk copies at the call) and reads none of them again; the rule's own closures keep `field` and `tdata` alive for the whole session otherwise
     for (const k of ["table", "core", "coarse", "nodes"]) vdDrop("field." + k, field[k]);   // VD4
     for (const k of ["off", "idx", "tris", "guard"]) vdDrop("field.blist." + k, field.blist[k]);   // VD4
-    vdDrop("tdata.tdat", tdata.tdat); vdDrop("placeGuard", placeGuard); vdDrop("placeGuard file bytes", pgRaw);   // VD4
+    vdDrop("placeGuard", placeGuard); if(pgRaw)vdDrop("placeGuard file bytes",pgRaw);   // VD4
   }   // VD4
-  await VDM("rule made");   // VD
-  res.rule = { RULE_VERSION, K: Kp, RMAX, NBIS, ruleBytes: rule.bytes, haBytes: rule.haBytes, T: RM.NEEDS_TDATA ? { useT: rule.state.useT, params: rule.tParams, tBytes: rule.tBytes, tdataSha256: tdata.sha256, nT: tdata.nT, tlo: tdata.tlo, thi: tdata.thi, levelsUnderMHeld: tdata.levelsUnderMHeld, levelsUnderMFree: tdata.levelsUnderMFree } : null };   // TB
+  await VDM("rule buffers");
+  const nextDepth=later(async()=>await readNpyP(ctx, RIB ? `${RBD}/prep/still_depth.npy` : "still_depth"));
+  const nextBake=later(async()=>{
+  const meta = await readJson(GA + "/bake.json");
+  const bk = { meta, sh: {}, mdir: {} };
+  for (const k of ["sun_ind", "sky", "lamp", "screen", "ceiling"]) {
+    bk.sh[k] = (await readNpyP(ctx, `${GA}/bake/sh_${k}.npy`)).data;
+    bk.mdir[k] = (await readNpyP(ctx, `${GA}/bake/maindir_${k}.npy`)).data;
+  }
+  bk.vis = (await readNpyP(ctx, `${GA}/bake/sun_vis.npy`)).data;
+    return bk;
+  });
+  const earlyPull=concurrent && prm.earlyfabric!=="0" && prm.prime==="1" && prm.stocking!=="0" ?
+    zcMake(ctx,{device,res,spec:{items:[],mode:"step",text:"feed"},read8}) : null;
+  if(earlyPull){ZCP=earlyPull;earlyPull.prepareEarly();}   // VD
+
+  async function finishRule(){
+    if(rule.bindRule)rule=await rule.bindRule();
+    if(VD_LEAN)vdDrop("tdata.tdat",tdata.tdat);
+    rule.set({variant:1,useW:1,K:Kp});
+    await VDM("rule made");
+    res.rule = { RULE_VERSION, K: Kp, RMAX, NBIS, ruleBytes: rule.bytes, haBytes: rule.haBytes, T: RM.NEEDS_TDATA ? { useT: rule.state.useT, params: rule.tParams, tBytes: rule.tBytes, tdataSha256: tdata.sha256, nT: tdata.nT, tlo: tdata.tlo, thi: tdata.thi, levelsUnderMHeld: tdata.levelsUnderMHeld, levelsUnderMFree: tdata.levelsUnderMFree } : null };   // TB
   { const enc = device.createCommandEncoder(); rule.encodeLevel(enc); device.queue.submit([enc.finish()]); }
   await VDM("levels submitted");   // VD
   res.levSha256 = await ctx.sha256(new Uint8Array(await readBuffer(rule.F.lev, N * 4)));   // TB2: S u B's levels (unchanged)
-  await VDM("levels read back");   // VD
+  await VDM("levels read back");
+  }
+  if(!rule.bindRule)await finishRule();
   // RD: RA's cloth beside the page (its DEFAULTS; a c_* parameter would be recorded, none is used by RD) and RD's measures
   let cloth = null, rdm = null;
   if (prm.cloth !== "0") {
@@ -1319,7 +1523,7 @@ async function vdMain(ctx) {   // VD: was "export default async function (ctx)";
     await VDM("drain 1225");   // VD
     const vdCloth = prm.clothmod ? await import("/live/" + prm.clothmod) : null;   // VD2: --param clothmod=vd_stage/vd_cloth_async.mjs picks a copy of the cloth module
     if (vdCloth && vdCloth.CLOTH_VERSION !== CLOTH_VERSION) throw new Error("VD2: clothmod is a copy of another cloth version");   // VD2
-    cloth = await (vdCloth ? vdCloth.createCloth : createCloth)(device, { rule, restBuf, dispBuf, nPoints: N, off32, errors: be.errors, params: cparams });   // VD2: was createCloth
+    cloth = await (vdCloth ? vdCloth.createCloth : createCloth)(device, { rule, restBuf, dispBuf, nPoints: N, off32, errors: be.errors, params:cparams,shareCloth:!!rule.bindRule && prm.overlapcloth!=="0"});   // VD2: was createCloth
     if (cloth.setQbFold) cloth.setQbFold(!QA.nofold);   // QB step 4
     await VDM("cloth made");   // VD
     await device.queue.onSubmittedWorkDone();   // QB rework (exit 77 at start-up): the uploads so far drained first (exact: the GPU order is unchanged)
@@ -1393,54 +1597,27 @@ async function vdMain(ctx) {   // VD: was "export default async function (ctx)";
   await VDM("camera read");   // VD
   await device.queue.onSubmittedWorkDone();   // QB rework (exit 77 at start-up): the uploads so far drained first (exact: the GPU order is unchanged)
   await VDM("drain 1294");   // VD
-  const lut = createLutTexture(device, await readNpyP(ctx, "lut"));
+  const lut = createLutTexture(device, await nextLut());
   await VDM("lut read");   // VD
-  const radBuf = mk((await readNpyP(ctx, "radius")).data, "gc-rad");
+  const radBuf = mk((await nextRadius()).data, "gc-rad");
   await VDM("radius read");   // VD
   const outBuf = mkEmpty(N * 60, "gc-light-out");
-  const still = { full: {}, base: {} };
-  if(!RIB||prm.level!=="A"||W!==2048||H!==1152)throw Error('A1 plate requires A1 Level A')
-  const plateTime=performance.now()
-  const plateRoot=H3+'/tail_live/hair_layers/'
-  loadPlate=await prepareLayers(await readJson(plateRoot+'Layout.json'),await readBytes(plateRoot+'A1.f32'))
-  await VDM("layers prepared");   // VD
-  await VDD();   // VD
-  XCM("still upload");   // XC rework 1: a marker
-  for (const scn of ["full", "base"]) for (const g of GROUPS) { still[scn][g] = be.textureFromNpy(await readNpyP(ctx, RIB && scn === "base" ? `${RBD}/prep/s0_${g}.npy` : `${scn}_${g}`), { label: `${scn}_${g}` }).gpu; await device.queue.onSubmittedWorkDone(); await VDM(`still ${scn}_${g}`); }   // VD: a mark after each still   // RB: S0 for BASE; WA rework (exit 77 at start-up, W3_D_night_on_high): each upload drained before the next file is read (exact: the GPU order is unchanged)
-  SCP = null; SCM = null;   // SC
-  if (prm.props !== undefined && prm.props !== "0") {   // SC: the four things (sc_props_gpu.mjs header), written into the still pictures before anything reads them
-    if (prm.props !== "1") throw new Error("SC: --param props=1");
-    if (mode !== "sleep" || String(prm.level) !== "A") throw new Error("SC: props in mode sleep level A only");
-    await device.queue.onSubmittedWorkDone();
-    SCP = await createSCProps(device, { prm, still, readBytes, parseNpy, sha256: (b) => ctx.sha256(b), W, H, log: (s) => ctx.log(s) });
-    SCM = VB_LIVE ? createLiveMotion({ SB: SCP.SB, spec: SCP.spec, sha256: (b) => ctx.sha256(b), vcwin: prm.vcwin === "1", vjcap: prm.vjlogcap ? Number(prm.vjlogcap) : 0 }) : await createSCMotion({ SB: SCP.SB, POSE: SCP.POSE, spec: SCP.spec, prm, sha256: (b) => ctx.sha256(b), readJson });   // VB: live
-    await VDM("props made");   // VD
-    await SCP.startup(SCM.startMats);
-    await VDM("props startup");   // VD
-    res.sc = { version: SC_VERSION, boxes: SCP.st.boxes, materials: SCP.st.materials, gbuffer: SCP.st.gbuffer, bytesAtStart: SCP.st.bytes, P0: SCM.P0, paths: SCM.st.paths, proppose: SCM.st.proppose, mayClick: SCM.st.mayClick, crystals: SCP.st.crystals };   // SD: crystals
-  } else if (prm.prop || prm.proppose) throw new Error("SC: prop / proppose need props=1");
-  SC_BOXES = prm.scbox === "1" ? (await readJson(H3 + "/tail_live/sa_room/boxes.json")).boxes.map((b) => b.box) : null;   // SC (SC2, a diagnostic like gpuby: hashes only, after the frame)
-  still.depth = be.textureFromNpy(await readNpyP(ctx, RIB ? `${RBD}/prep/still_depth.npy` : "still_depth"), { label: "still_depth" }).gpu;   // RB
-  await VDM("still depth read");   // VD
-  const RW = CROP[2] - CROP[0], RH = CROP[3] - CROP[1];
-  still.tabs = device.createTexture({ size: [RW, RH, 7], format: "rgba32float", usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST, label: "gc-tabs" });
-  res.tabs = {};
-  for (let j = 0; j < 7; j++) {
-    const t = await readNpyP(ctx, RIB ? `${RBD}/prep/tab${j}.npy` : `${H3}/tail_live/fa_frame/prep/tab${j}.npy`);   // FA: the table remade on the new FULL; RB: RB's
-    if (t.shape[0] !== RH || t.shape[1] !== RW || t.shape[2] !== 4) throw new Error("tab shape " + t.shape);
-    device.queue.writeTexture({ texture: still.tabs, origin: { x: 0, y: 0, z: j } }, t.data, { bytesPerRow: RW * 16, rowsPerImage: RH }, [RW, RH, 1]);
-    res.tabs[j] = await ctx.sha256(t.data);
-  }
-    await VDM("tabs read");   // VD
-  const geo = { rest: restBuf, disp: dispBuf, rad: radBuf, light: outBuf, off: offBuf, nPoints: N, nFibres: F };
-  // ---- GA's bake and GB's model with its frozen numbers (RB: made before the renderer, the ribbons read its textures)
-  const meta = await readJson(GA + "/bake.json");
-  const bk = { meta, sh: {}, mdir: {} };
-  for (const k of ["sun_ind", "sky", "lamp", "screen", "ceiling"]) {
-    bk.sh[k] = (await readNpyP(ctx, `${GA}/bake/sh_${k}.npy`)).data;
-    bk.mdir[k] = (await readNpyP(ctx, `${GA}/bake/maindir_${k}.npy`)).data;
-  }
-  bk.vis = (await readNpyP(ctx, `${GA}/bake/sun_vis.npy`)).data;
+
+  if (!RIB || prm.level!=="A" || W!==2048 || H!==1152 || prm.props!=="1")
+    throw Error("The packed scene requires A1 with props");
+
+  const nextTabs=later(async()=>{
+    const tabs=[];
+    for(let j=0;j<7;j++){
+      const pause=VDP("tab "+j); if(pause)await pause;
+      tabs.push(await readNpyP(ctx,RBD+"/prep/tab"+j+".npy"));
+    }
+    return tabs;
+  });
+
+  const nextLight=later(async()=>{
+    if((ctx.vd?.position?.()??1)>0.82)await ctx.vd?.afterMove?.();
+  const bk=await nextBake(),meta=bk.meta;
   await VDM("bake read");   // VD
   const fz = await readJson(GB + "/frozen.json");
   const fp = fz.params;
@@ -1448,8 +1625,43 @@ async function vdMain(ctx) {   // VD: was "export default async function (ctx)";
   // numbers exactly as LB's page; --param lset=k:v,k:v overrides single light params (development runs only)
   const lcl = prm.light ? await readJson(H3 + "/tail_live/" + prm.light) : null;
   const lvar = (lcl && lcl.variant) || fz.variant;
-  const LM = await createLightModel(device, { N, geo: { restBuf, dispBuf, zeroDispBuf, radBuf, outBuf, fibreOff: off32 }, bake: bk, eye: cam.eye, variant: lvar, errors: be.errors });
-  await VDM("light model made");   // VD
+  const LM = await VDH("light model", device, () => createLightModel(device, { N, geo: { restBuf, dispBuf, zeroDispBuf, radBuf, outBuf, fibreOff: off32 }, bake: bk, eye: cam.eye, variant: lvar, errors: be.errors }));   // VV
+
+    return {bk,meta,fz,fp,lcl,lvar,LM};
+  });
+  const {plateTime,pack}=await nextRoom();
+  await VDM("room plates");
+  SCP = null; SCM = null;   // SC
+  if (prm.props !== undefined && prm.props !== "0") {   // SC: the four things (sc_props_gpu.mjs header), written into the still pictures before anything reads them
+    if (prm.props !== "1") throw new Error("SC: --param props=1");
+    if (mode !== "sleep" || String(prm.level) !== "A") throw new Error("SC: props in mode sleep level A only");
+    await device.queue.onSubmittedWorkDone();
+    SCP=await nextProps();
+    SCM = VB_LIVE ? createLiveMotion({ SB: SCP.SB, spec: SCP.spec, sha256: (b) => ctx.sha256(b), vcwin: prm.vcwin === "1", vjcap: prm.vjlogcap ? Number(prm.vjlogcap) : 0 }) : await createSCMotion({ SB: SCP.SB, POSE: SCP.POSE, spec: SCP.spec, prm, sha256: (b) => ctx.sha256(b), readJson });   // VB: live
+    await VDM("props made");   // VD
+    await SCP.startup(SCM.startMats);
+    await VDM("props startup");   // VD
+    res.sc = { version: SC_VERSION, boxes: SCP.st.boxes, materials: SCP.st.materials, gbuffer: SCP.st.gbuffer, bytesAtStart: SCP.st.bytes, P0: SCM.P0, paths: SCM.st.paths, proppose: SCM.st.proppose, mayClick: SCM.st.mayClick, crystals: SCP.st.crystals };   // SD: crystals
+  } else if (prm.prop || prm.proppose) throw new Error("SC: prop / proppose need props=1");
+  SC_BOXES = prm.scbox === "1" ? (await readJson(H3 + "/tail_live/sa_room/boxes.json")).boxes.map((b) => b.box) : null;   // SC (SC2, a diagnostic like gpuby: hashes only, after the frame)
+  still.depth = be.textureFromNpy(await nextDepth(), { label: "still_depth" }).gpu;   // RB
+  await VDM("still depth read");   // VD
+  const RW = CROP[2] - CROP[0], RH = CROP[3] - CROP[1];
+  still.tabs = device.createTexture({ size: [RW, RH, 7], format: "rgba32float", usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST, label: "gc-tabs" });
+  const tabs=await nextTabs();
+  res.tabs = {};
+  for (let j = 0; j < 7; j++) {
+    const t=tabs[j]; tabs[j]=null;   // FA: the table remade on the new FULL; RB: RB's
+    if (t.shape[0] !== RH || t.shape[1] !== RW || t.shape[2] !== 4) throw new Error("tab shape " + t.shape);
+    device.queue.writeTexture({ texture: still.tabs, origin: { x: 0, y: 0, z: j } }, t.data, { bytesPerRow: RW * 16, rowsPerImage: RH }, [RW, RH, 1]);
+    res.tabs[j] = await ctx.sha256(t.data);
+  }
+    await VDM("tabs read");   // VD
+  const geo = { rest: restBuf, disp: dispBuf, rad: radBuf, light: outBuf, off: offBuf, nPoints: N, nFibres: F };
+  // ---- GA's bake and GB's model with its frozen numbers (RB: made before the renderer, the ribbons read its textures)
+  const {bk,meta,fz,fp,lcl,lvar,LM}=await nextLight();
+  await VDM("light model made");
+  let nextCarried=later(()=>readBytes(H3+"/tail_live/lc_hair/prep/carried.q16"));   // VD
   await device.queue.onSubmittedWorkDone();   // QB rework (exit 77 at start-up): the uploads drained before the next (exact: the GPU order is unchanged)
   await VDM("drain 1342");   // VD
   for (const k of Object.keys(bk.sh)) bk.sh[k] = null; for (const k of Object.keys(bk.mdir)) bk.mdir[k] = null; bk.vis = null;   // QB rework: the bake's arrays let go once uploaded (bk.meta kept)
@@ -1461,15 +1673,17 @@ async function vdMain(ctx) {   // VD: was "export default async function (ctx)";
   await device.queue.onSubmittedWorkDone();   // QB rework (exit 77 at start-up): the uploads so far drained first (exact: the GPU order is unchanged)
   const rib = RIB ? await makeRib(ctx, { device, readNpyP, readJson, rdm, cloth, LM, meta, fp, still, CROP, camU, cam, W, H, errors: be.errors, res, prm, be }) : null;   // RB; RC: cloth, be
   await VDM("ribbons made");   // VD
-  res.plate={...loadPlate.finish(),uploadSectionMs:performance.now()-plateTime}
-  loadPlate=null
+
+  res.plate={...pack.plate,layout:pack.layout,uploadSectionMs:performance.now()-plateTime};
+
   if (res.rib.staticDepthSha256!==res.plate.ribbon.after)throw Error('ribbon depth was not uploaded')
 
   await device.queue.onSubmittedWorkDone();   // QB rework (exit 77 at start-up): the uploads so far drained first (exact: the GPU order is unchanged)
   await VDD();   // VD
   XCM("renderer");   // XC rework 1: a marker
   const R = await createTailRendererGC(device, { lut, lo: LO, hi: HI, geo, still, region: CROP, W, H, kernel: "tent", M: Number(prm.M || 3), errors: be.errors, ...(prm.accu ? { accUFormat: prm.accu } : {}), ...(prm.indexed ? { indexed: prm.indexed === "1" } : {}), ...(rib ? { rib } : {}) });   // RB: rib
-  await VDM("renderer made");   // VD
+  await VDM("renderer made");
+  if(VB_LIVE && prm.wakeprime!=="0")res.primedDraw=R.primeIndirect();   // VD
   if (rib) rib.setDepth1(R.T.depth1);   // RB
   if (rib) await applyShade(ctx, { R, readJson, readNpyP, prm, res });   // LB: before prepare(), so the stored difference holds the shade; LB REPAIR: readNpyP for the prox map
   await VDM("shade applied");   // VD
@@ -1497,7 +1711,7 @@ async function vdMain(ctx) {   // VD: was "export default async function (ctx)";
   await VDM("weights set");   // VD
   // (RB: GA's bake and GB's model are made above, before the renderer)
   await device.queue.onSubmittedWorkDone();   // QB rework (exit 77 at start-up): the uploads so far drained first (exact: the GPU order is unchanged)
-  const ST = await createStillShadow(device, { dTex: LM.textures.dTex, dD: LM.dD, h: 0.004, origin: meta.probe_grid.origin, toSun: meta.sun.to_sun, tabs: still.tabs, regionW: RW, regionH: RH,
+  const ST = await createStillShadow(device, { dTex: LM.textures.dTex, shadowBox: LM.B.shadowBox, dD: LM.dD, h: 0.004, origin: meta.probe_grid.origin, toSun: meta.sun.to_sun, tabs: still.tabs, regionW: RW, regionH: RH,
     params: stp, outRest: R.T.reg.createView({ dimension: "2d-array", baseArrayLayer: 5, arrayLayerCount: 2 }),
     outNow: R.T.tn.createView({ dimension: "2d-array" }), errors: be.errors });
   ST.setHalf(QA.gh);   // QB step 7: the still pass at half resolution (before prepare(): the rest values are made the same way)
@@ -1544,10 +1758,11 @@ async function vdMain(ctx) {   // VD: was "export default async function (ctx)";
   // ---- prepare: GB's M(rest) and its carried light; GC's Trest; the stored look D; accU_rest, cov_rest, H
   async function prepare({ light = true } = {}) {   // QA-R: light = false skips the light's part (carried, M(rest), Trest, the light at rest), which no lever touches
     if (light) {   // QA-R
-    const c = await readNpyP(ctx, (lcl && lcl.carried) ? H3 + "/tail_live/" + lcl.carried : "carried");   // LC: the carried light from the light file
-    LM.setCarried(c.data);
-    res.carriedSha256 = await ctx.sha256(c.data);
-    vdDrop("carried light", c.data);   // VD4: written to the light model's buffer and hashed; nothing reads it again
+
+    const radiance=await (nextCarried?nextCarried():readBytes(H3+"/tail_live/lc_hair/prep/carried.q16")); nextCarried=null;
+    await carriedLayers(device,LM.B.carried,radiance,N);
+    res.encodedCarriedSha256=await ctx.sha256(radiance);
+    vdDrop("carried light",radiance);
     await VDM("carried read");   // VD
     submit((enc) => { LM.clearCounters(enc); LM.encodeRest(enc); ST.encode(enc, "rest"); enc.clearBuffer(dispBuf); });
     if (prm.msave === "1") {   // LC: M(rest) as the model keeps it (8 u32 a point: 15 f16 values, pairs packed low first)
@@ -1705,7 +1920,7 @@ async function vdMain(ctx) {   // VD: was "export default async function (ctx)";
     const index = await readJson(WBD + "/bake/index.json");
     const view = (b, T) => (b.byteOffset % 4 === 0 ? new T(b.buffer, b.byteOffset, b.byteLength / 4) : new T(b.slice().buffer));   // no copy when aligned (memory)
     const idx = view(await readBytes(WBD + "/bake/idx.u32"), Uint32Array);
-    const val = view(await readBytes(WBD + "/bake/val.f32"), Float32Array);
+    const val = clockLayers(await readBytes(WBD + "/bake/val.q16"),idx.length);
     if (idx.length * 16 !== val.length || idx.length !== index.entries) throw new Error("WB: bake sizes");
     if (C.crop.join(",") !== WB_CROP.join(",")) throw new Error("WB: clock.json crop differs from WB_CROP");
     if (String(index.crop) !== String(C.crop)) throw new Error("WD: the clock's bake and clock.json name different crops");   // WD
@@ -1736,13 +1951,13 @@ async function vdMain(ctx) {   // VD: was "export default async function (ctx)";
     XCM("leg made");   // XC rework 1: a marker
     Object.assign(res.leg, { B: LEG.B, swingEnd: LEG.swingEnd, seqLength: LEG.seq.length, poseTag: LEG.poseTag, maxN: LEG.maxN, kept: !!XC_KEPT });
   }
-  ZCP = null;   // ZC: the pull's controller (it makes nothing until the first pointer goes down)
+  ZCP = earlyPull;   // ZC: the pull's controller (it makes nothing until the first pointer goes down)
   {
     const zcSpec = VB_LIVE ? (prm.stocking === "0" ? null : { items: [], mode: "step", text: "feed" }) : zcParse(prm);   // VB: live: the pulls are the feed's   // step 7 (2026-12-18): stocking=0 makes no pull
     if (zcSpec) {
       if (!LEG) throw new Error("ZC: a pull needs the leg (--param leg=...)");
       if (mode !== "sleep" && mode !== "flick" && mode !== "rec") throw new Error("ZC: a pull in mode sleep, flick or rec");
-      ZCP = zcMake(ctx, { device, R, res, spec: zcSpec, read8 });
+      ZCP=earlyPull??zcMake(ctx,{device,R,res,spec:zcSpec,read8});
       await VDM("fabric controller made");   // VD
     } else res.zc = { spec: null, made: false };
   }
@@ -1755,7 +1970,12 @@ async function vdMain(ctx) {   // VD: was "export default async function (ctx)";
   if (res.weighted) await LM.attachWeighted(R);
   await VDM("weighted attached");   // VD
   if (VB_LIVE && res.weighted && prm.history === "1") res.history = await R.prepareHistory();
-  await VDM("history prepared");   // VD
+  await VDM("history prepared");
+  if(rule.bindRule)await finishRule();
+  if(cloth?.bindCloth){
+    await cloth.bindCloth();
+    await VDM("cloth pipelines ready");
+  }   // VD
   if (VDS.packSave) { if (!XC_KEPT) throw new Error("VD: pack=save needs the kept groups"); await vdSavePack(ctx, { device, res, still, kept: XC_KEPT, R }); await VDA("pack saved"); }   // VD
   if (mode === "poses") {
     const poses = (prm.poses || "rest,u52").split(",").filter(Boolean);
@@ -1846,13 +2066,14 @@ export default async function (ctx) {   // VD
 // VD fabric's (ZCP.finish); after a throw they are ended here. Every module-level variable that can hold GPU objects or big arrays is cleared.
 async function vdRelease(failed) {   // VD
   const out = { failed, worker: null, zc: null, canvasRemoved: false, vbLiveDeleted: false, cleared: [] };   // VD
+  VDS.preparing?.close(); VDS.preparing=null;
   if (failed && VDS.wk) { try { VDS.wk.terminate(); out.worker = "terminated after a throw"; } catch (e) { out.worker = String(e); } }   // VD
   if (failed && ZCP) { try { await Promise.race([ZCP.finish(), new Promise((ok) => setTimeout(ok, 3000))]); out.zc = "finish called after a throw"; } catch (e) { out.zc = String(e); } }   // VD
   if (VDS.canvas && VDS.ctxvd && VDS.ctxvd.removeCanvas) { VDS.canvas.remove(); out.canvasRemoved = true; }   // VD
   if (window.vbLive !== undefined) { delete window.vbLive; out.vbLiveDeleted = window.vbLive === undefined; }   // VD
   VB_LIVE = null; XD_R = null; LEG = null; XC_KEPT = null; XC_COVLO = null; ZCP = null; SCP = null; SCM = null; SC_TOD = null; SC_BOXES = null;   // VD
   WCD = null; WC_DPREV = null; CLK = null; DISP = null; HOLD0 = null; WAS = null; WCUR = null; WA_SET = null; WA_CHANGES.length = 0;   // VD
-  WC_DEV = null; loadPlate = null; PNG_CV = null; PNG_CX = null; PNG_ID = null; XC_CV = null; XC_CX = null; XC_ID = null;   // VD
+  WC_DEV = null; PNG_CV = null; PNG_CX = null; PNG_ID = null; XC_CV = null; XC_CX = null; XC_ID = null;   // VD
   PB_TOUCH = null; QB_SETPROBE = null; qaTouched = false;   // VD
   out.cleared = ["VB_LIVE", "XD_R", "LEG", "XC_KEPT", "XC_COVLO", "ZCP", "SCP", "SCM", "SC_TOD", "SC_BOXES", "WCD", "WC_DPREV", "CLK", "DISP", "HOLD0", "WAS", "WCUR", "WA_SET", "WA_CHANGES",   // VD
     "WC_DEV", "loadPlate", "PNG_CV", "PNG_CX", "PNG_ID", "XC_CV", "XC_CX", "XC_ID", "PB_TOUCH", "QB_SETPROBE", "qaTouched"];   // VD
@@ -3104,16 +3325,18 @@ async function runSleep(ctx, { device, be, res, N, skin, rule, LM, R, ST, prm, r
   qaTouched = false; res.qaHoldUsed = !!DISP; if (DISP) DISP.reset();   // QA-R; QB
   // QB: the display's state here, and the pngs written around each event (every level, so that level A's frames pair with a level's)
   let curTex = out8, shownPrev = out8, qbMoved = false, pos0 = null, sx0 = null;
+  let anchor=null;
+  stats.anchorTicks=0;
   const qbWanted = new Set(), qbRing = [], qbPending = [];
   const qbVid = prm.vid && prm.vid !== "0" ? String(prm.vid).split("-").map(Number) : null;   // QB: --param vid=a-b: every shown frame a..b as vid/f_XXXX.jpg
   const qbWant = (p, n) => { for (let q = p; q <= p + n; q++) qbWanted.add(q); for (const r of qbRing) if (!qbWanted.has(r.p)) { qbWanted.add(r.p); qbPending.push(r); } };
-  const frameEnc = (enc, withCloth = true, p = 0) => {   // QA: p decides lit / still / drawn (the wake check draws as frame 0 does: everything)
+  const frameEnc = (enc, withCloth = true, p = 0, moving = false) => {   // QA: p decides lit / still / drawn (the wake check draws as frame 0 does: everything)
     skin.encode(enc); rule.encodePoint(enc); rule.encodeSweep(enc);
     if (cloth && withCloth) clothFrame(enc, cloth, rdm, clAwake);   // RD
     if (qaLit(p)) { LM.clearCounters(enc); LM.encodeLive(enc, qaDrawn(p)); }   // QA
     if (qaStill(p)) ST.encode(enc, "now");   // QA
     if (R.rib && R.rib.encodeStep) R.rib.encodeStep(enc);   // LB
-    if (qaDrawn(p)) { R.encodePoints(enc); R.encodeOrder(enc); R.encodeDraw(enc, { order: "gpu", history: !!res.history && withCloth }); }   // QA
+    if (qaDrawn(p)) { R.encodePoints(enc); R.encodeOrder(enc); R.encodeDraw(enc, { order: "gpu", useBundles: moving, history: !!res.history && withCloth }); }   // QA
   };
   // VB: MODE LIVE (header). vbTag: the leg's pose drawn (the feed's row in live, the leg's own frame otherwise)
   const vbTag = (lf) => (VB_LIVE ? VB_LIVE.legTag : LEG.tagAt(lf));
@@ -3141,7 +3364,10 @@ async function runSleep(ctx, { device, be, res, N, skin, rule, LM, R, ST, prm, r
     L.idleMs = L.ticksName === "clock" && Number(prm.sleeptick) > 0 ? Number(prm.sleeptick) : 0; L.wakeFn = null; L.idleWaits = 0;
     L.lines = []; L.clicksNext = 0; L.pending = null; L.legRow = null; L.legTag = "rest"; L.legFrees = []; L.freeLeg = false; L.lastMs = -Infinity;
     L.w = WCUR.slice(); L.decideMs = []; L.chunk = prm.vbchunk ? Number(prm.vbchunk) : 0; L.chunkN = 0; L.nLines = 0;   // VB7: vbchunk=N writes the logs out every N frames
-    await VDM("feed made");   // VD
+    await VDM("feed made");
+    const gate=VDS.ctxvd?.entered?.();
+    if(gate)await gate;
+    await VDM("screen ready");   // VD
     WAS = { ...WAS, at: () => L.w, dynamic: true };   // the weights in force are the feed's
     // VC (ruling 25 (c), (f)): with vcwin the window's shell may read the page's clock (clock0: performance.now() at frame 0; lastMs: the
     // last tick's ms) and ask, between two frames, how long the page's and the worker's lists are (askCounts(); the answer in counts at
@@ -3296,6 +3522,19 @@ async function runSleep(ctx, { device, be, res, N, skin, rule, LM, R, ST, prm, r
           // wake: the chain once on the rows it slept on; positions against the last awake frame's
           asleep = false;
           const xs = (await Wk.xsha()).sha256;
+          if(anchor && (held||prm.proveanchor==="1") && xs===anchor && sleptXsha===anchor && !qaTouched &&
+              !scD?.dirty.size && !clAwake && !prm.scdiag && !prm.vbcov) {
+            const diff=held?await restDifference():
+              +new Uint8Array(await readBuffer(R.B.pos,N*12)).some((v,i)=>pos0[i]!==v);
+            if(diff)throw Error("Start position changed during sleep");
+            justWoke=true;
+            qbWant(p,6);
+            stats.wakeChecks++;
+            stats.initialWake=true;
+            events.push({p,event:"wake",nearMm:d*1e3,solverXsha256AtWake:xs,
+              solverXsha256AtSleep:sleptXsha,solverStateUnchanged:true,posBytesDifferFromLastAwake:diff,
+              posSha256:await (restBitsSha||ctx.sha256(pos0)),fromAnchor:true});
+          } else {
           skin.upload(lastRows.rows, lastRows.lockT);
           const enc = device.createCommandEncoder(); frameEnc(enc, false); device.queue.submit([enc.finish()]);   // RD: the check of the hair only (the cloth is not stepped)
           justWoke = true;   // RD
@@ -3323,6 +3562,7 @@ async function runSleep(ctx, { device, be, res, N, skin, rule, LM, R, ST, prm, r
           events.push({ p, event: "wake", nearMm: d * 1e3, solverXsha256AtWake: xs, solverXsha256AtSleep: sleptXsha, solverStateUnchanged: xs === sleptXsha, posBytesDifferFromLastAwake: differ, posSha256: posHash, imgOfSleptStateEqualsHeldFrame: imgSha === prevImgSha, ownImgOfSleptStateSha256: imgSha, shownAfterWakeEqualsHeldFrame: shownSha === prevImgSha });
           qbWant(p, 6);   // QB: pngs around the wake
           ctx.log(`wake at ${p}: ${JSON.stringify(events[events.length - 1])}`);
+          }
         }
       }
       if (VB_LIVE && row.vb.pageAsleep && !asleep) row.vb.pageAsleep = false;   // VB r2: the hair woke this frame
@@ -3333,7 +3573,10 @@ async function runSleep(ctx, { device, be, res, N, skin, rule, LM, R, ST, prm, r
       }
       if (asleep) {
         // asleep: present the held frame only (timed), and check the held frame is the one before
-        const wCh = waApply(p);   // WA: the weights may change while asleep (the held picture is made again; nothing else runs)
+        const wCh = waApply(p);
+        // Relighting the held texture does not move a single control point.
+        // Keep the anchor only while the unmodified solver is asleep.
+        if(scD?.dirty.size)anchor=null;   // WA: the weights may change while asleep (the held picture is made again; nothing else runs)
         await timer.beginFrame(rows.length);
         if (ZCP) ZCP.draw();   // ZC: the module's frame (its own command buffer, inside the timed frame)
         const enc = device.createCommandEncoder({ label: "hb-asleep" });
@@ -3431,10 +3674,16 @@ async function runSleep(ctx, { device, be, res, N, skin, rule, LM, R, ST, prm, r
         if (wCh) row.wChanged = true;
         await timer.beginFrame(rows.length);
         if (ZCP) ZCP.draw();   // ZC
-        skin.upload(fr.rows, fr.lockT);
+        if(p===0 && VB_LIVE && DISP?.aMode && prm.holdstart!=="0" && fr.xsha && fr.maxMove===0)
+          anchor=fr.xsha;
+        if(wCh || scD?.dirty.size || clAwake || fr.xsha!==anchor || fr.maxMove!==0 || qaTouched)
+          anchor=null;
+        const reuse=!!anchor && p>0;
+        if(reuse){row.atAnchor=true;stats.anchorTicks++;}
+        else skin.upload(fr.rows, fr.lockT);
         const enc = device.createCommandEncoder({ label: "hb-awake" });
         if (scD && scD.dirty.size) SCP.encodeDirty(enc, scD.dirty, scD.M);   // SC
-        frameEnc(enc, true, p);   // QA: p
+        if(!reuse)frameEnc(enc, true, p, fr.maxMove > 0);   // QA: p
         if (LEG && DISP && !DISP.aMode && qaDrawn(p) && LEG.encodeLive(enc, legF, WCUR, VB_LIVE ? VB_LIVE.legTag : null)) row.legPath = "live";   // XC: levels B to D (before the fade reads out8); ZC: legF
         curTex = out8;
         if (DISP && wCh && !(DISP.aMode && p === 0)) DISP.remake(enc, WCUR);   // WA
@@ -3445,7 +3694,7 @@ async function runSleep(ctx, { device, be, res, N, skin, rule, LM, R, ST, prm, r
           if (SCP) SCP.markHoldFresh();   // SC
           if (LEG) LEG.keepHold(enc);   // XC: the held picture's linear value over B
         }
-        if (DISP) { const dd = DISP.awake(enc, p, fr.maxMove > 0, true); curTex = dd.tex; row.disp = dd.kind; if (dd.k !== undefined) row.dispK = dd.k; }   // QB
+        if (DISP) { const dd = DISP.awake(enc, p, fr.maxMove > 0, true); if(reuse && dd.tex!==DISP.T.hold0)throw Error("Anchor left before motion"); curTex = dd.tex; row.disp = dd.kind; if (dd.k !== undefined) row.dispK = dd.k; }   // QB
         if (SCP && DISP && curTex === DISP.T.hold0 && SCP.encodeHold(enc, curTex, WCUR)) row.scHold = true;   // SC: HOLD0's moved rectangles (before the leg)
         if (LEG && curTex === out8 && (!DISP || DISP.aMode) && qaDrawn(p) && LEG.encodeLive(enc, legF, WCUR, VB_LIVE ? VB_LIVE.legTag : null)) row.legPath = "live";   // XC: level A shows its own drawing; ZC: legF
         else if (LEG && DISP && curTex === DISP.T.hold0) { curTex = LEG.encodeHeld(enc, p, WCUR, curTex, vbTag(legF)); if (curTex !== DISP.T.hold0) row.legPath = "held"; }   /* VB: vbTag */   // XC: level A shows HOLD0 (the hair unmoved); ZC: legF

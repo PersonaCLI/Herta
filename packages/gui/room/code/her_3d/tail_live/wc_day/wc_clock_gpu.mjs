@@ -116,6 +116,79 @@ fn listPx(i0: u32, off: vec4u, cnt: vec4u) -> i32 {
   put(px, linAt(px, cu.crop.xy + vec2i(i32(px % w), i32(px / w))));
 }
 `;
+const INDEXED_COMPOSE = /* wgsl */ `
+${CU}
+struct OU { o: vec4i, }
+@group(0) @binding(0) var<uniform> cu: CU;
+@group(0) @binding(1) var<storage, read> eidx: array<u32>;
+@group(0) @binding(3) var<storage, read> sst: array<u32>;
+@group(0) @binding(4) var<storage, read> sval: array<f32>;
+@group(0) @binding(5) var lut: texture_3d<f32>;
+@group(0) @binding(6) var<storage,read> viewLUT:array<u32>;
+fn indexedLight(g:u32, q:vec2i)->vec3f {
+  let i=u32(q.y)*2048u+u32(q.x);
+  let base=g*(196608u+1179648u);
+  let word=viewLUT[base+196608u+i/2u];
+  let start=base+3u*((word>>(16u*(i&1u)))&65535u);
+  return bitcast<vec3f>(vec3u(viewLUT[start],viewLUT[start+1u],viewLUT[start+2u]));
+}
+@group(0) @binding(11) var outT: texture_storage_2d<rgba8unorm, write>;
+@group(0) @binding(12) var<uniform> ou: OU;
+${WGSL_VIEW_TRANSFORM}
+fn dk(s: u32, g: u32) -> vec3f { return vec3f(sval[s * 16u + 3u * g], sval[s * 16u + 3u * g + 1u], sval[s * 16u + 3u * g + 2u]); }
+fn stillAt(q: vec2i) -> vec3f {
+  return indexedLight(0u, q) * cu.c0.xyz + indexedLight(1u, q) * cu.c1.xyz + indexedLight(2u, q) * cu.c2.xyz
+       + indexedLight(3u, q) * cu.c3.xyz + indexedLight(4u, q) * cu.c4.xyz;
+}
+fn linAt(px: u32, q: vec2i) -> vec3f {
+  let sP = px * 3u; let sH = sP + 1u; let sM = sP + 2u;
+  let onP = sst[sP] == cu.sc.x; let onH = sst[sH] == cu.sc.y; let onM = sst[sM] == cu.sc.z;
+  if (!(onP || onH || onM)) { return stillAt(q); }
+  let cH = select(0.0, sval[sH * 16u + 15u], onH);
+  let cM = select(0.0, sval[sM * 16u + 15u], onM);
+  let wP = (1.0 - cH) * (1.0 - cM);
+  let wH = 1.0 - cM;
+  var K: array<vec3f, 5>;
+  for (var g = 0u; g < 5u; g++) {
+    var kg = vec3f(0.0);
+    if (onP) { kg = kg + dk(sP, g) * wP; }
+    if (onH) { kg = kg + dk(sH, g) * wH; }
+    if (onM) { kg = kg + dk(sM, g); }
+    K[g] = kg;
+  }
+  return (indexedLight(0u, q) + K[0]) * cu.c0.xyz + (indexedLight(1u, q) + K[1]) * cu.c1.xyz + (indexedLight(2u, q) + K[2]) * cu.c2.xyz
+       + (indexedLight(3u, q) + K[3]) * cu.c3.xyz + (indexedLight(4u, q) + K[4]) * cu.c4.xyz;
+}
+fn put(px: u32, lin: vec3f) {
+  let w = u32(cu.crop.z);
+  let r = vec2i(i32(px % w), i32(px / w));
+  textureStore(outT, r + ou.o.xy, vec4f(code8(view_transform(lin, cu.vt)), 1.0));
+}
+fn listPx(i0: u32, off: vec4u, cnt: vec4u) -> i32 {
+  var i = i0;
+  var k = 0u;
+  if (i >= cnt.x) { i = i - cnt.x; k = 1u; if (i >= cnt.y) { i = i - cnt.y; k = 2u; if (i >= cnt.z) { return -1; } } }
+  return i32(eidx[off[k] + i]);
+}
+@compute @workgroup_size(16, 16) fn cs_full(@builtin(global_invocation_id) gid: vec3u) {
+  let w = u32(cu.crop.z); let h = u32(cu.crop.w);
+  if (gid.x >= w || gid.y >= h) { return; }
+  let px = gid.y * w + gid.x;
+  put(px, linAt(px, cu.crop.xy + vec2i(gid.xy)));
+}
+@compute @workgroup_size(64) fn cs_restore(@builtin(global_invocation_id) gid: vec3u) {
+  let p = listPx(gid.x, cu.roff, cu.rcnt);
+  if (p < 0) { return; }
+  let px = u32(p); let w = u32(cu.crop.z);
+  put(px, linAt(px, cu.crop.xy + vec2i(i32(px % w), i32(px / w))));
+}
+@compute @workgroup_size(64) fn cs_list(@builtin(global_invocation_id) gid: vec3u) {
+  let p = listPx(gid.x, cu.off, cu.cnt);
+  if (p < 0) { return; }
+  let px = u32(p); let w = u32(cu.crop.z);
+  put(px, linAt(px, cu.crop.xy + vec2i(i32(px % w), i32(px / w))));
+}
+`;
 
 export function parseClock(s) {
   if (s === undefined || s === null || String(s) === "0" || String(s) === "") return null;
@@ -146,20 +219,20 @@ export async function createClock(device, { lut, lo, hi, full, W, H, C, index, i
   const SB = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST;
   const mkB = (data, label) => { const b = device.createBuffer({ size: Math.max(16, Math.ceil(data.byteLength / 4) * 4), usage: SB, label }); device.queue.writeBuffer(b, 0, data); return b; };
   const eidx = mkB(idx, "wb-eidx");
-  const evalB = mkB(val, "wb-eval");
+  const evalB = val.clockBuffer ?? mkB(val, "wb-eval");
   const sst = device.createBuffer({ size: npx * 3 * 4, usage: SB, label: "wb-sst" });        // zeros at creation; stamps start at 1
   const sval = device.createBuffer({ size: npx * 3 * 16 * 4, usage: SB, label: "wb-sval" });
   const cuBuf = device.createBuffer({ size: 240, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST, label: "wb-cu" });
   device.pushErrorScope("validation");
   const mS = device.createShaderModule({ code: WGSL_SCATTER, label: "wb_scatter" });
-  const mC = device.createShaderModule({ code: WGSL_COMPOSE, label: "wb_compose" });
+  const mC = device.createShaderModule({ code: full.indexed ? INDEXED_COMPOSE : WGSL_COMPOSE, label: "wb_compose" });
   const pSP = device.createComputePipelineAsync({ label: "wb_scatter", layout: "auto", compute: { module: mS, entryPoint: "cs_scatter" } });   // VK: async (VK1)   // VR: asked here, awaited with the three below (step 3)
   const C_ = GPUShaderStage.COMPUTE, UF = "unfilterable-float";
   const bgl = device.createBindGroupLayout({ label: "wb-compose-bgl", entries: [
     { binding: 0, visibility: C_, buffer: { type: "uniform" } }, { binding: 1, visibility: C_, buffer: { type: "read-only-storage" } },
     { binding: 3, visibility: C_, buffer: { type: "read-only-storage" } }, { binding: 4, visibility: C_, buffer: { type: "read-only-storage" } },
     { binding: 5, visibility: C_, texture: { sampleType: UF, viewDimension: "3d" } },
-    ...[6, 7, 8, 9, 10].map((binding) => ({ binding, visibility: C_, texture: { sampleType: UF, viewDimension: "2d" } })),
+    ...(full.indexed ? [{binding:6,visibility:C_,buffer:{type:"read-only-storage"}}] : [6, 7, 8, 9, 10].map((binding) => ({ binding, visibility: C_, texture: { sampleType: UF, viewDimension: "2d" } }))),
     { binding: 11, visibility: C_, storageTexture: { access: "write-only", format: "rgba8unorm", viewDimension: "2d" } },
     { binding: 12, visibility: C_, buffer: { type: "uniform" } }] });
   const layout = device.createPipelineLayout({ bindGroupLayouts: [bgl], label: "wb-compose-layout" });
@@ -178,7 +251,7 @@ export async function createClock(device, { lut, lo, hi, full, W, H, C, index, i
     const ou = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST, label: "wb-ou" });
     device.queue.writeBuffer(ou, 0, new Int32Array(direct ? [x0, y0, 0, 0] : [0, 0, 0, 0]));
     const bg = device.createBindGroup({ layout: bgl, entries: [{ binding: 0, resource: { buffer: cuBuf } }, { binding: 1, resource: { buffer: eidx } }, { binding: 3, resource: { buffer: sst } }, { binding: 4, resource: { buffer: sval } }, { binding: 5, resource: lutView },
-      ...GROUPS.map((g, i) => ({ binding: 6 + i, resource: full[g].createView() })), { binding: 11, resource: s.createView() }, { binding: 12, resource: { buffer: ou } }] });
+      ...(full.indexed ? [{binding:6,resource:{buffer:full.indexed}}] : GROUPS.map((g, i) => ({ binding: 6 + i, resource: full[g].createView() }))), { binding: 11, resource: s.createView() }, { binding: 12, resource: { buffer: ou } }] });
     const r = { bg, direct, last: null };
     surf.set(s, r);
     return r;

@@ -18,7 +18,7 @@ export const TPREP = H3 + "/tail_live/tb_tie/prep";   // TB
 const fstr = (f) => String(f).padStart(4, "0");
 
 // T's data as one buffer of u32 words: [field u16 pairs][query offsets][query indices][triangles f32 bits]
-export async function loadTData(ctx) {
+export async function loadTData(ctx,loadedArc) {
   const rd = async (n) => window.runner.read(`${TPREP}/${n}`);
   const meta = JSON.parse(new TextDecoder().decode(await rd("tdata.json")));
   const f16 = new Uint8Array((await rd("tfield.u16")).slice().buffer);
@@ -32,7 +32,7 @@ export async function loadTData(ctx) {
   let notM = 0; for (let i = 0; i < lev.length; i++) if (lev[i] !== m) notM++;
   // TB: a level under m is allowed only where FC's hold keeps both ends of the segment at rest (arc <= 160 mm); lev is per point x 5
   //     (point, segment b -> b+1, its three places), so entry i belongs to point b = floor(i / 5) and the segment b -> b + 1
-  const arc = parseNpy(await window.runner.read(H3 + "/tail_live/fb_hold/set/arc_mm.npy")).data;
+  const arc = loadedArc || parseNpy(await window.runner.read(H3 + "/tail_live/fb_hold/set/arc_mm.npy")).data;
   let notMHeld = 0, notMFree = 0; for (let i = 0; i < lev.length; i++) if (lev[i] !== m) { const b = Math.floor(i / 5), a1 = (i % 5 === 0) ? arc[b] : Math.max(arc[b], arc[b + 1]); if (a1 <= 160) notMHeld++; else notMFree++; }
   if (notMFree) throw new Error(`TB: ${notMFree} levels against T under m lie beyond the hold (the rule is built for one level there)`);
   const fw = Math.ceil(NN / 2);

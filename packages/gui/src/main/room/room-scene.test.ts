@@ -219,6 +219,19 @@ describe("the touchable scene's keeper (ADR 0090 §6, §9)", () => {
     expect(r.state).toMatchObject({ phase: "none", wakeAt: null });
   });
 
+  it("asks for nothing at the move's end when the page began the build during the move", () => {
+    const moving = { ...HAND, shown: false };
+    const r = play([
+      [page("rest"), 500, moving],
+      [page("building"), 900, moving],
+      [tick(), 2000, moving],
+      [{ kind: "entered" }, 3500],
+      [page("touch"), 4000],
+    ]);
+    expect(r.actions).toEqual([null, null, null, null, null]);
+    expect(r.state).toMatchObject({ phase: "touch", pressedAt: 4000 });
+  });
+
   it("asks for no second build while one is asked, built or shown", () => {
     for (const word of ["building", "touch"]) {
       const r = play([

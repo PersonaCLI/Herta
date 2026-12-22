@@ -464,13 +464,17 @@ export function RoomLayer(props: {
         <p id={howId} className="room-how">
           {t("room.howToLeave")}
         </p>
+        {/* The browser shows a frame's title as the system's own tip to a
+            pointer that rests on it, and it rests there after every click
+            on the room's button (owner 2026-12-22). The label names the
+            frame for a screen reader just as well. */}
+        {/* biome-ignore lint/a11y/useIframeTitle: aria-label names it; a title shows a tip */}
         <iframe
           key={state.visit}
           ref={frameRef}
           className="room-frame"
           src={ROOM_FRAME_URL}
-          // A frame's title is its accessible name, not a tip.
-          title={t("room.name")}
+          aria-label={t("room.name")}
           tabIndex={revealed ? 0 : -1}
         />
       </div>

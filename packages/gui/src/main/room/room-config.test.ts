@@ -71,6 +71,8 @@ describe("roomPageConfig", () => {
       ...MEASURED,
       events: "dom",
       tod: "07:05:09",
+      // The scene may begin while the camera moves (a room that builds it).
+      manualentry: "1",
       // The measured sessions ticked as fast as the GPU answered; in the
       // app a scene in which nothing moves waits between two ticks.
       sleeptick: "33",
@@ -100,6 +102,19 @@ describe("roomPageConfig", () => {
       scene: false,
     });
     expect(sly.params.prewarm).toBe("0");
+  });
+
+  it("lets the scene begin during the move only in a room that builds it", () => {
+    expect(config("live", true).params.manualentry).toBe("1");
+    expect("manualentry" in config("live", false).params).toBe(false);
+    expect("manualentry" in config("rest", false).params).toBe(false);
+    const sly = roomPageConfig({
+      form: "rest",
+      now: at,
+      hostParams: { manualentry: "1" },
+      scene: false,
+    });
+    expect("manualentry" in sly.params).toBe(false);
   });
 
   it("takes the rest picture and warm-up list from the manifest", () => {

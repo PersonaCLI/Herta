@@ -184,6 +184,13 @@ describe("RoomLayer: the way in (ADR 0090; amendment 2026-12-18, 4)", () => {
     });
   });
 
+  it("names the frame without a title, which the browser would show as a tip over the room", async () => {
+    const s = setup();
+    await toEnter(s);
+    expect(frame()?.hasAttribute("title")).toBe(false);
+    expect(frame()?.getAttribute("aria-label")).toBe("Off-screen");
+  });
+
   it("answers the door's questions from main's open", async () => {
     const s = setup();
     await toEnter(s);

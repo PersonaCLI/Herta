@@ -1,3 +1,4 @@
+import { roomPlates, standbyClock, carriedLayers } from "./scene_codec.mjs";
 // VJ (unit VJ, 2026-12-16; VJ-EDIT-1): a changed copy of VI's (vi_read/code; sha256 in vj_page/code/manifest.json "vj.changed"):
 // R.still(daySec, {read}) draws the still mode's picture (decision 8): the clock and the day's light held at daySec, the weights those
 // of a rest view started at that time with dayhold (wcDay of tod=that time, at 0); under test=0 the clock's heartbeat list is a ring
@@ -69,41 +70,39 @@ const WGSL_WREST = /* wgsl */ `
 struct WU { c0: vec4f, c1: vec4f, c2: vec4f, c3: vec4f, c4: vec4f, vt: vec4f, reg: vec4i, }
 @group(0) @binding(0) var<uniform> wu: WU;
 @group(0) @binding(1) var lut: texture_3d<f32>;
-@group(0) @binding(2) var f_sun: texture_2d<f32>;
-@group(0) @binding(3) var f_sky: texture_2d<f32>;
-@group(0) @binding(4) var f_lamp: texture_2d<f32>;
-@group(0) @binding(5) var f_screen: texture_2d<f32>;
-@group(0) @binding(6) var f_ceiling: texture_2d<f32>;
-@group(0) @binding(7) var kept: texture_2d_array<f32>;
+@group(0) @binding(2) var<storage,read> viewLUT:array<u32>;
+fn indexedLight(g:u32, q:vec2i)->vec3f {
+  let i=u32(q.y)*2048u+u32(q.x);
+  let base=g*(196608u+1179648u);
+  let word=viewLUT[base+196608u+i/2u];
+  let start=base+3u*((word>>(16u*(i&1u)))&65535u);
+  return bitcast<vec3f>(vec3u(viewLUT[start],viewLUT[start+1u],viewLUT[start+2u]));
+}
+
 @group(0) @binding(8) var outP: texture_storage_2d<rgba8unorm, write>;
 ${WGSL_VIEW_TRANSFORM}
 @compute @workgroup_size(16, 16) fn cs_wrest(@builtin(global_invocation_id) gid: vec3u) {
   let d = textureDimensions(outP);
   if (gid.x >= d.x || gid.y >= d.y) { return; }
   let q = vec2i(gid.xy);
-  let inReg = q.x >= wu.reg.x && q.y >= wu.reg.y && q.x < wu.reg.z && q.y < wu.reg.w;
   var lin: vec3f;
-  if (inReg) {
-    let r = q - wu.reg.xy;
-    lin = textureLoad(kept, r, 0, 0).xyz * wu.c0.xyz + textureLoad(kept, r, 1, 0).xyz * wu.c1.xyz + textureLoad(kept, r, 2, 0).xyz * wu.c2.xyz
-        + textureLoad(kept, r, 3, 0).xyz * wu.c3.xyz + textureLoad(kept, r, 4, 0).xyz * wu.c4.xyz;
-  } else {
-    lin = textureLoad(f_sun, q, 0).xyz * wu.c0.xyz + textureLoad(f_sky, q, 0).xyz * wu.c1.xyz + textureLoad(f_lamp, q, 0).xyz * wu.c2.xyz
-        + textureLoad(f_screen, q, 0).xyz * wu.c3.xyz + textureLoad(f_ceiling, q, 0).xyz * wu.c4.xyz;
+  {
+    lin = indexedLight(0u, q) * wu.c0.xyz + indexedLight(1u, q) * wu.c1.xyz + indexedLight(2u, q) * wu.c2.xyz
+        + indexedLight(3u, q) * wu.c3.xyz + indexedLight(4u, q) * wu.c4.xyz;
   }
   textureStore(outP, q, vec4f(code8(view_transform(lin, wu.vt)), 1.0));
 }`;
-async function makeWRest(device, { lut, still, region, keep }) {   // VK: async (VK1)   // VD: vc_hair 973 (errors unused there; own picture never in level A)
+async function makeWRest(device, { lut, still, region }) {   // VK: async (VK1)   // VD: vc_hair 973 (errors unused there; own picture never in level A)
   const module = device.createShaderModule({ code: WGSL_WREST, label: "wa_rest" });   // VD
   const pipe = await device.createComputePipelineAsync({ label: "wa_rest", layout: "auto", compute: { module, entryPoint: "cs_wrest" } });   /* VK: async (VK1) */   // VD
   const u = device.createBuffer({ size: 112, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST, label: "wa-rest-u" });   // VD
   const bgs = new Map();   // VD
-  const bg = (kept, out) => {   // VD
-    const key = kept.label + ">" + out.label;   // VD
+  const bg = (out) => {   // VD
+    const key = out.label;   // VD
     if (!bgs.has(key)) bgs.set(key, device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [   // VD
       { binding: 0, resource: { buffer: u } }, { binding: 1, resource: lut.tex.createView({ dimension: "3d" }) },   // VD
-      ...GROUPS.map((g, i) => ({ binding: 2 + i, resource: still.full[g].createView() })),   // VD
-      { binding: 7, resource: kept.createView({ dimension: "2d-array" }) }, { binding: 8, resource: out.createView() }] }));   // VD
+      {binding:2, resource:{buffer:still.full.indexed}},   // VD
+      { binding: 8, resource: out.createView() }] }));   // VD
     return bgs.get(key);   // VD
   };   // VD
   const o = { count: 0 };   // VD
@@ -113,8 +112,8 @@ async function makeWRest(device, { lut, still, region, keep }) {   // VK: async 
     a.set([LO, HI, lut.N, 0], 20);   // VD
     ai.set(region, 24);   // VD
     device.queue.writeBuffer(u, 0, a);   // VD
-    const run = (kept, out) => { const cp = enc.beginComputePass({ label: "wa_rest" }); cp.setPipeline(pipe); cp.setBindGroup(0, bg(kept, out)); cp.dispatchWorkgroups(Math.ceil(W / 16), Math.ceil(H / 16)); cp.end(); };   // VD
-    run(keep.hold0, hold0Tex);   // VD
+    const run = (out) => { const cp = enc.beginComputePass({ label: "wa_rest" }); cp.setPipeline(pipe); cp.setBindGroup(0, bg(out)); cp.dispatchWorkgroups(Math.ceil(W / 16), Math.ceil(H / 16)); cp.end(); };   // VD
+    run(hold0Tex);   // VD
     o.count++;   // VD
   };   // VD
   return o;   // VD
@@ -133,7 +132,7 @@ function npyHead(u8) {   // VD: the header of an .npy (as Stage 2's parseNpy rea
   return { descr: d[1], shape: s[1].split(",").map((x) => x.trim()).filter((x) => x.length).map(Number), start: off + hlen };   // VD
 }   // VD
 
-export async function createRest(ctx, { device, be, prm, events = [], mark = () => {} }) {   // VD
+export async function createRest(ctx, { device, be, prm, events = [], mark = () => {}, onPlanes }) {   // VD
   const errors = [];   // VD
   const filesRead = [];   // VD: { name, bytes, ms }
   const inputLut = ctx.inputs && ctx.inputs.lut ? String(ctx.inputs.lut).replace(/\\/g, "/") : null;   // VD: the runner's manifest (vb_live/tools/inputs.json)
@@ -151,7 +150,7 @@ export async function createRest(ctx, { device, be, prm, events = [], mark = () 
   const clockDir = prm.clockdir === undefined ? "wd_shadow" : String(prm.clockdir);   // WD: the clock's data (default: the larger crop with the pendulum's shadow)
   if (!Object.hasOwn(WB_DIRS, clockDir)) throw new Error("VD rest: --param clockdir=" + Object.keys(WB_DIRS).join("|") + " (got " + clockDir + ")");   // WD
   const WBD = TLP + "/" + WB_DIRS[clockDir].dir;   // WD (was the module's constant TLP + "/wb_clock")
-  const READS = [packDir + "/", TLP + "/wa_weights/tod.json", WBD + "/clock.json", WBD + "/bake/index.json", WBD + "/bake/idx.u32", WBD + "/bake/val.f32", inputLut];   // VD: everything this module may read
+  const READS = [packDir + "/", TLP + "/wa_weights/tod.json", WBD + "/clock.json", WBD + "/bake/index.json", WBD + "/bake/idx.u32", WBD + "/bake/val.q16", inputLut];   // VD: everything this module may read
   const readBytes = async (p) => {   // VD
     const s = String(p).replace(/\\/g, "/");   // VD
     if (!READS.some((r) => (r.endsWith("/") ? s.startsWith(r) : s === r))) throw new Error("VD rest: a read outside the rest tier's files refused: " + s);   // VD
@@ -190,41 +189,33 @@ export async function createRest(ctx, { device, be, prm, events = [], mark = () 
     const lutNpy = parseNpy(await readBytes(inputLut));   // VD
     const lut = createLutTexture(device, lutNpy);   // VD
     mark("rest lut");   // VD
-    // ---- the pack's planes: each file's sha256 against pack.json, then written into rgba32float textures from the file's own bytes
-    const byName = Object.fromEntries(pack.parts.map((q) => [q.name, q]));   // VD
-    const still = { full: {} };   // VD
-    let kept = null;   // VD
-    const loads = PARTS.map(async (name) => {   // VD: the six files read together; each uploaded as it arrives
-      const q = byName[name];   // VD
-      if (!q) throw new Error("VD rest: the pack lacks " + name);   // VD
-      const u8 = await readBytes(packDir + "/" + name + ".npy");   // VD
-      if (u8.byteLength !== q.fileBytes) throw new Error(`VD rest: ${name}.npy is ${u8.byteLength} bytes, pack.json says ${q.fileBytes}`);   // VD
-      const sh = await ctx.sha256(u8);   // VD
-      if (sh !== q.fileSha256) throw new Error(`VD rest: ${name}.npy sha256 ${sh} is not pack.json's ${q.fileSha256}`);   // VD
-      const hd = npyHead(u8);   // VD
-      if (hd.descr !== "<f4" || String(hd.shape) !== String(q.shape) || u8.byteLength - hd.start !== q.dataBytes || q.format !== "rgba32float") throw new Error("VD rest: " + name + " shape/format");   // VD
-      const layers = name === "kept" ? 5 : 1, w = name === "kept" ? CROP[2] - CROP[0] : W, h = name === "kept" ? CROP[3] - CROP[1] : H;   // VD
-      if (w * h * layers * 16 !== q.dataBytes) throw new Error("VD rest: " + name + " size");   // VD
-      const tex = device.createTexture({ size: [w, h, layers], format: "rgba32float", usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST, label: name === "kept" ? "vd-rest-kept" : "vd-rest-" + name });   // VD
-      device.queue.writeTexture({ texture: tex }, u8, { offset: hd.start, bytesPerRow: w * 16, rowsPerImage: h }, [w, h, layers]);   // VD
-      if (name === "kept") kept = tex; else still.full[name.slice("still_full_".length)] = tex;   // VD
-    });   // VD
-    await Promise.all(loads);   // VD
-    for (const g of GROUPS) if (!still.full[g]) throw new Error("VD rest: no still plane " + g);   // VD
-    mark("rest pack uploaded");   // VD
+
+
+    // Fetch the independent clock files alongside the first plane upload.
+    // Do not publish or render the standby view before all of its checks.
+    const main=await readBytes(packDir+"/rest.bin");
+    const pending=clockOn?Promise.all([
+      readJson(WBD+"/clock.json"),readJson(WBD+"/bake/index.json"),
+      readBytes(WBD+"/bake/idx.u32"),readBytes(WBD+"/bake/val.q16")
+    ]):null;
+    pending?.catch(()=>{});
+    const still=await roomPlates(device,main,null,pack.layout);
+    mark("rest pack uploaded");
+    onPlanes?.();   // VD
     // ---- the held picture (vc_hair makeDisplay 836-838: hold0's format and usage) and its remake
     const hold0 = device.createTexture({ size: [W, H], format: "rgba8unorm", usage: GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.STORAGE_BINDING, label: "qb-hold0" });   // VD
-    const wrm = await makeWRest(device, {   /* VK: async (VK1) */ lut, still, region: CROP, keep: { hold0: kept } });   // VD
+    const wrm = await makeWRest(device, {   /* VK: async (VK1) */ lut, still, region: CROP });   // VD
     // ---- the clock (vc_hair 1570-1589), its time the feed's (vc_hair 1583-1584, 2991)
     let clk = { Th: WCD.t0 * 60, Tp: WCD.t0 * 60 };   // VD
     let CLK = null;   // VD
     if (clockOn) {   // VD
       await device.queue.onSubmittedWorkDone();   // VD: vc_hair 1575
-      const C = await readJson(WBD + "/clock.json");   // VD
-      const index = await readJson(WBD + "/bake/index.json");   // VD
+      const [C,index,ids,raw]=await pending;
       const view = (b, T) => (b.byteOffset % 4 === 0 ? new T(b.buffer, b.byteOffset, b.byteLength / 4) : new T(b.slice().buffer));   // VD: vc_hair 1578
-      const idx = view(await readBytes(WBD + "/bake/idx.u32"), Uint32Array);   // VD
-      const val = view(await readBytes(WBD + "/bake/val.f32"), Float32Array);   // VD
+
+      const idx=view(ids,Uint32Array);
+      const val=await standbyClock(device,raw,idx.length,prm.verifyfield==="1");
+      if(prm.verifyfield==="1")mark("clock bytes verified "+val.byteLength);
       if (idx.length * 16 !== val.length || idx.length !== index.entries) throw new Error("VD rest: the clock's bake sizes");   // VD
       if (String(C.crop) !== String(WB_DIRS[clockDir].crop) || String(index.crop) !== String(C.crop)) throw new Error("VD rest: the clock's crop is not the one clockdir=" + clockDir + " names");   // WD
       if (wdHit(C.crop, CROP)) throw new Error("VD rest: the clock's crop reaches into the kept region");   // WD
@@ -293,7 +284,7 @@ export async function createRest(ctx, { device, be, prm, events = [], mark = () 
     const R = {   // VD
       version: VD_REST_VERSION, firstPicture, errors, filesRead, st, ad, adV, packGiven, packDir, clockDir,   /* VF: adV, packGiven */   // VD   // WD: clockDir
       get bytes() { return cnt.bytes; },   // VD
-      info: { ad, pack: { made: pack.made, parts: pack.parts.filter((q) => PARTS.includes(q.name)).map((q) => ({ name: q.name, fileSha256: q.fileSha256, fileBytes: q.fileBytes })) }, versions: { FRAME_PASS_VERSION, CLOCK_VERSION, WA_TOD_VERSION, WC_TOD_VERSION, FEED_VERSION, PRESENT_VERSION },   // VD
+      info: { ad, pack: { made: pack.made, parts: pack.parts.map((q) => ({ name: q.name, fileSha256: q.fileSha256, fileBytes: q.fileBytes })) }, versions: { FRAME_PASS_VERSION, CLOCK_VERSION, WA_TOD_VERSION, WC_TOD_VERSION, FEED_VERSION, PRESENT_VERSION },   // VD
         t0Sec: WCD.t0, w0: W0.map((x) => Math.fround(x)), dayhold, clock: clockOn, events: events.length },   // VD
       canvas: P.canvas,   // VD
       // fixed ticks: one frame at page time ms, drawn, read back and hashed (as vc_hair 3324-3326)
@@ -375,7 +366,7 @@ export async function createRest(ctx, { device, be, prm, events = [], mark = () 
         let n = 0; for (const o of cnt.objects) { try { o.destroy(); n++; } catch {} }   // VD
         cnt.objects.length = 0;   // VD
         if (P.canvas && P.canvas.parentNode) P.canvas.parentNode.removeChild(P.canvas);   // VD
-        CLK = null; kept = null; for (const g of GROUPS) delete still.full[g];   // VD
+        CLK = null; delete still.full.indexed;   // VD
         R.destroyed = { objects: n, t: performance.now() };   // VD
         return R.destroyed;   // VD
       },   // VD

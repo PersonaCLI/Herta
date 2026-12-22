@@ -120,10 +120,33 @@ ${WGSL_COMMON}
 @group(0) @binding(0) var<uniform> lu: LU;
 @group(0) @binding(1) var<storage, read> dens: array<u32>;
 @group(0) @binding(2) var dtex: texture_storage_3d<r32float, write>;
-@compute @workgroup_size(4, 4, 4) fn cs_dtex(@builtin(global_invocation_id) gid: vec3u) {
-  if (any(gid >= lu.dD.xyz)) { return; }
-  let idx = (gid.z * lu.dD.y + gid.y) * lu.dD.x + gid.x;
-  textureStore(dtex, gid, vec4f(f32(dens[idx]) * lu.prm2.x, 0.0, 0.0, 1.0));   // sigma, 1/m (kappa not applied)
+@group(0) @binding(3) var<storage, read_write> shadowBox: array<atomic<u32>, 6>;
+var<workgroup> occupiedPlanes: atomic<u32>;
+@compute @workgroup_size(4, 4, 4) fn cs_dtex(@builtin(global_invocation_id) gid: vec3u, @builtin(local_invocation_index) li: u32) {
+  if (all(gid < lu.dD.xyz)) {
+    let idx = (gid.z * lu.dD.y + gid.y) * lu.dD.x + gid.x;
+    let d = dens[idx];
+    textureStore(dtex, gid, vec4f(f32(d) * lu.prm2.x, 0.0, 0.0, 1.0));
+    if (d != 0u) {
+      let axis = gid & vec3u(3u);
+      atomicOr(&occupiedPlanes, (1u << axis.x) | (16u << axis.y) | (256u << axis.z));
+    }
+  }
+  workgroupBarrier();
+  if (li == 0u) {
+    let bits = atomicLoad(&occupiedPlanes);
+    if (bits != 0u) {
+      let masks = vec3u(bits, bits >> 4u, bits >> 8u) & vec3u(15u);
+      let invLo = lu.dD.xyz - (gid + firstTrailingBit(masks));
+      let hi = gid + firstLeadingBit(masks);
+      atomicMax(&shadowBox[0], invLo.x);
+      atomicMax(&shadowBox[1], invLo.y);
+      atomicMax(&shadowBox[2], invLo.z);
+      atomicMax(&shadowBox[3], hi.x);
+      atomicMax(&shadowBox[4], hi.y);
+      atomicMax(&shadowBox[5], hi.z);
+    }
+  }
 }`;
 
 // the field pass: per node that holds hair, the transmittances (12 ambient directions, the sun, the 5 groups' main
@@ -471,6 +494,7 @@ export async function createLightModel(device, { N, geo, bake, eye, variant = "b
   const B = {
     flags: flagsBuf,
     dens: mk(nD * 4, "gb-dens"),
+    shadowBox: mk(24, "gb-shadow-bounds"),
     occ: mk(nA * 4, "gb-occ"),
     carried: mk(N * 60, "gb-carried"),
     mrest: mk(N * 32, "gb-mrest"),
@@ -481,7 +505,9 @@ export async function createLightModel(device, { N, geo, bake, eye, variant = "b
   const shKeys = ["sun_ind", "sky", "lamp", "screen", "ceiling"];
   const NST = 7;   // 27 coefficients (9 x RGB) in 7 rgba texels
   const shTex = {};
-  for (const key of shKeys) {
+
+  for(const key of shKeys){
+    if(globalThis.scheduler?.yield)await globalThis.scheduler.yield();
     const a = bake.sh[key];
     const vol = new Float32Array(nx * ny * nz * NST * 4);
     for (let ix = 0; ix < nx; ix++) for (let iy = 0; iy < ny; iy++) for (let iz = 0; iz < nz; iz++) {
@@ -560,7 +586,7 @@ export async function createLightModel(device, { N, geo, bake, eye, variant = "b
     const dsp = which === "rest" ? geo.zeroDispBuf : geo.dispBuf;
     BG[which] = {
       dep: bg(pDep, [buf(U[which]), buf(geo.restBuf), buf(dsp), buf(geo.radBuf), buf(B.flags), buf(B.dens), buf(B.occ)]),
-      dtex: bg(pDtex, [buf(U[which]), buf(B.dens), dTex.createView()]),
+      dtex: bg(pDtex, [buf(U[which]), buf(B.dens), dTex.createView(), buf(B.shadowBox)]),
       T: bg(pT, [buf(U[which]), buf(B.occ), dTex.createView(), mdirTex.createView(), smp, ...shKeys.map((k) => shTex[k].createView()), ...aTex.map((t) => t.createView())]),
       L: bg(pL, [buf(U[which]), buf(geo.restBuf), buf(dsp), buf(B.flags), buf(B.carried), buf(B.mrest), buf(geo.outBuf), buf(B.cnt), smp,
         ...aTex.map((t) => t.createView()), visTex.createView(), mdirTex.createView()]),
@@ -572,6 +598,7 @@ export async function createLightModel(device, { N, geo, bake, eye, variant = "b
   const wgA = [Math.ceil(dA[0] / 4), Math.ceil(dA[1] / 4), Math.ceil(dA[2] / 4)];
   function encodeField(enc, which) {
     enc.clearBuffer(B.dens);
+    enc.clearBuffer(B.shadowBox);
     enc.clearBuffer(B.occ);
     let cp = enc.beginComputePass({ label: "gb_deposit" });
     cp.setPipeline(pDep); cp.setBindGroup(0, BG[which].dep); cp.dispatchWorkgroups(Math.ceil(N / 256)); cp.end();
@@ -586,7 +613,7 @@ export async function createLightModel(device, { N, geo, bake, eye, variant = "b
   }
   return {
     B, dD, nD, dA, nA, texBytes, AMB,
-    bufBytes: N * 4 + nD * 4 + nA * 4 + N * 60 + N * 32 + 64,
+    bufBytes: N * 4 + nD * 4 + nA * 4 + N * 60 + N * 32 + 64 + 24,
     textures: { dTex, aTex, shTex, mdirTex, visTex, smp },   // RB: the bake's textures exposed (read by rb_draw/rib_gpu.mjs)
     get params() { return { ...params }; },
     setParams(p) { params = { ...params, ...p }; writeU(); },
@@ -609,19 +636,21 @@ export async function createLightModel(device, { N, geo, bake, eye, variant = "b
     // diagnostics, redrawing an existing frame, and non-A quality modes.
     async attachWeighted(renderer) {
       const out = await renderer.prepareWeighted();
-      const module = await compile(device, lightWgsl(variant, true), "gb_light_weighted", errors);
+      const module = await compile(device, demandWGSL(lightWgsl(variant, true)), "gb_light_weighted", errors);
       const pipe = await device.createComputePipelineAsync({ label: "gb_light_weighted", layout: "auto", compute: { module, entryPoint: "cs_light" } });   // VK: async (VK1)
-      const group = bg(pipe, [buf(U.live), buf(geo.restBuf), buf(geo.dispBuf), buf(B.flags), buf(B.carried), buf(B.mrest), buf(out.col), buf(B.cnt), smp,
+      const group = bg(pipe, [buf(U.live), buf(out.pos), buf(out.needed), buf(B.flags), buf(B.carried), buf(B.mrest), buf(out.col), buf(B.cnt), smp,
         ...aTex.map(t => t.createView()), visTex.createView(), mdirTex.createView(), buf(out.puBuf)]);
-      direct = { pipe, group, lit: out.lit };
+      direct = { lit: out.lit, pending:out.pending, shade(enc) {
+        const cp = enc.beginComputePass({label:"gb_light"});
+        cp.setPipeline(pipe); cp.setBindGroup(0,group);
+        cp.dispatchWorkgroups(Math.ceil(N/256)); cp.end();
+      }};
     },
     encodeLive(enc, drawNow = false) {
       encodeField(enc, "live");
       if (!drawNow || !direct) { encodePoints(enc, "live"); return; }
-      const cp = enc.beginComputePass({label: "gb_light"});
-      cp.setPipeline(direct.pipe); cp.setBindGroup(0, direct.group);
-      cp.dispatchWorkgroups(Math.ceil(N / 256)); cp.end();
       direct.lit.add(enc);
+      direct.pending.set(enc,direct.shade);
     },
     encodeField, encodePoints,
     clearCounters(enc) { enc.clearBuffer(B.cnt); },
@@ -629,3 +658,18 @@ export async function createLightModel(device, { N, geo, bake, eye, variant = "b
   };
 }
 export { GROUPS };
+
+function demandWGSL(code) {
+  const replace=(before,after)=>{
+    if(code.split(before).length!==2) throw Error("Weighted shader mismatch: "+before);
+    code=code.replace(before,after);
+  };
+  replace("var<storage, read> disp: array<f32>;", "var<storage, read> need: array<u32>;");
+  replace("rest[i] + disp[i], rest[i + 1u] + disp[i + 1u], rest[i + 2u] + disp[i + 2u]",
+    "rest[i], rest[i + 1u], rest[i + 2u]");
+  // All lanes load their position before early return. A hidden point
+  // can still define the tangent of a visible neighbour.
+  replace("if (!inb) { return; }",`if (!inb) { return; }
+  if (need[0] != 0u && (need[1u+(k>>5u)] & (1u<<(k&31u))) == 0u) { return; }`);
+  return code;
+}

@@ -165,6 +165,11 @@ export interface RoomPageConfigOptions {
    * scene's shaders ahead while the rest view shows. A room that builds
    * no scene (standby's, a still one, a lower form's) is told not to: the
    * engine's `wake: "fast"` asked for it in every room.
+   *
+   * Only then, too, may the page begin the scene while the camera still
+   * moves (`manualentry`): it reads the scene's largest files during the
+   * move and builds as soon as the rest view stands. Main's own `build`,
+   * said when the move has ended, then finds the scene under way.
    */
   readonly scene: boolean;
 }
@@ -182,8 +187,13 @@ export function roomPageConfig(opts: RoomPageConfigOptions): RoomPageConfig {
   if (opts.still === true) params.still = "1";
   else delete params.still;
   // Main's alone to say, as `still` is.
-  if (opts.scene) delete params.prewarm;
-  else params.prewarm = "0";
+  if (opts.scene) {
+    delete params.prewarm;
+    params.manualentry = "1";
+  } else {
+    params.prewarm = "0";
+    delete params.manualentry;
+  }
   return {
     backend: "webgpu",
     gpu: "low",

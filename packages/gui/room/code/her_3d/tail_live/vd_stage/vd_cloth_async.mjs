@@ -1,3 +1,4 @@
+import {stageBuffer} from "/live/vd_stage/scene_codec.mjs";
 // VD2 (unit VD, part 3, 2026-12-13, the orchestrator's own): A COPY of wa_weights/cloth_perf.mjs (sha256 3daea7827d00c09b0f44f810af5568940ee3e6f8b33a5fd7d6083a45290565f2),
 // VD2 made by workflow/l7b3_vd2_make_cloth.py. Changed (every changed or added line carries VD2): the fifteen compute pipelines are asked
 // VD2 for and awaited together, where the accepted module awaits each before asking for the next; two time marks. No WGSL, label, entry
@@ -893,7 +894,7 @@ const WGSL_BURIED = STRUCT + /* wgsl */ `
 async function readBin(path, T) { const b = await window.runner.read(path); const c = b.slice(); return new T(c.buffer, c.byteOffset, c.byteLength / T.BYTES_PER_ELEMENT); }
 
 const QB_FOLD = { on: true };   // QB step 4
-export async function createCloth(device, { rule, restBuf, dispBuf, nPoints, off32, errors = [], params = {} }) {
+export async function createCloth(device, { rule, restBuf, dispBuf, nPoints, off32, errors = [], params = {},shareCloth=false }) {
   const meta = JSON.parse(new TextDecoder().decode(await window.runner.read(P + "/cloth.json")));
   const T = {};
   const types = { float32: Float32Array, uint32: Uint32Array };
@@ -903,6 +904,7 @@ export async function createCloth(device, { rule, restBuf, dispBuf, nPoints, off
   const pre = JSON.parse(new TextDecoder().decode(await window.runner.read(P + "/prestress.json")));
   const SB = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC;
   const mk = (data, label) => { const b = device.createBuffer({ size: Math.max(16, Math.ceil(data.byteLength / 16) * 16), usage: SB, label }); device.queue.writeBuffer(b, 0, data); return b; };
+  const initial=stageBuffer(device,SB,16,mk);
   const mkE = (size, label) => device.createBuffer({ size: Math.max(16, Math.ceil(size / 16) * 16), usage: SB, label });
   const NN = meta.NN, nS = meta.nSoft, nT = meta.nTri, nE = meta.nEdges, nProx = meta.nProx;
   const plan = scheduleStretch(T, NN);
@@ -926,11 +928,11 @@ export async function createCloth(device, { rule, restBuf, dispBuf, nPoints, off
   for (let i = 0; i < tplist.length; i++) bindAll[oList + i] = tplist[i];
   const oPR = 2 * NN + 2 * nProx;
   const B = {
-    nrest: mk(T.nodes, "ra-nrest"), nx: mkE(NN * 16, "ra-nx"), nv: mkE(NN * 16, "ra-nv"), invm: mk(T.invmass, "ra-invm"), cons: mk(T.cons, "ra-cons"),
-    env: mk(T.env, "ra-env"), dref: mkE((oPR + 3 * nProbe) * 4, "ra-dref"), bind: mk(bindAll, "ra-bind"), prox: mk(T.prox, "ra-prox"), n0: mk(T.n0, "ra-n0"),
-    st: mkE(64, "ra-st"), incb: mk(incb, "ra-incb"), grid: mkE(box.cells * 16, "ra-grid"), dprev: mkE(nPoints * 12, "ra-dprev"),
-    sx: mkE(nS * 16, "ra-sx"), sxRest: mk(restSoft, "ra-sx-rest"), stri: mk(T.stri, "ra-stri"), edges: mk(T.edges, "ra-edges"),
-    voff: mk(T.voff, "ra-voff"), vtri: mk(T.vtri, "ra-vtri"), segok: mk(segok, "ra-segok"),
+    nrest: await initial(T.nodes, "ra-nrest"), nx: mkE(NN * 16, "ra-nx"), nv: mkE(NN * 16, "ra-nv"), invm: await initial(T.invmass, "ra-invm"), cons: await initial(T.cons, "ra-cons"),
+    env: await initial(T.env, "ra-env"), dref: mkE((oPR + 3 * nProbe) * 4, "ra-dref"), bind: await initial(bindAll, "ra-bind"), prox: await initial(T.prox, "ra-prox"), n0: await initial(T.n0, "ra-n0"),
+    st: mkE(64, "ra-st"), incb: await initial(incb, "ra-incb"), grid: mkE(box.cells * 16, "ra-grid"), dprev: mkE(nPoints * 12, "ra-dprev"),
+    sx: mkE(nS * 16, "ra-sx"), sxRest: await initial(restSoft, "ra-sx-rest"), stri: await initial(T.stri, "ra-stri"), edges: await initial(T.edges, "ra-edges"),
+    voff: await initial(T.voff, "ra-voff"), vtri: await initial(T.vtri, "ra-vtri"), segok: await initial(segok, "ra-segok"),
     sel: mkE(16 * 65536, "ra-sel"), sst: mkE(32, "ra-sst"),
     tcnt: mkE(box.tcells * 4, "ra-tcnt"), toff: mkE((box.tcells + 1) * 4, "ra-toff"), tlist: mkE(nT * 27 * 4, "ra-tlist"), cst: mkE(32, "ra-cst"),
     bsum: mkE(Math.ceil(box.cells / 1024) * 4 + 16, "ra-bsum"), poff: mkE((box.cells + 1) * 4, "ra-poff"), pcur: mkE(box.cells * 4, "ra-pcur"), plist: mkE(nPoints * 16, "ra-plist"),
@@ -985,10 +987,16 @@ export async function createCloth(device, { rule, restBuf, dispBuf, nPoints, off
     p1: pipe(WGSL_PSCAN, "cs_p1", "ra-p1"), p2: pipe(WGSL_PSCAN, "cs_p2", "ra-p2"), p3: pipe(WGSL_PSCAN, "cs_p3", "ra-p3"),   // VD2: asked for, not awaited here
     pfill: pipe(WGSL_PFILL, "cs_pfill", "ra-pfill"), buried: pipe(WGSL_BURIED, "cs_buried", "ra-buried"),   // VD2: asked for, not awaited here
   };   // VD2
-  const pl = {}; { const ks = Object.keys(plP); const vs = await Promise.all(ks.map((k) => plP[k])); ks.forEach((k, i) => { pl[k] = vs[i]; }); }   // VD2
+
+  const pl={},ks=Object.keys(plP),waiting=Promise.all(ks.map(k=>plP[k]));
+  waiting.catch(()=>{});
+  let G;
+  async function bindCloth(){
+    const vs=await waiting;
+    ks.forEach((k,i)=>{pl[k]=vs[i];});   // VD2
   { (globalThis.__vdRuleMarks ||= []).push({ name: "cloth: 15 pipelines made", t: performance.now() }); }   // VD2
   const stepList = (p) => [U.main, B.nrest, B.nx, B.nv, B.invm, B.cons, B.env, B.dref, B.grid, B.bind, B.prox, B.st, B.incb];
-  const G = {
+  G = {
     splat: bg(pl.splat, [U.main, restBuf, dispBuf, B.dprev, B.grid, dispBuf]),   // QB: dispBuf again (binding 5)
     splat0: bg(pl.splat0, [U.main, restBuf, dispBuf, B.dprev, B.grid]),   // QB: the original
     init: [bg(pl.init, stepList()), bg(pl.init, fieldEntries, 1)],
@@ -1005,9 +1013,12 @@ export async function createCloth(device, { rule, restBuf, dispBuf, nPoints, off
     G["cross_" + src] = bg(pl.cross, [U.main, sxb, B.stri, B.toff, B.tlist, restBuf, dispBuf, B.segok, B.bind, B.cst]);
     G["buried_" + src] = bg(pl.buried, [U.main, sxb, B.stri, B.voff, B.vtri, B.poff, B.plist, B.bind, B.bst, B.bur]);
   }
+  }
+  if(!shareCloth)await bindCloth();
   const wgP = Math.ceil(nPoints / 256), gx = Math.min(wgP, 65535), gy = Math.ceil(wgP / 65535);
   const pass = (enc, label, p, groups, x, y = 1) => { const cp = enc.beginComputePass({ label }); cp.setPipeline(p); (Array.isArray(groups) ? groups : [groups]).forEach((g, i) => cp.setBindGroup(i, g)); cp.dispatchWorkgroups(x, y); cp.end(); };
   const api = {
+    bindCloth:shareCloth ? bindCloth : null,
     meta, T, B, U, bytes, CLOTH_VERSION, params: prm, state, prestress: { sha256: pre.sha256, gz: pre.gz, matches: preMatches },
     set(o) { Object.assign(state, o); writeU(); },
     // the hair grid of the positions now in dispBuf (moves against dprev), then dprev <- dispBuf

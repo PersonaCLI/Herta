@@ -210,7 +210,12 @@ async function roomPage(ctx, prm, t0) {
   };
   async function restBuild() {
     const tag = RS.n === 0 ? "rest" : `rest#${RS.n + 1}`;
-    const R = await createRest(ctx, { device: ctx.be.raw.device, be: ctx.be, prm, events: restEvents, mark: (n) => mark(`${tag} ${n}`) });
+    const R = await createRest(ctx, { device: ctx.be.raw.device, be: ctx.be, 
+      prm, events:restEvents,
+      onPlanes:()=>{
+        if(HO.early&&HO.gate?.active()&&prm.prewarm==="1")startWarm();
+      },
+      mark: (n) => mark(`${tag} ${n}`) });
     RS.R = R; RS.n++;
     if (clockMode) { const cp = R.runClock({ restms: Infinity, sched: prm.restsched || "t60" }); cp.catch((e) => restFailed(e)); if (ST.stillOn) clockStill.on(); }
     else await pacer.start(RS.phase);
@@ -316,9 +321,14 @@ async function roomPage(ctx, prm, t0) {
     const bArr = restBeats(), b0 = bArr.length;
     let be2 = null, liveCanvas = null, lostByUs = false, lostInfo = null, lostResolve, res = null, LF = null;   // VJ-R2: LF the scene's frame
     const lostP = new Promise((ok) => { lostResolve = ok; });
+    const goneP = new Promise((ok) => { LIVE.goneNow = () => ok("gone"); });   // VV
     try {
+      const verified=window.runner.form && HO.early && prm.concurrent!=="0" ?
+        HO.gate?.checked()??window.runner.form("live") : null;
+      verified?.catch(()=>{}); // consumed below or discarded if the frame cannot open
       LF = await openFrame(i);   // VJ-R2: the touchable scene's own frame (its realm, its WebGPU client)
       be2 = LF.be; ss.frameMs = LF.ms; LIVE.lf = LF;   // VJ-R2: the frame's backend (was ctx.createBackend(): the page's realm)
+      if (ST.dwGone) LIVE.goneNow();   // VV
       if (ST.dwGone) LF.api.close("the data worker is gone");   // VJ-R2: gone while the frame opened: its reader refuses at once
       LIVE.be = be2; diagWrap(be2.raw.device, `live${i}`);   // VJ-R2 diag
       ss.backendT = nowT(); ss.adapter = { vendor: be2.info.vendor, description: be2.info.description };
@@ -330,6 +340,9 @@ async function roomPage(ctx, prm, t0) {
       const evq = [];
       let feedRaw = null;
       const vd = {
+        entered:()=>HO.gate?.wait(),
+        afterMove:()=>HO.gate?.motion?.(),
+        position:()=>HO.position?.()??1,
         onCanvas: (c) => { liveCanvas = c; c.style.display = "none"; },
         onFirstPicture: () => {   // THE HAND-OVER
           ss.firstPictureT = nowT(); mark(`live ${i} first picture`);
@@ -340,11 +353,14 @@ async function roomPage(ctx, prm, t0) {
           if (liveCanvas) liveCanvas.style.display = "";
           if (LF) { LF.fr.style.opacity = "1"; LF.fr.style.zIndex = "1"; }   // VJ-R2: the frame shown
           ss.handoverT = nowT(); ss.evAtHandover = S.ev.n;
+          if(TEST)ss.staged=HO.inputs?.stats();
           state("touch", { n: i });
           fpResolve();
         },
         stop: () => LIVE.stopReq,
         pause: (s) => (HO.pause ? HO.pause(s) : null),   // app step 7: the host holds the build while the way back plays
+        heavy: (p) => { if (HO.heavy) HO.heavy(p); },   // VV: a step that loads the GPU, until the GPU is through with it: the way back waits for it
+        buildDevice: (d) => { if (HO.buildDevice) HO.buildDevice(d); },   // VV
         removeCanvas: true,
         wrapFeed: (f) => { feedRaw = f; return { version: f.version, event: (e) => { if (e && e.type !== "key") evq.push({ ms: e.ms, type: e.type }); if (e && Number.isFinite(e.ms) && e.ms > LIVE.maxEv) LIVE.maxEv = e.ms; return f.event(e); }, tick: (ms, w) => f.tick(ms, w), get stats() { return f.stats; }, get holder() { return f.holder; } }; },
         beforeTick: (p, ms) => {
@@ -368,7 +384,7 @@ async function roomPage(ctx, prm, t0) {
       if (vuNow) vd.dayStartMs = () => dayMsNow();
       const p2 = { ...prm, ...(vuNow ? { tod: nowTod() } : {}), ...(TEST ? {} : { vjlogcap: String(LOGCAP) }) };
       const ctx2 = LF.ctx; ctx2.params = p2; ctx2.vd = vd;   // VJ-R2: the frame's ctx (its backend, its reader's readNpy / writeNpy, this page's writes)
-      if (window.runner.form) { const fsl = await window.runner.form("live"); ss.form = fsl; if (!fsl.ok) throw new Error("the touchable form is refused: " + fsl.why); }
+      if (window.runner.form) { const fsl = await (verified || window.runner.form("live")); ss.form = fsl; if (!fsl.ok) throw new Error("the touchable form is refused: " + fsl.why); }
       if (ST.failBuild) { ST.failBuild = false; throw new Error("VJ TEST: a build that throws (test buildthrow)"); }
       const live = await LF.api.liveFn(new URL("./vd_hair.mjs", import.meta.url).href);   // VJ-R2: imported in the frame's realm (was import("./vd_hair.mjs") here)
       const run = live(ctx2);
@@ -376,9 +392,10 @@ async function roomPage(ctx, prm, t0) {
       let gT = null;
       const guard = new Promise((_, no) => { gT = setTimeout(() => no(new Error(`the live module (session ${i}) did not reach its first picture within guardms=${guardms} ms`)), guardms); });
       guard.catch(() => {});
-      const w = await Promise.race([fpP.then(() => "first"), ended, guard, lostP]);
+      const w = await Promise.race([fpP.then(() => "first"), ended, guard, lostP, goneP]);
       clearTimeout(gT);
       if (w === "lost") throw new Error(`the touchable scene's device was lost before its first picture (${lostInfo && lostInfo.reason})`);
+      if (w === "gone") throw new Error(`the live session ${i} had no first picture yet`);   // VV: the catch below names the data worker
       if (w !== "first") throw new Error(`the live session ${i} ended before its first picture`);
       const r2 = await Promise.race([run.then((x) => ({ x })), lostP.then(() => wait(15000).then(() => ({ lost: true })))]);
       if (lostInfo) throw new Error(`the touchable scene's device was lost (${lostInfo.reason}: ${lostInfo.message})`);
@@ -472,16 +489,16 @@ async function roomPage(ctx, prm, t0) {
     ST.dwGone = true; ST.liveOffered = false;
     S.fallbacks.push({ t: nowT(), from: ST.mode, why: "the data worker is gone" }); KEEP(S.fallbacks, 16);
     if (LIVE.active) LIVE.stopReq = true;
+    if (LIVE.active && LIVE.goneNow) LIVE.goneNow();   // VV
     if (LIVE.lf) { try { LIVE.lf.api.close("the data worker is gone"); } catch {} }   // VJ-R2: the scene's frame's reader: its pending reads fail too
     if (ST.mode === "flat") failNow("the data worker is gone (the picture-only form reads through it)");
   });
 
   // ---- the start: the rest view (or the forms below it)
-  let WARM = null;
-  if (HO.form === "rest" || HO.form === "live") {
-    try { await restBuild(); } catch (e) { restFailed(e); }
-    if (!RS.dead) { mark("rest tier drawing"); state(ST.stillOn ? "still" : "rest"); }
-    if (!RS.dead && prm.prewarm !== undefined && prm.prewarm !== "0") {   // VU: prewarm=0: none (a room that builds no scene: standby's, a still one, the rest form's; wake=fast asked for the warm-up in every room)   // vd_page.mjs's warm-up: ONCE per page life
+  let WARM=null,releaseStandby;
+  const standby=new Promise(resolve=>{releaseStandby=resolve;});
+    function startWarm(){
+      if(WARM || RS.dead || prm.prewarm===undefined || prm.prewarm==="0")return;   // VU: prewarm=0: none (a room that builds no scene)   // vd_page.mjs's warm-up: ONCE per page life
       if (prm.prewarm !== "1") throw new Error("VD2 stage: prewarm=1 (nothing else)");
       const vend = String((ctx.be.info && ctx.be.info.vendor) || "").toLowerCase(), vfNamed = prm.warmlist !== undefined ? String(prm.warmlist) : prm.profile !== undefined ? String(prm.profile) : null, ad = vfNamed !== null ? (["rtx", "780m"].includes(vfNamed) ? vfNamed : null) : vend.includes("nvidia") ? "rtx" : vend.includes("amd") ? "780m" : null;
       if (!ad) throw new Error("VD2 stage: unknown adapter vendor " + vend);
@@ -500,13 +517,28 @@ async function roomPage(ctx, prm, t0) {
           return { skipped: true, why, fingerprint: fp, stated: man.fingerprint || null, want };   // VK
         }   // VK
         const beW = await ctx.createBackend(undefined, { form: "live" }); diagWrap(beW.raw.device, "warm");   // VK: form live: it compiles the touchable scene's pipelines (VK3)   // VJ-R2 diag
-        const out = await W.warmPipelines(beW.raw.device, man);
-        out.manifest = man.counts; out.backendErrors = beW.errors.length;
-        out.loss = await beW.forceLoss();
-        return out;
+
+        let out;
+        try{
+          out=await W.warmPipelines(beW.raw.device,man,HO.early?standby:null);
+          out.manifest=man.counts;
+          out.backendErrors=beW.errors.length;
+          return out;
+        }finally{
+          const loss=await beW.forceLoss();
+          if(out)out.loss=loss;
+        }
       })().then((o) => { WARM.res = o; }, (e) => { WARM.res = { error: String(e && e.message) }; }).then(() => { WARM.endT = nowT(); if (TEST) WARM.beats = beatStats(restBeats().slice(wb0)); mark("warm end"); });
-      if (prm.prewarmwait === "1") await WARM.p;
+
     }
+  if (HO.form === "rest" || HO.form === "live") {
+
+    try{await restBuild();}catch(e){restFailed(e);}
+    finally{releaseStandby();}
+    if (!RS.dead) { mark("rest tier drawing"); state(ST.stillOn ? "still" : "rest"); }
+
+    startWarm();
+    if(WARM&&prm.prewarmwait==="1")await WARM.p;
   } else if (HO.form === "flat") { RS.dead = true; await goFlat("the rest form is refused (the highest form offered is the picture-only one)"); }
   else { RS.dead = true; failNow("no form offered"); }
 

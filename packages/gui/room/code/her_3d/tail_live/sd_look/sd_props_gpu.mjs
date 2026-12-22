@@ -367,14 +367,17 @@ export async function createSCProps(device, { prm, still, readBytes, parseNpy, s
     const x0 = r[0] - bx0, y0 = r[1] - by0, x1 = r[2] - bx0, y1 = r[3] - by0, w = x1 - x0, h = y1 - y0;
     const nl = withBack ? 10 : 5;
     const pb = tex({ size: [w, h, nl], format: "rgba16float", usage: U.TEXTURE_BINDING | U.COPY_DST, label: `sc-pb-${b.name}` });
-    for (let k = 0; k < nl; k++) {
-      const npy = await rd(`${dir}/${k < 5 ? "plate" : "back"}_${GR[k % 5]}.npy`);
+
+    const list=await Promise.all(Array.from({length:nl},(_,k)=>
+      rd(`${dir}/${k < 5 ? "plate" : "back"}_${GR[k % 5]}.npy`)));
+    for(let k=0;k<nl;k++){
+      const npy=list[k];list[k]=null;
       if (npy.dtype !== "float16" || npy.shape[0] !== by1 - by0 || npy.shape[1] !== bw || npy.shape[2] !== 3) throw new Error(`SC: ${dir} layer ${k} shape ${npy.shape} ${npy.dtype}`);
       const d = f16x3to4({ data: sub2d(npy.data, bw, 3, x0, y0, x1, y1) });
       device.queue.writeTexture({ texture: pb, origin: { x: 0, y: 0, z: k } }, d, { bytesPerRow: w * 8, rowsPerImage: h }, [w, h, 1]);
     }
     const one = async (n) => { const a = await rd(`${dir}/${n}.npy`); if (a.shape[0] !== by1 - by0 || a.shape[1] !== bw) throw new Error(`SC: ${n} shape`); return sub2d(toF32(a), bw, 1, x0, y0, x1, y1); };
-    const cov = await one("coverage"), db = await one("depth_back"), ramp = await one("ramp"), dp = await one("depth_plate");
+    const [cov,db,ramp,dp]=await Promise.all(["coverage","depth_back","ramp","depth_plate"].map(one));
     const a = new Float32Array(w * h * 4);
     for (let i = 0; i < w * h; i++) { a[4 * i] = cov[i]; a[4 * i + 1] = db[i]; a[4 * i + 2] = ramp[i]; a[4 * i + 3] = dp[i]; }
     const aux = tex({ size: [w, h], format: "rgba32float", usage: U.TEXTURE_BINDING | U.COPY_DST, label: `sc-aux-${b.name}` });
@@ -389,8 +392,9 @@ export async function createSCProps(device, { prm, still, readBytes, parseNpy, s
     const lv = [];
     for (const lf of LEVEL_FILES) {
       let t = null;
-      for (let g = 0; g < 5; g++) {
-        const npy = await rd(`${SA}/probe/${name}/${GR[g]}_${lf}.npy`);
+      const list=await Promise.all(GR.map(group=>rd(`${SA}/probe/${name}/${group}_${lf}.npy`)));
+      for(let g=0;g<5;g++){
+        const npy=list[g];list[g]=null;
         if (npy.dtype !== "float16") throw new Error(`SC: probe ${name} ${lf} dtype ${npy.dtype}`);
         const [h, w] = npy.shape;
         if (!t) t = tex({ size: [w, h, 5], format: "rgba16float", usage: U.TEXTURE_BINDING | U.COPY_DST, label: `sc-probe-${name}-${lf}` });
@@ -548,7 +552,7 @@ export async function createSCProps(device, { prm, still, readBytes, parseNpy, s
   const copyOut = (enc, b) => {
     for (let g = 0; g < 5; g++) {
       enc.copyTextureToTexture({ texture: b.out, origin: { x: 0, y: 0, z: g } }, { texture: still.full[GR[g]], origin: { x: b.rect[0], y: b.rect[1], z: 0 } }, [b.w, b.h, 1]);
-      enc.copyTextureToTexture({ texture: b.out, origin: { x: 0, y: 0, z: 5 + g } }, { texture: still.base[GR[g]], origin: { x: b.rect[0], y: b.rect[1], z: 0 } }, [b.w, b.h, 1]);
+      copyBase(enc,b,g,false);
     }
   };
   const resolve = (enc, b) => { const cp = enc.beginComputePass({ label: "sc_resolve" }); cp.setPipeline(spipe); cp.setBindGroup(0, b.bgRes); cp.dispatchWorkgroups(Math.ceil(b.w / 8), Math.ceil(b.h / 8)); cp.end(); copyOut(enc, b); st.passes++; };
@@ -738,41 +742,28 @@ fn rec(q: vec2i, a: u32, x: vec4f, y: vec4f) {
   }
 
   // ---- START-UP (before anything reads the still pictures): the static write of every box, then the moving rectangles at the start pose
+  function copyBase(enc,b,g,restore) {
+    const [l,t,r,d]=still.crop;
+    const [left,top,right,bottom]=b.rect;
+    const x=Math.max(l,left), y=Math.max(t,top);
+    const w=Math.min(r,right)-x, h=Math.min(d,bottom)-y;
+    if (w<=0 || h<=0) return;
+    const small={texture:still.base[GR[g]],origin:[x-l,y-t,0]};
+    const large={texture:restore?b.orig:b.out,origin:[x-left,y-top,5+g]};
+    if(restore) enc.copyTextureToTexture(small,large,[w,h,1]);
+    else enc.copyTextureToTexture(large,small,[w,h,1]);
+  }
   async function startup(startMats) {
     // the original pictures over the moving rectangles
     { const enc = device.createCommandEncoder({ label: "sc-orig" });
       for (const b of boxes) if (b.rect) for (let g = 0; g < 5; g++) {
         enc.copyTextureToTexture({ texture: still.full[GR[g]], origin: { x: b.rect[0], y: b.rect[1], z: 0 } }, { texture: b.orig, origin: { x: 0, y: 0, z: g } }, [b.w, b.h, 1]);
-        enc.copyTextureToTexture({ texture: still.base[GR[g]], origin: { x: b.rect[0], y: b.rect[1], z: 0 } }, { texture: b.orig, origin: { x: 0, y: 0, z: 5 + g } }, [b.w, b.h, 1]);
+        copyBase(enc,b,g,true);
       }
       device.queue.submit([enc.finish()]); await device.queue.onSubmittedWorkDone(); }
-    // every whole box: C = P (one box at a time; its layers, the original and the output made for it and dropped)
-    for (const b of boxes) {
-      const L = await boxLayers(b, b.box, true);
-      const w = L.w, h = L.h;
-      const orig = device.createTexture({ size: [w, h, 10], format: "rgba32float", usage: U.TEXTURE_BINDING | U.COPY_DST, label: "sc-orig-box" });
-      const out = device.createTexture({ size: [w, h, 10], format: "rgba32float", usage: U.STORAGE_BINDING | U.COPY_SRC, label: "sc-out-box" });
-      const fixDummy = device.createTexture({ size: [1, 1], format: "r32uint", usage: U.TEXTURE_BINDING, label: "sc-fix-dummy" });
-      const su = device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-      device.queue.writeBuffer(su, 0, new Int32Array([0, 0, w, h, 1, 0, 0, 0]));
-      const bg = device.createBindGroup({ layout: spipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: su } }, { binding: 1, resource: L.pb.createView({ dimension: "2d-array" }) }, { binding: 2, resource: L.aux.createView() },
-        { binding: 3, resource: orig.createView({ dimension: "2d-array" }) }, ...G.att.map((t, k) => ({ binding: 4 + k, resource: t.createView() })),
-        { binding: 8, resource: fixDummy.createView() }, { binding: 9, resource: out.createView({ dimension: "2d-array" }) }] });
-      const enc = device.createCommandEncoder({ label: "sc-static" });
-      for (let g = 0; g < 5; g++) {
-        enc.copyTextureToTexture({ texture: still.full[GR[g]], origin: { x: b.box[0], y: b.box[1], z: 0 } }, { texture: orig, origin: { x: 0, y: 0, z: g } }, [w, h, 1]);
-        enc.copyTextureToTexture({ texture: still.base[GR[g]], origin: { x: b.box[0], y: b.box[1], z: 0 } }, { texture: orig, origin: { x: 0, y: 0, z: 5 + g } }, [w, h, 1]);
-      }
-      const cp = enc.beginComputePass({ label: "sc_static" }); cp.setPipeline(spipe); cp.setBindGroup(0, bg); cp.dispatchWorkgroups(Math.ceil(w / 8), Math.ceil(h / 8)); cp.end();
-      for (let g = 0; g < 5; g++) {
-        enc.copyTextureToTexture({ texture: out, origin: { x: 0, y: 0, z: g } }, { texture: still.full[GR[g]], origin: { x: b.box[0], y: b.box[1], z: 0 } }, [w, h, 1]);
-        enc.copyTextureToTexture({ texture: out, origin: { x: 0, y: 0, z: 5 + g } }, { texture: still.base[GR[g]], origin: { x: b.box[0], y: b.box[1], z: 0 } }, [w, h, 1]);
-      }
-      device.queue.submit([enc.finish()]);
-      await device.queue.onSubmittedWorkDone();
-      for (const t of [orig, out, fixDummy, L.pb, L.aux]) t.destroy();
-      st.bytes -= w * h * (10 * 8 + 16);
-    }
+
+    if (JSON.stringify(boxes.filter(b=>b.rect).map(b=>b.rect))!==JSON.stringify(still.movers))
+      throw Error("The baked prop cutouts no longer match the motion bounds");
     // the fixed parts' samples (the raster with the fixed parts alone: the moving parts' bodies sent far behind the camera)
     const farM = {}; for (const [name] of bodyIdx) farM[name] = [[0, 0, 0, -1e6], [0, 0, 0, -1e6], [0, 0, 0, -1e6], [0, 0, 0, 1]];
     for (const b of boxes) {

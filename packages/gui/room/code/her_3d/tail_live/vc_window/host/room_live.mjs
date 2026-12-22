@@ -43,7 +43,15 @@ window.vjLiveFrame = Object.freeze({
       write: (rel, data) => PR.write(rel, data),
       log: (m) => PR.log(m),
       report: (r) => PR.report(r),
-      read: async (p) => (o.isTestFile(p) ? new Uint8Array(await PR.read(p)) : IR.read(p)),
+      read: async (p)=>{
+        if(o.isTestFile(p))return new Uint8Array(await PR.read(p));
+        const staged=o.room?.inputs?.take(p);
+        if(!staged)return IR.read(p);
+        try{
+          const a=await staged;
+          return structuredClone(a,{transfer:[a.buffer]});
+        }catch {return IR.read(p);}
+      },
       readRange: (p, a, n) => IR.readRange(p, a, n),
       form: (f) => IR.form(f),
       channel: (n) => IR.channel(n),

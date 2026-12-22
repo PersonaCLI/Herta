@@ -265,6 +265,7 @@ async function roomPage(ctx, prm, t0) {
     clock0: { get: () => (v.clock0 === undefined || v.clock0 === null ? v.clock0 : v.clock0 + LIVEDT), enumerable: true },   // VJ-R2
     lastMs: { get: () => v.lastMs, enumerable: true }, counts: { get: () => v.counts, enumerable: true }, frames: { get: () => v.frames, enumerable: true },   // VJ-R2
     askCounts: { get: () => (typeof v.askCounts === "function" ? () => v.askCounts() : undefined), enumerable: true },   // VJ-R2
+    hairAt: { get: () => (typeof v.hairAt === "function" ? (x, y) => v.hairAt(x, y) : undefined), enumerable: true },   // VW: where hair is now, for the pointer's shape
     hover: { get: () => (typeof v.hover === "function" ? (x, y) => v.hover(x, y) : undefined), enumerable: true },   // APP (2026-12-19, ADR 0090 question 39): what a press would take, asked by the shell for the pointer's shape
   });   // VJ-R2
   const restClock0 = () => (RS.R && RS.R.t0c !== undefined ? RS.R.t0c : null);
@@ -310,11 +311,12 @@ async function roomPage(ctx, prm, t0) {
     } catch (e) { if (fr.parentNode) fr.parentNode.removeChild(fr); throw e; }   // VJ-R2
   }   // VJ-R2
   // ---- one touchable session
-  const LIVE = { active: false, stopReq: false, p: -1, endP: null, session: null, be: null, maxEv: -Infinity, lf: null };   // VJ-R2: lf the scene's frame
+  const LEAVE_MS = 15000;   // VW: the longest a scene that is let go waits for itself to come to rest
+  const LIVE = { leave: 0, ask: null, active: false, stopReq: false, p: -1, endP: null, session: null, be: null, maxEv: -Infinity, lf: null };   // VJ-R2: lf the scene's frame
   async function liveSession(i) {
     const ss = { i, prefix: prefixed ? `s${i}/` : null, trigT: null, trigToFirstPictureMs: null, buildStartT: nowT(), backendT: null, firstPictureT: null, handoverT: null, endT: null, lossT: null, restBackT: null, buildMs: null, frames: null, stopAt: null, beats: null, evAtBuild: S.ev.n, evAtHandover: null, deliveredAtEnd: null, released: null, loss: null, backendErrors: null, adapter: null, failure: null, swings: [] };
     S.sessions.push(ss); KEEP(S.sessions, 16);
-    LIVE.active = true; LIVE.stopReq = false; LIVE.p = -1; LIVE.maxEv = -Infinity; LIVE.session = ss;
+    LIVE.active = true; LIVE.stopReq = false; LIVE.leave = 0; LIVE.p = -1; LIVE.maxEv = -Infinity; LIVE.session = ss;
     let endResolve; LIVE.endP = new Promise((ok) => { endResolve = ok; });
     state("building", { n: i }); mark(`live ${i} build start`);
     if (!clockMode) RS.phase = `build${i}`;
@@ -338,6 +340,7 @@ async function roomPage(ctx, prm, t0) {
       const SW = createSwingSchedule(GEN, { on: ST.swingOn, still: ST.stillOn, ...(SWP.swingfirst === undefined ? {} : { firstMs: SWP.swingfirst }), restart: prm.swingpress !== "hold" });
       const PTR = { down: false, lastUpMs: null };
       const evq = [];
+      LIVE.ask = prm.tail !== "hairs" ? null : () => { if (PTR.down || LIVE.p < 0) LIVE.stopReq = true; else if (!LIVE.leave) { LIVE.leave = nowT(); PTR.tap = false; mark(`live ${i} asked to go`); } };   // VW
       let feedRaw = null;
       const vd = {
         entered:()=>HO.gate?.wait(),
@@ -357,7 +360,13 @@ async function roomPage(ctx, prm, t0) {
           state("touch", { n: i });
           fpResolve();
         },
-        stop: () => LIVE.stopReq,
+        // VW (2026-12-22): a scene that is let go ends at rest: a swing of her leg ends, hair left over her shoulder goes home by itself, then the scene goes. A press meanwhile keeps the scene: the page says "touch" again,
+        // which starts main's minutes anew. With a press already held, in still mode, for a smaller form, at the page's end and with the device lost it ends at once, as before.
+        stop: (calm) => {
+          if (LIVE.stopReq || !LIVE.leave) return LIVE.stopReq;
+          if (PTR.down || PTR.tap || evq.some((e) => e.type === "down")) { LIVE.leave = 0; mark(`live ${i} kept`); state("touch", { n: i }); return false; }
+          return !calm || calm() || nowT() - LIVE.leave > LEAVE_MS;
+        },
         pause: (s) => (HO.pause ? HO.pause(s) : null),   // app step 7: the host holds the build while the way back plays
         heavy: (p) => { if (HO.heavy) HO.heavy(p); },   // VV: a step that loads the GPU, until the GPU is through with it: the way back waits for it
         buildDevice: (d) => { if (HO.buildDevice) HO.buildDevice(d); },   // VV
@@ -365,8 +374,8 @@ async function roomPage(ctx, prm, t0) {
         wrapFeed: (f) => { feedRaw = f; return { version: f.version, event: (e) => { if (e && e.type !== "key") evq.push({ ms: e.ms, type: e.type }); if (e && Number.isFinite(e.ms) && e.ms > LIVE.maxEv) LIVE.maxEv = e.ms; return f.event(e); }, tick: (ms, w) => f.tick(ms, w), get stats() { return f.stats; }, get holder() { return f.holder; } }; },
         beforeTick: (p, ms) => {
           LIVE.p = p;
-          while (evq.length && evq[0].ms <= ms) { const e = evq.shift(); if (e.type === "down") PTR.down = true; else if (e.type === "up" || e.type === "cancel" || e.type === "leave") { if (PTR.down) PTR.lastUpMs = e.ms; PTR.down = false; } }
-          SW.on = ST.swingOn; SW.still = ST.stillOn;
+          while (evq.length && evq[0].ms <= ms) { const e = evq.shift(); if (e.type === "down") PTR.down = PTR.tap = true; else if (e.type === "up" || e.type === "cancel" || e.type === "leave") { if (PTR.down) PTR.lastUpMs = e.ms; PTR.down = false; } }
+          SW.on = ST.swingOn; SW.still = ST.stillOn || LIVE.leave > 0;   // VW: no new swing of a scene that is going
           if (SW.tick(ms, PTR) && feedRaw) {   // decision 9: WHEN; the feed's own key path decides WHAT (the leg still, the stocking not held)
             const at = Math.max(ms, LIVE.maxEv);
             feedRaw.event({ type: "key", key: "S", ms: at }); LIVE.maxEv = at;
@@ -415,7 +424,7 @@ async function roomPage(ctx, prm, t0) {
     if (be2) { ss.backendErrors = be2.errors.length; try { ss.loss = plain(await Promise.race([be2.forceLoss(), wait(5000).then(() => ({ timeout: true }))])); } catch (e) { ss.loss = { error: String(e && e.message) }; } ss.lossT = nowT(); }   // VJ-R2: plain
     if (liveCanvas && liveCanvas.parentNode) liveCanvas.parentNode.removeChild(liveCanvas);
     if (window.runner.release) { try { ss.release = await window.runner.release(); } catch (e) { ss.release = { error: String(e && e.message) }; } }   // VJ-R2: the data worker lets go of what it held for this scene's range reads
-    be2 = null; liveCanvas = null; LIVE.be = null;
+    be2 = null; liveCanvas = null; LIVE.be = null; LIVE.ask = null;   // VW: ask
     if (LF) { try { LF.api.close("the touchable scene let go"); } catch {} if (LF.fr.parentNode) LF.fr.parentNode.removeChild(LF.fr); LF = null; LIVE.lf = null; ss.frameRemovedT = nowT(); }   // VJ-R2: the frame goes, and its realm, its device's WebGPU client and their memory with it
     if (domEvents) installVbLive();
     else if (Object.prototype.hasOwnProperty.call(window, "vbLive")) { try { delete window.vbLive; } catch {} }   // VR (step 6): with events from a file the frame set window.vbLive to its own feed (setVbLive), which kept the frame's realm and its arrays (92 MB) after the let-go; taken off here
@@ -452,7 +461,7 @@ async function roomPage(ctx, prm, t0) {
       enqueue(() => liveSession(i).then((r) => { if (!TEST) return; if (r.res) results.push(r.res); else results.push({ errors: [{ source: "VJ room", message: "session " + i + ": " + r.ss.failure }] }); }));   // VJ-R2: test=0 keeps no session's result
       return true;
     }
-    if (sig === "letgo") { if (LIVE.active) LIVE.stopReq = true; return true; }
+    if (sig === "letgo") { if (LIVE.ask) LIVE.ask(); else if (LIVE.active) LIVE.stopReq = true; return true; }   // VW: ask
     if (sig === "form") {
       if (m.form === "flat") { ST.flatP = goFlat("signal form flat"); return true; }
       if (m.form === "rest") { if (LIVE.active) LIVE.stopReq = true; return true; }
@@ -507,12 +516,13 @@ async function roomPage(ctx, prm, t0) {
       mark("warm start");
       WARM.p = (async () => {
         const W = await import("./vd_warm.mjs");
+        const vwList = prm.tail === "hairs" ? "rtx_hairs" : ad;   // VW: the new ponytail's list
         let man;   // VK
         if (TEST && prm.warmtest !== undefined) man = JSON.parse(new TextDecoder().decode(await window.runner.read("/live/" + String(prm.warmtest))));   // VK: TEST ONLY (VK5): a list from vk_ready/files
-        else { const r = await fetch(`/live/vd_stage/warm/${ad}/warm.json`); if (!r.ok) throw new Error("VD2 stage: fetch warm.json " + r.status); man = await r.json(); }   // VK
-        const fp = await W.warmFingerprint(man), want = W.WARM_FINGERPRINT[ad] || null;   // VK: VK5, the list's fingerprint against the code's
+        else { const r = await fetch(`/live/vd_stage/warm/${vwList}/warm.json`); if (!r.ok) throw new Error("VD2 stage: fetch warm.json " + r.status); man = await r.json(); }   // VK
+        const fp = await W.warmFingerprint(man), want = W.WARM_FINGERPRINT[vwList] || null;   // VK: VK5, the list's fingerprint against the code's
         if (fp !== want || man.fingerprint !== fp) {   // VK: skipped, and said once
-          const why = `warm list ${ad} skipped: its fingerprint ${fp.slice(0, 16)} (stated ${String(man.fingerprint || "none").slice(0, 16)}) is not the code's ${String(want || "none").slice(0, 16)}`;   // VK
+          const why = `warm list ${vwList} skipped: its fingerprint ${fp.slice(0, 16)} (stated ${String(man.fingerprint || "none").slice(0, 16)}) is not the code's ${String(want || "none").slice(0, 16)}`;   // VK
           try { HO.send({ kind: "note", what: "warm", why }); } catch {}   // VK
           return { skipped: true, why, fingerprint: fp, stated: man.fingerprint || null, want };   // VK
         }   // VK

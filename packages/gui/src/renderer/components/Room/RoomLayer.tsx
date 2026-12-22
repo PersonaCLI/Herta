@@ -271,7 +271,10 @@ export function RoomLayer(props: {
         } else if (e.type === "still")
           dispatch({ type: "still", on: e.on === true });
         else if (e.type === "scene")
-          dispatch({ type: "scene", do: e.do === "letgo" ? "letgo" : "build" });
+          dispatch({
+            type: "scene",
+            do: e.do === "letgo" || e.do === "drop" ? e.do : "build",
+          });
         else if (e.type === "play_back") dispatch({ type: "play_back" });
         else if (e.type === "cut") dispatch({ type: "cut" });
         else if (e.type === "data_gone")

@@ -74,8 +74,9 @@ export type RoomHostEvent =
   | { readonly type: "data_gone"; readonly code: number }
   /** Hold the room's picture (standby's rest), or draw again. */
   | { readonly type: "still"; readonly on: boolean }
-  /** Build the touchable scene behind the rest view, or let it go (§6). */
-  | { readonly type: "scene"; readonly do: "build" | "letgo" };
+  /** Build the touchable scene behind the rest view, let it go once her
+   *  hair is home (`letgo`, §6), or end it at once (`drop`, §9). */
+  | { readonly type: "scene"; readonly do: "build" | "letgo" | "drop" };
 
 /** A report of the room's page, as its door passes it on. */
 export interface RoomPageReport {
@@ -241,11 +242,13 @@ export function createRoomHost<Port>(deps: RoomHostDeps<Port>): RoomHost {
     if (next.action === "build") deps.send({ type: "scene", do: "build" });
     else if (next.action === "letgo") deps.send({ type: "scene", do: "letgo" });
     else if (next.action === "over_line") {
-      // Past the memory line: the scene is let go and the touchable form
-      // is not offered again in this run. The rest view stays.
+      // Past the memory line: the scene ends at once and the touchable form
+      // is not offered again in this run. The rest view stays. A plain
+      // let-go would wait for her hair, and a press meanwhile keeps the
+      // scene.
       if (!failed.includes("live")) failed.push("live");
       form = "rest";
-      deps.send({ type: "scene", do: "letgo" });
+      deps.send({ type: "scene", do: "drop" });
     } else if (next.action === "wait") {
       const mine = entry;
       deps.later(ROOM_SCENE_WAKE_WAIT_MS, () => {

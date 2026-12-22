@@ -80,6 +80,7 @@ function onceReady(start,early){
   };
 }
 import { roomPlates, clockLayers, carriedLayers } from "./scene_codec.mjs";
+import { SHADOW } from "/live/vw_hairs/tail_mend.mjs";   // VW
 // VJ (unit VJ, 2026-12-16; VJ-EDIT-1): a changed copy of VI's (vi_read/code; sha256 in vj_page/code/manifest.json "vj.changed"): two
 // hooks of ctx.vd, both absent = the module exactly as before: wrapFeed(feed) returns the feed the module uses (the room watches the
 // feed's events), beforeTick(p, ms) is called before each tick of the feed (the room may give the feed a key "S" there). Marked VJ.
@@ -1316,7 +1317,8 @@ async function vdMain(ctx) {   // VD: was "export default async function (ctx)";
   if (prm.vcwin !== undefined && !(prm.vcwin === "1" && VB_LIVE)) throw new Error("VC: --param vcwin=1 is mode live's only");   // VC
   WSET = prm.set === "fb" ? "fb" : prm.set === "fc" ? "fc" : "fa";   // FB, FC
   PB_TOUCH = pbParse(prm);   // PB: null without touch
-  if (VB_LIVE) { if (PB_TOUCH) throw new Error("VB: mode live takes no touch="); PB_TOUCH = { items: [], k0: null, depth: null, frule: "l7b", live: true }; if (prm.vjlogcap) PB_TOUCH.logcap = Number(prm.vjlogcap); }   // VJ (VJ-EDIT-2): vjlogcap (the room under test=0): the worker's touch log a ring   // VB: the hair's pointer from the feed, with the rule
+  if (VB_LIVE) { if (PB_TOUCH) throw new Error("VB: mode live takes no touch="); PB_TOUCH = { items: [], k0: null, depth: null, frule: "l7b", live: true }; if (prm.tail === "hairs") PB_TOUCH.hairs = true;   // VW: the pushing finger meets real things only, not the invisible bowl round the chair's rim that kept the old tail in
+  if (prm.vjlogcap) PB_TOUCH.logcap = Number(prm.vjlogcap); }   // VJ (VJ-EDIT-2): vjlogcap (the room under test=0): the worker's touch log a ring   // VB: the hair's pointer from the feed, with the rule
   if (PB_TOUCH && WSET !== "fc") throw new Error("PB: touch runs on set=fc");   // PB
   if (prm.earlyworker !== undefined && prm.earlyworker !== "1") throw new Error("VD2: --param earlyworker=1 (nothing else)");   // VD2
   if (prm.earlyworker === "1" && mode === "sleep") {   // VD2: the worker asked to initialise now, beside the GPU set-up; the loop awaits this promise (runSleep)
@@ -1333,6 +1335,7 @@ async function vdMain(ctx) {   // VD: was "export default async function (ctx)";
   const { createRuleGPU, RULE_VERSION, RMAX, NBIS } = RM;
 
   if (ctx.vd && ctx.vd.buildDevice) ctx.vd.buildDevice(device);   // VV
+  if (prm.tail === "hairs") (await import("/live/vw_hairs/tail_hairs.mjs")).warm(device, CROP);   // VW: its data and shaders beside the page's own preparation
   if(VB_LIVE&&prm.concurrent!=="0"&&prm.lean==="1")trackMove(device,ctx.vd?.afterMove?.());
   const earlyPipelines=RM.requestRule?.(device,Number(prm.gpw || 32),prm.coop!=="0",be.errors,s=>VDP(s));
   earlyPipelines?.catch(()=>{}); // rejection propagated at the join
@@ -1430,7 +1433,12 @@ async function vdMain(ctx) {   // VD: was "export default async function (ctx)";
   if (prm.fws !== undefined) QA.fws = Number(prm.fws);
   const holdQ = HOLDON ? await createHoldQA(device, { dBuf: skinRaw.B.dU, restBuf, arcBuf: hold.B.arc, offBuf, eBuf: hold.B.E, nFibres: F, offData: off32, errors: be.errors, hold: hold.hold, ramp: hold.ramp }) : null;
   await VDM("holdQ made");   // VD
-  const skin = HOLDON ? { ...skinRaw, B: { ...skinRaw.B, dU: hold.B.E }, encode(enc) { skinRaw.encode(enc); if (QA.qhold) holdQ.encode(enc); else hold.encode(enc); } } : skinRaw;   // QA-X1
+  // VW (2026-12-22): tail=hairs: the new ponytail (vw_hairs/) stands in for the skin, the hold and the worker's solver
+  if (prm.tail !== undefined && prm.tail !== "hairs") throw new Error("VW: tail=hairs (nothing else)");
+  if (prm.tail === "hairs" && !(HOLDON && VB_LIVE)) throw new Error("VW: tail=hairs runs in mode live with hold=1");
+  const TAIL = VDS.tail = prm.tail === "hairs" ? await (await import("/live/vw_hairs/tail_hairs.mjs")).createTail(device, { prm, N, F, E: hold.B.E, arcBuf: hold.B.arc, prestBuf: skinRaw.B.prest, pfibBuf: skinRaw.B.pfib, Lin: await linFromTailFrame(ctx), camera: await readJson(H3 + "/CAMERA_A1.json"), frame: await readJson(H3 + "/tail_frame.json"), errors: be.errors, clock: () => (VB_LIVE ? VB_LIVE.lastMs : null), log: (s) => ctx.log(s) }) : null;
+  if (TAIL) { res.tail = {}; await VDM("new tail made"); }
+  const skin = TAIL ? { ...skinRaw, B: { ...skinRaw.B, dU: hold.B.E }, upload: TAIL.upload, encode: TAIL.encode } : HOLDON ? { ...skinRaw, B: { ...skinRaw.B, dU: hold.B.E }, encode(enc) { skinRaw.encode(enc); if (QA.qhold) holdQ.encode(enc); else hold.encode(enc); } } : skinRaw;   // QA-X1
   const dispBuf = mkEmpty(N * 12, "gc-disp");
   const zeroDispBuf = mkEmpty(N * 12, "gc-zero");
   const rd = rest.data;
@@ -1506,8 +1514,10 @@ async function vdMain(ctx) {   // VD: was "export default async function (ctx)";
     if(rule.bindRule)rule=await rule.bindRule();
     if(VD_LEAN)vdDrop("tdata.tdat",tdata.tdat);
     rule.set({variant:1,useW:1,K:Kp});
+    if (VDS.tail) res.tail.rule = await VDS.tail.takeRule(rule, { restBuf, dOutBuf: dispBuf });   // VW
     await VDM("rule made");
     res.rule = { RULE_VERSION, K: Kp, RMAX, NBIS, ruleBytes: rule.bytes, haBytes: rule.haBytes, T: RM.NEEDS_TDATA ? { useT: rule.state.useT, params: rule.tParams, tBytes: rule.tBytes, tdataSha256: tdata.sha256, nT: tdata.nT, tlo: tdata.tlo, thi: tdata.thi, levelsUnderMHeld: tdata.levelsUnderMHeld, levelsUnderMFree: tdata.levelsUnderMFree } : null };   // TB
+  if (VDS.tail && res.tail.rule !== "old") { res.tail.given = VDS.tail.dropRule(rule); await VDM("old rule's buffers given back"); return; }   // VW: nobody asks for the old rule's levels, and what only that rule reads is freed
   { const enc = device.createCommandEncoder(); rule.encodeLevel(enc); device.queue.submit([enc.finish()]); }
   await VDM("levels submitted");   // VD
   res.levSha256 = await ctx.sha256(new Uint8Array(await readBuffer(rule.F.lev, N * 4)));   // TB2: S u B's levels (unchanged)
@@ -1668,7 +1678,8 @@ async function vdMain(ctx) {   // VD: was "export default async function (ctx)";
   LM.setParams({ kappa: fp.kappa, m: fp.m, kd: fp.kd, hi: prm.lhi ? Number(prm.lhi) : fp.hi, msun: fp.msun });   // LA: lhi
   if (lcl && lcl.params) LM.setParams(lcl.params);   // LC
   if (prm.lset) LM.setParams(Object.fromEntries(String(prm.lset).split(",").filter(Boolean).map((kv) => { const [k, v] = kv.split(":"); return [k, Number(v)]; })));   // LC
-  const stp = { kappa: fp.kappa, m: fp.m, msun: fp.msun, ...((lcl && lcl.still) || {}) };   // LC: the still scene's shadow numbers
+  const stp = { kappa: fp.kappa, m: fp.m, msun: fp.msun, ...((lcl && lcl.still) || {}) };
+  if (prm.tail === "hairs" && prm.t_law !== "0") stp.cap = SHADOW.cap;   // VW   // LC: the still scene's shadow numbers
   res.model = { frozenUtc: fz.frozen_utc, variant: lvar, params: LM.params, dD: LM.dD, lightFile: prm.light || null, still: stp };
   await device.queue.onSubmittedWorkDone();   // QB rework (exit 77 at start-up): the uploads so far drained first (exact: the GPU order is unchanged)
   const rib = RIB ? await makeRib(ctx, { device, readNpyP, readJson, rdm, cloth, LM, meta, fp, still, CROP, camU, cam, W, H, errors: be.errors, res, prm, be }) : null;   // RB; RC: cloth, be
@@ -1681,8 +1692,9 @@ async function vdMain(ctx) {   // VD: was "export default async function (ctx)";
   await device.queue.onSubmittedWorkDone();   // QB rework (exit 77 at start-up): the uploads so far drained first (exact: the GPU order is unchanged)
   await VDD();   // VD
   XCM("renderer");   // XC rework 1: a marker
-  const R = await createTailRendererGC(device, { lut, lo: LO, hi: HI, geo, still, region: CROP, W, H, kernel: "tent", M: Number(prm.M || 3), errors: be.errors, ...(prm.accu ? { accUFormat: prm.accu } : {}), ...(prm.indexed ? { indexed: prm.indexed === "1" } : {}), ...(rib ? { rib } : {}) });   // RB: rib
+  const R = await createTailRendererGC(device, { lut, lo: LO, hi: HI, geo, still, region: CROP, W, H, kernel: "tent", M: Number(prm.M || 3), errors: be.errors, ...(prm.accu ? { accUFormat: prm.accu } : {}), ...(prm.indexed ? { indexed: prm.indexed === "1" } : {}), ...(rib ? { rib } : {}), vw: prm.tail === "hairs" && prm.t_law !== "0" });   // RB: rib   // VW: vw
   await VDM("renderer made");
+  if (VDS.tail) { Object.assign(res.tail, await VDS.tail.ready()); await VDM("new tail ready"); }   // VW
   if(VB_LIVE && prm.wakeprime!=="0")res.primedDraw=R.primeIndirect();   // VD
   if (rib) rib.setDepth1(R.T.depth1);   // RB
   if (rib) await applyShade(ctx, { R, readJson, readNpyP, prm, res });   // LB: before prepare(), so the stored difference holds the shade; LB REPAIR: readNpyP for the prox map
@@ -1715,6 +1727,7 @@ async function vdMain(ctx) {   // VD: was "export default async function (ctx)";
     params: stp, outRest: R.T.reg.createView({ dimension: "2d-array", baseArrayLayer: 5, arrayLayerCount: 2 }),
     outNow: R.T.tn.createView({ dimension: "2d-array" }), errors: be.errors });
   ST.setHalf(QA.gh);   // QB step 7: the still pass at half resolution (before prepare(): the rest values are made the same way)
+  if (VDS.tail && prm.t_law !== "0") { res.tail.mend = await VDS.tail.takePicture(R, still); }   // VW
   await VDM("still shadow made");   // VD
 
   const submit = (fn) => { const enc = device.createCommandEncoder(); fn(enc); device.queue.submit([enc.finish()]); };
@@ -1765,6 +1778,7 @@ async function vdMain(ctx) {   // VD: was "export default async function (ctx)";
     vdDrop("carried light",radiance);
     await VDM("carried read");   // VD
     submit((enc) => { LM.clearCounters(enc); LM.encodeRest(enc); ST.encode(enc, "rest"); enc.clearBuffer(dispBuf); });
+    if (VDS.tail) { VDS.tail.tips(LM.B).then((r) => { res.tail.tips = r; }, (e) => be.errors.push("VW: tips: " + e.message)); }   // VW
     if (prm.msave === "1") {   // LC: M(rest) as the model keeps it (8 u32 a point: 15 f16 values, pairs packed low first)
       await device.queue.onSubmittedWorkDone();
       const mr = new Uint32Array((await readBuffer(LM.B.mrest, N * 32)).buffer);
@@ -1782,7 +1796,7 @@ async function vdMain(ctx) {   // VD: was "export default async function (ctx)";
     }
     liveLight();
     }   // QA-R: end of the light's part
-    R.setFlags({ stepFour: 0, debug: 0 });
+    R.setFlags({ stepFour: 0, debug: 0, law: prm.tail === "hairs" && prm.t_law !== "0" ? 1 : 0 });   // VW: law
     // first H (the still scene's source depends on it), then the per-group rest frames with that still scene
     R.setUniforms(camU, ONES, { fx: cam.fx, widthScale: 1 });
     submit((enc) => { encDraw(enc); R.encodeCapture(enc); });
@@ -3117,18 +3131,19 @@ async function runSleep(ctx, { device, be, res, N, skin, rule, LM, R, ST, prm, r
   const VCW = !!(VB_LIVE && prm.vcwin === "1");   // VC
   const keep = VCW ? { has: (f) => (f >= 0 && f <= 140) || (f >= 961 && f <= last) } : new Set(); if (!VCW) for (const [a, b] of [[0, 140], [961, last]]) for (let f = a; f <= b; f++) keep.add(f);   // VC: with vcwin the same frames as a test, not a Set of last - 820 numbers (a week's last would not fit in a Set)
   const pngs = new Set((prm.png || "57,700,959,989,990,995,1017").split(",").map(Number));
-  const timer = createGpuTimer(be, null, { ring: 8, maxPasses: 64 });   // RB: 40 -> 64
+  const timer = createGpuTimer(be, null, { ring: 8, maxPasses: 96 });   // VW: 64 -> 96   // RB: 40 -> 64
   const sDeg = Number(prm.deg || 0), sSpeed = Number(prm.speed || 1);   // RD: HB6's schedule with a sweep flick's finger (default the recorded flick)
   if (VDS.early && (VDS.early.deg !== sDeg || VDS.early.speed !== sSpeed)) throw new Error("VD2: the early worker was started with other arguments");   // VD2
-  const Wk = VDS.early ? VDS.early.Wk : WSET !== "fa" ? startWorkerFB(sDeg, sSpeed) : startWorkerHB(sDeg, sSpeed);   // VD2: the early worker when there is one   // FB, FC; RD: deg, speed
-  VDS.wk = Wk;   // VD
+  const Wk0 = VDS.early ? VDS.early.Wk : WSET !== "fa" ? startWorkerFB(sDeg, sSpeed) : startWorkerHB(sDeg, sSpeed);   // VD2: the early worker when there is one   // FB, FC; RD: deg, speed
+  VDS.wk = Wk0;   // VD   // VW: Wk0
+  const Wk = VDS.tail ? VDS.tail.worker(Wk0) : Wk0;   // VW
   const ubReady = VDS.early ? await VDS.early.ready : await Wk.init();   // VD2: the early worker's own init, asked once   // UB: the reply kept (it was awaited and dropped)
   await VDM("worker init");   // VD
   const restSched = prm.sched === "rest";   // WC: --param sched=rest: the finger never comes (every frame is phase B's: fingerBase null); the hair stays at rest, the page falls asleep by its own rule
   const PBT = !!PB_TOUCH;   // PB: the person's path is the finger (the schedule's finger is the pointer: step 2 (p - 1) every frame)
   let pbAway = false;   // PB: the test switch took the pointer away
   const baseOf = (p) => (PBT ? 2 * (p - 1) : restSched ? null : p <= 720 ? 2 * (p - 1) : p <= 960 ? null : 2 * (p - 961));   // WC: restSched; PB: PBT
-  const nearOf = async (p) => { if (PBT && pbAway) return Infinity; const b = baseOf(p); if (b === null) return Infinity; return (await Wk.near(b)).d; };   // PB: pbAway
+  const nearOf = async (p) => { if (VDS.tail && VDS.tail.going()) return 0;   /* VW: hair on its way home wakes the page */   if (PBT && pbAway) return Infinity; const b = baseOf(p); if (b === null) return Infinity; return (await Wk.near(b)).d; };   // PB: pbAway
   // PB: the STILL state's own variables (used only with touch)
   const pbStillSw = PBT && prm.stillsw !== undefined ? Number(prm.stillsw) : null;
   const pbAlways = PBT && prm.stilldraw === "always";
@@ -3355,7 +3370,8 @@ async function runSleep(ctx, { device, be, res, N, skin, rule, LM, R, ST, prm, r
     L.feed = createFeed({ tod: SC_TOD, wa: { rowAt, lampDefault, weights15, toMin }, dayStartMs: vuDay0 || EV.dayStartMs, legRows: LEG.seq.length, fabricMode: prm.fabric || "step" });   // VU: vuDay0
     if (VDS.ctxvd && VDS.ctxvd.wrapFeed) L.feed = VDS.ctxvd.wrapFeed(L.feed);   // VJ
     for (const e of EV.events) L.feed.event(e);
-    window.vbLive = { event: (e) => { const r = L.feed.event(e); if (L.wakeFn) L.wakeFn(); return r; }, get frames() { return L.nLines + L.lines.length; }, get idleWaits() { return L.idleWaits; },
+    window.vbLive = { ...(VDS.tail ? { hairAt: (x, y) => VDS.tail.over(x, y) } : {}), event: (e) => {   // VW: hairAt
+      const r = L.feed.event(e); if (L.wakeFn) L.wakeFn(); return r; }, get frames() { return L.nLines + L.lines.length; }, get idleWaits() { return L.idleWaits; },
       // APP (2026-12-19, ADR 0090 question 39): what a press at this frame pixel would take NOW, by the feed's own pick over the props, the grips and
       // the leg of the moment ("props" | "stocking" | "hair"; "hair" is the pick's last case, wherever the pointer is). It takes nothing and sends nothing.
       hover: (x, y) => pickThing(x, y, { prop: SCM && SCM.hover ? SCM.hover(x, y) : null, grips: ZCP ? ZCP.grips : null, fabricAwake: ZCP ? !!ZCP.fabricAwake : false, legStill: L.legRow === null }).thing };   // events=dom: the window's shell   // app step 7: an event ends the idle wait
@@ -3389,13 +3405,14 @@ async function runSleep(ctx, { device, be, res, N, skin, rule, LM, R, ST, prm, r
         pulls: res.zc && res.zc.pulls ? res.zc.pulls.length : null, pullErrors: res.zc && res.zc.errors ? res.zc.errors.length : null, feed: L.feed.stats, jsHeap: hp },
         worker: { capLogSteps: cl.n, capLogBytes: cl.log.byteLength, pointerMs: cl.ms.length, usedSteps: cl.used.length, hairSamples: sm.n }, askMs: performance.now() - a };
     };
+    const vwCalm = () => { const home = !VDS.tail || VDS.tail.home(); return home && L.legRow === null; };   // VW: asked of a scene that is let go: is the hair home (it is sent there) and the leg at rest?
     vbTick = async (p) => {
       if (L.vc && L.vc.want) { L.vc.want = false; L.vc.counts = await vcCounts(p); }   // VC: between two frames
-      if (VDS.ctxvd && VDS.ctxvd.stop && VDS.ctxvd.stop()) { VDS.stopAt = p; return null; }   // VD
-      if (L.idleMs > 0 && L.rowInfo && L.rowInfo.pageAsleep) {   // app step 7: the idle wait
+      if (VDS.ctxvd && VDS.ctxvd.stop && VDS.ctxvd.stop(vwCalm)) { VDS.stopAt = p; return null; }   // VD   // VW: vwCalm
+      if (L.idleMs > 0 && L.rowInfo && (L.rowInfo.pageAsleep || (L.rowInfo.vwLies && still))) {   // app step 7: the idle wait   // VW: hair lying over something: nothing moves either (without the wait the same picture was shown 250 times a second until the hair went home)
         await new Promise((ok) => { let done = false; const fin = () => { if (done) return; done = true; clearTimeout(h); if (L.wakeFn === fin) L.wakeFn = null; ok(); }; const h = setTimeout(fin, L.idleMs); L.wakeFn = fin; });
         L.idleWaits++;
-        if (VDS.ctxvd && VDS.ctxvd.stop && VDS.ctxvd.stop()) { VDS.stopAt = p; return null; }
+        if (VDS.ctxvd && VDS.ctxvd.stop && VDS.ctxvd.stop(vwCalm)) { VDS.stopAt = p; return null; }
       }
       if (prm.vjlogcap) { const c = Number(prm.vjlogcap); for (const a of [L.decideMs, events, L.legFrees, ubL2.tests, ubL2.fires, pbPos.frames]) if (Array.isArray(a) && a.length > 2 * c) a.splice(0, a.length - c); }   // VJ (VJ-EDIT-3): decision 10: the room under test=0: the per-frame lists cut back to vjlogcap
       let ms;
@@ -3453,7 +3470,8 @@ async function runSleep(ctx, { device, be, res, N, skin, rule, LM, R, ST, prm, r
       // held, the fabric not awake and no fabric message, no pull's things made this frame, the leg at rest (this row and the one
       // before), no ramp of the lamp and no glide of the day, no key, nothing taken, nothing holding the pointer and no props sample: then the props' steps of this frame are owed
       // (vb_step.mjs: made, in order, before the next ops carried out); a frame whose hair wakes below is not asleep (row.vb.pageAsleep).
-      const vbAsleep = asleep && (!SCM || SCM.allRest) && !(ZCP && ZCP.fabricAwake) && !o.fabric.length && !o.prepare && o.leg === null && L.legRow === null && !o.day.ramping && !o.day.gliding && !o.keys.length && !o.took.length && o.holder == null && o.props.ops.every((op) => op[0] === "step");   // VB r2 (round 2, second build: nothing holds the pointer and no props sample)
+      const vwQuiet = (!SCM || SCM.allRest) && !(ZCP && ZCP.fabricAwake) && !o.fabric.length && !o.prepare && o.leg === null && L.legRow === null && !o.day.ramping && !o.day.gliding && !o.keys.length && !o.took.length && o.holder == null && o.props.ops.every((op) => op[0] === "step");   // VB r2 (round 2, second build: nothing holds the pointer and no props sample)
+      const vbAsleep = asleep && vwQuiet;   // VW: vwQuiet: all of it but the hair
       let propsDeferred = 0, propsCaughtUp = 0;   // VB r2
       if (SCM) { const d = await SCM.ops(o.props.ops, p, vbAsleep); L.clicksNext = d.clicks.length; propsSteps = d.steps; propsDeferred = d.deferred || 0; propsCaughtUp = d.caughtUp || 0; scD = { dirty: d.dirty, clicks: d.clicks, M: d.M, ms: 0 }; }   // VB r2: vbAsleep
       if (ZCP) { await ZCP.step(p, () => "rest"); for (const m of o.fabric) await ZCP.feedMsg(m, p, "rest"); }   // VF (2026-12-14): "rest" (was L.legTag, the pose of the tick BEFORE, which can still name a swing pose in a tick just after a swing although the leg is still; the fabric then loaded that pose). A stocking is picked only while the leg is still (va_pick.mjs), so the pose at a pull's start is the rest pose; no other pose file is read in the scene
@@ -3466,7 +3484,7 @@ async function runSleep(ctx, { device, be, res, N, skin, rule, LM, R, ST, prm, r
       const nx = o.leg === null || o.leg + 1 >= LEG.seq.length ? "rest" : LEG.seq[o.leg + 1];
       L.legLd = await LEG.loadT(L.legTag, nx);
       if (prevRow !== null && o.leg === null) L.freeLeg = true;
-      L.rowInfo = { ms, tickMs: performance.now() - t0, propsSteps, propsDeferred, propsCaughtUp, pageAsleep: vbAsleep, hairSamples: o.hair.s.length, fabricMsgs: o.fabric.length, propsOps: o.props.ops.length, propsRest: SCM ? SCM.allRest : true, fabricAwake: ZCP ? ZCP.fabricAwake : false, leg: o.leg, sec: o.day.sec, lam: o.day.lam,   // VB r2: propsDeferred .. propsOps
+      L.rowInfo = { ms, tickMs: performance.now() - t0, propsSteps, propsDeferred, propsCaughtUp, pageAsleep: vbAsleep, ...(VDS.tail ? { vwLies: still && vwQuiet } : {}), hairSamples: o.hair.s.length, fabricMsgs: o.fabric.length, propsOps: o.props.ops.length, propsRest: SCM ? SCM.allRest : true, fabricAwake: ZCP ? ZCP.fabricAwake : false, leg: o.leg, sec: o.day.sec, lam: o.day.lam,   // VB r2: propsDeferred .. propsOps
         ramping: o.day.ramping, gliding: o.day.gliding, pendingProps: L.feed.stats.pendingProps, holder: o.holder };
       if (o.keys.length) L.rowInfo.keys = o.keys;
       if (o.took.length) L.rowInfo.took = o.took;
@@ -3665,6 +3683,7 @@ async function runSleep(ctx, { device, be, res, N, skin, rule, LM, R, ST, prm, r
         if (PBT) { pbReset = false; row.stillN = fr.stillN; row.stillDmm = fr.stillDmm; if (fr.pos) { if (pbPos.first < 0) pbPos.first = p; pbPos.buf.push(fr.pos); pbPos.frames.push(p); } }   // PB (flushed at the frame's end, outside its wall time)
         if (UBF && fr.l2) { row.l2c = fr.l2.c; row.l2near = Number.isFinite(fr.l2.nearNextM) ? fr.l2.nearNextM * 1e3 : null; row.l2ms = fr.l2.ms; if (fr.l2.k !== undefined) { row.l2k = fr.l2.k; row.l2drift = fr.l2.drift; if (fr.l2.k >= 2) ubL2.tests.push({ p, c: fr.l2.c, k: fr.l2.k, driftMm: fr.l2.drift, fire: fr.l2.fire }); } }   // UB
         lastRows = fr;
+        if (fr.tail) row.tail = fr.tail;   // VW
         if (VB_LIVE) row.xsha = fr.xsha;   // VB: the solver state's sha256 (VB2 against va_run.mjs's rows.json)
         if (!qaTouched && fr.maxMove > 0) { qaTouched = true; res.qaFirstMove = p; }   // QA-R
         if (!qbMoved && fr.maxMove > 0) { qbMoved = true; qbWant(p, QB_N + 4); events.push({ p, event: "hair moves (first since start or sleep)" }); }   // QB: pngs at every level

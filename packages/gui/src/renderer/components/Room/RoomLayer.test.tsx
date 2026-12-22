@@ -569,15 +569,15 @@ describe("RoomLayer: standby (ADR 0090 §7)", () => {
   it("passes main's build and let-go of the touchable scene on to the page", async () => {
     const s = setup();
     await toShown(s);
-    for (const what of ["build", "letgo"] as const) {
+    for (const [what, m] of [
+      ["build", { kind: "build" }],
+      ["letgo", { kind: "letgo" }],
+      ["drop", { kind: "form", form: "rest" }],
+    ] as const) {
       act(() => {
         s.room.emit({ type: "scene", do: what });
       });
-      expect(s.msgs().at(-1)).toEqual({
-        kind: "herta-room",
-        t: "msg",
-        m: { kind: what },
-      });
+      expect(s.msgs().at(-1)).toEqual({ kind: "herta-room", t: "msg", m });
     }
   });
 

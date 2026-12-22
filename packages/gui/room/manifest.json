@@ -1,13 +1,14 @@
 {
  "what": "The room's files (ADR 0090): the code in room/code, the data beside the app's archive, and the files rebuilt at load. Written by scripts/room-code.mjs; never edited by hand.",
  "from": {
-  "manifestSha256": "57b5db5bc1d01e6761e3931aa2c285d8a8e7aef9eb37b0605bb149f7f9ba3aec",
-  "provenanceUnit": "VV-smooth"
+  "manifestSha256": "432065ab0d79631f35f0fc683060e194e04080f0b07a1c53cc891559cd11bacd",
+  "provenanceUnit": "VW"
  },
  "layout": "as <engine>: her_3d/tail_live/..., her_3d/..., stage2/..., combined1/...",
  "hostParams": {
   "restpack": "rtx",
-  "warmlist": "rtx"
+  "warmlist": "rtx",
+  "tail": "hairs"
  },
  "lean": "the files under 'built' are not stored: the host builds each from its parts when the engine asks for it (her_3d/tail_live/vf_pack/vf_lean.mjs, lean/index.json, lean/<family>/recipes.mjs)",
  "files": [
@@ -428,8 +429,8 @@
   },
   {
    "path": "her_3d/tail_live/vb_live/vb_worker.mjs",
-   "bytes": 20933,
-   "sha256": "eb4983ba6777b90b2492eacdbf4bf690e81134d7699fddd4418d0ba1f031085f",
+   "bytes": 21656,
+   "sha256": "bbd31cab783b1a69db2f8f29f016e02c20352b11af65b651768819e46a793020",
    "tiers": [
     "live"
    ],
@@ -437,8 +438,8 @@
   },
   {
    "path": "her_3d/tail_live/vc_window/host/room_host.mjs",
-   "bytes": 48177,
-   "sha256": "894a439b0cfb70bca4097dca61f31caa89eefdd0881e498d16032a55d9136b20",
+   "bytes": 48451,
+   "sha256": "e00c4998fc647786e6837ed56bb3f928741185547c9f716e4bed5f838e63ff9d",
    "tiers": [
     "flat",
     "rest",
@@ -526,8 +527,8 @@
   },
   {
    "path": "her_3d/tail_live/vd_stage/room.mjs",
-   "bytes": 56154,
-   "sha256": "4664b4894f30ce14967abe6b18b5ec3f5f7df6a3935bcc11a3109cb193dbe9ca",
+   "bytes": 57626,
+   "sha256": "211aa8b4a3b5e03ba70d950e1e0226fca7e23f199d6d16deb646feb45fc3120b",
    "tiers": [
     "flat",
     "rest",
@@ -567,8 +568,8 @@
   },
   {
    "path": "her_3d/tail_live/vd_stage/vd_hair.mjs",
-   "bytes": 303907,
-   "sha256": "8715359d9e5897bdf0c44ff8083a45c0ecaa40b3a86af9323c20f0fb25fe637c",
+   "bytes": 306999,
+   "sha256": "c201ee491b2015ff15ed7dc0d011503f6474336fbca33496501e9f5a7722dbbf",
    "tiers": [
     "live"
    ],
@@ -605,8 +606,8 @@
   },
   {
    "path": "her_3d/tail_live/vd_stage/vd_warm.mjs",
-   "bytes": 12965,
-   "sha256": "3677dc950eab1fa7e2c4c74d299d51768ba9dc7570b784f1c0daf7b146d02641",
+   "bytes": 13044,
+   "sha256": "8284d6c0d037f6e0fd00fc0dfeab74d7def3a627eb4a587421547108ab38a705",
    "tiers": [
     "live"
    ],
@@ -976,8 +977,8 @@
   },
   {
    "path": "her_3d/tail_live/wa_weights/still_wa.mjs",
-   "bytes": 13427,
-   "sha256": "041363a6706334dbb2d2fb8ddd594ac941baadd81ab8cf1d6c5af0e23b6774cd",
+   "bytes": 13890,
+   "sha256": "805a00f86e32567d23a09973f6a7ade45de0f693329b806770f6d8a7e21a1e86",
    "tiers": [
     "live"
    ],
@@ -985,8 +986,8 @@
   },
   {
    "path": "her_3d/tail_live/wa_weights/strands_ordered.mjs",
-   "bytes": 86987,
-   "sha256": "b736572709af09d9872394237be48b9a8d867867ad1fe44bc387ac599d5d3b41",
+   "bytes": 89484,
+   "sha256": "2f03ac92763e424e3b436088da19ed260f893ca2719f3842e08d46faa7ecd01d",
    "tiers": [
     "live"
    ],
@@ -1226,6 +1227,51 @@
    "path": "her_3d/tail_live/vd_stage/entry_decode.mjs",
    "bytes": 8276,
    "sha256": "d181955888de372c6e6b96487dc83ce34826c584f19662863c3906c1bed47e00",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/vd_stage/warm/rtx_hairs/warm.json",
+   "bytes": 478340,
+   "sha256": "eb2ececa3883276b059c77467230af3448d9497ac81eea1e06660a5b490edd0f",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/vw_hairs/tail_hairs.mjs",
+   "bytes": 31689,
+   "sha256": "9bad18015cb48b1b8673a3587df016d624fff39aeaaff7a390dfedfc8d8c44db",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/vw_hairs/tail_wgsl.mjs",
+   "bytes": 47185,
+   "sha256": "26859cc464d4cdd2fde874fc5ddee7d890c91038eda71139f66f3571acea7c1c",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/vw_hairs/tail_mend.mjs",
+   "bytes": 13780,
+   "sha256": "02ce74ac37de64a934818de1385fe8499a8297536ef7787a88433f1d9a00f1af",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/vw_hairs/tail.json",
+   "bytes": 926,
+   "sha256": "98847c24d11fca0d3eeb62e31ebc083a08d2ee4103b7a8e2c9ca1af21f0ac78f",
    "tiers": [
     "live"
    ],
@@ -3731,6 +3777,24 @@
    "path": "stage2/geom/tables/d198/k5/skin.json",
    "bytes": 8888,
    "sha256": "7b0199cf03b90e6f9fa69d9e13470c068fd3203e5d2049b32c86588f6fbf26ef",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vw_hairs/edges.bin",
+   "bytes": 469224,
+   "sha256": "54ba4b3f413ed79ac9fca49988ee532922d11cfd99858dce452914ad4b65020c",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vw_hairs/tail.bin",
+   "bytes": 19562256,
+   "sha256": "46e5163a556e703e976970fe3d7914dacc76241f1611dceb3539032265ad8ae5",
    "tiers": [
     "live"
    ],

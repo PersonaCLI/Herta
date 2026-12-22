@@ -69,6 +69,9 @@ describe("roomPageConfig", () => {
   it("gives the page the settings its measured sessions had, her stocking's pull among them", () => {
     expect(config().params).toEqual({
       ...MEASURED,
+      // The measured sessions had the ponytail of 198 simulated hairs; the
+      // app's is simulated hair by hair.
+      tail: "hairs",
       events: "dom",
       tod: "07:05:09",
       // The scene may begin while the camera moves (a room that builds it).
@@ -117,8 +120,12 @@ describe("roomPageConfig", () => {
     expect("manualentry" in sly.params).toBe(false);
   });
 
-  it("takes the rest picture and warm-up list from the manifest", () => {
-    expect(manifest.hostParams).toEqual({ restpack: "rtx", warmlist: "rtx" });
+  it("takes the rest picture, warm-up list and ponytail from the manifest", () => {
+    expect(manifest.hostParams).toEqual({
+      restpack: "rtx",
+      warmlist: "rtx",
+      tail: "hairs",
+    });
     const other = roomPageConfig({
       form: "rest",
       now: at,

@@ -151,7 +151,11 @@ export interface RoomPageConfigOptions {
   /** The form main decided on (`room-form.ts`). */
   readonly form: RoomForm;
   readonly now: Date;
-  /** The manifest's `hostParams`: which saved rest picture and warm-up list. */
+  /**
+   * The manifest's `hostParams`: which saved rest picture, which warm-up
+   * list and which ponytail (`tail: "hairs"`, simulated hair by hair;
+   * without the word the page draws the one of 0.2.0).
+   */
   readonly hostParams: Readonly<Record<string, unknown>>;
   /**
    * Reduced motion (§9): the room starts in its still mode. It shows its

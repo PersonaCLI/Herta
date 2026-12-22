@@ -162,12 +162,13 @@ struct SU {
 // outRest / outNow: GPUTextureView of a 2-layer rgba32float 2d-array (storage) for the rest and the live values
 export async function createStillShadow(device, { dTex, shadowBox, dD, h, origin, toSun, tabs, regionW, regionH, params, outRest, outNow, steps = 48, grow = 1 / 16, errors = [] }) {
   device.pushErrorScope("validation");
-  const module = device.createShaderModule({ code: WGSL_STILL, label: "gc_still" });
+  const vwCap = (t) => { if (!params.cap) return t; const a = "tau += textureSampleLevel(dtex, smp, (g + 0.5) / dm, 0.0).x * ds;"; if (t.split(a).length !== 2) throw new Error("VW: the still pass's text was not changed"); return t.replace(a, "tau += min(textureSampleLevel(dtex, smp, (g + 0.5) / dm, 0.0).x, bitcast<f32>(su.reg.z)) * ds;"); };   // VW: hair packed in a thin wisp counts no more than this
+  const module = device.createShaderModule({ code: vwCap(WGSL_STILL), label: "gc_still" });
   const ci = await module.getCompilationInfo();
   for (const m of ci.messages) if (m.type === "error") errors.push({ source: "compilation", pass: "gc_still", message: m.message, line: m.lineNum });
   const pipe = await device.createComputePipelineAsync({ label: "gc_still", layout: "auto", compute: { module, entryPoint: "cs_still" } });   // VK: async (VK1)
   // QB step 7: the half pass and the fill
-  const moduleH = device.createShaderModule({ code: WGSL_STILL_H, label: "gc_still_h" });
+  const moduleH = device.createShaderModule({ code: vwCap(WGSL_STILL_H), label: "gc_still_h" });
   const moduleU = device.createShaderModule({ code: WGSL_STILL_UP, label: "qb_still_up" });
   for (const [mm, nm] of [[moduleH, "gc_still_h"], [moduleU, "qb_still_up"]]) { const cj = await mm.getCompilationInfo(); for (const m of cj.messages) if (m.type === "error") errors.push({ source: "compilation", pass: nm, message: m.message, line: m.lineNum }); }
   const pipeH = await device.createComputePipelineAsync({ label: "gc_still", layout: "auto", compute: { module: moduleH, entryPoint: "cs_still" } });   // VK: async (VK1)
@@ -184,7 +185,7 @@ export async function createStillShadow(device, { dTex, shadowBox, dD, h, origin
   u.set([dD[0], dD[1], dD[2], steps], 4);
   f.set([params.kappa, params.m, params.msun ?? params.m, grow], 8);
   f.set([toSun[0], toSun[1], toSun[2], STILL_LIFT_M], 12);
-  u.set([regionW, regionH, 0, 0], 16);
+  u.set([regionW, regionH, 0, 0], 16); if (params.cap) f[18] = params.cap;   // VW
   device.queue.writeBuffer(ub, 0, ab);
   const smp = device.createSampler({ magFilter: "linear", minFilter: "linear", addressModeU: "clamp-to-edge", addressModeV: "clamp-to-edge", addressModeW: "clamp-to-edge" });
   const mkBG = (out) => device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [

@@ -115,6 +115,7 @@
 //    An order buffer can also be uploaded from the CPU (the exact per-frame order, for EA4's comparison).
 import { WGSL_VIEW_TRANSFORM, GROUPS } from "/live/gpu/frame_pass.mjs";
 import { WGSL_CAMERA } from "/live/gpu/camera.mjs";
+import { SHADOW } from "/live/vw_hairs/tail_mend.mjs";   // VW
 
 export const STRANDS_VERSION = "l3g-rb-strands-1";   // RB (HB: l3c4-hb-strands-1)
 export const TAU_PX = 1.5;   // GC-c: the travel over which a hair's stored look fades out (the plan: "about a pixel or two")
@@ -576,7 +577,7 @@ fn PJ(j: u32) -> vec4f { let a = proj[j]; return vec4f((a.xy - vec2f(ql.reg.xy))
 // GC-d / GC-e / GC-f: the compose pass. reg (2d-array rgba32float over the region, written once by encodePrep):
 //   layer 0 = (accU_rest, cov_rest, code, H), layers 1..4 = D (15 floats: slot g * 3 + c -> layer 1 + slot / 4, comp slot % 4),
 //   layers 5, 6 = Trest (sun, sky, lamp, screen), (ceiling); tn (2 layers) = Tnow, written each frame by still_gpu.mjs
-const composeWgsl = (history = false) => /* wgsl */ `
+const composeWgsl = (history = false, vw = false) => /* wgsl */ `
 struct CU { w: vec4f, w4: vec4f, vt: vec4f, m: vec4f, reg: vec4i, sk: vec4f, sk4: vec4f, o01: vec4f, o23: vec4f, o4: vec4f, c0: vec4f, c1: vec4f, c2: vec4f, c3: vec4f, c4: vec4f, }   // m = (step 4 on, debug, -, -); reg = (x0, y0, x1, y1); LB-b: k_g (sk, sk4.x), offsets o_g (px); WA: c0..c4 the colours
 @group(0) @binding(0) var<uniform> cu: CU;
 @group(0) @binding(1) var lut: texture_3d<f32>;
@@ -602,7 +603,11 @@ ${history ? `
 @group(0) @binding(18) var<uniform> refresh: vec4i;
 ` : ""}
 struct CO { @location(0) c8: vec4f, @location(1) lin: vec4f, }
-fn ramp(c: f32) -> f32 { return clamp((c - ${COV_LO}) / ${COV_LO}, 0.0, 1.0); }
+${vw ? `// VW: the tail's shadow on the still scene (vw_hairs/tail_mend.mjs, SHADOW)
+const SHA = array<f32, 5>(${SHADOW.floor.map((e) => e.toFixed(4)).join(", ")});
+const SHK = array<f32, 5>(${SHADOW.power.map((e) => e.toFixed(4)).join(", ")});
+fn shl(T: f32, g: u32) -> f32 { return SHA[g] + (1.0 - SHA[g]) * pow(clamp((T - 0.85) / 0.15, 1e-4, 1.0), SHK[g]); }
+` : ""}fn ramp(c: f32) -> f32 { return clamp((c - ${COV_LO}) / ${COV_LO}, 0.0, 1.0); }
 fn dslot(r: vec2i, k: u32) -> f32 { return textureLoad(reg, r, i32(1u + k / 4u), 0)[k % 4u]; }
 fn dg(r: vec2i, g: u32) -> vec3f { return vec3f(dslot(r, g * 3u), dslot(r, g * 3u + 1u), dslot(r, g * 3u + 2u)); }
 @fragment fn fs_compose(@builtin(position) pos: vec4f) -> CO {
@@ -644,7 +649,18 @@ fn dg(r: vec2i, g: u32) -> vec3f { return vec3f(dslot(r, g * 3u), dslot(r, g * 3
     let tn1 = textureLoad(tn, r, 1, 0);
     var TR = array<f32, 5>(tr0.x, tr0.y, tr0.z, tr0.w, tr1.x);
     var TN = array<f32, 5>(tn0.x, tn0.y, tn0.z, tn0.w, tn1.x);
-    // RB-b: the ribbons (m.z = 1)
+${vw ? `    if (cu.sk4.z > 0.5) {   // VW: in deep folds a few pixels hold another place's shadow: none stands out from the ring around it
+      var ro = array<vec2i, 8>(vec2i(4, 0), vec2i(-4, 0), vec2i(0, 4), vec2i(0, -4), vec2i(3, 3), vec2i(-3, 3), vec2i(3, -3), vec2i(-3, -3));
+      var lr = vec4f(9.0); var hr = vec4f(-9.0); var ln = lr; var hn = hr; var l1 = vec2f(9.0); var h1 = vec2f(-9.0);
+      for (var k = 0u; k < 8u; k++) {
+        let c = clamp(r + ro[k], vec2i(0), cu.reg.zw - cu.reg.xy - 1);
+        let a = textureLoad(reg, c, 5, 0); let b = textureLoad(tn, c, 0, 0); let e = vec2f(textureLoad(reg, c, 6, 0).x, textureLoad(tn, c, 1, 0).x);
+        lr = min(lr, a); hr = max(hr, a); ln = min(ln, b); hn = max(hn, b); l1 = min(l1, e); h1 = max(h1, e);
+      }
+      let a = clamp(tr0, lr, hr); let b = clamp(tn0, ln, hn); let e = clamp(vec2f(tr1.x, tn1.x), l1, h1);
+      TR = array<f32, 5>(a.x, a.y, a.z, a.w, e.x); TN = array<f32, 5>(b.x, b.y, b.z, b.w, e.y);
+    }
+` : ""}    // RB-b: the ribbons (m.z = 1)
     let ribOn = cu.m.z > 0.5;
     var inR = false;
     var Ra = vec4f(0.0);
@@ -666,7 +682,11 @@ fn dg(r: vec2i, g: u32) -> vec3f { return vec3f(dslot(r, g * 3u), dslot(r, g * 3
     if (ribOn) { pp = textureLoad(ribM, r, 2, 0).z; }
     for (var g = 0u; g < 5u; g++) {
       var sg: vec3f;
-      if (isH || inR) { sg = B[g] * TN[g]; } else { sg = F[g] + B[g] * (TN[g] - TR[g]); }   // RB-b: || inR
+      ${vw ? `if (cu.sk4.z > 0.5) {   // VW: bare places from the picture without the tail; beside them the picture with it, turning into the other as the shadow leaves
+        let n1 = shl(TN[g], g); let r1 = shl(TR[g], g);
+        if ((isH && L0.y > ${COV_LO}) || inR) { sg = B[g] * n1; } else if (TN[g] == TR[g]) { sg = F[g]; } else if (n1 < r1) { sg = F[g] * (n1 / r1); }
+        else { sg = mix(F[g], B[g], (n1 - r1) / max(1.0 - r1, 0.05)); }
+      } else ` : ""}if (isH || inR) { sg = B[g] * TN[g]; } else { sg = F[g] + B[g] * (TN[g] - TR[g]); }   // RB-b: || inR
       if (ribOn && SK[g] > 0.0) {   // LB-b
         let rq = r + SO[g];
         if (rq.x >= 0 && rq.y >= 0 && rq.x < RWH.x && rq.y < RWH.y) {
@@ -688,7 +708,8 @@ fn dg(r: vec2i, g: u32) -> vec3f { return vec3f(dslot(r, g * 3u), dslot(r, g * 3
       let wu = select(un / L0.x, 1.0, un == L0.x);
       let wc = select(ramp(cov) / ramp(L0.y), 1.0, cov == L0.y);
       wgt = clamp(min(wu, wc), 0.0, 1.0);
-      if (inR) { wgt = min(wgt, wrx); }   // RB-b
+${vw ? `      if (cu.sk4.z > 0.5 && cov != L0.y) { wgt = min(wgt, (T + 0.2) / (1.2 - L0.y)); }   // VW: the stored difference holds the still layer's too: under more hair than at rest there is less of it
+` : ""}      if (inR) { wgt = min(wgt, wrx); }   // RB-b
       for (var g = 0u; g < 5u; g++) { add = add + dg(r, g) * wg[g]; }
     } else if (cu.m.x > 0.5 && inR) {   // RB-b: the ribbons' rest place without live rest hair
       wgt = wrx;
@@ -774,7 +795,8 @@ async function compile(device, code, label, errors) {
 // still: { full: {g: GPUTexture}, base: {g: GPUTexture}, depth: GPUTexture, tabs: GPUTexture (GC: 2d-array, 7 layers over
 //   the region, gc_prep.py) }; region: [x0, y0, x1, y1] (GC: the clip crop)
 // opt: { kernel: "tent" | "box", M }
-export async function createTailRendererGC(device, { lut, lo, hi, geo, still, region, W = 2048, H = 1152, kernel = "tent", M = 3, errors = [], accUFormat = "rgba32float", indexed = false, rib = null }) {   // RB: rib
+export async function createTailRendererGC(device, { lut, lo, hi, geo, still, region, W = 2048, H = 1152, kernel = "tent", M = 3, errors = [], accUFormat = "rgba32float", indexed = false, rib = null, vw = false }) {   // VW: vw: the still picture mixed by the shadow that falls now
+     // RB: rib
   const [RX0, RY0, RX1, RY1] = region;
   const RW = RX1 - RX0, RH = RY1 - RY0;
   const N = geo.nPoints;
@@ -783,7 +805,7 @@ export async function createTailRendererGC(device, { lut, lo, hi, geo, still, re
   if (F > SORT_N) throw new Error(`fibres ${F} > ${SORT_N}`);
   device.pushErrorScope("validation");
   const mDepth = await compile(device, WGSL_DEPTH, "ea_depth", errors);
-  const mCompose = await compile(device, composeWgsl(), "ea_compose", errors);
+  const mCompose = await compile(device, composeWgsl(false, vw), "ea_compose", errors);
   const mPoints = await compile(device, pointsWgsl(), "ea_points", errors);
   const mKeys = await compile(device, WGSL_KEYS, "ea_keys", errors);
   const mSort = await compile(device, WGSL_SORT, "ea_sort", errors);
@@ -1036,6 +1058,7 @@ export async function createTailRendererGC(device, { lut, lo, hi, geo, still, re
     ],
   });
   const composeBG = makeComposition(composePipe);
+  let after = null;   // VW
   let clean = null;
   const capBG = device.createBindGroup({ layout: capPipe.getBindGroupLayout(0), entries: [
     { binding: 0, resource: { buffer: p2Buf } }, { binding: 1, resource: T.accA.createView() }, { binding: 2, resource: T.accU.createView() },
@@ -1048,7 +1071,7 @@ export async function createTailRendererGC(device, { lut, lo, hi, geo, still, re
   let shade = { k: [0, 0, 0, 0, 0], o: [[0, 0], [0, 0], [0, 0], [0, 0], [0, 0]] };   // LB-b: off by default (RC's still layer)
   const writeCU = () => device.queue.writeBuffer(cuBuf, 0, new Float32Array([lastW[0], lastW[1], lastW[2], lastW[3], lastW[4], 0, 0, 0, lo, hi, lut.N, 0,
     flags.stepFour, flags.debug, flags.rib, flags.liveonly, ...new Float32Array(new Int32Array([RX0, RY0, RX1, RY1]).buffer),
-    shade.k[0], shade.k[1], shade.k[2], shade.k[3], shade.k[4], shade.kr || 0, 0, 0,
+    shade.k[0], shade.k[1], shade.k[2], shade.k[3], shade.k[4], shade.kr || 0, flags.law || 0, 0,   // VW: law
     ...shade.o[0], ...shade.o[1], ...shade.o[2], ...shade.o[3], ...shade.o[4], 0, 0, ...waSlots(lastC)]));   // LB-b; WA: c0..c4
   return {
     T,
@@ -1075,7 +1098,7 @@ export async function createTailRendererGC(device, { lut, lo, hi, geo, still, re
     },
     async prepareHistory() {
       if (clean) return clean.stats;
-      const module = await compile(device, composeWgsl(true), "ea_compose_clean", errors);
+      const module = await compile(device, composeWgsl(true, vw), "ea_compose_clean", errors);
       const pipe = await device.createRenderPipelineAsync({   // VK: async (VK1)
         label:"ea_compose_clean", layout:"auto",
         vertex:{module,entryPoint:"vs_full"},
@@ -1293,7 +1316,9 @@ export async function createTailRendererGC(device, { lut, lo, hi, geo, still, re
       rp.draw(3);
       rp.end();
       if (active) enc.copyTextureToTexture({texture:clean.target},{texture:T.out8},[W,H,1]);
+      if (after && flags.law && flags.stepFour && !flags.debug) after(enc);   // VW: the still picture's edge pixels
     },
+    vw: { W, H, lut: lut.tex, cu: cuBuf, col: B.col, rib: rib ? rib.T.ribM : ribDummy, setAfter(f) { after = f; } },   // VW
   };
 }
 

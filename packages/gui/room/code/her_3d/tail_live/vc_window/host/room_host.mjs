@@ -393,6 +393,7 @@ if (HAND) {
     let th = null;
     try { th = L.hover(f.x, f.y); } catch { th = null; }
     if (th !== "hair") return th;
+    if (typeof L.hairAt === "function") return L.hairAt(f.x, f.y) ? "hair" : null;   // VW: the new ponytail says where it is now
     if (!HS.foot) { askFoot(); return null; }
     return overHair(f.x, f.y) ? "hair" : null;
   };
@@ -512,7 +513,7 @@ async function main() {
       buildDevice: (d) => { HOLDDEV.live = d; },   // VV
       onSignal: (cb) => { roomSignal = cb; for (const m of early.filter((x) => x.kind !== "dw-gone")) cb(m); },
       onDwGone: (cb) => { dwGoneCb = cb; for (const m of early.filter((x) => x.kind === "dw-gone")) cb(m); },
-      phase: (p) => { PHASE = String(p); },
+      phase: (p) => { PHASE = String(p); if (waitEl && PHASE !== "start") waitEl.style.display = "none"; },   // VW: the study window's line "loading the room" goes when the room is there
       longTasks: () => LT,
       counts: (o) => window.vcHost.counts({ room: o, writesRefused, refusedShapes: Object.fromEntries(refusedShapes), given, dropped, errors, longTasks: LT }),   // VR: refusedShapes
       test: (what) => (TEST ? VR.send({ kind: "test", what }) : Promise.resolve(false)),

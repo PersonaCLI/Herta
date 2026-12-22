@@ -589,4 +589,11 @@ describe("the touchable scene (ADR 0090 §6)", () => {
       [],
     );
   });
+
+  it("ends the scene at once by the page's word for a form lower", () => {
+    const { state } = play(TO_SHOWN);
+    expect(stepRoom(state, { type: "scene", do: "drop" }).effects).toEqual([
+      { do: "send", m: { kind: "form", form: "rest" } },
+    ]);
+  });
 });

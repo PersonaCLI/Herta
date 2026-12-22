@@ -14,7 +14,7 @@ export const VD_WARM_VERSION = "vd-warm-1";   // VD2
 // joined by one NUL character. WARM_FINGERPRINT is the fingerprint of the WGSL this code makes, per list shipped (the rtx list, which the
 // 780M uses too, warmlist=rtx): recorded by unit VK (run vk_ready/runs/VK_W_rec_high) and checked against the live module's own WGSL by
 // the VK1 recorder. A list whose fingerprint is not this is skipped by the page (room.mjs). Re-record the list and this value together.
-export const WARM_FINGERPRINT = Object.freeze({ rtx: "198d74d64d03db6f6987e245d5a0d3a114fd4ea1350828b1bd58e157154aa51d" });   // VK
+export const WARM_FINGERPRINT = Object.freeze({ rtx_hairs: "0469dc67d0ac344f48d91e163eedafe63f5155091f8bfdab782ef3eeb2a58661", rtx: "198d74d64d03db6f6987e245d5a0d3a114fd4ea1350828b1bd58e157154aa51d" });   // VK
 export async function warmFingerprint(man) {   // VK
   const b = new TextEncoder().encode(man.modules.map((m) => String(m.code)).join("\u0000"));   // VK
   const d = await crypto.subtle.digest("SHA-256", b);   // VK

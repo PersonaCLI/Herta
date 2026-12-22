@@ -143,13 +143,16 @@ describe("the room's code and its scheme", () => {
     expect(unreachable.map((f) => f.path)).toEqual([]);
   });
 
-  it("lists the entry page, the device limits and the warm-up list as code", () => {
+  it("lists what the page asks for by address as code: the entry page, the device limits, both ponytails' warm-up lists and the new one's table", () => {
     const paths = new Set(code.map((f) => f.path));
-    expect(paths.has(ROOM_ENTRY_PATH)).toBe(true);
-    expect(paths.has("her_3d/tail_live/vk_ready/limits.json")).toBe(true);
-    expect(paths.has("her_3d/tail_live/vd_stage/warm/rtx/warm.json")).toBe(
-      true,
-    );
+    const asked = [
+      ROOM_ENTRY_PATH,
+      "her_3d/tail_live/vk_ready/limits.json",
+      "her_3d/tail_live/vd_stage/warm/rtx/warm.json",
+      "her_3d/tail_live/vd_stage/warm/rtx_hairs/warm.json",
+      "her_3d/tail_live/vw_hairs/tail.json",
+    ];
+    expect(asked.filter((p) => !paths.has(p))).toEqual([]);
   });
 
   it("keeps neither the page's test module nor the study's stand-in pictures", () => {

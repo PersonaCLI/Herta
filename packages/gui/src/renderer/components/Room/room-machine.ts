@@ -166,8 +166,9 @@ export type RoomEvent =
   | { readonly type: "data_gone"; readonly code: number }
   /** Main: hold the room's picture (standby's rest), or draw again. */
   | { readonly type: "still"; readonly on: boolean }
-  /** Main: build the touchable scene, or let it go (§6). */
-  | { readonly type: "scene"; readonly do: "build" | "letgo" }
+  /** Main: build the touchable scene, let it go once her hair is home
+   *  (`letgo`, §6), or end it at once (`drop`, §9). */
+  | { readonly type: "scene"; readonly do: "build" | "letgo" | "drop" }
   /** Settings turned the room off. */
   | { readonly type: "off" }
   /** The clock: `ms` since the last tick, and whether the document was
@@ -429,7 +430,19 @@ export function stepRoom(state: RoomState, event: RoomEvent): RoomStep {
     case "scene":
       // Main decides; the page answers with its own states, or refuses.
       if (!mounted) return same(state);
-      return { state, effects: [{ do: "send", m: { kind: event.do } }] };
+      return {
+        state,
+        effects: [
+          {
+            do: "send",
+            // Going a form lower is the page's word for ending it at once.
+            m:
+              event.do === "drop"
+                ? { kind: "form", form: "rest" }
+                : { kind: event.do },
+          },
+        ],
+      };
     case "tick": {
       if (!mounted || state.phase === "fading") return same(state);
       const ms = Number.isFinite(event.ms) && event.ms > 0 ? event.ms : 0;

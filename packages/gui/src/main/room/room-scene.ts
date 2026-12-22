@@ -15,10 +15,13 @@ import type { RoomEntry } from "./room-guard.js";
  *   Entered by standby the room is only looked at, and a still room (reduced
  *   motion, standby's rest) answers no touch: neither builds.
  * - **Some minutes without a press**, the scene is let go and the rest view
- *   shows again. The next press builds it again after a short wait: a press
- *   on the monitor is the way back, and the door cannot tell the two apart.
- * - **Past the memory line** the scene is let go and not offered again
- *   until the app restarts.
+ *   shows again. The page lets her hair come home first, which takes
+ *   seconds; a press meanwhile keeps the scene, and the page says `touch`
+ *   again. In the rest view, the next press builds it again after a short
+ *   wait: a press on the monitor is the way back, and the door cannot tell
+ *   the two apart.
+ * - **Past the memory line** the scene ends at once and is not offered
+ *   again until the app restarts.
  */
 
 /**
@@ -115,8 +118,9 @@ export type RoomSceneEvent =
 
 /**
  * - `build`: tell the page to build the scene.
- * - `letgo`: tell the page to let the scene go.
- * - `over_line`: the same, and the touchable form is not offered again.
+ * - `letgo`: tell the page to let the scene go, her hair home first.
+ * - `over_line`: tell the page to end the scene at once; the touchable form
+ *   is not offered again.
  * - `wait`: call back with `due` after `ROOM_SCENE_WAKE_WAIT_MS`.
  */
 export type RoomSceneAction = "build" | "letgo" | "over_line" | "wait";

@@ -120,7 +120,7 @@ async function initTouch(m) {   // PB
   const opts = { radius: PB_R };
   if (m.touch.depth !== undefined && m.touch.depth !== null) opts.depth = Number(m.touch.depth);   // touchdepth (absent: the pointer's own 0.45)
   if (m.touch.frule === "l7b") opts.rule = "l7b";   // UB: the rule's six parts (UA's forNext: createPointer(data, { radius, rule: "l7b" }))
-  const ptr = createPointer(PA.pointerData({ camera: cam, span, capsules: PC.capsules }), opts);
+  const ptr = createPointer(PA.pointerData({ camera: cam, span, capsules: m.touch.hairs ? PC.capsules.filter((c) => !c.name.startsWith("collar")) : PC.capsules }), opts);
   ptr.setPath(path.samples);
   const T = { k0: m.touch.k0, path: m.touch.path, ptr, log: new Float64Array(13 * 4096), logN: 0, ms: [], used: [], lastT: path.samples.length ? path.samples[path.samples.length - 1].t : null, nSamples: path.samples.length, live: !!m.touch.live, samples: path.samples, PA, last: null };   // VB: lastT null on an empty path; live, the list, PA, the last stepped frame
   const logged = {
@@ -163,6 +163,13 @@ self.onmessage = async (ev) => {
       const rdy = { type: "ready", tieCentre: C.tieCentre, params: C.params, scale: C.SCALE, touch: TOUCH ? { path: TOUCH.path, k0: TOUCH.k0, lastT: TOUCH.lastT, nSamples: TOUCH.nSamples, nPts: PTS ? PTS.length : null } : null };   // PB: touch
       if (UB_L2) { rdy.touch.frule = "l7b"; rdy.touch.l2Bytes = UB_L2.bytes; rdy.touch.l2 = { ...UB_L2MOD.L2, version: UB_L2MOD.L2_VERSION, where: "worker" }; }   // UB
       self.postMessage(rdy);
+    } else if (m.cmd === "frame" && m.hairs) {   // VW (tail=hairs): the pointer's finger at this frame's two steps and how near it is to the hair at rest; the solver is not stepped
+      const t0 = performance.now(), caps = [null, null]; let near = Infinity;
+      if (typeof m.fingerBase === "number") {
+        for (let i = 0; i < 2; i++) { const c = (TOUCH.src ? TOUCH.src.capsAt(m.fingerBase + i) : [])[0]; if (c) caps[i] = [...c.a0, ...c.b0, ...c.a1, ...c.b1]; }
+        T_used(m.fingerBase); if (caps[0] || caps[1]) near = C.near(m.fingerBase);
+      }
+      self.postMessage({ type: "frame", caps, near, workerMs: performance.now() - t0 });
     } else if (m.cmd === "frame") {
       const t0 = performance.now();
       const fr = started ? C.nextFrame(m.fingerBase) : C.frame0();

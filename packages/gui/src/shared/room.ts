@@ -49,9 +49,10 @@ export type RoomEventWire =
   /** Standby's rest (§7): the room holds its picture and steps the clock
    *  once a minute, or draws again before the way back. */
   | { readonly type: "still"; readonly on: boolean }
-  /** Build the touchable scene behind the rest view, or let it go (§6):
-   *  main's decision, passed to the room's page as it is. */
-  | { readonly type: "scene"; readonly do: "build" | "letgo" };
+  /** Build the touchable scene behind the rest view, let it go once her
+   *  hair is home (`letgo`, §6), or end it at once (`drop`, the memory line
+   *  of §9): main's decision. */
+  | { readonly type: "scene"; readonly do: "build" | "letgo" | "drop" };
 
 /** A report of the framed page, as its door passed it to the interface. */
 export interface RoomPageReportWire {

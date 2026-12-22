@@ -744,7 +744,8 @@ describe("the touchable scene (§6, §9)", () => {
     expect(s.scene()).toEqual(["build"]);
     s.memory.bytes = ROOM_SCENE_MEMORY_LINE_BYTES + 1;
     s.host.tick();
-    expect(s.scene()).toEqual(["build", "letgo"]);
+    // At once: a let-go would wait for her hair, and a press would keep it.
+    expect(s.scene()).toEqual(["build", "drop"]);
     // The rest view stays shown, and a press builds nothing.
     expect(s.host.state().phase).toBe("shown");
     s.host.report({ kind: "state", state: "letgo" });

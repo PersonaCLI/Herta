@@ -147,7 +147,7 @@ async function build(device, { prm, N, F, E, arcBuf, prestBuf, pfibBuf, Lin, cam
     if (busy) S.home = null;
     if (busy && S.mode !== "live") { const cold = S.mode !== "settle"; wake(); if (cold) dt = 1 / 60; }
     if (st.bad) { atRest(); st.bad = 0; S.resets++; log("VW: not finite, the hair set back to its rest"); }
-    const steps = []; let moved = 0; const mode = S.mode;
+    const steps = [], lag0 = S.lag; let moved = 0; const mode = S.mode;
     if (mode === "live") {
       let m = Math.max(0, Math.ceil((dt - S.lag) / H - 1e-4)); if (m > K.cap) { S.lost += dt - S.lag - K.cap * H; m = K.cap; S.lag = 0; } else { S.lag += m * H - dt; if (S.lag < 1e-6) S.lag = 0; }
       S.quietT = busy ? 0 : S.quietT + dt; const cq = Math.min(1, Math.max(0, (S.quietT - K.calmFrom) / (K.calmTo - K.calmFrom))), alpha = K.alpha + (K.calmA - K.alpha) * cq * cq * (3 - 2 * cq);   // left alone, the hair comes to rest
@@ -176,7 +176,7 @@ async function build(device, { prm, N, F, E, arcBuf, prestBuf, pfibBuf, Lin, cam
     } else { if (mode === "still") S.stillN++; else S.sha = "rest"; }
     if (S.reel < 1 && !(S.mode === "settle" && S.late === 1)) S.reel = Math.min(1, S.reel + dt / 0.5);
     plan = { steps, back: S.lag, n: S.n, done: false, reel: S.reel < 1 ? 0.02 + 0.98 * S.reel * S.reel * (3 - 2 * S.reel) : 1 };
-    return { frame: S.n, rows: plan, lockT: null, maxMove: moved, steps: S.steps, stillN: S.stillN, stillDmm: 0, xsha: S.sha, touchCut: 0, touchPushed: 0, solverMs: 0, rowsMs: 0, workerMs: fr.workerMs || 0,
+    return { frame: S.n, went: mode === "live" ? steps.length * H + lag0 - S.lag : dt, rows: plan, lockT: null, maxMove: moved, steps: S.steps, stillN: S.stillN, stillDmm: 0, xsha: S.sha, touchCut: 0, touchPushed: 0, solverMs: 0, rowsMs: 0, workerMs: fr.workerMs || 0,
       tail: { mode, m: steps.length, lag: +S.lag.toFixed(5), v: +(st.v * 1e3).toFixed(1), d: +(st.d * 1e3).toFixed(2), quick: +st.quick.toFixed(4), far: +st.far.toFixed(4), lost: st.lost || 0, resets: S.resets, ...(S.home ? { home: +S.home.t.toFixed(3) } : {}), ...(S.reel < 1 ? { reel: +S.reel.toFixed(3) } : {}), hand: hand.on ? st.hand : 0, finger: !!touch } };
   }
   // the steps of one picture, one after the other

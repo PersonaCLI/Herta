@@ -1,7 +1,11 @@
 import {stageBuffer} from "/live/vd_stage/scene_codec.mjs";
-// THE CAPE (the ribbons as cloth): wa_weights/cloth_perf.mjs, its programs asked for and awaited together (VD2). VX (2026-12-23): the eleven
-// passes that only measured it (crossings, buried vertices, the solids' distances: MEASURES below) are out, with their buffers and tables, and
-// so is the older splat kept as a switch; the four that run are unchanged. The module as it was: vw_hairs/code.
+// THE BOW'S TWO RIBBONS AS CLOTH: wa_weights/cloth_perf.mjs, its programs asked for and awaited together (VD2). VX (2026-12-23): the eleven
+// passes that only measured them (crossings, buried vertices, the solids' distances: MEASURES below) are out, with their buffers and tables,
+// and so is the older splat kept as a switch. The module as it was: vw_hairs/code.
+// THEIR CLOCK (VX, 2026-12-23; tick): each picture the ribbons go on by the time the drawn hair went on, in whole steps of 1/120 s: as many as
+// that time holds, the last one ending at or just past the moment shown, and the nodes are drawn at that moment, between the last two steps.
+// Before, a picture was two steps whatever it took: at 30 pictures a second they moved at half their speed, at 120 at twice it. At an even 60
+// a second it is the same two steps, bit for bit. nx: the 144 nodes as drawn, read by the binding and the light; then the same as stepped.
 export const VD_CLOTH_ASYNC = "vd-cloth-async-1";   // VD2
 // JOB L4a, unit WA: AN UNCHANGED COPY of qb_levels/cloth_qb.mjs (wa_weights/copies.json) but for this line.
 // QB COPY of re_cloth/cloth_gpu.mjs (qb_levels/copies.json). QB step 4 (exact): the splat keeps dprev itself. Each lane reads its own
@@ -87,7 +91,7 @@ struct CU {
   origin: vec4f, glo: vec4f, gn: vec4u, tn: vec4u, g: vec4f, p0: vec4f, p1: vec4f, p2: vec4f, p3: vec4u, p4: vec4u, p5: vec4u,
   coff: array<vec4u, 4>,
   p6: vec4f, p7: vec4u, p8: vec4u,   // RE: (tOn, tCap, tMax, cDrag), (oProbe, nProbe, oList, oN0) in bindv, (tEvery, oPR in dref, tFinal, jOn)
-  p9: vec4f,   // RE repair, RE-4: (pCap m per substep, vCap m/s, 0, 0)
+  p9: vec4f,   // RE repair, RE-4: (pCap m per substep, vCap m/s); VX: how far the last step went past the moment shown, s; 0
 }
 const NN = 144u; const NPR = 72u; const NROW = 24u; const NR = 22u;
 fn coffAt(i: u32) -> u32 { return cu.coff[i / 4u][i % 4u]; }
@@ -402,7 +406,7 @@ fn alphaOf(t: u32) -> f32 { return select(select(select(select(cu.p1.w, bitcast<
 // once: x = rest, v = 0, the levels' s at rest, rho at rest (the grid must hold the rest frame)
 @compute @workgroup_size(256) fn cs_init(@builtin(local_invocation_index) li: u32) {
   if (cu.p5.w == 12345u) { atomicAdd(&st[15], u32(invm[0]) + cons[0].x + u32(env[0]) + incb[0]); }
-  if (li < NN) { RS[li] = nrest[li].xyz; X[li] = RS[li]; nx[li] = vec4f(RS[li], 0.0); nv[li] = vec4f(0.0); }
+  if (li < NN) { RS[li] = nrest[li].xyz; X[li] = RS[li]; nx[li] = vec4f(RS[li], 0.0); nx[NN + li] = nx[li]; nv[li] = vec4f(0.0); }
   workgroupBarrier();
   if (li < NN) { dref[li] = sAt(RS[li]); dref[NN + cu.p5.x + li] = hairAt(RS[li]).x; }
   if (li < cu.p5.x) { let pp = proxyPos(li); dref[NN + li] = sAt(pp); dref[2u * NN + cu.p5.x + li] = hairAt(pp).x; }
@@ -420,11 +424,27 @@ fn alphaOf(t: u32) -> f32 { return select(select(select(select(cu.p1.w, bitcast<
 }
 
 @compute @workgroup_size(160) fn cs_step(@builtin(local_invocation_index) li: u32) {
-  let nsub = u32(cu.p0.x); let iters = u32(cu.p0.y); let frameDt = cu.p0.z; let damp = cu.p0.w;
+  let iters = u32(cu.p0.y); let frameDt = cu.p0.z; let damp = cu.p0.w;
   let dt = cu.g.w;
   let nProx = cu.p5.x; let nCol = cu.p4.w;
-  if (li < NN) { RS[li] = nrest[li].xyz; X[li] = nx[li].xyz; XF[li] = X[li]; }
+  if (li < NN) { RS[li] = nrest[li].xyz; X[li] = nx[NN + li].xyz; XF[li] = X[li]; }
   workgroupBarrier();
+  // VX: nothing to do? At rest to the bit, and no hair in at a node or a charm: a step would give back what it was given. Within a micrometre of rest, and
+  // slower than that a step: put there (a swing never ends by itself: it only gets smaller). LAM: only lent here, every step begins by clearing it (a
+  // variable of its own would pass the workgroup storage the device is asked for, vk_ready/limits.json)
+  var stir = 0.0;   // 1: not quite at rest   2: away from it, or hair among them
+  if (li < NN) {
+    let d = max(length(X[li] - RS[li]), length(nv[li].xyz) * dt); if (d > 0.0) { stir = select(1.0, 2.0, d > 1e-6); }
+    if (invm[li] > 0.0 && hairAt(X[li]).x - dref[NN + nProx + li] > cu.p2.x) { stir = 2.0; }
+  }
+  if (li < nProx && hairAt(proxyPos(li)).x - dref[2u * NN + nProx + li] > cu.p2.x) { stir = 2.0; }
+  LAM[li] = stir;
+  workgroupBarrier();
+  if (li == 0u) { var most = 0.0; for (var j = 0u; j < 160u; j++) { most = max(most, LAM[j]); } LAM[0] = most; }
+  let anything = workgroupUniformLoad(&LAM[0]);
+  if (anything == 1.0 && li < NN) { X[li] = RS[li]; nv[li] = vec4f(0.0); }
+  workgroupBarrier();
+  let nsub = select(0u, u32(cu.p0.x), anything > 1.0);
   for (var s = 0u; s < nsub; s++) {
     // RE-2: the hair at each charm proxy now (excess, the hair's velocity), for the end rows' carry
     if (cu.p6.w > 0.0) {
@@ -582,7 +602,7 @@ fn alphaOf(t: u32) -> f32 { return select(select(select(select(cu.p1.w, bitcast<
     workgroupBarrier();
   }
   if (li < NN) {
-    nx[li] = vec4f(X[li], 0.0);
+    nx[NN + li] = vec4f(X[li], 0.0); nx[li] = vec4f(X[li] - nv[li].xyz * cu.p9.z, 0.0);   // VX: as stepped, and as drawn
     let mv = length(X[li] - XF[li]);
     atomicMax(&st[0], bitcast<u32>(mv));
   }
@@ -678,7 +698,7 @@ export async function createCloth(device, { rule, restBuf, dispBuf, nPoints, err
   for (let i = 0; i < tplist.length; i++) bindAll[oList + i] = tplist[i];
   const oPR = 2 * NN + 2 * nProx;
   const B = {
-    nrest: await initial(T.nodes, "ra-nrest"), nx: mkE(NN * 16, "ra-nx"), nv: mkE(NN * 16, "ra-nv"), invm: await initial(T.invmass, "ra-invm"), cons: await initial(T.cons, "ra-cons"),
+    nrest: await initial(T.nodes, "ra-nrest"), nx: mkE(NN * 32, "ra-nx"), nv: mkE(NN * 16, "ra-nv"), invm: await initial(T.invmass, "ra-invm"), cons: await initial(T.cons, "ra-cons"),
     env: await initial(T.env, "ra-env"), dref: mkE((oPR + 3 * nProbe) * 4, "ra-dref"), bind: await initial(bindAll, "ra-bind"), prox: await initial(T.prox, "ra-prox"), n0: await initial(T.n0, "ra-n0"),
     st: mkE(64, "ra-st"), incb: await initial(incb, "ra-incb"), grid: mkE(box.cells * 16, "ra-grid"), dprev: mkE(nPoints * 12, "ra-dprev"),
     sx: mkE(nS * 16, "ra-sx"),
@@ -689,7 +709,8 @@ export async function createCloth(device, { rule, restBuf, dispBuf, nPoints, err
   const preMatches = pre.gz === prm.gz;
   const ub = (src) => device.createBuffer({ size: 512, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST, label: "ra-cu" + src });
   const U = { main: ub("main") };
-  const state = { awake: 0, nsub: 2, frameDt: 1 / 60 };
+  const STEP = 1 / 120, MOST = 16;   // s; steps a picture at most. Moving hair never asks for more (5 with the full set; 16 with the light one: 7 steps of 1/60 s and what the one before went too far), a hitch while it lies still would
+  const state = { awake: 0, nsub: 2, frameDt: 1 / 60, back: 0, since: 0 };   // back: how far the last step went past the moment shown; since: the hair's time since its moves were last counted
   function writeU() {
     for (const buf of Object.values(U)) {
       const f = new Float32Array(128), u = new Uint32Array(f.buffer);   // RE: 64 -> 128 (p6, p7, p8)
@@ -707,7 +728,7 @@ export async function createCloth(device, { rule, restBuf, dispBuf, nPoints, err
       for (let i = 0; i < T.coff.length; i++) u[44 + i] = T.coff[i];
       f[58] = prm.aShear; f[59] = prm.charmLever;
       f[60] = prm.tOn; f[61] = prm.tCap; f[62] = prm.tMax; f[63] = prm.cDrag; u[64] = oProbe; u[65] = nProbe; u[66] = oList; u[67] = oN0; u[68] = prm.tEvery; u[69] = oPR; u[70] = prm.tFinal; u[71] = prm.jOn;   // RE
-      f[72] = prm.pCap; f[73] = prm.vCap;   // RE repair (RE-4)
+      f[72] = prm.pCap; f[73] = prm.vCap; f[74] = state.back;   // RE repair (RE-4)
       device.queue.writeBuffer(buf, 0, f);
     }
   }
@@ -749,6 +770,14 @@ export async function createCloth(device, { rule, restBuf, dispBuf, nPoints, err
     bindCloth:shareCloth ? bindCloth : null,
     meta, T, B, U, bytes, CLOTH_VERSION, params: prm, state, prestress: { sha256: pre.sha256, gz: pre.gz, matches: preMatches },
     set(o) { Object.assign(state, o); writeU(); },
+    // the drawn hair went on by dt seconds: so do the ribbons, with the next encodeSplat and encodeStep. Gives the number of steps
+    tick(dt) {
+      const need = dt - state.back; let n = Math.max(0, Math.ceil(need / STEP - 1e-4)), back = n * STEP - need;
+      if (back < 1e-6) back = 0;
+      const went = n * STEP - back + state.back; if (n > MOST) { n = MOST; back = 0; }   // too long a picture: the rest of it is let go
+      const since = (state.nsub ? 0 : state.since) + went; api.set({ nsub: n, back, since, frameDt: since });
+      return n;
+    },
     // the hair grid of the positions now in dispBuf (moves against dprev), then dprev <- dispBuf
     encodeSplat(enc) {
       enc.clearBuffer(B.grid);

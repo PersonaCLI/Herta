@@ -88,14 +88,14 @@ import { SHADOW } from "/live/vw_hairs/tail_mend.mjs";   // VW
 // all of which stepped it. The module as it was, with the long history of its parts, is vw_hairs/code.
 //
 // Every frame is one of three:
-//   AWAKE    the hair moves, or has just stopped: hair, cape, ribbons and their light are made and drawn
+//   AWAKE    the hair moves, or has just stopped: hair, ribbons and their light are made and drawn
 //   STILL    the hair lies where it is, away from its place, and nothing near it moves: the drawn picture is held; drawn again only when the
 //            day's weights, her leg, the clock's hands, a thing on the desk or a pull of the stocking change it
 //   ASLEEP   the hair is home, to the bit: the picture of frame 0 is held, relit when the day's weights change
 //
 // The letters in the comments name the study's units: VB the live loop, VC the window, VD the staged start, VI the reader, VJ the room, VK the
 // graphics' limits, VU and VV the mends and the faster start, VW the hair (vw_hairs/), VX this one (vx_one/); FA .. HB, TB the still hair and its
-// drawing, LC its light, RB and WA the ribbons and the day's weights, RD the cape, QA and QB the levels, SC and SD the things on the desk, WB .. WD
+// drawing, LC its light, RB and WA the ribbons' picture and the day's weights, RD the ribbons as cloth, QA and QB the levels, SC and SD the things on the desk, WB .. WD
 // the clock, XC and ZC her leg and the stocking, PB and UB the finger. RTX = the big GPU of the PC the engine was made on, 780M its small one.
 //
 // PARAMETERS (all strings; the page gives them, the app's from room-config.ts and the bundle's manifest):
@@ -110,14 +110,14 @@ import { SHADOW } from "/live/vw_hairs/tail_mend.mjs";   // VW
 //   checkprep=1, verifyfield=1    the prepared data are checked against their sums
 //   vbchunk=<n>, vjlogcap=<n>     the logs leave the page every n frames; the lists are cut back to n
 //   stillsw=<frame>, stilldraw=always, stillcheck=1, vbcov=, dayhold=1, dstat=1, scdiag=1, gpuby=1, scbox=1    for the checks
-//   t_<name>=<value>   the hair's own numbers (vw_hairs/tail_hairs.mjs); c_<name>=<value> the cape's
+//   t_<name>=<value>   the hair's own numbers (vw_hairs/tail_hairs.mjs); c_<name>=<value> the ribbons'
 import { createLutTexture, GROUPS, WGSL_VIEW_TRANSFORM } from "/live/gpu/frame_pass.mjs";   // WA: WGSL_VIEW_TRANSFORM (the held pictures' remake)
 import { rowAt, lampDefault, weights15, presetWeights, lerp15, toMin, WA_TOD_VERSION } from "/live/wa_weights/wa_tod.mjs";   // WA
 import { cameraA1, cameraUniform } from "/live/gpu/camera.mjs";
 import { createStillShadow, STILL_VERSION } from "/live/wa_weights/still_wa.mjs";   // WA: its copy; QB: the copy with the half-resolution switch (gh, off by default)
-import { createField } from "/live/vx_one/field.mjs";   // VX: the still shapes' distances, for the cape and the hair
-import { createTie, clothFromRest, clothFrame } from "/live/vx_one/cape.mjs";   // VX: the ribbons' tie beside the cape
-import { createCloth, CLOTH_VERSION } from "/live/vd_stage/vd_cloth_async.mjs";   // RD: the cape
+import { createField } from "/live/vx_one/field.mjs";   // VX: the still shapes' distances, for the ribbons and the hair
+import { createTie, clothFromRest, clothFrame } from "/live/vx_one/ribbons.mjs";   // VX: the bow's tie and the ribbons' place in the frame
+import { createCloth, CLOTH_VERSION } from "/live/vd_stage/vd_cloth_async.mjs";   // RD: the ribbons as cloth
 import { fieldNodes } from "/live/vd_stage/field_codec.mjs";
 import { createTail, warm as warmTail } from "/live/vw_hairs/tail_hairs.mjs";   // VW: her ponytail
 const makeReader = (device) => async (buf, size, offset = 0) => {   // a GPU buffer read back
@@ -905,7 +905,7 @@ async function vdMain(ctx) {   // VD: was "export default async function (ctx)";
   const off32 = new Uint32Array(geometry.fibreOff.buffer, geometry.fibreOff.byteOffset, geometry.fibreOff.length), F = off32.length - 1;
   const offBuf = mk(off32, "gc-off");
   await VDM("fibre_off read");   // VD
-  // ---- the still shapes' field (vx_one/field.mjs): the distance to the chair, her body and the bow, for the cape and for the hair's landing
+  // ---- the still shapes' field (vx_one/field.mjs): the distance to the chair, her body and the bow, for the ribbons and for the hair's landing
   const nextShapes = later(async () => {
     const pause = VDP("field decode"); if (pause) await pause;   // app step 7: the host may hold the build here
     const [field, nodes] = await Promise.all([streams.take("collision"), fieldNodes(device, VF.live, readBytes, prm.verifyfield === "1", streams.take("bricks"))]);
@@ -1429,9 +1429,9 @@ async function pngBox(img, box) {
   return new Uint8Array(await (await XC_CV.convertToBlob({ type: "image/png" })).arrayBuffer());
 }
 // ---------------- THE LOOP (runSleep): nothing when nothing moves (HB step 4, PB's STILL state; the three states: the header).
-// The page falls ASLEEP after SLEEP_N frames in which no hair moved SLEEP_V metres and the cape was as still, if the pushing finger will be
+// The page falls ASLEEP after SLEEP_N frames in which no hair moved SLEEP_V metres and the ribbons were as still, if the pushing finger will be
 // farther than WAKE_D from the hair in the next frame and the hair is home to the bit. Hair that lies still somewhere else (the hair says so:
-// fr.stillN, counted by tail_hairs.mjs) for 60 frames, with the cape within 0.5 mm of one place as long: STILL. In both the finger is asked about
+// fr.stillN, counted by tail_hairs.mjs) for 60 frames, with the ribbons within 0.5 mm of one place for a second: STILL. In both the finger is asked about
 // every frame; within WAKE_D the hair goes on from the state it stopped in, and after a sleep the drawn positions are compared with the last ones.
 export const SLEEP = { SLEEP_V: 1e-6, SLEEP_N: 30, WAKE_D: 0.1 };
 async function runSleep(ctx, { device, be, res, N, tail, LM, R, ST, prm, readBuffer, dispBuf, read8, crop8, cloth, rdm, readLin }) {   // RD: cloth, rdm   // VB r2: readLin (vbcov)
@@ -1456,7 +1456,7 @@ async function runSleep(ctx, { device, be, res, N, tail, LM, R, ST, prm, readBuf
   const pbAlways = prm.stilldraw === "always";
   let still = false, clAnc = null, clN = 0, stillSx = null, pbSleepBlocked = 0, pbStillFrames = 0, pbStillDraws = 0;
   const pbLast = { legTag: null, clk: null };   // what the last drawn frame drew (the leg's pose tag, the clock's hands)
-  // PB r2: a STILL frame drawn: the awake path from the kept state (frameEnc without the cape's step and the ribbons' weight step): the hair
+  // PB r2: a STILL frame drawn: the awake path from the kept state (frameEnc without the ribbons' step and their weight's step): the hair
   // where its last step left it, the light, the still pass, the drawing
   const pbStillEnc = (enc, p) => {
     tail.upload(lastRows.rows);   // PB r2 (a queue write: ordered before this frame's submit)
@@ -1622,7 +1622,7 @@ async function runSleep(ctx, { device, be, res, N, tail, LM, R, ST, prm, readBuf
     stats.primeMs = performance.now() - then;
     await VDM("fabric primed");   // VD
   }
-  let clAwake = false, prevSx = null, prevStepMove = 0, sleptSx = null, justWoke = false;
+  let clAwake = false, clStill = true, paused = false, prevSx = null, prevStepMove = 0, sleptSx = null, justWoke = false;
   const readSx = async () => new Float32Array((await readBuffer(cloth.B.sx, nS * 16)).buffer);
   const maxMv = (a, b) => { let m = 0; for (let i = 0; i < a.length; i += 4) { const dx = a[i] - b[i], dy = a[i + 1] - b[i + 1], dz = a[i + 2] - b[i + 2]; const d = dx * dx + dy * dy + dz * dz; if (d > m) m = d; } return Math.sqrt(m); };
   if (cloth) await clothFromRest(device, cloth, dispBuf);
@@ -1816,7 +1816,7 @@ async function runSleep(ctx, { device, be, res, N, tail, LM, R, ST, prm, readBuf
         row.nearMm = d * 1e3;
         if (d < SLEEP.WAKE_D) {
           // wake: the chain once on the rows it slept on; positions against the last awake frame's
-          asleep = false;
+          asleep = false; paused = true;
           const xs = (await Wk.xsha()).sha256;
           if(anchor && (held||prm.proveanchor==="1") && xs===anchor && sleptXsha===anchor && !qaTouched &&
               !scD?.dirty.size && !clAwake && !prm.scdiag && !prm.vbcov) {
@@ -1865,7 +1865,7 @@ async function runSleep(ctx, { device, be, res, N, tail, LM, R, ST, prm, readBuf
       if (still) {   // PB: STILL: the pointer asked every frame; within WAKE_D the hair goes on from the kept state
         const d = await nearOf(p);
         row.nearMm = d * 1e3;
-        if (d < SLEEP.WAKE_D) { still = false; stillRun = 0; events.push({ p, event: "wake from still", nearMm: d * 1e3 }); ctx.log(`wake from still at ${p}`); }
+        if (d < SLEEP.WAKE_D) { still = false; paused = true; stillRun = 0; events.push({ p, event: "wake from still", nearMm: d * 1e3 }); ctx.log(`wake from still at ${p}`); }
       }
       if (asleep) {
         // asleep: present the held frame only (timed), and check the held frame is the one before
@@ -1976,6 +1976,11 @@ async function runSleep(ctx, { device, be, res, N, tail, LM, R, ST, prm, readBuf
         const reuse=!!anchor && p>0;
         if(reuse){row.atAnchor=true;stats.anchorTicks++;}
         else tail.upload(fr.rows);
+        if (cloth && clAwake) {   // VX: the ribbons go on by the time the drawn hair went on (two steps a picture before, whatever it took); after a pause by a sixtieth of a second, as the hair does
+          row.clothS = paused ? 1 / 60 : fr.went; row.clothSteps = cloth.tick(row.clothS);
+          if (R.rib) R.rib.setLb({ rate: Math.min(1, 10 * row.clothS) });   // and the held picture under them goes in a tenth of a second (a sixth of it a picture before)
+        }
+        paused = false;
         const enc = device.createCommandEncoder({ label: "hb-awake" });
         if (scD && scD.dirty.size) SCP.encodeDirty(enc, scD.dirty, scD.M);   // SC
         if(!reuse)frameEnc(enc, true, p, fr.maxMove > 0);   // QA: p
@@ -2032,13 +2037,14 @@ async function runSleep(ctx, { device, be, res, N, tail, LM, R, ST, prm, readBuf
               ev.firstAwakeSoftMoveMm = row.softMaxMoveMm; ev.lastStepBeforeSleepMm = prevStepMove; ev.bound = prevStepMove + 0.15; ev.noJump = row.softMaxMoveMm <= prevStepMove + 0.15;
             }
             prevStepMove = row.softMaxMoveMm; prevSx = sx;
-            clothStill = !clAwake || st0 < SLEEP.SLEEP_V;
+            if (row.clothSteps) clStill = st0 < (SLEEP.SLEEP_V * row.clothSteps) / 2;   // VX: SLEEP_V is a move in two steps; a frame without a step says nothing new
+            clothStill = !clAwake || clStill;
             row._sx = sx;
           }
           stillRun = p > 0 && fr.maxMove < SLEEP.SLEEP_V && clothStill ? stillRun + 1 : 0;   // RD: && clothStill
           if (cloth) {   // PB: the cloth's STILL window: its soft nodes (sx, room metres) against the window's first frame
             if (!clAnc || fr.stillN === 0) { clAnc = row._sx.slice(); clN = 0; }
-            else { const dm = maxMv(row._sx, clAnc) * 1e3; row.clothStillDmm = dm; if (dm > 0.5) { clAnc = row._sx.slice(); clN = 0; } else clN++; }
+            else { const dm = maxMv(row._sx, clAnc) * 1e3; row.clothStillDmm = dm; if (dm > 0.5) { clAnc = row._sx.slice(); clN = 0; } else clN += clAwake ? row.clothSteps / 2 : 1; }   // VX: sixtieths of a second they went on (was: frames); by their steps, so that one long picture is not the whole second
             row.clothStillN = clN;
           }
         };
@@ -2083,7 +2089,7 @@ async function runSleep(ctx, { device, be, res, N, tail, LM, R, ST, prm, readBuf
         if (!pbSlept) {   // PB: STILL (header): the window held 60 frames, the cloth's too, the pointer away, not at the rest's bits
           let enter = false, why = null;
           if (pbStillSw !== null && p === pbStillSw) { enter = true; why = "test switch (stillsw)"; pbAway = true; }
-          else if (fr.stillN >= 59 && (!cloth || clN >= 59)) {
+          else if (fr.stillN >= 59 && (!cloth || clN >= 58.5)) {
             const dn = await nearOf(p + 1);
             if (dn >= SLEEP.WAKE_D) { const ar = (await Wk.atrest()).differ; if (ar > 0) { enter = true; why = "window"; row.stillNotAtRest = ar; } }
           }

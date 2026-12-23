@@ -1,7 +1,7 @@
 {
  "what": "The room's files (ADR 0090): the code in room/code, the data beside the app's archive, and the files rebuilt at load. Written by scripts/room-code.mjs; never edited by hand.",
  "from": {
-  "manifestSha256": "af21f4b57d48384cdd13f955224775d12ad133c928195a868150b7fad5d43c8b",
+  "manifestSha256": "0741efa330d711d6b8281b9c33a4e0a249ced05e3b3791bd0d9dfc58758a8b04",
   "provenanceUnit": "VX"
  },
  "layout": "as <engine>: her_3d/tail_live/..., her_3d/..., stage2/..., combined1/...",
@@ -359,8 +359,8 @@
   },
   {
    "path": "her_3d/tail_live/vd_stage/vd_cloth_async.mjs",
-   "bytes": 46606,
-   "sha256": "1189054eaf53c5410acf1a52483f9ecf53a3d7b896bf8cb4afe9773aabdd7645",
+   "bytes": 49422,
+   "sha256": "e60445c61dfac6d35989606701f84053047a077d1d023557d67750a4dedc9fe9",
    "tiers": [
     "live"
    ],
@@ -378,8 +378,8 @@
   },
   {
    "path": "her_3d/tail_live/vd_stage/vd_hair.mjs",
-   "bytes": 164443,
-   "sha256": "2a7988ed6a94271b06bd21c2af80887ae47becfc8259790c548c48577962584a",
+   "bytes": 165381,
+   "sha256": "1bf503354acd754aa158c4f64b2cb2e58f2577613099c8b8e5bd037199e152b5",
    "tiers": [
     "live"
    ],
@@ -408,7 +408,7 @@
   {
    "path": "her_3d/tail_live/vd_stage/vd_warm.mjs",
    "bytes": 12919,
-   "sha256": "c438a5035cfd2b8466f5e383e3915ea766a1dc8bacf3e7ccc21aa9893cd6a2f2",
+   "sha256": "71a144a5f5f5262b8f8b3886caa3456516fdd9939bc739ae4cee23a9101f56c7",
    "tiers": [
     "live"
    ],
@@ -434,8 +434,8 @@
   },
   {
    "path": "her_3d/tail_live/vd_stage/warm/rtx/warm.json",
-   "bytes": 348900,
-   "sha256": "1df36e0dbe36f4854ecc6d81675526314379f3583bd13fce23da3b4f3d86405a",
+   "bytes": 350348,
+   "sha256": "689234378df405540a2a47b386b4bfbe3712b2aa262b1bcc087c7ab35eb86b8a",
    "tiers": [
     "live"
    ],
@@ -990,8 +990,8 @@
   },
   {
    "path": "her_3d/tail_live/vw_hairs/tail_hairs.mjs",
-   "bytes": 31766,
-   "sha256": "48cbe836e05004f5cd8c4d060f88eb71d066cd11d5c030b4ce860cba88df1735",
+   "bytes": 31842,
+   "sha256": "fa387e44630afa1310b0f7e856091b37e109c90428600315be75920f85287dfa",
    "tiers": [
     "live"
    ],
@@ -1043,9 +1043,9 @@
    "kind": "code"
   },
   {
-   "path": "her_3d/tail_live/vx_one/cape.mjs",
-   "bytes": 3482,
-   "sha256": "f2d3c878a6350602e2fcb08d07db45cb2c88ea26f9104623f1d06ce60dfd485a",
+   "path": "her_3d/tail_live/vx_one/ribbons.mjs",
+   "bytes": 3620,
+   "sha256": "4ee2af1f609af975ec55299897d243ebf1fecdb2bda7108a509732a2545dfa65",
    "tiers": [
     "live"
    ],

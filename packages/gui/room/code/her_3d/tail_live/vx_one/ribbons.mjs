@@ -39,7 +39,10 @@ export async function clothFromRest(device, cloth, dispBuf) {
   cloth.set({ awake: 0 });
   await device.queue.onSubmittedWorkDone();
 }
-// one frame of the cloth after the hair (the same frame's drawn hair), and the tie in room coordinates
+// one frame of the cloth after the hair (the same frame's drawn hair), and the tie in room coordinates. A frame too short for a step (cloth.tick)
+// asks no hair: its moves are counted with the next one's
 export function clothFrame(enc, cloth, tie, awake) {
-  cloth.encodeSplat(enc); if (awake) cloth.encodeStep(enc); cloth.encodeBind(enc); tie.encodeTie(enc);
+  if (!awake || cloth.state.nsub) cloth.encodeSplat(enc);
+  if (awake) cloth.encodeStep(enc);
+  cloth.encodeBind(enc); tie.encodeTie(enc);
 }

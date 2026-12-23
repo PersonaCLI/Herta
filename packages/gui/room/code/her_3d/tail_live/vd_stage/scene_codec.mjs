@@ -252,17 +252,3 @@ export function stageBuffer(device,usage,alignment,original,pause){
     }catch(e){buffer.destroy();throw e;}
   };
 }
-export function ruleSlots(device){
-  let next=3;
-  return label=>{
-    const done=transfers.get(device);
-    if(!done)return null;
-    const i=label==="ta_tfix"?0:label==="ha_mid"?1:label==="hb_pguard_co"?2:next++;
-    if(!i)return null;
-    return new Promise(resolve=>{
-      const timer=setTimeout(resolve,i*17);
-      const unblock=()=>{clearTimeout(timer);resolve();};
-      done.then(unblock,unblock);
-    });
-  };
-}

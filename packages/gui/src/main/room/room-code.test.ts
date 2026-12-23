@@ -86,7 +86,7 @@ describe("the room's code folder", () => {
   });
 
   it("holds no data: the data is never in git", () => {
-    expect(data.length).toBeGreaterThan(250);
+    expect(data.length).toBeGreaterThan(200);
     const present = new Set(listFiles(ROOM));
     expect(data.filter((f) => present.has(`code/${f.path}`))).toEqual([]);
     expect(listFiles(ROOM).filter((p) => !p.startsWith("code/"))).toEqual([
@@ -143,21 +143,18 @@ describe("the room's code and its scheme", () => {
     expect(unreachable.map((f) => f.path)).toEqual([]);
   });
 
-  it("lists what the page asks for by address as code: the entry page, the device limits, both ponytails' warm-up lists and the new one's table", () => {
+  it("lists what the page asks for by address as code: the entry page, the device limits, the warm-up list and the ponytail's table", () => {
     const paths = new Set(code.map((f) => f.path));
     const asked = [
       ROOM_ENTRY_PATH,
       "her_3d/tail_live/vk_ready/limits.json",
       "her_3d/tail_live/vd_stage/warm/rtx/warm.json",
-      "her_3d/tail_live/vd_stage/warm/rtx_hairs/warm.json",
       "her_3d/tail_live/vw_hairs/tail.json",
     ];
     expect(asked.filter((p) => !paths.has(p))).toEqual([]);
   });
 
   it("keeps neither the page's test module nor the study's stand-in pictures", () => {
-    // `eb_motion/tools/eb_test.mjs` stays: despite its name the hair's
-    // stage imports its reader and worker start.
     const paths = code.map((f) => f.path);
     expect(
       paths.filter((p) =>

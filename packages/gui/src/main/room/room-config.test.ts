@@ -21,12 +21,9 @@ const config = (form: "flat" | "rest" | "live" = "rest", scene = true) =>
 
 /** The page's settings in the study's long session of 2026-12-18, less the
  *  three that were the session's own (its events file, its signal script,
- *  its fixed time of day). */
+ *  its fixed time of day) and five that chose the ponytail of 0.2.0 and its
+ *  parts, which the engine no longer has. */
 const MEASURED: Record<string, string> = {
-  set: "fc",
-  hold: "1",
-  K: "3",
-  rulemod: "tb_tie/rule_perf.mjs",
   M: "1",
   indexed: "1",
   strandsmod: "wa_weights/strands_ordered.mjs",
@@ -42,7 +39,6 @@ const MEASURED: Record<string, string> = {
   props: "1",
   ticks: "clock",
   vcwin: "1",
-  touchpos: "0",
   vbread: "0",
   png: "0",
   vid: "0",
@@ -69,9 +65,6 @@ describe("roomPageConfig", () => {
   it("gives the page the settings its measured sessions had, her stocking's pull among them", () => {
     expect(config().params).toEqual({
       ...MEASURED,
-      // The measured sessions had the ponytail of 198 simulated hairs; the
-      // app's is simulated hair by hair.
-      tail: "hairs",
       events: "dom",
       tod: "07:05:09",
       // The scene may begin while the camera moves (a room that builds it).
@@ -120,11 +113,10 @@ describe("roomPageConfig", () => {
     expect("manualentry" in sly.params).toBe(false);
   });
 
-  it("takes the rest picture, warm-up list and ponytail from the manifest", () => {
+  it("takes the rest picture and warm-up list from the manifest", () => {
     expect(manifest.hostParams).toEqual({
       restpack: "rtx",
       warmlist: "rtx",
-      tail: "hairs",
     });
     const other = roomPageConfig({
       form: "rest",

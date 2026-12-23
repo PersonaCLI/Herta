@@ -1,7 +1,8 @@
-// VW (2026-12-22): the new ponytail in the page (tail=hairs). Own code; the shaders and what they do are in tail_wgsl.mjs.
-// It stands where today's chain stood: `skin` (upload, encode: every drawn point's displacement into the hold's buffer E, room metres)
-// and the worker's calls (frameX, near, atrest, xsha, l2, samples). The worker only answers with the pointer's finger now; its solver
-// is not stepped. The page's loop is unchanged: what it asks of the hair is answered from the state kept here.
+// VW (2026-12-22): her ponytail in the page. Own code; the shaders and what they do are in tail_wgsl.mjs.
+// Each frame the page's loop gives it the pointer's samples and asks: worker() wraps the finger's worker (vx_one/hand_worker.mjs), so that one
+// call, frameX, brings the finger's two steps and steps the hair to them; then upload and encode put every drawn point's displacement into the
+// buffer E (room metres), and land brings the drawn points out of the still shapes. What else the page asks of the hair (near, atrest, xsha,
+// over, home, going) is answered from the state kept here.
 //   rest    the accepted picture: every point exactly at rest, nothing runs
 //   live    stepped at 1/120 s by the page's clock (the drawing looks back by the time the last step is ahead)
 //   settle  all but still and near the rest: eased onto it, then rest
@@ -24,7 +25,8 @@ const DEF = {
   log: 0,   // 1: a line a second about the pictures drawn, for a session in a window
 };
 const LIGHT = { hz: 60, iters: 12, cap: 7 };   // slow graphics: a quarter of the leading hairs, steps of 1/60 s
-const SLOW = 35;   // graphics that need more than this for five steps (ms, by the clock) are slow: the RTX 5070 Laptop needs 15 to 22 while the room is being built, the Radeon 780M 64 to 71
+const SLOW = 45;   // graphics that need more than this for five steps (ms, by the clock) are slow: the RTX 5070 Laptop needs 15 to 20 once it is awake, and beside the camera's move into the room the test ended with rounds of 17 to 41; the Radeon 780M was never under 62 (35 until the test ran beside that move)
+const WAKE = 600;   // ms: a card that had nothing to do is slow at first, too (the RTX: 105, 68, 59, 58, then 16 ms; awake after 50 to 300 ms of work), so it gets twice that before it is called slow
 // the data and the pipelines, asked for as soon as there is a device
 const WARM = new WeakMap(), SHADERS = { clear: W.S_CLEAR, init: W.S_INIT, splat: W.S_SPLAT, list: W.S_LIST, node: W.S_NODE, rhs: W.S_RHS, grad: W.S_GRAD, press: W.S_PRESS, tex: W.S_TEX, pick: W.S_PICK, seen: W.S_SEEN, hand: W.S_HAND, step: W.S_STEP, stat: W.S_STAT, follow: W.S_FOLLOW, tips: W.S_TIPS, level: W.S_LEVEL, land: W.S_LAND };
 export function warm(device, region) {   // region: the picture's part with the tail, for the edge pixels' pass
@@ -40,11 +42,11 @@ const slices = (ms = 4) => { let t = performance.now(); return () => (performanc
 export function createTail(device, o) {
   const set = o.prm.t_set, first = build(device, o, set === "light"); first.catch(() => {}); let T = null, up = null; const out = { TAIL_VERSION,
     ready: () => (up ||= (async () => {
-      T = await first; await T.setUp(); if (!set) { const ms = await T.speed(); if (ms > SLOW) { T.destroy(); T = await build(device, o, true); await T.setUp(); } T.data.fiveStepsMs = ms; }
+      T = await first; await T.setUp(); if (!set) { const v = await T.speed(); if (v.ms > SLOW) { T.destroy(); T = await build(device, o, true); await T.setUp(); } Object.assign(T.data, { fiveStepsMs: v.ms, rounds: v.rounds }); }
       return { version: TAIL_VERSION, K: T.K, bytes: T.bytes, data: T.data };
     })()) };
-  for (const k of ["upload", "encode", "worker", "over", "home", "going", "dropRule"]) out[k] = (...a) => T[k](...a);
-  for (const k of ["takeRule", "takePicture", "tips"]) out[k] = async (...a) => { await out.ready(); return T[k](...a); };
+  for (const k of ["upload", "encode", "land", "worker", "over", "home", "going"]) out[k] = (...a) => T[k](...a);
+  for (const k of ["takeShapes", "takePicture", "tips"]) out[k] = async (...a) => { await out.ready(); return T[k](...a); };
   for (const k of ["S", "B", "NL", "E", "dumps"]) Object.defineProperty(out, k, { get: () => T[k] });
   return out;
 }
@@ -191,16 +193,16 @@ async function build(device, { prm, N, F, E, arcBuf, prestBuf, pfibBuf, Lin, cam
     });
   }
   const atRest = () => { device.queue.writeBuffer(B.X, 0, Xi); device.queue.writeBuffer(B.V, 0, new Float32Array(ND * 4)); };
-  let todo = null, mend = null;
+  let todo = null, mend = null, landing = null;
   return {
     setUp, K, S, B, NL, get bytes() { return bytes; }, E, dumps: new Set(String(prm.t_dump || "").split(",").filter(Boolean).map(Number)), data: { set: light ? "light" : "full", leaders: NL, locks: J.locks, bytes: bin.byteLength, took, pipes: warm(device).ms },
-    async speed() {   // five steps by the clock, at rest: the least of a few rounds (the first ones wake the graphics up)
-      let best = Infinity; const five = [0, 1, 2, 3, 4].map((n) => ({ n, hand: 0, cap: null })); await device.queue.onSubmittedWorkDone();
-      for (let i = 0; i < 8 && best > SLOW; i++) {
+    async speed() {   // five steps by the clock, at rest, again and again until they are quick or the card has had its time to wake up; the least counts
+      const rounds = [], five = [0, 1, 2, 3, 4].map((n) => ({ n, hand: 0, cap: null })); let ms = Infinity; await device.queue.onSubmittedWorkDone();
+      for (const t0 = performance.now(); ms > SLOW && performance.now() - t0 < WAKE; ms = Math.min(ms, rounds.at(-1))) {
         five.forEach((s, k) => slot(k, s)); const enc = device.createCommandEncoder({ label: "vw-speed" }); encodeSteps(enc, five); const t = performance.now(); device.queue.submit([enc.finish()]); await device.queue.onSubmittedWorkDone();
-        best = Math.min(best, +(performance.now() - t).toFixed(1)); if (i > 1 && best > 1.6 * SLOW) break;
+        rounds.push(+(performance.now() - t).toFixed(1));
       }
-      atRest(); lap("speed"); return best;
+      atRest(); lap("speed"); return { ms, rounds };
     },
     upload(p) {
       todo = p && p.steps && !p.done ? p : null; if (todo) { p.done = true; todo.steps.forEach((s, k) => slot(k, s)); if (todo.steps.some((s) => s.hand === 2)) device.queue.writeBuffer(B.D, 0, new Uint32Array([0xffffffff, 0])); }
@@ -213,21 +215,19 @@ async function build(device, { prm, N, F, E, arcBuf, prestBuf, pfibBuf, Lin, cam
       const cp = enc.beginComputePass({ label: "vw_follow" }); put1(cp, "follow", gF, Math.ceil(N / 256)); cp.end();
     },
     worker(Wk) {
-      const frameX = async (base, m) => tick(await Wk.frameX(base, { ...m, wantPos: false, hairs: 1 }));
-      return { ...Wk, frameX, frame: (b) => frameX(b, {}), samples: (m) => { for (const s of m.s) hand.q.push(s); return Wk.samples(m); }, l2: async () => ({ l2: null }), atrest: async () => ({ differ: S.mode === "rest" ? 0 : 1 }), xsha: async () => ({ sha256: S.sha }),
+      return { ...Wk, frameX: async (base) => tick(await Wk.frameX(base)), samples: (m) => { for (const s of m.s) hand.q.push(s); return Wk.samples(m); }, atrest: async () => ({ differ: S.mode === "rest" ? 0 : 1 }), xsha: async () => ({ sha256: S.sha }),
         near: async (k) => { const r = await Wk.near(k); if (hand.q.some((s) => s[3] && (S.mode !== "rest" || onHair(s[1], s[2]))) || (hand.on && S.mode !== "rest")) return { ...r, d: 0 }; return S.mode === "rest" ? r : { ...r, d: Number.isFinite(r.d) ? 0 : Infinity }; } };
     },
-    // the old rule's place in the frame: the drawn hair is brought out of the still shapes by one pass (S_LAND), which reads the rule's field only
-    async takeRule(rule, { restBuf, dOutBuf }) {
-      if (prm.t_rule === "old") return "old"; const lu = device.createBuffer({ size: 64, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }), a = new ArrayBuffer(64), f = new Float32Array(a), sc2 = SC * SC, dm = J.sdf.dim;
+    // the drawn hair is brought out of the still shapes (vx_one/field.mjs) by one pass a frame, vw_land; what each point keeps at rest is measured once here, vw_level
+    async takeShapes(shapes, { restBuf, dOutBuf }) {
+      const lu = device.createBuffer({ size: 64, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }), a = new ArrayBuffer(64), f = new Float32Array(a), sc2 = SC * SC, dm = J.sdf.dim;
       new Uint32Array(a)[0] = N; f[1] = K.landLev; f[2] = K.landMarg; f[3] = K.landFar; const T = frame.T_new_from_old, t = [0, 1, 2].map((d) => T[d][3]);   // tail frame = L' (room - t) / scale^2
       for (let d = 0; d < 3; d++) { const row = [0, 1, 2].map((k) => T[k][d] / sc2), k = 1 / (J.sdf.cell * dm[d]); f.set([...row.map((v) => v * k), (-(row[0] * t[0] + row[1] * t[1] + row[2] * t[2]) - J.sdf.lo[d] - org[d]) * k], 4 + 4 * d); }
-      device.queue.writeBuffer(lu, 0, a); const lv = mk("level", N * 4), head = [rule.F.table, rule.F.nodes, lu, tS, smp, restBuf, pfibBuf, lv];
-      const enc = device.createCommandEncoder({ label: "vw-level" }), cp = enc.beginComputePass({ label: "vw_level" }); put1(cp, "level", bind("level", 0, head, { buffer: rule.uBuf }), Math.ceil(N / 256)); cp.end(); device.queue.submit([enc.finish()]);
-      const g1 = bind("land", 0, [...head, E, dOutBuf], { buffer: rule.uBuf }); rule.encodePoint = () => {}; rule.encodeSweep = (e) => { const q = e.beginComputePass({ label: "vw_land" }); put1(q, "land", g1, Math.ceil(N / 256)); q.end(); }; B.lv = lv; return "land";
+      device.queue.writeBuffer(lu, 0, a); const lv = mk("level", N * 4), head = [shapes.F.table, shapes.F.nodes, lu, tS, smp, restBuf, pfibBuf, lv];
+      const enc = device.createCommandEncoder({ label: "vw-level" }), cp = enc.beginComputePass({ label: "vw_level" }); put1(cp, "level", bind("level", 0, head, { buffer: shapes.uBuf }), Math.ceil(N / 256)); cp.end(); device.queue.submit([enc.finish()]);
+      landing = bind("land", 0, [...head, E, dOutBuf], { buffer: shapes.uBuf }); B.lv = lv; return "land";
     },
-    // the old rule's own buffers: with this tail only the shapes' field is read (here and by the cloth)
-    dropRule(rule) { let n = 0; for (const [k, b] of Object.entries(rule.F)) if (k !== "table" && k !== "coarse" && k !== "nodes" && b && b.destroy) { n += b.size; b.destroy(); } return n; },
+    land(enc) { const q = enc.beginComputePass({ label: "vw_land" }); put1(q, "land", landing, Math.ceil(N / 256)); q.end(); },
     // the picture behind moving hair: its edge pixels (tail_mend.mjs); drawn after every live picture
     async takePicture(R, still) { const m = mend = await createMend(device, { R, still, cam, B, NL, P, SC, org, front }); R.vw.setAfter((enc) => m.encode(enc)); bytes += m.bytes; return { edges: m.n }; },
     home() { goHome(); return S.mode === "rest"; },   // sends the hair home and says whether it is there

@@ -12,9 +12,9 @@ export const VD_WARM_VERSION = "vd-warm-1";   // VD2
 
 // VK (VK step 2, gate VK5): the fingerprint of a warm list is the sha256 of the UTF-8 bytes of its modules' WGSL, in the list's order,
 // joined by one NUL character. WARM_FINGERPRINT is the fingerprint of the WGSL this code makes, per list shipped (the rtx list, which the
-// 780M uses too, warmlist=rtx): recorded by unit VK (run vk_ready/runs/VK_W_rec_high) and checked against the live module's own WGSL by
-// the VK1 recorder. A list whose fingerprint is not this is skipped by the page (room.mjs). Re-record the list and this value together.
-export const WARM_FINGERPRINT = Object.freeze({ rtx_hairs: "e2f347769d880e53ce7f3dc4e901aa500629dac0cc1c09f4a68fad2ad8994f42", rtx: "198d74d64d03db6f6987e245d5a0d3a114fd4ea1350828b1bd58e157154aa51d" });   // VK
+// 780M uses too, warmlist=rtx): recorded from a run of the scene and written here by vx_one/tools/warm.mjs and make.mjs. A list whose
+// fingerprint is not this is skipped by the page (room.mjs). Re-record the list and this value together.
+export const WARM_FINGERPRINT = Object.freeze({ rtx: "19fd7fcd7774d0becc43b11f913f5dcb8d754d855c463b63dadb79e4ba4af880" });   // VK
 export async function warmFingerprint(man) {   // VK
   const b = new TextEncoder().encode(man.modules.map((m) => String(m.code)).join("\u0000"));   // VK
   const d = await crypto.subtle.digest("SHA-256", b);   // VK
@@ -71,7 +71,7 @@ export function recordPipelines(device) {   // VD2
 // ---- the warm-up: every pipeline of the manifest asked for with the async call on `device`, all at once; resolved when all have answered
 async function warmBatches(device,man,standby){
   const start=performance.now(),errors=[],modules=[],layouts=[],requests=[],completed=[];
-  const order=["ta_tfix","ha_mid","ra-step","hb_pguard_co"];
+  const order=["ra-step"]; // the slowest first
   const rank=p=>{const i=order.indexOf(p.desc.label);return i<0?order.length:i;};
   const sorted=[...man.pipelines.entries()].sort((a,b)=>rank(a[1])-rank(b[1]));
   const message=e=>String(e?.message??e).slice(0,300);

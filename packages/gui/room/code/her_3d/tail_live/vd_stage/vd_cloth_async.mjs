@@ -1,8 +1,7 @@
 import {stageBuffer} from "/live/vd_stage/scene_codec.mjs";
-// VD2 (unit VD, part 3, 2026-12-13, the orchestrator's own): A COPY of wa_weights/cloth_perf.mjs (sha256 3daea7827d00c09b0f44f810af5568940ee3e6f8b33a5fd7d6083a45290565f2),
-// VD2 made by workflow/l7b3_vd2_make_cloth.py. Changed (every changed or added line carries VD2): the fifteen compute pipelines are asked
-// VD2 for and awaited together, where the accepted module awaits each before asking for the next; two time marks. No WGSL, label, entry
-// VD2 point, buffer or bind group changed. Chosen by --param clothmod=vd_stage/vd_cloth_async.mjs (vd_hair.mjs).
+// THE CAPE (the ribbons as cloth): wa_weights/cloth_perf.mjs, its programs asked for and awaited together (VD2). VX (2026-12-23): the eleven
+// passes that only measured it (crossings, buried vertices, the solids' distances: MEASURES below) are out, with their buffers and tables, and
+// so is the older splat kept as a switch; the four that run are unchanged. The module as it was: vw_hairs/code.
 export const VD_CLOTH_ASYNC = "vd-cloth-async-1";   // VD2
 // JOB L4a, unit WA: AN UNCHANGED COPY of qb_levels/cloth_qb.mjs (wa_weights/copies.json) but for this line.
 // QB COPY of re_cloth/cloth_gpu.mjs (qb_levels/copies.json). QB step 4 (exact): the splat keeps dprev itself. Each lane reads its own
@@ -137,37 +136,7 @@ fn cellOf(pl: vec3f) -> i32 {
   if (delta.y != 0) { atomicAdd(&grid[ci + 2u], delta.y); }
   if (delta.z != 0) { atomicAdd(&grid[ci + 3u], delta.z); }
 }`;
-// QB: the original splat (re_cloth/cloth_gpu.mjs, unchanged), kept as a switch (api.setQbFold(false)) so that the copy's saving is timed in one session
-const WGSL_SPLAT0 = STRUCT + /* wgsl */ `
-@group(0) @binding(0) var<uniform> cu: CU;
-@group(0) @binding(1) var<storage, read> rest: array<f32>;
-@group(0) @binding(2) var<storage, read> disp: array<f32>;
-@group(0) @binding(3) var<storage, read> dprev: array<f32>;
-@group(0) @binding(4) var<storage, read_write> grid: array<atomic<i32>>;
-fn cellOf(pl: vec3f) -> i32 {
-  let g = floor((pl - cu.glo.xyz) / cu.glo.w);
-  if (any(g < vec3f(0.0)) || g.x >= f32(cu.gn.x) || g.y >= f32(cu.gn.y) || g.z >= f32(cu.gn.z)) { return -1; }
-  let c = vec3u(g);
-  return i32((c.x * cu.gn.y + c.y) * cu.gn.z + c.z);
-}
-@compute @workgroup_size(256) fn cs_splat(@builtin(global_invocation_id) gid: vec3u) {
-  let b = gid.x + gid.y * 65535u * 256u;
-  if (b >= cu.p3.x) { return; }
-  let p = vec3f(rest[3u * b] + disp[3u * b], rest[3u * b + 1u] + disp[3u * b + 1u], rest[3u * b + 2u] + disp[3u * b + 2u]);
-  let pl = p - cu.origin.xyz;
-  let c = cellOf(pl);
-  if (c < 0) { return; }
-  let q = vec3f(rest[3u * b] + dprev[3u * b], rest[3u * b + 1u] + dprev[3u * b + 1u], rest[3u * b + 2u] + dprev[3u * b + 2u]);
-  let mv = (p - q) * 1e6;
-  let ci = u32(c) * 4u;
-  atomicAdd(&grid[ci], 1);
-  let delta = vec3i(round(mv));
-  if (delta.x != 0) { atomicAdd(&grid[ci + 1u], delta.x); }
-  if (delta.y != 0) { atomicAdd(&grid[ci + 2u], delta.y); }
-  if (delta.z != 0) { atomicAdd(&grid[ci + 3u], delta.z); }
-}`;
 
-// helpers shared by the step and the binding: frames, node normals, the end frame
 const WGSL_GEOM = /* wgsl */ `
 fn frameOf(T: vec3f, A: vec3f) -> mat3x3f {
   let e1 = normalize(T);
@@ -677,228 +646,13 @@ fn E2(k: u32, o: vec3f, r: bool) -> vec3f {
 // the solids' field at every soft point (kind 0 vertex, 1 edge midpoint, 2 triangle centre), now and at rest; records
 // where s_now < min(s_rest, 3 mm) + 1 mm (the field's error is far under 1 mm), and the frame's smallest
 // s_now - min(s_rest, 2 mm) per kind
-function selWGSL(rule) {
-  return STRUCT + fieldWGSL(rule) + /* wgsl */ `
-@group(0) @binding(0) var<uniform> cu: CU;
-@group(0) @binding(1) var<storage, read> sx: array<vec4f>;
-@group(0) @binding(2) var<storage, read> bindv: array<f32>;
-@group(0) @binding(3) var<storage, read> stri: array<u32>;
-@group(0) @binding(4) var<storage, read> edges: array<u32>;
-@group(0) @binding(5) var<storage, read_write> sel: array<vec4u>;
-@group(0) @binding(6) var<storage, read_write> sst: array<atomic<u32>, 8>;
-fn okey(f: f32) -> u32 { let u = bitcast<u32>(f); return select(u | 0x80000000u, ~u, (u & 0x80000000u) != 0u); }
-fn xr(i: u32) -> vec3f { return vec3f(bindv[16u * i + 8u], bindv[16u * i + 9u], bindv[16u * i + 10u]); }
-@compute @workgroup_size(64) fn cs_sel(@builtin(global_invocation_id) gid: vec3u) {
-  let id = gid.x;
-  let nS = cu.p3.y; let nT = cu.p3.z; let nE = cu.p3.w;
-  var kind = 0u; var j = id; var pn: vec3f; var pr: vec3f;
-  if (id < nS) { pn = sx[id].xyz; pr = xr(id); }
-  else if (id < nS + nE) { kind = 1u; j = id - nS; let a = edges[2u * j]; let b = edges[2u * j + 1u]; pn = 0.5 * (sx[a].xyz + sx[b].xyz); pr = 0.5 * (xr(a) + xr(b)); }
-  else if (id < nS + nE + nT) { kind = 2u; j = id - nS - nE; let a = stri[3u * j]; let b = stri[3u * j + 1u]; let c = stri[3u * j + 2u];
-    pn = (sx[a].xyz + sx[b].xyz + sx[c].xyz) / 3.0; pr = (xr(a) + xr(b) + xr(c)) / 3.0; }
-  else { return; }
-  let fv = fieldAt(cu.origin.xyz + pn);
-  let sn = sBC(fv); let sr = sAt(pr);
-  atomicMin(&sst[kind], okey(sn - min(sr, 0.002)));
-  atomicMin(&sst[5], okey(fv.x));
-  atomicMin(&sst[6], okey(fv.z));
-  if (sn < min(sr, 0.003) + 0.001) {
-    let slot = atomicAdd(&sst[4], 1u);
-    if (slot < arrayLength(&sel)) { sel[slot] = vec4u(id, bitcast<u32>(sn), bitcast<u32>(sr), kind); }
-  }
-}`;
-}
-
-// crossings: the soft triangles binned into 6 mm cells each frame, then every drawn segment tested in the cells its box
-// touches; a hit counts only in the cell that holds the hit point (no double count)
-const WGSL_TGRID = STRUCT + /* wgsl */ `
-@group(0) @binding(0) var<uniform> cu: CU;
-@group(0) @binding(1) var<storage, read> sx: array<vec4f>;
-@group(0) @binding(2) var<storage, read> stri: array<u32>;
-@group(0) @binding(3) var<storage, read_write> tcnt: array<atomic<u32>>;
-@group(0) @binding(4) var<storage, read_write> toff: array<u32>;
-@group(0) @binding(5) var<storage, read_write> tlist: array<u32>;
-fn tcellRange(t: u32) -> array<vec3i, 2> {
-  let a = sx[stri[3u * t]].xyz; let b = sx[stri[3u * t + 1u]].xyz; let c = sx[stri[3u * t + 2u]].xyz;
-  let lo = min(a, min(b, c)); let hi = max(a, max(b, c));
-  let ts = 2.0 * cu.glo.w;
-  let nmax = vec3i(cu.tn.xyz) - vec3i(1);
-  let l = clamp(vec3i(floor((lo - cu.glo.xyz) / ts)), vec3i(0), nmax);
-  let h = clamp(vec3i(floor((hi - cu.glo.xyz) / ts)), vec3i(0), nmax);
-  return array<vec3i, 2>(l, h);
-}
-fn tid(c: vec3i) -> u32 { return (u32(c.x) * cu.tn.y + u32(c.y)) * cu.tn.z + u32(c.z); }
-fn touchT() { toff[0] = tlist[0] + stri[0] + u32(sx[0].x) + atomicLoad(&tcnt[0]); }
-@compute @workgroup_size(64) fn cs_tcount(@builtin(global_invocation_id) gid: vec3u) {
-  if (cu.p5.w == 12345u) { touchT(); }
-  let t = gid.x; if (t >= cu.p3.z) { return; }
-  let r = tcellRange(t);
-  for (var i = r[0].x; i <= r[1].x; i++) { for (var j = r[0].y; j <= r[1].y; j++) { for (var k = r[0].z; k <= r[1].z; k++) { atomicAdd(&tcnt[tid(vec3i(i, j, k))], 1u); } } }
-}
-var<workgroup> WS: array<u32, 256>;
-@compute @workgroup_size(256) fn cs_tscan(@builtin(local_invocation_index) li: u32) {
-  if (cu.p5.w == 12345u) { touchT(); }
-  let n = cu.tn.w; let per = (n + 255u) / 256u;
-  let a = li * per; let b = min(n, a + per);
-  var s = 0u; for (var i = a; i < b; i++) { s += atomicLoad(&tcnt[i]); }
-  WS[li] = s; workgroupBarrier();
-  if (li == 0u) { var acc = 0u; for (var i = 0u; i < 256u; i++) { let v = WS[i]; WS[i] = acc; acc += v; } toff[n] = acc; }
-  workgroupBarrier();
-  var acc = WS[li];
-  for (var i = a; i < b; i++) { toff[i] = acc; acc += atomicLoad(&tcnt[i]); atomicStore(&tcnt[i], 0u); }
-}
-@compute @workgroup_size(64) fn cs_tfill(@builtin(global_invocation_id) gid: vec3u) {
-  let t = gid.x; if (t >= cu.p3.z) { return; }
-  let r = tcellRange(t);
-  for (var i = r[0].x; i <= r[1].x; i++) { for (var j = r[0].y; j <= r[1].y; j++) { for (var k = r[0].z; k <= r[1].z; k++) {
-    let c = tid(vec3i(i, j, k)); let slot = toff[c] + atomicAdd(&tcnt[c], 1u); if (slot < arrayLength(&tlist)) { tlist[slot] = t; } } } }
-}`;
-
-const WGSL_CROSS = STRUCT + /* wgsl */ `
-@group(0) @binding(0) var<uniform> cu: CU;
-@group(0) @binding(1) var<storage, read> sx: array<vec4f>;
-@group(0) @binding(2) var<storage, read> stri: array<u32>;
-@group(0) @binding(3) var<storage, read> toff: array<u32>;
-@group(0) @binding(4) var<storage, read> tlist: array<u32>;
-@group(0) @binding(5) var<storage, read> rest: array<f32>;
-@group(0) @binding(6) var<storage, read> disp: array<f32>;
-@group(0) @binding(7) var<storage, read> segok: array<u32>;
-@group(0) @binding(8) var<storage, read> bindv: array<f32>;
-@group(0) @binding(9) var<storage, read_write> cst: array<atomic<u32>, 8>;
-fn P(b: u32) -> vec3f { return vec3f(rest[3u * b] + disp[3u * b], rest[3u * b + 1u] + disp[3u * b + 1u], rest[3u * b + 2u] + disp[3u * b + 2u]) - cu.origin.xyz; }
-@compute @workgroup_size(256) fn cs_cross(@builtin(global_invocation_id) gid: vec3u) {
-  let b = gid.x + gid.y * 65535u * 256u;
-  if (b >= cu.p3.x) { return; }
-  if (((segok[b >> 5u] >> (b & 31u)) & 1u) == 0u) { return; }
-  let a = P(b); let e = P(b + 1u);
-  let ts = 2.0 * cu.glo.w;
-  let lo = (min(a, e) - cu.glo.xyz) / ts; let hi = (max(a, e) - cu.glo.xyz) / ts;
-  let nmax = vec3f(cu.tn.xyz);
-  if (any(hi < vec3f(0.0)) || any(lo >= nmax)) { return; }
-  let l = clamp(vec3i(floor(lo)), vec3i(0), vec3i(cu.tn.xyz) - vec3i(1));
-  let h = clamp(vec3i(floor(hi)), vec3i(0), vec3i(cu.tn.xyz) - vec3i(1));
-  if (any(h - l > vec3i(3))) { atomicAdd(&cst[4], 1u); }
-  let dv = e - a;
-  for (var i = l.x; i <= min(h.x, l.x + 3); i++) { for (var j = l.y; j <= min(h.y, l.y + 3); j++) { for (var k = l.z; k <= min(h.z, l.z + 3); k++) {
-    let c = (u32(i) * cu.tn.y + u32(j)) * cu.tn.z + u32(k);
-    for (var q = toff[c]; q < toff[c + 1u]; q++) {
-      let t = tlist[q];
-      let A = sx[stri[3u * t]].xyz; let e1 = sx[stri[3u * t + 1u]].xyz - A; let e2 = sx[stri[3u * t + 2u]].xyz - A;
-      let pv = cross(dv, e2); let det = dot(e1, pv);
-      if (abs(det) < 1e-24) { continue; }
-      let inv = 1.0 / det; let tv = a - A;
-      let u = dot(tv, pv) * inv; if (u < 0.0 || u > 1.0) { continue; }
-      let qv = cross(tv, e1); let v = dot(dv, qv) * inv; if (v < 0.0 || u + v > 1.0) { continue; }
-      let tt = dot(e2, qv) * inv;
-      if (tt < 0.0 || tt > 1.0) { continue; }
-      let hp = vec3i(floor((a + tt * dv - cu.glo.xyz) / ts));
-      if (hp.x != i || hp.y != j || hp.z != k) { continue; }
-      let side = u32(bindv[16u * stri[3u * t]]);
-      atomicAdd(&cst[side], 1u);
-    }
-  } } }
-}`;
-
-// the drawn points of the box listed per 3 mm cell (counts = the splat's), for the buried count
-const WGSL_PSCAN = STRUCT + /* wgsl */ `
-@group(0) @binding(0) var<uniform> cu: CU;
-@group(0) @binding(1) var<storage, read> grid: array<i32>;
-@group(0) @binding(2) var<storage, read_write> bsum: array<u32>;
-@group(0) @binding(3) var<storage, read_write> poff: array<u32>;
-var<workgroup> WS: array<u32, 256>;
-fn cnt(c: u32) -> u32 { if (c >= cu.gn.w) { return 0u; } return u32(grid[4u * c]); }
-fn touchP() { poff[0] = bsum[0] + u32(grid[0]); }
-@compute @workgroup_size(256) fn cs_p1(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_index) li: u32) {
-  if (cu.p5.w == 12345u) { touchP(); }
-  let base = wg.x * 1024u + li * 4u;
-  WS[li] = cnt(base) + cnt(base + 1u) + cnt(base + 2u) + cnt(base + 3u);
-  workgroupBarrier();
-  if (li == 0u) { var s = 0u; for (var i = 0u; i < 256u; i++) { s += WS[i]; } bsum[wg.x] = s; }
-}
-@compute @workgroup_size(256) fn cs_p2(@builtin(local_invocation_index) li: u32) {
-  if (cu.p5.w == 12345u) { touchP(); }
-  let nb = (cu.gn.w + 1023u) / 1024u; let per = (nb + 255u) / 256u;
-  let a = li * per; let b = min(nb, a + per);
-  var s = 0u; for (var i = a; i < b; i++) { s += bsum[i]; }
-  WS[li] = s; workgroupBarrier();
-  if (li == 0u) { var acc = 0u; for (var i = 0u; i < 256u; i++) { let v = WS[i]; WS[i] = acc; acc += v; } poff[cu.gn.w] = acc; }
-  workgroupBarrier();
-  var acc = WS[li];
-  for (var i = a; i < b; i++) { let v = bsum[i]; bsum[i] = acc; acc += v; }
-}
-@compute @workgroup_size(256) fn cs_p3(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_index) li: u32) {
-  let base = wg.x * 1024u + li * 4u;
-  WS[li] = cnt(base) + cnt(base + 1u) + cnt(base + 2u) + cnt(base + 3u);
-  workgroupBarrier();
-  if (li == 0u) { var acc = bsum[wg.x]; for (var i = 0u; i < 256u; i++) { let v = WS[i]; WS[i] = acc; acc += v; } }
-  workgroupBarrier();
-  var acc = WS[li];
-  for (var q = 0u; q < 4u; q++) { let c = base + q; if (c < cu.gn.w) { poff[c] = acc; acc += cnt(c); } }
-}`;
-
-const WGSL_PFILL = STRUCT + /* wgsl */ `
-@group(0) @binding(0) var<uniform> cu: CU;
-@group(0) @binding(1) var<storage, read> rest: array<f32>;
-@group(0) @binding(2) var<storage, read> disp: array<f32>;
-@group(0) @binding(3) var<storage, read> poff: array<u32>;
-@group(0) @binding(4) var<storage, read_write> pcur: array<atomic<u32>>;
-@group(0) @binding(5) var<storage, read_write> plist: array<vec4f>;
-@compute @workgroup_size(256) fn cs_pfill(@builtin(global_invocation_id) gid: vec3u) {
-  let b = gid.x + gid.y * 65535u * 256u;
-  if (b >= cu.p3.x) { return; }
-  let p = vec3f(rest[3u * b] + disp[3u * b], rest[3u * b + 1u] + disp[3u * b + 1u], rest[3u * b + 2u] + disp[3u * b + 2u]);
-  let pl = p - cu.origin.xyz;
-  let g = floor((pl - cu.glo.xyz) / cu.glo.w);
-  if (any(g < vec3f(0.0)) || g.x >= f32(cu.gn.x) || g.y >= f32(cu.gn.y) || g.z >= f32(cu.gn.z)) { return; }
-  let cc = vec3u(g); let c = (cc.x * cu.gn.y + cc.y) * cu.gn.z + cc.z;
-  let slot = poff[c] + atomicAdd(&pcur[c], 1u);
-  plist[slot] = vec4f(pl, 0.0);
-}`;
-
-const WGSL_BURIED = STRUCT + /* wgsl */ `
-@group(0) @binding(0) var<uniform> cu: CU;
-@group(0) @binding(1) var<storage, read> sx: array<vec4f>;
-@group(0) @binding(2) var<storage, read> stri: array<u32>;
-@group(0) @binding(3) var<storage, read> voff: array<u32>;
-@group(0) @binding(4) var<storage, read> vtri: array<u32>;
-@group(0) @binding(5) var<storage, read> poff: array<u32>;
-@group(0) @binding(6) var<storage, read> plist: array<vec4f>;
-@group(0) @binding(7) var<storage, read> bindv: array<f32>;
-@group(0) @binding(8) var<storage, read_write> bst: array<atomic<u32>, 8>;
-@group(0) @binding(9) var<storage, read_write> bur: array<u32>;
-@compute @workgroup_size(64) fn cs_buried(@builtin(global_invocation_id) gid: vec3u) {
-  let i = gid.x; if (i >= cu.p3.y) { return; }
-  let x = sx[i].xyz;
-  var n = vec3f(0.0);
-  for (var q = voff[i]; q < voff[i + 1u]; q++) {
-    let t = vtri[q]; let a = sx[stri[3u * t]].xyz; let b = sx[stri[3u * t + 1u]].xyz; let c = sx[stri[3u * t + 2u]].xyz;
-    n += cross(b - a, c - a);
-  }
-  bur[i] = 0u;
-  if (dot(n, n) < 1e-24) { return; }
-  n = normalize(n);
-  let g = vec3i(floor((x - cu.glo.xyz) / cu.glo.w));
-  var pos = 0u; var neg = 0u;
-  for (var di = -1; di <= 1; di++) { for (var dj = -1; dj <= 1; dj++) { for (var dk = -1; dk <= 1; dk++) {
-    let c = g + vec3i(di, dj, dk);
-    if (any(c < vec3i(0)) || c.x >= i32(cu.gn.x) || c.y >= i32(cu.gn.y) || c.z >= i32(cu.gn.z)) { continue; }
-    let id = (u32(c.x) * cu.gn.y + u32(c.y)) * cu.gn.z + u32(c.z);
-    for (var q = poff[id]; q < poff[id + 1u]; q++) {
-      let d = plist[q].xyz - x;
-      if (dot(d, d) < 9e-6) { if (dot(d, n) > 0.0) { pos++; } else { neg++; } }
-    }
-  } } }
-  if (pos >= 3u && neg >= 3u) { atomicAdd(&bst[u32(bindv[16u * i])], 1u); bur[i] = 1u; }
-}`;
-
 async function readBin(path, T) { const b = await window.runner.read(path); const c = b.slice(); return new T(c.buffer, c.byteOffset, c.byteLength / T.BYTES_PER_ELEMENT); }
 
-const QB_FOLD = { on: true };   // QB step 4
-export async function createCloth(device, { rule, restBuf, dispBuf, nPoints, off32, errors = [], params = {},shareCloth=false }) {
+export async function createCloth(device, { rule, restBuf, dispBuf, nPoints, errors = [], params = {},shareCloth=false }) {
   const meta = JSON.parse(new TextDecoder().decode(await window.runner.read(P + "/cloth.json")));
   const T = {};
   const types = { float32: Float32Array, uint32: Uint32Array };
-  for (const [k, f] of Object.entries(meta.files)) T[k] = await readBin(`${P}/${k}.bin`, types[f.dtype]);
+  for (const [k, f] of Object.entries(meta.files)) if (!["stri", "edges", "voff", "vtri"].includes(k)) T[k] = await readBin(`${P}/${k}.bin`, types[f.dtype]);
   const incoff = await readBin(`${P}/incoff.bin`, Uint32Array), inc = await readBin(`${P}/inc.bin`, Uint32Array);
   const incb = new Uint32Array(incoff.length + inc.length); incb.set(incoff, 0); incb.set(inc, incoff.length);
   const pre = JSON.parse(new TextDecoder().decode(await window.runner.read(P + "/prestress.json")));
@@ -906,14 +660,10 @@ export async function createCloth(device, { rule, restBuf, dispBuf, nPoints, off
   const mk = (data, label) => { const b = device.createBuffer({ size: Math.max(16, Math.ceil(data.byteLength / 16) * 16), usage: SB, label }); device.queue.writeBuffer(b, 0, data); return b; };
   const initial=stageBuffer(device,SB,16,mk);
   const mkE = (size, label) => device.createBuffer({ size: Math.max(16, Math.ceil(size / 16) * 16), usage: SB, label });
-  const NN = meta.NN, nS = meta.nSoft, nT = meta.nTri, nE = meta.nEdges, nProx = meta.nProx;
+  const NN = meta.NN, nS = meta.nSoft, nProx = meta.nProx;
   const plan = scheduleStretch(T, NN);
   T.cons = plan.data;
   const box = meta.box;
-  const segok = new Uint32Array(Math.ceil(nPoints / 32));
-  for (let f = 0; f + 1 < off32.length; f++) for (let b = off32[f]; b < off32[f + 1] - 1; b++) segok[b >> 5] |= 1 << (b & 31);
-  const restSoft = new Float32Array(nS * 4);
-  for (let i = 0; i < nS; i++) for (let c = 0; c < 3; c++) restSoft[4 * i + c] = T.bind[16 * i + 8 + c];
   // RE-1: the binding table followed by the pin rows' normals (n0, 24 floats), the probes (16 floats each) and the node -> probe
   // lists (NN + 1 offsets, then probe indices), all as float VALUES (small integers are exact in float32)
   const tprobe = await readBin(`${P}/tprobe.bin`, Float32Array), tplist = await readBin(`${P}/tplist.bin`, Uint32Array);
@@ -931,22 +681,17 @@ export async function createCloth(device, { rule, restBuf, dispBuf, nPoints, off
     nrest: await initial(T.nodes, "ra-nrest"), nx: mkE(NN * 16, "ra-nx"), nv: mkE(NN * 16, "ra-nv"), invm: await initial(T.invmass, "ra-invm"), cons: await initial(T.cons, "ra-cons"),
     env: await initial(T.env, "ra-env"), dref: mkE((oPR + 3 * nProbe) * 4, "ra-dref"), bind: await initial(bindAll, "ra-bind"), prox: await initial(T.prox, "ra-prox"), n0: await initial(T.n0, "ra-n0"),
     st: mkE(64, "ra-st"), incb: await initial(incb, "ra-incb"), grid: mkE(box.cells * 16, "ra-grid"), dprev: mkE(nPoints * 12, "ra-dprev"),
-    sx: mkE(nS * 16, "ra-sx"), sxRest: await initial(restSoft, "ra-sx-rest"), stri: await initial(T.stri, "ra-stri"), edges: await initial(T.edges, "ra-edges"),
-    voff: await initial(T.voff, "ra-voff"), vtri: await initial(T.vtri, "ra-vtri"), segok: await initial(segok, "ra-segok"),
-    sel: mkE(16 * 65536, "ra-sel"), sst: mkE(32, "ra-sst"),
-    tcnt: mkE(box.tcells * 4, "ra-tcnt"), toff: mkE((box.tcells + 1) * 4, "ra-toff"), tlist: mkE(nT * 27 * 4, "ra-tlist"), cst: mkE(32, "ra-cst"),
-    bsum: mkE(Math.ceil(box.cells / 1024) * 4 + 16, "ra-bsum"), poff: mkE((box.cells + 1) * 4, "ra-poff"), pcur: mkE(box.cells * 4, "ra-pcur"), plist: mkE(nPoints * 16, "ra-plist"),
-    bst: mkE(32, "ra-bst"), bur: mkE(nS * 4, "ra-bur"),
+    sx: mkE(nS * 16, "ra-sx"),
   };
   const bytes = Object.values(B).reduce((a, b) => a + b.size, 0);
   const prm = { ...DEFAULTS, ...params };
   // the offsets are solved for one set of solver numbers: the run must use the same ones
   const preMatches = pre.gz === prm.gz;
   const ub = (src) => device.createBuffer({ size: 512, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST, label: "ra-cu" + src });
-  const U = { main: ub("main"), rest: ub("rest") };
+  const U = { main: ub("main") };
   const state = { awake: 0, nsub: 2, frameDt: 1 / 60 };
   function writeU() {
-    for (const [key, buf] of Object.entries(U)) {
+    for (const buf of Object.values(U)) {
       const f = new Float32Array(128), u = new Uint32Array(f.buffer);   // RE: 64 -> 128 (p6, p7, p8)
       f.set(meta.origin.map(Math.fround), 0);
       f.set(box.lo, 4); f[7] = box.cs;
@@ -956,8 +701,8 @@ export async function createCloth(device, { rule, restBuf, dispBuf, nPoints, off
       f[20] = state.nsub; f[21] = prm.iters; f[22] = state.frameDt; f[23] = prm.damp;
       f[24] = prm.aBendAlong; f[25] = prm.aBendAcross; f[26] = prm.aTwist; f[27] = prm.aStretch;
       f[28] = prm.E0; f[29] = prm.E1; f[30] = prm.push; f[31] = prm.drag;
-      u[32] = nPoints; u[33] = nS; u[34] = nT; u[35] = nE;
-      u[36] = key === "rest" ? 0 : state.awake; u[37] = key === "rest" ? 0 : 1; u[38] = meta.nCons; u[39] = meta.nColors;
+      u[32] = nPoints; u[33] = nS; u[34] = meta.nTri; u[35] = meta.nEdges;
+      u[36] = state.awake; u[37] = 1; u[38] = meta.nCons; u[39] = meta.nColors;
       u[40] = nProx; f[41] = prm.shape; f[42] = prm.tens;
       for (let i = 0; i < T.coff.length; i++) u[44 + i] = T.coff[i];
       f[58] = prm.aShear; f[59] = prm.charmLever;
@@ -976,17 +721,12 @@ export async function createCloth(device, { rule, restBuf, dispBuf, nPoints, off
   };
   const fieldEntries = [rule.uBuf, rule.F.table, rule.F.coarse, rule.F.nodes];
   const bg = (p, list, g = 0) => device.createBindGroup({ layout: p.getBindGroupLayout(g), entries: list.map((b, i) => ({ binding: i, resource: { buffer: b } })) });
-  const stepCode = stepWGSL(rule,plan), selCode = selWGSL(rule);
-  { (globalThis.__vdRuleMarks ||= []).push({ name: "cloth: before the pipelines", t: performance.now() }); }   // VD2
-  const plP = {   // VD2: was 'const pl = {' with each pipeline awaited in turn; here all fifteen are asked for, then awaited together
-    splat: pipe(WGSL_SPLAT, "cs_splat", "ra-splat"), splat0: pipe(WGSL_SPLAT0, "cs_splat", "ra-splat0"),   // QB: splat0   // VD2: asked for, not awaited here
-    init: pipe(stepCode, "cs_init", "ra-init"), step: pipe(stepCode, "cs_step", "ra-step"),   // VD2: asked for, not awaited here
-    bind: pipe(WGSL_BIND, "cs_bind", "ra-bind"), sel: pipe(selCode, "cs_sel", "ra-sel"),   // VD2: asked for, not awaited here
-    tcount: pipe(WGSL_TGRID, "cs_tcount", "ra-tcount"), tscan: pipe(WGSL_TGRID, "cs_tscan", "ra-tscan"), tfill: pipe(WGSL_TGRID, "cs_tfill", "ra-tfill"),   // VD2: asked for, not awaited here
-    cross: pipe(WGSL_CROSS, "cs_cross", "ra-cross"),   // VD2: asked for, not awaited here
-    p1: pipe(WGSL_PSCAN, "cs_p1", "ra-p1"), p2: pipe(WGSL_PSCAN, "cs_p2", "ra-p2"), p3: pipe(WGSL_PSCAN, "cs_p3", "ra-p3"),   // VD2: asked for, not awaited here
-    pfill: pipe(WGSL_PFILL, "cs_pfill", "ra-pfill"), buried: pipe(WGSL_BURIED, "cs_buried", "ra-buried"),   // VD2: asked for, not awaited here
-  };   // VD2
+  const stepCode = stepWGSL(rule,plan);
+  const plP = {   // VD2: asked for together, awaited together
+    splat: pipe(WGSL_SPLAT, "cs_splat", "ra-splat"),
+    init: pipe(stepCode, "cs_init", "ra-init"), step: pipe(stepCode, "cs_step", "ra-step"),
+    bind: pipe(WGSL_BIND, "cs_bind", "ra-bind"),
+  };
 
   const pl={},ks=Object.keys(plP),waiting=Promise.all(ks.map(k=>plP[k]));
   waiting.catch(()=>{});
@@ -994,25 +734,13 @@ export async function createCloth(device, { rule, restBuf, dispBuf, nPoints, off
   async function bindCloth(){
     const vs=await waiting;
     ks.forEach((k,i)=>{pl[k]=vs[i];});   // VD2
-  { (globalThis.__vdRuleMarks ||= []).push({ name: "cloth: 15 pipelines made", t: performance.now() }); }   // VD2
   const stepList = (p) => [U.main, B.nrest, B.nx, B.nv, B.invm, B.cons, B.env, B.dref, B.grid, B.bind, B.prox, B.st, B.incb];
   G = {
     splat: bg(pl.splat, [U.main, restBuf, dispBuf, B.dprev, B.grid, dispBuf]),   // QB: dispBuf again (binding 5)
-    splat0: bg(pl.splat0, [U.main, restBuf, dispBuf, B.dprev, B.grid]),   // QB: the original
     init: [bg(pl.init, stepList()), bg(pl.init, fieldEntries, 1)],
     step: [bg(pl.step, stepList()), bg(pl.step, fieldEntries, 1)],
     bind: bg(pl.bind, [U.main, B.nrest, B.nx, B.bind, B.n0, B.sx]),
-    sel: [bg(pl.sel, [U.main, B.sx, B.bind, B.stri, B.edges, B.sel, B.sst]), bg(pl.sel, fieldEntries, 1)],
-    p1: bg(pl.p1, [U.main, B.grid, B.bsum, B.poff]), p2: bg(pl.p2, [U.main, B.grid, B.bsum, B.poff]), p3: bg(pl.p3, [U.main, B.grid, B.bsum, B.poff]),
-    pfill: bg(pl.pfill, [U.main, restBuf, dispBuf, B.poff, B.pcur, B.plist]),
   };
-  for (const [src, sxb] of [["rest", B.sxRest], ["main", B.sx]]) {
-    G["tcount_" + src] = bg(pl.tcount, [U.main, sxb, B.stri, B.tcnt, B.toff, B.tlist]);
-    G["tscan_" + src] = bg(pl.tscan, [U.main, sxb, B.stri, B.tcnt, B.toff, B.tlist]);
-    G["tfill_" + src] = bg(pl.tfill, [U.main, sxb, B.stri, B.tcnt, B.toff, B.tlist]);
-    G["cross_" + src] = bg(pl.cross, [U.main, sxb, B.stri, B.toff, B.tlist, restBuf, dispBuf, B.segok, B.bind, B.cst]);
-    G["buried_" + src] = bg(pl.buried, [U.main, sxb, B.stri, B.voff, B.vtri, B.poff, B.plist, B.bind, B.bst, B.bur]);
-  }
   }
   if(!shareCloth)await bindCloth();
   const wgP = Math.ceil(nPoints / 256), gx = Math.min(wgP, 65535), gy = Math.ceil(wgP / 65535);
@@ -1024,30 +752,11 @@ export async function createCloth(device, { rule, restBuf, dispBuf, nPoints, off
     // the hair grid of the positions now in dispBuf (moves against dprev), then dprev <- dispBuf
     encodeSplat(enc) {
       enc.clearBuffer(B.grid);
-      if (QB_FOLD.on) pass(enc, "ra_splat", pl.splat, G.splat, gx, gy);   // QB: the copy disp -> dprev is done inside ra_splat
-      else { pass(enc, "ra_splat", pl.splat0, G.splat0, gx, gy); enc.copyBufferToBuffer(dispBuf, 0, B.dprev, 0, nPoints * 12); }   // QB: the original
+      pass(enc, "ra_splat", pl.splat, G.splat, gx, gy);   // QB: the copy disp -> dprev is done inside ra_splat
     },
-    setQbFold(on) { QB_FOLD.on = !!on; },   // QB step 4's switch (default on)
-    get qbFold() { return QB_FOLD.on; },
     encodeInit(enc) { pass(enc, "ra_init", pl.init, G.init, 1); },
     encodeStep(enc) { enc.clearBuffer(B.st); pass(enc, "ra_step", pl.step, G.step, 1); },
     encodeBind(enc) { pass(enc, "ra_bind", pl.bind, G.bind, Math.ceil(nS / 64)); },
-    encodeSel(enc) { device.queue.writeBuffer(B.sst, 0, new Uint32Array([0xffffffff, 0xffffffff, 0xffffffff, 0, 0, 0xffffffff, 0xffffffff, 0])); pass(enc, "ra_sel", pl.sel, G.sel, Math.ceil((nS + nE + nT) / 64)); },
-    // the measures for one source of soft positions ("rest" = the ribbons held still, "main" = the cloth)
-    encodeCross(enc, src) {
-      enc.clearBuffer(B.tcnt); enc.clearBuffer(B.cst);
-      pass(enc, "ra_tcount", pl.tcount, G["tcount_" + src], Math.ceil(nT / 64));
-      pass(enc, "ra_tscan", pl.tscan, G["tscan_" + src], 1);
-      pass(enc, "ra_tfill", pl.tfill, G["tfill_" + src], Math.ceil(nT / 64));
-      pass(enc, "ra_cross", pl.cross, G["cross_" + src], gx, gy);
-    },
-    encodePointLists(enc) {
-      const nb = Math.ceil(box.cells / 1024);
-      pass(enc, "ra_p1", pl.p1, G.p1, nb); pass(enc, "ra_p2", pl.p2, G.p2, 1); pass(enc, "ra_p3", pl.p3, G.p3, nb);
-      enc.clearBuffer(B.pcur);
-      pass(enc, "ra_pfill", pl.pfill, G.pfill, gx, gy);
-    },
-    encodeBuried(enc, src) { enc.clearBuffer(B.bst); pass(enc, "ra_buried", pl.buried, G["buried_" + src], Math.ceil(nS / 64)); },
   };
   return api;
 }

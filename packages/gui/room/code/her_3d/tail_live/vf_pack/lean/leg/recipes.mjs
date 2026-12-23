@@ -1,4 +1,4 @@
-// Family "leg": exact lean forms of the leg swing bake's pixel indices and of three hair point arrays.
+// Family "leg": exact lean forms of the leg swing bake's pixel indices and of two hair point arrays.
 // PURE module: no import, no I/O, no clock, no randomness. Runs unchanged in Node 22, a page and a worker.
 // Every recipe here is kind "exact": build() returns the original file byte for byte (sha256 equal).
 // Part forms are described in NOTES.md (same folder) and by pack_leg.py, which writes them.
@@ -107,16 +107,6 @@ export const RECIPES = {
     uses: [],
     why: "f32 x 3 per point stored as zigzag varints of the second integer difference of each column's bit pattern (points run along fibres, so the steps are smooth); exact",
     build: (get) => buildD2v(get, "skin_pt_rest.d2v", "her_3d/tail_live/eb_motion/prep/skin_pt_rest.bin", 27860556),
-  },
-  "her_3d/tail_live/eb_motion/prep/skin_pt_tau.bin": {
-    kind: "exact",
-    bytes: 9286852,
-    sha256: "2ae877b961830801809134de633a6a5c5900029106666667dee40fc7ddd82b7a",
-    builtSha256: "2ae877b961830801809134de633a6a5c5900029106666667dee40fc7ddd82b7a",
-    parts: [DIR + "skin_pt_tau.d2v"],
-    uses: [],
-    why: "f32 per point stored as zigzag varints of the second integer difference of its bit pattern along the point order; exact (negative taus included)",
-    build: (get) => buildD2v(get, "skin_pt_tau.d2v", "her_3d/tail_live/eb_motion/prep/skin_pt_tau.bin", 9286852),
   },
   "her_3d/tail_live/db_tail/prep/rest_pos.npy": {
     kind: "exact",

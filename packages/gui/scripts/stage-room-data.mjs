@@ -7,9 +7,9 @@
  *   node scripts/stage-room-data.mjs --check           # check what is staged
  *
  * WHY A STAGING STEP. The room's code and its list (`room/manifest.json`)
- * are in git and go inside the app's archive. Its data (276 files, about
- * 485 MB) is in neither git tree: two files are over what plain git on
- * GitHub accepts, and the pictures are outside the MIT grant (LICENSE's
+ * are in git and go inside the app's archive. Its data (242 files, about
+ * 414 MB) is in neither git tree: it is far more than a code repository
+ * should carry, and the pictures are outside the MIT grant (LICENSE's
  * scope note). It ships beside the archive, copied by `extraResources`
  * from the folder this script fills, `packages/gui/room-data/`, to
  * `<install>/resources/room-data/`, where `room-install.ts` looks for it.

@@ -55,10 +55,6 @@ export type RoomHostSettings = typeof ROOM_HOST_SETTINGS;
 
 /** The scene's own settings, as every measured session of the page had them. */
 const ENGINE_PARAMS: Readonly<Record<string, string>> = {
-  set: "fc",
-  hold: "1",
-  K: "3",
-  rulemod: "tb_tie/rule_perf.mjs",
   M: "1",
   indexed: "1",
   strandsmod: "wa_weights/strands_ordered.mjs",
@@ -102,7 +98,6 @@ const ENGINE_PARAMS: Readonly<Record<string, string>> = {
   ticks: "clock",
   events: "dom",
   vcwin: "1",
-  touchpos: "0",
   vbread: "0",
   png: "0",
   vid: "0",
@@ -152,9 +147,8 @@ export interface RoomPageConfigOptions {
   readonly form: RoomForm;
   readonly now: Date;
   /**
-   * The manifest's `hostParams`: which saved rest picture, which warm-up
-   * list and which ponytail (`tail: "hairs"`, simulated hair by hair;
-   * without the word the page draws the one of 0.2.0).
+   * The manifest's `hostParams`: which saved rest picture and which
+   * warm-up list.
    */
   readonly hostParams: Readonly<Record<string, unknown>>;
   /**

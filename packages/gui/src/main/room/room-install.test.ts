@@ -51,8 +51,8 @@ beforeEach(() => {
 describe("loadRoomManifest", () => {
   it("reads the repository's manifest", async () => {
     const m = await loadRoomManifest(REAL);
-    expect(m?.files.length).toBeGreaterThan(400);
-    expect(m?.built.length).toBeGreaterThan(90);
+    expect(m?.files.length).toBeGreaterThan(300);
+    expect(m?.built.length).toBeGreaterThan(60);
   });
 
   it("is null for a build without a room, and for a manifest that is not one", async () => {

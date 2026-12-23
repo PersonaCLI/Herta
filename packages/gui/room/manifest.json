@@ -1,116 +1,16 @@
 {
  "what": "The room's files (ADR 0090): the code in room/code, the data beside the app's archive, and the files rebuilt at load. Written by scripts/room-code.mjs; never edited by hand.",
  "from": {
-  "manifestSha256": "0841a46fce3a8e8bdd92f705c787914a462d87381d8bf14e42963cbed4c337f3",
-  "provenanceUnit": "VW"
+  "manifestSha256": "af21f4b57d48384cdd13f955224775d12ad133c928195a868150b7fad5d43c8b",
+  "provenanceUnit": "VX"
  },
  "layout": "as <engine>: her_3d/tail_live/..., her_3d/..., stage2/..., combined1/...",
  "hostParams": {
   "restpack": "rtx",
-  "warmlist": "rtx",
-  "tail": "hairs"
+  "warmlist": "rtx"
  },
  "lean": "the files under 'built' are not stored: the host builds each from its parts when the engine asks for it (her_3d/tail_live/vf_pack/vf_lean.mjs, lean/index.json, lean/<family>/recipes.mjs)",
  "files": [
-  {
-   "path": "combined1/run/core.mjs",
-   "bytes": 10241,
-   "sha256": "5ff0024d4159680909c652d1dbe24163b7ea796bb4a7b13db6670abd48331765",
-   "tiers": [
-    "live"
-   ],
-   "kind": "code"
-  },
-  {
-   "path": "her_3d/tail_live/ea_draw/strands_ea.mjs",
-   "bytes": 26981,
-   "sha256": "34357f8af29150b69547a4eef920ad0235ab6af5e12fe490090d617985db3310",
-   "tiers": [
-    "live"
-   ],
-   "kind": "code"
-  },
-  {
-   "path": "her_3d/tail_live/eb_motion/chain/measure_gpu.mjs",
-   "bytes": 8662,
-   "sha256": "2c9092ff65019269a1ce6e3c0cc5876f32cf9b2172695702dd1814869096281a",
-   "tiers": [
-    "live"
-   ],
-   "kind": "code"
-  },
-  {
-   "path": "her_3d/tail_live/eb_motion/chain/rule_gpu.mjs",
-   "bytes": 25153,
-   "sha256": "2042e8e338c59c38fdc664279918300aa3a9ea5140b71ca7ad997aea4355b689",
-   "tiers": [
-    "live"
-   ],
-   "kind": "code"
-  },
-  {
-   "path": "her_3d/tail_live/eb_motion/chain/skin_gpu.mjs",
-   "bytes": 8319,
-   "sha256": "7fd1d20198b31931647f1ed858b65eae27608b434ad22d7ba5c92e8cbd541683",
-   "tiers": [
-    "live"
-   ],
-   "kind": "code"
-  },
-  {
-   "path": "her_3d/tail_live/eb_motion/tools/eb_live.mjs",
-   "bytes": 20838,
-   "sha256": "a89076f5dc03d401ed841fd6888e6bc776d6d8865ac012b5025a45cb1532bda4",
-   "tiers": [
-    "live"
-   ],
-   "kind": "code"
-  },
-  {
-   "path": "her_3d/tail_live/eb_motion/tools/eb_test.mjs",
-   "bytes": 11516,
-   "sha256": "620d9ce3a3621a16edb3652fdd8a15a5464f6f2462c9386ff12e5455089ac8a0",
-   "tiers": [
-    "live"
-   ],
-   "kind": "code"
-  },
-  {
-   "path": "her_3d/tail_live/fc_ramp/chain/detmath.mjs",
-   "bytes": 4885,
-   "sha256": "4b20e08588c8a73eb7a429e6942b84ac9c1f316e6f82931dd68d8c533261ccde",
-   "tiers": [
-    "live"
-   ],
-   "kind": "code"
-  },
-  {
-   "path": "her_3d/tail_live/fc_ramp/chain/hair_fb.mjs",
-   "bytes": 131636,
-   "sha256": "2ea9844ec0b0dac84bbf98a2684538b1de474317e9014939d5883b2ab31bbb9a",
-   "tiers": [
-    "live"
-   ],
-   "kind": "code"
-  },
-  {
-   "path": "her_3d/tail_live/fc_ramp/chain/sim_core_fb.mjs",
-   "bytes": 11217,
-   "sha256": "2ef931e9085801e7a8af3a4473c397732ecd3ac177db3927b1e929f61798b236",
-   "tiers": [
-    "live"
-   ],
-   "kind": "code"
-  },
-  {
-   "path": "her_3d/tail_live/fc_ramp/hold_fc.mjs",
-   "bytes": 8088,
-   "sha256": "bc245b21f693d4baa0d284ea1c6f658feb57d5d399bdbcc786dbd4b16c16bdae",
-   "tiers": [
-    "live"
-   ],
-   "kind": "code"
-  },
   {
    "path": "her_3d/tail_live/gpu/camera.mjs",
    "bytes": 4104,
@@ -142,24 +42,6 @@
    "kind": "code"
   },
   {
-   "path": "her_3d/tail_live/ha_mid/measure_ha.mjs",
-   "bytes": 11802,
-   "sha256": "382af9da6673618f1385a0b647d541435d211696e3c13a73077fe80119ccf632",
-   "tiers": [
-    "live"
-   ],
-   "kind": "code"
-  },
-  {
-   "path": "her_3d/tail_live/ha_mid/rule_ha.mjs",
-   "bytes": 44880,
-   "sha256": "958d8a088f9d2d25171e1e47eee7b0572a3b23d8f59d0f8af26e7848e2df0980",
-   "tiers": [
-    "live"
-   ],
-   "kind": "code"
-  },
-  {
    "path": "her_3d/tail_live/lc_hair/light_perf.mjs",
    "bytes": 38006,
    "sha256": "a035aa190964b2296cdd240eae5444f6c7b9045ae8cb09617740c577778059f6",
@@ -179,17 +61,8 @@
   },
   {
    "path": "her_3d/tail_live/pa_finger/pa_core.mjs",
-   "bytes": 4973,
-   "sha256": "f99105c840706c91571febafb9569dd906d4e53dd125ebe756cd36f5532256f1",
-   "tiers": [
-    "live"
-   ],
-   "kind": "code"
-  },
-  {
-   "path": "her_3d/tail_live/pa_finger/pa_set.mjs",
-   "bytes": 1479,
-   "sha256": "a38baf5ab5f4fbb76f6273caee33b33387dcfa5ca4a8b30daacff1d0f9da72b3",
+   "bytes": 2227,
+   "sha256": "aaf1e30099b4918fdde646783ae73f8dbfe8d038c573e1a1a20a8f1d5cfeaafe",
    "tiers": [
     "live"
    ],
@@ -199,24 +72,6 @@
    "path": "her_3d/tail_live/pb_touch/pb_leg_gpu.mjs",
    "bytes": 41737,
    "sha256": "e8af8b78dc98a056deb48f4339d11835e898efafc996cc86f4790b0caea95808",
-   "tiers": [
-    "live"
-   ],
-   "kind": "code"
-  },
-  {
-   "path": "her_3d/tail_live/re_cloth/tools/re_modes.mjs",
-   "bytes": 24102,
-   "sha256": "23bc4b1459d5e417a63a25d6ef61175245cc97b1e0c18d9aac7ce2e753ead0aa",
-   "tiers": [
-    "live"
-   ],
-   "kind": "code"
-  },
-  {
-   "path": "her_3d/tail_live/re_cloth/tools/re_part.mjs",
-   "bytes": 27633,
-   "sha256": "112ef6ac6f5f300ad512089e59ef942ef0f3e6a001c01674892fc574971fc9e9",
    "tiers": [
     "live"
    ],
@@ -322,15 +177,6 @@
    "kind": "code"
   },
   {
-   "path": "her_3d/tail_live/sc_props/sc_step.mjs",
-   "bytes": 7562,
-   "sha256": "93947137def6ff7f3748130e3a0275d7ec2f7f6bf8415ad3a8d4a708aeb2eed2",
-   "tiers": [
-    "live"
-   ],
-   "kind": "code"
-  },
-  {
    "path": "her_3d/tail_live/sd_look/sd_crystal.mjs",
    "bytes": 5050,
    "sha256": "3887ae616c063eb2b547e7dfe129ef878eb9881ff0e6e4a7829bfcff0552fca3",
@@ -349,36 +195,9 @@
    "kind": "code"
   },
   {
-   "path": "her_3d/tail_live/tb_tie/rule_perf.mjs",
-   "bytes": 94484,
-   "sha256": "eb117ca26b678277226824c3d752ed40692b4825dddb7de61c573dadeba0e5c3",
-   "tiers": [
-    "live"
-   ],
-   "kind": "code"
-  },
-  {
-   "path": "her_3d/tail_live/tb_tie/tools/tb_part.mjs",
-   "bytes": 31439,
-   "sha256": "497da3ad6f1da470318eabc1051fdb0a445172827020aa0710831569d00af14d",
-   "tiers": [
-    "live"
-   ],
-   "kind": "code"
-  },
-  {
    "path": "her_3d/tail_live/ua_finger/ua_pointer.mjs",
    "bytes": 40790,
    "sha256": "7ccf5293916605502b3ea8e9d72679ad4b02d074b69726f584f822842cc285a0",
-   "tiers": [
-    "live"
-   ],
-   "kind": "code"
-  },
-  {
-   "path": "her_3d/tail_live/ub_touch/ub_still2.mjs",
-   "bytes": 3495,
-   "sha256": "d73308473c5823e1ab9248d94387e820e8d957133949551275c2ab5f638b623c",
    "tiers": [
     "live"
    ],
@@ -423,15 +242,6 @@
    "tiers": [
     "flat",
     "rest",
-    "live"
-   ],
-   "kind": "code"
-  },
-  {
-   "path": "her_3d/tail_live/vb_live/vb_worker.mjs",
-   "bytes": 21656,
-   "sha256": "bbd31cab783b1a69db2f8f29f016e02c20352b11af65b651768819e46a793020",
-   "tiers": [
     "live"
    ],
    "kind": "code"
@@ -508,8 +318,8 @@
   },
   {
    "path": "her_3d/tail_live/vd_stage/entry_cache.mjs",
-   "bytes": 2191,
-   "sha256": "ee6b1d475108ef696c90455c369bf9d43c9e7935274373f5b646a55d596948c3",
+   "bytes": 2039,
+   "sha256": "8643a7f8ff830cd40ef96797240c6320e8837875ddf13acb0ee5dd6e4edc8474",
    "tiers": [
     "rest",
     "live"
@@ -527,8 +337,8 @@
   },
   {
    "path": "her_3d/tail_live/vd_stage/room.mjs",
-   "bytes": 57626,
-   "sha256": "211aa8b4a3b5e03ba70d950e1e0226fca7e23f199d6d16deb646feb45fc3120b",
+   "bytes": 57231,
+   "sha256": "099628d02a2e4e46729b3d4e926f42c96221429e119889743776edba87f1d65d",
    "tiers": [
     "flat",
     "rest",
@@ -538,8 +348,8 @@
   },
   {
    "path": "her_3d/tail_live/vd_stage/scene_codec.mjs",
-   "bytes": 10949,
-   "sha256": "c8c5531f271bf86d0bfd277fd1883802e97b8ba940e96793302e201168195fd0",
+   "bytes": 10526,
+   "sha256": "f1b27c986a24b53811c3b754f80fbedc98fd14bf4d96479cf64539bde86f989e",
    "tiers": [
     "flat",
     "rest",
@@ -549,8 +359,8 @@
   },
   {
    "path": "her_3d/tail_live/vd_stage/vd_cloth_async.mjs",
-   "bytes": 64812,
-   "sha256": "ff932aa897547b24c3822a86a67b88883237d8ee5d84c9ea0e366f3fa1596889",
+   "bytes": 46606,
+   "sha256": "1189054eaf53c5410acf1a52483f9ecf53a3d7b896bf8cb4afe9773aabdd7645",
    "tiers": [
     "live"
    ],
@@ -568,8 +378,8 @@
   },
   {
    "path": "her_3d/tail_live/vd_stage/vd_hair.mjs",
-   "bytes": 307034,
-   "sha256": "56a2050ce6772d5a3c6cbcb252009d68eb94f068ed0070ac4779c648b367dba4",
+   "bytes": 164443,
+   "sha256": "2a7988ed6a94271b06bd21c2af80887ae47becfc8259790c548c48577962584a",
    "tiers": [
     "live"
    ],
@@ -577,8 +387,8 @@
   },
   {
    "path": "her_3d/tail_live/vd_stage/vd_page.mjs",
-   "bytes": 35349,
-   "sha256": "ed99b232ea2cb7b3f0c90fb21fc1053a6f8d3973fdac62b6cbd042799bf40d36",
+   "bytes": 34802,
+   "sha256": "9aa3dfe792c058181ef0fb423773243cb293af7e34e79a212972383f39eff8aa",
    "tiers": [
     "rest",
     "live"
@@ -587,8 +397,8 @@
   },
   {
    "path": "her_3d/tail_live/vd_stage/vd_rest.mjs",
-   "bytes": 32277,
-   "sha256": "a143afe201777f8a5e01d96429d1dc969ec104947301fd1224c97513a508332a",
+   "bytes": 32313,
+   "sha256": "eeaeb9cc6ea358fe3d3e02eae8fc118c8dd3eb0665a763f7e8c527c01fcf221b",
    "tiers": [
     "rest",
     "live"
@@ -596,18 +406,9 @@
    "kind": "code"
   },
   {
-   "path": "her_3d/tail_live/vd_stage/vd_rule_async.mjs",
-   "bytes": 93699,
-   "sha256": "6371230c7bf1da49d09be9ed43a3968497e70fbc7dfa7979f8ca4889b0bd73d1",
-   "tiers": [
-    "live"
-   ],
-   "kind": "code"
-  },
-  {
    "path": "her_3d/tail_live/vd_stage/vd_warm.mjs",
-   "bytes": 13044,
-   "sha256": "e0c997bd671946bfef96a29384052b0c305521149bc8ff79a86b8c61441a2ae8",
+   "bytes": 12919,
+   "sha256": "c438a5035cfd2b8466f5e383e3915ea766a1dc8bacf3e7ccc21aa9893cd6a2f2",
    "tiers": [
     "live"
    ],
@@ -633,8 +434,8 @@
   },
   {
    "path": "her_3d/tail_live/vd_stage/warm/rtx/warm.json",
-   "bytes": 382869,
-   "sha256": "dc5cf019ab2298174c355b5ff5e91fbe2f544e9485652a662ccbf17eeb7d2650",
+   "bytes": 348900,
+   "sha256": "1df36e0dbe36f4854ecc6d81675526314379f3583bd13fce23da3b4f3d86405a",
    "tiers": [
     "live"
    ],
@@ -678,8 +479,8 @@
   },
   {
    "path": "her_3d/tail_live/vf_pack/lean/field/recipes.mjs",
-   "bytes": 8414,
-   "sha256": "7d1f94809ddd1795e8f6e443c85956be3d7c9cc106e437f26d5d74ef60236c68",
+   "bytes": 4899,
+   "sha256": "3f198bcc0254dcba8c0bd4f79cc15797786106746d7f73755a5394ad187bcdb6",
    "tiers": [
     "flat",
     "rest",
@@ -689,8 +490,8 @@
   },
   {
    "path": "her_3d/tail_live/vf_pack/lean/hairmo/recipes.mjs",
-   "bytes": 16188,
-   "sha256": "d1c531a12e71c287ff895db634ecbfb5a97923f92e2895a4cb22502569a6d910",
+   "bytes": 4915,
+   "sha256": "d2f9f7b58ef1d1947a8b5207ddb4e54611f47627d0ef0a38c0b46cf5c52cc849",
    "tiers": [
     "flat",
     "rest",
@@ -700,8 +501,8 @@
   },
   {
    "path": "her_3d/tail_live/vf_pack/lean/index.json",
-   "bytes": 5636,
-   "sha256": "724ba180c69b2a64b15e089ae862c7123178a111fbf229917e1f7b776f83ac44",
+   "bytes": 4177,
+   "sha256": "7b5e7d1652114829250a4758c96ae6db27cadaf4d3a683e2daf39addbfc91a71",
    "tiers": [
     "flat",
     "rest",
@@ -711,8 +512,8 @@
   },
   {
    "path": "her_3d/tail_live/vf_pack/lean/leg/recipes.mjs",
-   "bytes": 6730,
-   "sha256": "3ca4e5c56dc34872f6916e880c7bd75d3bbf9e6c387cf6fd8e45ce767987e204",
+   "bytes": 6141,
+   "sha256": "f2e2c386d40d7534b058100136e0cc1d483edbe0813a14f5d0b2cc9be0a9a3cd",
    "tiers": [
     "flat",
     "rest",
@@ -722,8 +523,8 @@
   },
   {
    "path": "her_3d/tail_live/vf_pack/lean/lists/recipes.mjs",
-   "bytes": 8478,
-   "sha256": "3a69e1fd515e40dc00cede1b9cfa9cc13665920445bc1a73eeafb804336859a4",
+   "bytes": 1916,
+   "sha256": "caa8b840ca4ee62086abbe6f9cbf80d86092ff39d3c1f22a05c6a62820073830",
    "tiers": [
     "flat",
     "rest",
@@ -935,24 +736,6 @@
    "tiers": [
     "flat",
     "rest",
-    "live"
-   ],
-   "kind": "code"
-  },
-  {
-   "path": "her_3d/tail_live/wa_weights/cloth_perf.mjs",
-   "bytes": 63081,
-   "sha256": "31dc75c0ddf4a4431c26986b8c4323eca263a48abc910b926700cb9e101c7119",
-   "tiers": [
-    "live"
-   ],
-   "kind": "code"
-  },
-  {
-   "path": "her_3d/tail_live/wa_weights/hold_wa.mjs",
-   "bytes": 6431,
-   "sha256": "7812c9dad6e9e345e640e49d7792e6ae28e6624126c53471b2c027659344ffc3",
-   "tiers": [
     "live"
    ],
    "kind": "code"
@@ -1197,45 +980,9 @@
    "kind": "code"
   },
   {
-   "path": "stage2/geom/lib/chain.mjs",
-   "bytes": 7518,
-   "sha256": "1305512a5c7d33d3c5334504931dfaf69d870b0997a12b9da3677355cebf4192",
-   "tiers": [
-    "live"
-   ],
-   "kind": "code"
-  },
-  {
-   "path": "stage2/geom/lib/drawpose_fast.mjs",
-   "bytes": 7674,
-   "sha256": "dfa8491b7d9edf0c97c385e4292244d8c1e8139cebdc58191d6391109e8ed433",
-   "tiers": [
-    "live"
-   ],
-   "kind": "code"
-  },
-  {
-   "path": "stage2/geom/rows.mjs",
-   "bytes": 41985,
-   "sha256": "46f676704c79dbf8383800354f3650d08fc03cf74f17341f2b03e663fd383043",
-   "tiers": [
-    "live"
-   ],
-   "kind": "code"
-  },
-  {
    "path": "her_3d/tail_live/vd_stage/entry_decode.mjs",
-   "bytes": 8276,
-   "sha256": "d181955888de372c6e6b96487dc83ce34826c584f19662863c3906c1bed47e00",
-   "tiers": [
-    "live"
-   ],
-   "kind": "code"
-  },
-  {
-   "path": "her_3d/tail_live/vd_stage/warm/rtx_hairs/warm.json",
-   "bytes": 502509,
-   "sha256": "71363a3c3cc9531a8e0de6f01c428b1dd369a995caf30e0935e43dfe1a882749",
+   "bytes": 4195,
+   "sha256": "80dcb34dcefd49f15f76768e659089f34aa6bafa18eaa27d40a6bf598a41fbe7",
    "tiers": [
     "live"
    ],
@@ -1243,8 +990,8 @@
   },
   {
    "path": "her_3d/tail_live/vw_hairs/tail_hairs.mjs",
-   "bytes": 31689,
-   "sha256": "9bad18015cb48b1b8673a3587df016d624fff39aeaaff7a390dfedfc8d8c44db",
+   "bytes": 31766,
+   "sha256": "48cbe836e05004f5cd8c4d060f88eb71d066cd11d5c030b4ce860cba88df1735",
    "tiers": [
     "live"
    ],
@@ -1281,6 +1028,33 @@
    "path": "her_3d/tail_live/vw_hairs/tail.json",
    "bytes": 926,
    "sha256": "98847c24d11fca0d3eeb62e31ebc083a08d2ee4103b7a8e2c9ca1af21f0ac78f",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/vx_one/hand_worker.mjs",
+   "bytes": 5431,
+   "sha256": "65f03031db7ec0d72eea31cc6b1587b11717c8130edc3a4cb6c99d20d2f6bebf",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/vx_one/cape.mjs",
+   "bytes": 3482,
+   "sha256": "f2d3c878a6350602e2fcb08d07db45cb2c88ea26f9104623f1d06ce60dfd485a",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/vx_one/field.mjs",
+   "bytes": 4580,
+   "sha256": "9415de79f95a712f300d9ba39d6bd2fe4d60c5a9e4ace886c201ce4c53fc5f42",
    "tiers": [
     "live"
    ],
@@ -1336,15 +1110,6 @@
    "kind": "data"
   },
   {
-   "path": "her_3d/tail_live/eb_motion/prep/blists.json",
-   "bytes": 755,
-   "sha256": "5a568a06ca0109b4dcb8e625df3a6fcf35d28aea59f1b5f99993397aa7adcdb4",
-   "tiers": [
-    "live"
-   ],
-   "kind": "data"
-  },
-  {
    "path": "her_3d/tail_live/eb_motion/prep/field.json",
    "bytes": 1290,
    "sha256": "aad684223da51b533c8ca4997a309ec604eb4337593012c79786182fa83ba938",
@@ -1366,33 +1131,6 @@
    "path": "her_3d/tail_live/eb_motion/prep/nodes.mask",
    "bytes": 463394,
    "sha256": "a2246f963f659d611e89a1afcba858dc0191ede6e0c09bbc988d59ec647e1fcd",
-   "tiers": [
-    "live"
-   ],
-   "kind": "data"
-  },
-  {
-   "path": "her_3d/tail_live/eb_motion/prep/skin_fib_f32.bin",
-   "bytes": 1980000,
-   "sha256": "e44ce083fe295aac16d2e31f3ed4a8781a9188f258bc5c88858731cc2af976ef",
-   "tiers": [
-    "live"
-   ],
-   "kind": "data"
-  },
-  {
-   "path": "her_3d/tail_live/fc_ramp/set_fc/strand_rest.f32",
-   "bytes": 133056,
-   "sha256": "77db88acf7b03b4d0f65942e81563993b57c189201272697494eeb8d8ba79a98",
-   "tiers": [
-    "live"
-   ],
-   "kind": "data"
-  },
-  {
-   "path": "her_3d/tail_live/fc_ramp/set_fc/strand.json",
-   "bytes": 1210949,
-   "sha256": "d614c36a21c0fdcba002995e754185c3420bbb422dbeff88966dc9e797702ac4",
    "tiers": [
     "live"
    ],
@@ -1678,24 +1416,6 @@
    "kind": "data"
   },
   {
-   "path": "her_3d/tail_live/re_cloth/prep/cnt_bin.u32",
-   "bytes": 58280,
-   "sha256": "dfca6a7a055eb9460372aa1f2f5b15c6d7c3cc1f6b5e26f042c23a9bc0847a31",
-   "tiers": [
-    "live"
-   ],
-   "kind": "data"
-  },
-  {
-   "path": "her_3d/tail_live/re_cloth/prep/cnt_tris.u32",
-   "bytes": 174840,
-   "sha256": "58ac967d8590ee9a7064977e4337165f6488ad7ff6b7b2da9e116cf491c0a3dd",
-   "tiers": [
-    "live"
-   ],
-   "kind": "data"
-  },
-  {
    "path": "her_3d/tail_live/re_cloth/prep/coff.bin",
    "bytes": 52,
    "sha256": "42d809a51d33adf5a2a0f6ba5b67e4fb269291203147d59690cc240c462c1e50",
@@ -1708,24 +1428,6 @@
    "path": "her_3d/tail_live/re_cloth/prep/cons.bin",
    "bytes": 10560,
    "sha256": "9c8b4152ff4006a5fbae3378bb10e872c99601fba377cfba26d150798864fb31",
-   "tiers": [
-    "live"
-   ],
-   "kind": "data"
-  },
-  {
-   "path": "her_3d/tail_live/re_cloth/prep/count.json",
-   "bytes": 1597,
-   "sha256": "c9c915cf74da83bfc21e200d6b7847f52a6703770303802a4aa99f94c3323747",
-   "tiers": [
-    "live"
-   ],
-   "kind": "data"
-  },
-  {
-   "path": "her_3d/tail_live/re_cloth/prep/edges.bin",
-   "bytes": 185024,
-   "sha256": "a2a1dcc90df62b773455a03ee99949b6d221a99ce56a017a2b716cd810272ded",
    "tiers": [
     "live"
    ],
@@ -1831,27 +1533,9 @@
    "kind": "data"
   },
   {
-   "path": "her_3d/tail_live/re_cloth/prep/stri.bin",
-   "bytes": 172236,
-   "sha256": "17db494f8fef9519042297c60cca74f77f88370a87981d0e66110d653775a203",
-   "tiers": [
-    "live"
-   ],
-   "kind": "data"
-  },
-  {
    "path": "her_3d/tail_live/re_cloth/prep/tie_co32.f32",
    "bytes": 911728,
    "sha256": "3434c68683752a855e625c13a9ea581953077f1bf061facc036a8b0e19b9cde4",
-   "tiers": [
-    "live"
-   ],
-   "kind": "data"
-  },
-  {
-   "path": "her_3d/tail_live/re_cloth/prep/tie_issoft.u32",
-   "bytes": 227932,
-   "sha256": "6347c31de7d21eea6697a48c80b72f9ce0ee38948a39fc995e881b6e12987504",
    "tiers": [
     "live"
    ],
@@ -1870,24 +1554,6 @@
    "path": "her_3d/tail_live/re_cloth/prep/tprobe.bin",
    "bytes": 32768,
    "sha256": "64c7d4fb75622da18a0e53c317409cf7b68a933d5b8e2b5a181fc92601426ed6",
-   "tiers": [
-    "live"
-   ],
-   "kind": "data"
-  },
-  {
-   "path": "her_3d/tail_live/re_cloth/prep/voff.bin",
-   "bytes": 35512,
-   "sha256": "c2a99f21fc3ece2a0ddab97291ec254fd9c4ada2b0b3d654b82f6925cfbae423",
-   "tiers": [
-    "live"
-   ],
-   "kind": "data"
-  },
-  {
-   "path": "her_3d/tail_live/re_cloth/prep/vtri.bin",
-   "bytes": 172236,
-   "sha256": "54014156cc02b46188f8122b651dbc963414a042d8ca1257b3747990cfa7772c",
    "tiers": [
     "live"
    ],
@@ -2983,33 +2649,6 @@
    "kind": "data"
   },
   {
-   "path": "her_3d/tail_live/tb_tie/prep/tdata.json",
-   "bytes": 2194,
-   "sha256": "41090f3b3c372e8ea7de34ff7b836e247eae1f10a670cb8383ac1c77a1bef937",
-   "tiers": [
-    "live"
-   ],
-   "kind": "data"
-  },
-  {
-   "path": "her_3d/tail_live/tb_tie/prep/ttri.f32",
-   "bytes": 2919960,
-   "sha256": "9a9c45282b57e8667761dc6f29d01187d179783689b37bfb847e65259408c52e",
-   "tiers": [
-    "live"
-   ],
-   "kind": "data"
-  },
-  {
-   "path": "her_3d/tail_live/tb_tie/prep/xtri.f32",
-   "bytes": 3444480,
-   "sha256": "96d22e895142d380f328b078e4a000397b1f8895b195f75240b2f75ec47ef87e",
-   "tiers": [
-    "live"
-   ],
-   "kind": "data"
-  },
-  {
    "path": "her_3d/tail_live/vb_live/tools/inputs.json",
    "bytes": 1653,
    "sha256": "65d1b63c9249abae5f5955f5dde638605bcd3e5735f641ee7ce6114f2454e58e",
@@ -3132,69 +2771,6 @@
    "kind": "data"
   },
   {
-   "path": "her_3d/tail_live/vf_pack/lean/hairmo/parts/blist_off.cnt",
-   "bytes": 301096,
-   "sha256": "446445c3c5f8cb00829ce3c1b449ab6b0d4690ddc6395c9a0c5408333ad10db8",
-   "tiers": [
-    "live"
-   ],
-   "kind": "data"
-  },
-  {
-   "path": "her_3d/tail_live/vf_pack/lean/hairmo/parts/guard_pl.sp32",
-   "bytes": 1366060,
-   "sha256": "5caf54714f08fd6ae101cc6f49bdd696fc4efaaf9d0abe51aef701658464081a",
-   "tiers": [
-    "live"
-   ],
-   "kind": "data"
-  },
-  {
-   "path": "her_3d/tail_live/vf_pack/lean/hairmo/parts/guard_pt.sp32",
-   "bytes": 492964,
-   "sha256": "cb29d60c5d62994f2bc5a05eac5a69cb0c7aafd98f8ee3618a5a0019fddc2d61",
-   "tiers": [
-    "live"
-   ],
-   "kind": "data"
-  },
-  {
-   "path": "her_3d/tail_live/vf_pack/lean/hairmo/parts/k10_skin.rng",
-   "bytes": 3926368,
-   "sha256": "a157ee5d244f13bcd72728e2fefd882e5f42c6bc856a422b73bdbb01cc3f217c",
-   "tiers": [
-    "live"
-   ],
-   "kind": "data"
-  },
-  {
-   "path": "her_3d/tail_live/vf_pack/lean/hairmo/parts/k5_skin.rng",
-   "bytes": 722568,
-   "sha256": "de2eebcf037ffc8095cee2df6816a90c4c591697d47966900438d1cc11537ba4",
-   "tiers": [
-    "live"
-   ],
-   "kind": "data"
-  },
-  {
-   "path": "her_3d/tail_live/vf_pack/lean/hairmo/parts/skin_fib_i32.u16x13",
-   "bytes": 1072500,
-   "sha256": "53cdce10d674a91615e2e35dfd3037f571482c8ce7994656ade4cf044f1ada14",
-   "tiers": [
-    "live"
-   ],
-   "kind": "data"
-  },
-  {
-   "path": "her_3d/tail_live/vf_pack/lean/hairmo/parts/tlev.sp32",
-   "bytes": 25588,
-   "sha256": "e34f63368c5180d5c5f9ce8040c328e713adccb618243903eaed47ac38fc380c",
-   "tiers": [
-    "live"
-   ],
-   "kind": "data"
-  },
-  {
    "path": "her_3d/tail_live/vf_pack/lean/leg/parts/leg_idx_runs.bin",
    "bytes": 1563684,
    "sha256": "46252aa94cf44578781e8a0d8ba2b13333f5024af6ac5865db5fc4fff1d92e9f",
@@ -3222,63 +2798,9 @@
    "kind": "data"
   },
   {
-   "path": "her_3d/tail_live/vf_pack/lean/leg/parts/skin_pt_tau.d2v",
-   "bytes": 6503512,
-   "sha256": "75c0471ec167512e79963e00dc08cc896eee687e4025f81766c9b9da43ed5346",
-   "tiers": [
-    "live"
-   ],
-   "kind": "data"
-  },
-  {
-   "path": "her_3d/tail_live/vf_pack/lean/lists/parts/blist_idx.bin",
-   "bytes": 4762128,
-   "sha256": "9bd3a03e0f9b8c91d2b542a65823afc9bc679848cbba1dfef8b64b14fb9a91b7",
-   "tiers": [
-    "live"
-   ],
-   "kind": "data"
-  },
-  {
    "path": "her_3d/tail_live/vf_pack/lean/lists/parts/radius.bin",
    "bytes": 882760,
    "sha256": "3e5fbf5d92091764b726df5e43858ea8036f3dc4195c9fd6e575b82bcb7066d6",
-   "tiers": [
-    "live"
-   ],
-   "kind": "data"
-  },
-  {
-   "path": "her_3d/tail_live/vf_pack/lean/lists/parts/tfield.bin",
-   "bytes": 9189571,
-   "sha256": "f05c79734636f5d1ae04ded1a32b3418ff8f8551bf5e2ef38530ecb9d138e16e",
-   "tiers": [
-    "live"
-   ],
-   "kind": "data"
-  },
-  {
-   "path": "her_3d/tail_live/vf_pack/lean/lists/parts/tq_cnt.bin",
-   "bytes": 796624,
-   "sha256": "3e9507737520349d4c6796051ce552f0bd67175959bddc7781a0303448a9b23f",
-   "tiers": [
-    "live"
-   ],
-   "kind": "data"
-  },
-  {
-   "path": "her_3d/tail_live/vf_pack/lean/lists/parts/tq_idx.bin",
-   "bytes": 9352690,
-   "sha256": "f068241952a2faa51495bc3d2694eed221a98b9decb29fc47e50d981fc488bb2",
-   "tiers": [
-    "live"
-   ],
-   "kind": "data"
-  },
-  {
-   "path": "her_3d/tail_live/vf_pack/lean/lists/parts/tris.bin",
-   "bytes": 21935225,
-   "sha256": "184056976020bda06882740d8474ad05ac80c935c11957b7950250e1762cc886",
    "tiers": [
     "live"
    ],
@@ -3729,69 +3251,6 @@
    "kind": "data"
   },
   {
-   "path": "her_3d/tail_sim/tb_motion/work/prep.json",
-   "bytes": 35149,
-   "sha256": "3b6282b3b7b55b6f38a1c62a48c44aafbe18648231b89e9989e61774a77f984b",
-   "tiers": [
-    "live"
-   ],
-   "kind": "data"
-  },
-  {
-   "path": "stage2/geom/static/lock_of.i32",
-   "bytes": 3200,
-   "sha256": "4c8455e27ce25ab4706a89746c06ead5972d79c3795839a72f2346a0480d7fa7",
-   "tiers": [
-    "live"
-   ],
-   "kind": "data"
-  },
-  {
-   "path": "stage2/geom/static/lock_w.f64",
-   "bytes": 6400,
-   "sha256": "caf058c9fb84e0bef0cd5b9baa79ada01c9863455e58a0ee6c1a7e3283d92506",
-   "tiers": [
-    "live"
-   ],
-   "kind": "data"
-  },
-  {
-   "path": "stage2/geom/static/meta.json",
-   "bytes": 11318,
-   "sha256": "64df9ee930170526fa3f19b64c270ebe6db864e60cf590b07468297e7cb68d1e",
-   "tiers": [
-    "live"
-   ],
-   "kind": "data"
-  },
-  {
-   "path": "stage2/geom/static/prox_c5.f32",
-   "bytes": 102168,
-   "sha256": "b0b27db84980c8e102c88086839167cdd6b48a43de8ff515e19c8b3c3d2e64bf",
-   "tiers": [
-    "live"
-   ],
-   "kind": "data"
-  },
-  {
-   "path": "stage2/geom/tables/d198/k10/skin.json",
-   "bytes": 8848,
-   "sha256": "017bc25ecb8ef3d5a2e224075fb9a3cf13fdba4ae62e2b43647b246ce9e05820",
-   "tiers": [
-    "live"
-   ],
-   "kind": "data"
-  },
-  {
-   "path": "stage2/geom/tables/d198/k5/skin.json",
-   "bytes": 8888,
-   "sha256": "7b0199cf03b90e6f9fa69d9e13470c068fd3203e5d2049b32c86588f6fbf26ef",
-   "tiers": [
-    "live"
-   ],
-   "kind": "data"
-  },
-  {
    "path": "her_3d/tail_live/vw_hairs/edges.bin",
    "bytes": 469224,
    "sha256": "54ba4b3f413ed79ac9fca49988ee532922d11cfd99858dce452914ad4b65020c",
@@ -3804,6 +3263,15 @@
    "path": "her_3d/tail_live/vw_hairs/tail.bin",
    "bytes": 19562256,
    "sha256": "46e5163a556e703e976970fe3d7914dacc76241f1611dceb3539032265ad8ae5",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vx_one/hand.bin",
+   "bytes": 252292,
+   "sha256": "9c74c2984b8d5fc7ec098bf604da53e619095a39152a4d14fbec56af201fd42f",
    "tiers": [
     "live"
    ],
@@ -3859,51 +3327,6 @@
    "uses": []
   },
   {
-   "path": "her_3d/tail_live/eb_motion/prep/blist_idx.u32",
-   "family": "lists",
-   "kind": "exact",
-   "bytes": 17200340,
-   "sha256": "f708399b10e4f3fa955af583cf0c1538d030ff78a9ed4692dfdde4fe001e4a62",
-   "builtSha256": "f708399b10e4f3fa955af583cf0c1538d030ff78a9ed4692dfdde4fe001e4a62",
-   "tiers": [
-    "live"
-   ],
-   "parts": [
-    "her_3d/tail_live/vf_pack/lean/lists/parts/blist_idx.bin"
-   ],
-   "uses": []
-  },
-  {
-   "path": "her_3d/tail_live/eb_motion/prep/blist_off.u32",
-   "family": "hairmo",
-   "kind": "exact",
-   "bytes": 12730564,
-   "sha256": "49d07b38fe91feb96e394af7d0d694e35ec12b78ded8116b503aecf026136385",
-   "builtSha256": "49d07b38fe91feb96e394af7d0d694e35ec12b78ded8116b503aecf026136385",
-   "tiers": [
-    "live"
-   ],
-   "parts": [
-    "her_3d/tail_live/vf_pack/lean/hairmo/parts/blist_off.cnt"
-   ],
-   "uses": []
-  },
-  {
-   "path": "her_3d/tail_live/eb_motion/prep/blist_tris.f32",
-   "family": "lists",
-   "kind": "exact",
-   "bytes": 107090856,
-   "sha256": "578c44e72a456f6cfe7242f467e524fac16f4a4d4b5b03659b09791df09e443f",
-   "builtSha256": "578c44e72a456f6cfe7242f467e524fac16f4a4d4b5b03659b09791df09e443f",
-   "tiers": [
-    "live"
-   ],
-   "parts": [
-    "her_3d/tail_live/vf_pack/lean/lists/parts/tris.bin"
-   ],
-   "uses": []
-  },
-  {
    "path": "her_3d/tail_live/eb_motion/prep/field_coarse.u16",
    "family": "field",
    "kind": "unread-zero",
@@ -3937,24 +3360,6 @@
    "uses": []
   },
   {
-   "path": "her_3d/tail_live/eb_motion/prep/field_nodes.u16",
-   "family": "field",
-   "kind": "unread-zero",
-   "bytes": 237118464,
-   "sha256": "c010f720a9eba8fc14728bf4b6131bc632899aa2fb37194930a6181b410a6802",
-   "builtSha256": "50711216b49ae983249f2e6198fe5b9c79970e51bfe1cb167c4ba0ff54690a34",
-   "tiers": [
-    "live"
-   ],
-   "parts": [
-    "her_3d/tail_live/vf_pack/lean/field/parts/brick_bits.bin",
-    "her_3d/tail_live/vf_pack/lean/field/parts/nodes_c0.bin",
-    "her_3d/tail_live/vf_pack/lean/field/parts/nodes_c1.bin",
-    "her_3d/tail_live/vf_pack/lean/field/parts/nodes_c2.bin"
-   ],
-   "uses": []
-  },
-  {
    "path": "her_3d/tail_live/eb_motion/prep/field_table.i32",
    "family": "field",
    "kind": "exact",
@@ -3970,51 +3375,6 @@
    "uses": []
   },
   {
-   "path": "her_3d/tail_live/eb_motion/prep/guard_pt.f32",
-   "family": "hairmo",
-   "kind": "exact",
-   "bytes": 9286852,
-   "sha256": "192efc307524746869bdd19e9fa05c18a81686b7eec14752a6241e9a897669b3",
-   "builtSha256": "192efc307524746869bdd19e9fa05c18a81686b7eec14752a6241e9a897669b3",
-   "tiers": [
-    "live"
-   ],
-   "parts": [
-    "her_3d/tail_live/vf_pack/lean/hairmo/parts/guard_pt.sp32"
-   ],
-   "uses": []
-  },
-  {
-   "path": "her_3d/tail_live/eb_motion/prep/skin_fib_i32.bin",
-   "family": "hairmo",
-   "kind": "exact",
-   "bytes": 2640000,
-   "sha256": "10c276c943d2d3d1150e5c7c2f91a76d69ee566858ff8f1c9a0dce58841e334c",
-   "builtSha256": "10c276c943d2d3d1150e5c7c2f91a76d69ee566858ff8f1c9a0dce58841e334c",
-   "tiers": [
-    "live"
-   ],
-   "parts": [
-    "her_3d/tail_live/vf_pack/lean/hairmo/parts/skin_fib_i32.u16x13"
-   ],
-   "uses": []
-  },
-  {
-   "path": "her_3d/tail_live/eb_motion/prep/skin_pt_fib.bin",
-   "family": "hairmo",
-   "kind": "exact",
-   "bytes": 9286852,
-   "sha256": "7a95804fb131a5a5277962e285532a18128873cc65fd43aeb672f6dc4a1477a7",
-   "builtSha256": "7a95804fb131a5a5277962e285532a18128873cc65fd43aeb672f6dc4a1477a7",
-   "tiers": [
-    "live"
-   ],
-   "parts": [],
-   "uses": [
-    "her_3d/tail_live/db_tail/prep/fibre_off.npy"
-   ]
-  },
-  {
    "path": "her_3d/tail_live/eb_motion/prep/skin_pt_rest.bin",
    "family": "leg",
    "kind": "exact",
@@ -4026,21 +3386,6 @@
    ],
    "parts": [
     "her_3d/tail_live/vf_pack/lean/leg/parts/skin_pt_rest.d2v"
-   ],
-   "uses": []
-  },
-  {
-   "path": "her_3d/tail_live/eb_motion/prep/skin_pt_tau.bin",
-   "family": "leg",
-   "kind": "exact",
-   "bytes": 9286852,
-   "sha256": "2ae877b961830801809134de633a6a5c5900029106666667dee40fc7ddd82b7a",
-   "builtSha256": "2ae877b961830801809134de633a6a5c5900029106666667dee40fc7ddd82b7a",
-   "tiers": [
-    "live"
-   ],
-   "parts": [
-    "her_3d/tail_live/vf_pack/lean/leg/parts/skin_pt_tau.d2v"
    ],
    "uses": []
   },
@@ -4074,21 +3419,6 @@
    ],
    "parts": [
     "her_3d/tail_live/vf_pack/lean/planes/parts/sun_vis.cm"
-   ],
-   "uses": []
-  },
-  {
-   "path": "her_3d/tail_live/ha_mid/prep/guard_pl.f32",
-   "family": "hairmo",
-   "kind": "exact",
-   "bytes": 27860556,
-   "sha256": "e8273da20de783b1e41d4fb635b427372fb3ec45e1af43804a16d11fd0ee9e07",
-   "builtSha256": "e8273da20de783b1e41d4fb635b427372fb3ec45e1af43804a16d11fd0ee9e07",
-   "tiers": [
-    "live"
-   ],
-   "parts": [
-    "her_3d/tail_live/vf_pack/lean/hairmo/parts/guard_pl.sp32"
    ],
    "uses": []
   },
@@ -4949,67 +4279,6 @@
    "uses": []
   },
   {
-   "path": "her_3d/tail_live/tb_tie/prep/tfield.u16",
-   "family": "lists",
-   "kind": "exact",
-   "bytes": 50462862,
-   "sha256": "b9dd01c472ce6e03397a4495a69429a9fd8cbeb504fcafccae72c302edb22234",
-   "builtSha256": "b9dd01c472ce6e03397a4495a69429a9fd8cbeb504fcafccae72c302edb22234",
-   "tiers": [
-    "live"
-   ],
-   "parts": [
-    "her_3d/tail_live/vf_pack/lean/lists/parts/tfield.bin"
-   ],
-   "uses": []
-  },
-  {
-   "path": "her_3d/tail_live/tb_tie/prep/tlev.f32",
-   "family": "hairmo",
-   "kind": "exact",
-   "bytes": 46434260,
-   "sha256": "7da1a2e1d65a2252046c8a8cfe27f5003813f97c622e8f86f8fbe2b08dc57cca",
-   "builtSha256": "7da1a2e1d65a2252046c8a8cfe27f5003813f97c622e8f86f8fbe2b08dc57cca",
-   "tiers": [
-    "live"
-   ],
-   "parts": [
-    "her_3d/tail_live/vf_pack/lean/hairmo/parts/tlev.sp32"
-   ],
-   "uses": []
-  },
-  {
-   "path": "her_3d/tail_live/tb_tie/prep/tq_idx.u32",
-   "family": "lists",
-   "kind": "exact",
-   "bytes": 32709760,
-   "sha256": "9965d42513e88048e328c641be26c310a6e7986432c9028783696cb3d26b52a6",
-   "builtSha256": "9965d42513e88048e328c641be26c310a6e7986432c9028783696cb3d26b52a6",
-   "tiers": [
-    "live"
-   ],
-   "parts": [
-    "her_3d/tail_live/vf_pack/lean/lists/parts/tq_cnt.bin",
-    "her_3d/tail_live/vf_pack/lean/lists/parts/tq_idx.bin"
-   ],
-   "uses": []
-  },
-  {
-   "path": "her_3d/tail_live/tb_tie/prep/tq_off.u32",
-   "family": "lists",
-   "kind": "exact",
-   "bytes": 1593244,
-   "sha256": "0a64109d8601eb918af3b7625df586d75d065fa98d96e50ee388a443874d88c1",
-   "builtSha256": "0a64109d8601eb918af3b7625df586d75d065fa98d96e50ee388a443874d88c1",
-   "tiers": [
-    "live"
-   ],
-   "parts": [
-    "her_3d/tail_live/vf_pack/lean/lists/parts/tq_cnt.bin"
-   ],
-   "uses": []
-  },
-  {
    "path": "her_3d/tail_live/xg_swing/bake/idx.u32",
    "family": "leg",
    "kind": "exact",
@@ -5021,257 +4290,6 @@
    ],
    "parts": [
     "her_3d/tail_live/vf_pack/lean/leg/parts/leg_idx_runs.bin"
-   ],
-   "uses": []
-  },
-  {
-   "path": "stage2/geom/static/dtrue_c5.f32",
-   "family": "hairmo",
-   "kind": "unread-zero",
-   "bytes": 14814360,
-   "sha256": "3d05f4bba5315fb0a4d6ec3d6dbb2f0d62b6c0b61b4d03e3cc8e236d3cbdfd34",
-   "builtSha256": "ce22972a136fd8b0397cbf53a934b803b058b4f46c104f4f8a444db3cc85af1d",
-   "tiers": [
-    "live"
-   ],
-   "parts": [],
-   "uses": []
-  },
-  {
-   "path": "stage2/geom/static/fol_bp.f32",
-   "family": "hairmo",
-   "kind": "unread-zero",
-   "bytes": 93696,
-   "sha256": "2bd02300a22cd35cc9cbb4271d927e8b4c87ee1b04d41c7f9ca7602158a34597",
-   "builtSha256": "0fb8ba87bc67ea60eb85ab3aa783f456a6093adf402ca1a5ba52354d3a1af2b0",
-   "tiers": [
-    "live"
-   ],
-   "parts": [],
-   "uses": []
-  },
-  {
-   "path": "stage2/geom/static/fol_nb.i32",
-   "family": "hairmo",
-   "kind": "unread-zero",
-   "bytes": 755424,
-   "sha256": "dea500a53890cd3f1b8098e6fa08be3dbaa3bf47fdb9bd8fa0bb3e09f96b37a3",
-   "builtSha256": "020aae73f1f3872619636faa69c29c189b0e89cc4c78e1c14bdc3e89e71a44fb",
-   "tiers": [
-    "live"
-   ],
-   "parts": [],
-   "uses": []
-  },
-  {
-   "path": "stage2/geom/static/fol_nt.f32",
-   "family": "hairmo",
-   "kind": "unread-zero",
-   "bytes": 755424,
-   "sha256": "fa4e42781e7c5a3e954eec967050a763ca4184d15cf4d7c9a613d7cd8203cfd7",
-   "builtSha256": "020aae73f1f3872619636faa69c29c189b0e89cc4c78e1c14bdc3e89e71a44fb",
-   "tiers": [
-    "live"
-   ],
-   "parts": [],
-   "uses": []
-  },
-  {
-   "path": "stage2/geom/static/fol_srow.i32",
-   "family": "hairmo",
-   "kind": "unread-zero",
-   "bytes": 732,
-   "sha256": "cdd086c2d24507defaffd6dd5105fad7e96cd154258ec6380f02767c9ef04c02",
-   "builtSha256": "37e58b86de0358dccb1639f19b89157fbff05b9828a9ccd1c28c79db69b89772",
-   "tiers": [
-    "live"
-   ],
-   "parts": [],
-   "uses": []
-  },
-  {
-   "path": "stage2/geom/static/fol_w.f32",
-   "family": "hairmo",
-   "kind": "unread-zero",
-   "bytes": 93696,
-   "sha256": "1f6be1a9b135568f8085a43b2ebc952c74f31d69bf5512cd0a4d030831bc59c5",
-   "builtSha256": "0fb8ba87bc67ea60eb85ab3aa783f456a6093adf402ca1a5ba52354d3a1af2b0",
-   "tiers": [
-    "live"
-   ],
-   "parts": [],
-   "uses": []
-  },
-  {
-   "path": "stage2/geom/static/sx_bind.f32",
-   "family": "hairmo",
-   "kind": "unread-zero",
-   "bytes": 184832,
-   "sha256": "1a9120bb23d25e5f4268fa0343a6127c35f5e29f1569c3d3ceecd7ef8af26aee",
-   "builtSha256": "b0a064a05bea7c3740466d0f1e78c5233e1041b71ab2dd3715969473224e87c8",
-   "tiers": [
-    "live"
-   ],
-   "parts": [],
-   "uses": []
-  },
-  {
-   "path": "stage2/geom/static/sx_dom4.i32",
-   "family": "hairmo",
-   "kind": "unread-zero",
-   "bytes": 1444,
-   "sha256": "e4c042e82223be4ced230a8c4b25b9dd2869570387b5fc5ca98c22a09d971e01",
-   "builtSha256": "90ebb694c6e15523caa8196f148f47d1c9c477a48c49d638354530e0c2b811ba",
-   "tiers": [
-    "live"
-   ],
-   "parts": [],
-   "uses": []
-  },
-  {
-   "path": "stage2/geom/static/sx_dom6.i32",
-   "family": "hairmo",
-   "kind": "unread-zero",
-   "bytes": 1444,
-   "sha256": "bd11807714a1334786725d0113d003fade0a4ba2c92113f7de3853904eed860b",
-   "builtSha256": "90ebb694c6e15523caa8196f148f47d1c9c477a48c49d638354530e0c2b811ba",
-   "tiers": [
-    "live"
-   ],
-   "parts": [],
-   "uses": []
-  },
-  {
-   "path": "stage2/geom/static/sx_ids.i32",
-   "family": "hairmo",
-   "kind": "unread-zero",
-   "bytes": 1444,
-   "sha256": "87103dfc3270d4a6d908fba9663c7a5263a96ea3f6ba4e7e400fa4a48f5cbf41",
-   "builtSha256": "90ebb694c6e15523caa8196f148f47d1c9c477a48c49d638354530e0c2b811ba",
-   "tiers": [
-    "live"
-   ],
-   "parts": [],
-   "uses": []
-  },
-  {
-   "path": "stage2/geom/static/sx_lock.i32",
-   "family": "hairmo",
-   "kind": "unread-zero",
-   "bytes": 1444,
-   "sha256": "9ae7995048af95836117fffbcec29a858c7b57d6154c753a48676e855954b51f",
-   "builtSha256": "90ebb694c6e15523caa8196f148f47d1c9c477a48c49d638354530e0c2b811ba",
-   "tiers": [
-    "live"
-   ],
-   "parts": [],
-   "uses": []
-  },
-  {
-   "path": "stage2/geom/static/sx_near4.i32",
-   "family": "hairmo",
-   "kind": "unread-zero",
-   "bytes": 5776,
-   "sha256": "f285fc493a5be4d24140e5bbc703ecb9710a78716570ebc18028efb682cf34e7",
-   "builtSha256": "f440d6087e5a50c4aef861dbe0f0dd7752e43e8d6fb7b0a6393f704d359bba12",
-   "tiers": [
-    "live"
-   ],
-   "parts": [],
-   "uses": []
-  },
-  {
-   "path": "stage2/geom/static/sx_near6.i32",
-   "family": "hairmo",
-   "kind": "unread-zero",
-   "bytes": 8664,
-   "sha256": "10d6e47fa87e55f6effdd9d1f3a907aaff17c40dc2d45605c4f28b3e1b03b2f2",
-   "builtSha256": "f4bd02594372d0dd1c870df95e7367a161dbbe5bcd0feb025ca856910013152c",
-   "tiers": [
-    "live"
-   ],
-   "parts": [],
-   "uses": []
-  },
-  {
-   "path": "stage2/geom/static/sx_rest.f32",
-   "family": "hairmo",
-   "kind": "unread-zero",
-   "bytes": 554496,
-   "sha256": "096b4a84e494cdf9a476152bb1d2001e7a7f27b352ca1a126b3558c411ea995f",
-   "builtSha256": "69aa97c0cf08e6ea45913b4d6e1209f5ca7ffb6ae3977746bfc7d37fce882846",
-   "tiers": [
-    "live"
-   ],
-   "parts": [],
-   "uses": []
-  },
-  {
-   "path": "stage2/geom/static/sx_tail.f32",
-   "family": "hairmo",
-   "kind": "unread-zero",
-   "bytes": 184832,
-   "sha256": "831172925ea7c0213beef084d85591c9169769d6027f3e6e23cc2bfd79c91459",
-   "builtSha256": "b0a064a05bea7c3740466d0f1e78c5233e1041b71ab2dd3715969473224e87c8",
-   "tiers": [
-    "live"
-   ],
-   "parts": [],
-   "uses": []
-  },
-  {
-   "path": "stage2/geom/static/sx_w4.f64",
-   "family": "hairmo",
-   "kind": "unread-zero",
-   "bytes": 11552,
-   "sha256": "2ed80ea1735f33022aaed71e0c2243c245b1d13ad3a8e51ca8095fe7810f378b",
-   "builtSha256": "e517f1e05f7607354559e1a27013b4467c304368a0bf1ae96b89b3d329e2177f",
-   "tiers": [
-    "live"
-   ],
-   "parts": [],
-   "uses": []
-  },
-  {
-   "path": "stage2/geom/static/sx_w6.f64",
-   "family": "hairmo",
-   "kind": "unread-zero",
-   "bytes": 17328,
-   "sha256": "8f7459cf7197c19a186f5356792943f2ef0cb0bdd6170f1606eba425981dffe6",
-   "builtSha256": "a08af69dc074a200f405a92cbfd2cfc6f4e56fb11ad198b95f61ba00b16d4a29",
-   "tiers": [
-    "live"
-   ],
-   "parts": [],
-   "uses": []
-  },
-  {
-   "path": "stage2/geom/tables/d198/k10/skin.bin",
-   "family": "hairmo",
-   "kind": "unread-zero",
-   "bytes": 4470792,
-   "sha256": "47539be3f502313cf9c502ef6b96f4394db5c15ee6dbf474f5d6f629093c4f14",
-   "builtSha256": "6ef023b497b19c8b2080cf7d78d969f0d6799fc47c46ef7844447ef685d526d4",
-   "tiers": [
-    "live"
-   ],
-   "parts": [
-    "her_3d/tail_live/vf_pack/lean/hairmo/parts/k10_skin.rng"
-   ],
-   "uses": []
-  },
-  {
-   "path": "stage2/geom/tables/d198/k5/skin.bin",
-   "family": "hairmo",
-   "kind": "unread-zero",
-   "bytes": 5034984,
-   "sha256": "92960d72291ce04d22aaa1314b25fa47ba28d4810fc4415ef5c52a79075cc1a8",
-   "builtSha256": "d7b4d7e333a7bad5e871857c9d349fc5cf57af1ae18f53c9a1501ad0bb405900",
-   "tiers": [
-    "live"
-   ],
-   "parts": [
-    "her_3d/tail_live/vf_pack/lean/hairmo/parts/k5_skin.rng"
    ],
    "uses": []
   }

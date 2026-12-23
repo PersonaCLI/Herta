@@ -51,10 +51,10 @@ const wdHit = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]
 const W = 2048, H = 1152, LO = -16, HI = 7;   // VD: vc_hair 1043
 const CROP = [779, 389, 1243, 1144];   // VD: vc_hair 1097
 export const DAY_KEYS = ["L", "]", "[", "0"];   // VD: the feed's keys that act on the day only (va_feed.mjs 137-138)
-// VD: the versions of the code the pack was drawn with (pack.json "versions" of both saves, stage 1). A pack naming anything else is refused.
+// VD: the versions of the code the pack was drawn with (pack.json "versions" of both saves, stage 1). A pack naming anything else is refused,
+// but for RULE_VERSION (VX): the contact rule of 0.2.0's ponytail, named by the packs saved before 2026-12-23. No picture at rest depends on it.
 const EXPECT_VERSIONS = {   // VD
   LIGHT_VERSION: "l3c3-gb-light-7", STRANDS_VERSION: "l3g-rb-strands-1", STILL_VERSION: "l3c3-gc-still-1",   // VD
-  RULE_VERSION: "tb-rule-1 = ta-rule-1 (hb-rule-2 + the tie's stiff part T as an unsigned solid after HA's addition: check, exact, fix)",   // VD
   TAU_PX: 1.5, COV_LO: 0.005, SC_VERSION: "l7c-sd-1", CLOCK_VERSION: "wb-clock-3", WA_TOD_VERSION: "l4a-wa-tod-1", WC_TOD_VERSION: "l4a-wc-tod-1",   // VD
   LEG_VERSION: "xh-leg-1", VD_VERSION: "vd-live-1",   // VD
 };   // VD
@@ -168,7 +168,7 @@ export async function createRest(ctx, { device, be, prm, events = [], mark = () 
     if (pack.ad !== ad) throw new Error(`VD rest: the pack at ${packDir} is for ${pack.ad}, the adapter is ${ad}`);   // VD
     if (!packGiven) for (const k of ADAPTER_KEYS) if (String(pack.adapter && pack.adapter[k]) !== String(be.info && be.info[k])) throw new Error(`VD rest: the pack's adapter ${k} "${pack.adapter && pack.adapter[k]}" is not this device's "${be.info && be.info[k]}"`);   // VD
     for (const [k, v] of Object.entries(EXPECT_VERSIONS)) if (!pack.versions || pack.versions[k] !== v) throw new Error(`VD rest: the pack's ${k} is "${pack.versions && pack.versions[k]}", expected "${v}"`);   // VD
-    if (Object.keys(pack.versions).length !== Object.keys(EXPECT_VERSIONS).length) throw new Error("VD rest: the pack names versions this module does not know: " + Object.keys(pack.versions).join(","));   // VD
+    if (Object.keys(pack.versions).filter((k) => k !== "RULE_VERSION").length !== Object.keys(EXPECT_VERSIONS).length) throw new Error("VD rest: the pack names versions this module does not know: " + Object.keys(pack.versions).join(","));   // VD
     if (CLOCK_VERSION !== EXPECT_VERSIONS.CLOCK_VERSION || WA_TOD_VERSION !== EXPECT_VERSIONS.WA_TOD_VERSION || WC_TOD_VERSION !== EXPECT_VERSIONS.WC_TOD_VERSION) throw new Error("VD rest: the clock or the day's code is not the pack's");   // VD
     if (!pack.plate || pack.plate.kit !== EXPECT_KIT) throw new Error("VD rest: the pack's hair layers kit is not the accepted one");   // VD
     if (pack.W !== W || pack.H !== H || String(pack.CROP) !== String(CROP) || pack.LO !== LO || pack.HI !== HI || String(pack.groups) !== String(GROUPS)) throw new Error("VD rest: the pack's frame, region or groups differ");   // VD

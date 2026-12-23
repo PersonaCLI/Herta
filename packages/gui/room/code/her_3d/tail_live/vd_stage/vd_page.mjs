@@ -43,14 +43,13 @@ function wrapReads() {   // VD: measurement only: count the bridge's reads (null
 let WAKE = null;   // VD2: what wake=fast turned on in this page (null without the switch); written into res.vdPage.wake
 export default async function (ctx0) {   // VD2: was (ctx): --param wake=fast below gives the modules a copy of ctx with its parameters added
   let ctx = ctx0, prm = ctx0.params || {};   // VD2: was 'const prm = ctx.params || {}'
-  if (prm.wake !== undefined) {   // VD2: --param wake=fast = the wake-up changes all on: the rule's and the cloth's copies that ask for their pipelines together, the early worker and, staged, the warm-up
+  if (prm.wake !== undefined) {   // VD2: --param wake=fast: the set-up lets its data go as it is used (lean=1, mode live) and, staged, the programs are prepared ahead (prewarm=1)
     if (prm.wake !== "fast") throw new Error("VD2: wake=fast (nothing else)");   // VD2
     const staged = prm.stage === "rest" && (prm.bg !== undefined || prm.trig !== undefined);   // VD2
     const amd = String((ctx0.be && ctx0.be.info && ctx0.be.info.vendor) || "").toLowerCase().includes("amd");   // VD2: the 780M, as the warm-up below names it   // VF: by the DEVICE whatever profile= says (the rule below is about this device's memory)
     const lean = prm.lean === undefined && prm.mode === "live";   // VD4: wake=fast also turns on lean=1 (the live module lets its set-up data go; mode live only); lean=0 given by hand leaves it off
-    const early = lean || prm.lean === "1" || !(staged && amd);   // VD2: staged on the 780M the early worker was left off (ruling 63: with it one run's hand-over crossed the 6.5 GiB memory line)   // VD4: with lean=1 it is on there too (peak 5.4 to 5.7 GiB in six runs); earlyworker=1 given by hand still turns it on
-    prm = { ...prm, rulemod: "vd_stage/vd_rule_async.mjs", clothmod: "vd_stage/vd_cloth_async.mjs", ...(early ? { earlyworker: "1" } : {}), ...(lean ? { lean: "1" } : {}), ...(staged && prm.prewarm === undefined ? { prewarm: "1" } : {}) };   // VD2   // VD4: lean added
-    WAKE = { staged, amd, rulemod: prm.rulemod, clothmod: prm.clothmod, earlyworker: prm.earlyworker || null, prewarm: prm.prewarm || null, lean: prm.lean || null };   // VD2: what the switch turned on, into the result   // VD4: lean added
+    prm = { ...prm, ...(lean ? { lean: "1" } : {}), ...(staged && prm.prewarm === undefined ? { prewarm: "1" } : {}) };   // VD2   // VD4: lean added
+    WAKE = { staged, amd, prewarm: prm.prewarm || null, lean: prm.lean || null };   // VD2: what the switch turned on, into the result   // VD4: lean added
     ctx = { ...ctx0, params: prm };   // VD2
   }   // VD2
   const stage = prm.stage === undefined || prm.stage === "" ? "all" : String(prm.stage);   // VD

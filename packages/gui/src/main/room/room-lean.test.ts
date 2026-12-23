@@ -31,7 +31,7 @@ describe("the room's builder", () => {
   });
 
   it("has a recipe for every rebuilt file of the manifest, and no other", () => {
-    expect(manifest.built.length).toBeGreaterThan(90);
+    expect(manifest.built.length).toBeGreaterThan(60);
     expect(() =>
       makeRoomBuilder(manifest.built.map((b) => b.path)),
     ).not.toThrow();

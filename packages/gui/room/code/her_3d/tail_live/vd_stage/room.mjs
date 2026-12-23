@@ -96,9 +96,8 @@ export default async function (ctx0) {
     if (prm.wake !== "fast") throw new Error("VD2: wake=fast (nothing else)");
     const amd = String((ctx0.be && ctx0.be.info && ctx0.be.info.vendor) || "").toLowerCase().includes("amd");
     const lean = prm.lean === undefined && prm.mode === "live";
-    const early = lean || prm.lean === "1" || !amd;
-    prm = { ...prm, rulemod: "vd_stage/vd_rule_async.mjs", clothmod: "vd_stage/vd_cloth_async.mjs", ...(early ? { earlyworker: "1" } : {}), ...(lean ? { lean: "1" } : {}), ...(prm.prewarm === undefined ? { prewarm: "1" } : {}) };
-    WAKE = { staged: true, amd, rulemod: prm.rulemod, clothmod: prm.clothmod, earlyworker: prm.earlyworker || null, prewarm: prm.prewarm || null, lean: prm.lean || null };
+    prm = { ...prm, ...(lean ? { lean: "1" } : {}), ...(prm.prewarm === undefined ? { prewarm: "1" } : {}) };
+    WAKE = { staged: true, amd, prewarm: prm.prewarm || null, lean: prm.lean || null };
     ctx = { ...ctx0, params: prm };
   }
   if (!ctx.room) throw new Error("VJ room: no ctx.room (the room's host is vc_window/host/room.html)");
@@ -340,7 +339,7 @@ async function roomPage(ctx, prm, t0) {
       const SW = createSwingSchedule(GEN, { on: ST.swingOn, still: ST.stillOn, ...(SWP.swingfirst === undefined ? {} : { firstMs: SWP.swingfirst }), restart: prm.swingpress !== "hold" });
       const PTR = { down: false, lastUpMs: null };
       const evq = [];
-      LIVE.ask = prm.tail !== "hairs" ? null : () => { if (PTR.down || LIVE.p < 0) LIVE.stopReq = true; else if (!LIVE.leave) { LIVE.leave = nowT(); PTR.tap = false; mark(`live ${i} asked to go`); } };   // VW
+      LIVE.ask = () => { if (PTR.down || LIVE.p < 0) LIVE.stopReq = true; else if (!LIVE.leave) { LIVE.leave = nowT(); PTR.tap = false; mark(`live ${i} asked to go`); } };   // VW
       let feedRaw = null;
       const vd = {
         entered:()=>HO.gate?.wait(),
@@ -516,13 +515,12 @@ async function roomPage(ctx, prm, t0) {
       mark("warm start");
       WARM.p = (async () => {
         const W = await import("./vd_warm.mjs");
-        const vwList = prm.tail === "hairs" ? "rtx_hairs" : ad;   // VW: the new ponytail's list
         let man;   // VK
         if (TEST && prm.warmtest !== undefined) man = JSON.parse(new TextDecoder().decode(await window.runner.read("/live/" + String(prm.warmtest))));   // VK: TEST ONLY (VK5): a list from vk_ready/files
-        else { const r = await fetch(`/live/vd_stage/warm/${vwList}/warm.json`); if (!r.ok) throw new Error("VD2 stage: fetch warm.json " + r.status); man = await r.json(); }   // VK
-        const fp = await W.warmFingerprint(man), want = W.WARM_FINGERPRINT[vwList] || null;   // VK: VK5, the list's fingerprint against the code's
+        else { const r = await fetch(`/live/vd_stage/warm/${ad}/warm.json`); if (!r.ok) throw new Error("VD2 stage: fetch warm.json " + r.status); man = await r.json(); }   // VK
+        const fp = await W.warmFingerprint(man), want = W.WARM_FINGERPRINT[ad] || null;   // VK: VK5, the list's fingerprint against the code's
         if (fp !== want || man.fingerprint !== fp) {   // VK: skipped, and said once
-          const why = `warm list ${vwList} skipped: its fingerprint ${fp.slice(0, 16)} (stated ${String(man.fingerprint || "none").slice(0, 16)}) is not the code's ${String(want || "none").slice(0, 16)}`;   // VK
+          const why = `warm list ${ad} skipped: its fingerprint ${fp.slice(0, 16)} (stated ${String(man.fingerprint || "none").slice(0, 16)}) is not the code's ${String(want || "none").slice(0, 16)}`;   // VK
           try { HO.send({ kind: "note", what: "warm", why }); } catch {}   // VK
           return { skipped: true, why, fingerprint: fp, stated: man.fingerprint || null, want };   // VK
         }   // VK

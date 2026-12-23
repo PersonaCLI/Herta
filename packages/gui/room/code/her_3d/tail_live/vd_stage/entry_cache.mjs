@@ -24,9 +24,7 @@ export function entryCache(){
       const input=cfg.inputs;
       const groups=[
         [input.rest_pos,root+"fb_hold/set/arc_mm.npy"],
-        [input.skin_pt_tau, input.skin_pt_rest, input.skin_pt_fib],
-        [root+"ha_mid/prep/guard_pl.f32"],
-        [root+"tb_tie/prep/tfield.u16",root+"tb_tie/prep/tq_idx.u32"],
+        [input.skin_pt_rest],
       ];
       for(const files of groups){
         if(cache!==state || state.consuming)return;

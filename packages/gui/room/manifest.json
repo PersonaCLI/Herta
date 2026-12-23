@@ -1,7 +1,7 @@
 {
  "what": "The room's files (ADR 0090): the code in room/code, the data beside the app's archive, and the files rebuilt at load. Written by scripts/room-code.mjs; never edited by hand.",
  "from": {
-  "manifestSha256": "432065ab0d79631f35f0fc683060e194e04080f0b07a1c53cc891559cd11bacd",
+  "manifestSha256": "0841a46fce3a8e8bdd92f705c787914a462d87381d8bf14e42963cbed4c337f3",
   "provenanceUnit": "VW"
  },
  "layout": "as <engine>: her_3d/tail_live/..., her_3d/..., stage2/..., combined1/...",
@@ -568,8 +568,8 @@
   },
   {
    "path": "her_3d/tail_live/vd_stage/vd_hair.mjs",
-   "bytes": 306999,
-   "sha256": "c201ee491b2015ff15ed7dc0d011503f6474336fbca33496501e9f5a7722dbbf",
+   "bytes": 307034,
+   "sha256": "56a2050ce6772d5a3c6cbcb252009d68eb94f068ed0070ac4779c648b367dba4",
    "tiers": [
     "live"
    ],
@@ -607,7 +607,7 @@
   {
    "path": "her_3d/tail_live/vd_stage/vd_warm.mjs",
    "bytes": 13044,
-   "sha256": "8284d6c0d037f6e0fd00fc0dfeab74d7def3a627eb4a587421547108ab38a705",
+   "sha256": "e0c997bd671946bfef96a29384052b0c305521149bc8ff79a86b8c61441a2ae8",
    "tiers": [
     "live"
    ],
@@ -986,8 +986,8 @@
   },
   {
    "path": "her_3d/tail_live/wa_weights/strands_ordered.mjs",
-   "bytes": 89484,
-   "sha256": "2f03ac92763e424e3b436088da19ed260f893ca2719f3842e08d46faa7ecd01d",
+   "bytes": 90316,
+   "sha256": "356443b3ce6f71602736c20da2e2ab43e23cf215bd7e8c19e41733bb28d23db5",
    "tiers": [
     "live"
    ],
@@ -1234,8 +1234,8 @@
   },
   {
    "path": "her_3d/tail_live/vd_stage/warm/rtx_hairs/warm.json",
-   "bytes": 478340,
-   "sha256": "eb2ececa3883276b059c77467230af3448d9497ac81eea1e06660a5b490edd0f",
+   "bytes": 502509,
+   "sha256": "71363a3c3cc9531a8e0de6f01c428b1dd369a995caf30e0935e43dfe1a882749",
    "tiers": [
     "live"
    ],
@@ -1263,6 +1263,15 @@
    "path": "her_3d/tail_live/vw_hairs/tail_mend.mjs",
    "bytes": 13780,
    "sha256": "02ce74ac37de64a934818de1385fe8499a8297536ef7787a88433f1d9a00f1af",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/vw_hairs/tail_draw.mjs",
+   "bytes": 27074,
+   "sha256": "46a55d8d057491d5f8cd74728febcd214c9fe29a0a708801cfddcd241d1db192",
    "tiers": [
     "live"
    ],

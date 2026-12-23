@@ -1692,7 +1692,7 @@ async function vdMain(ctx) {   // VD: was "export default async function (ctx)";
   await device.queue.onSubmittedWorkDone();   // QB rework (exit 77 at start-up): the uploads so far drained first (exact: the GPU order is unchanged)
   await VDD();   // VD
   XCM("renderer");   // XC rework 1: a marker
-  const R = await createTailRendererGC(device, { lut, lo: LO, hi: HI, geo, still, region: CROP, W, H, kernel: "tent", M: Number(prm.M || 3), errors: be.errors, ...(prm.accu ? { accUFormat: prm.accu } : {}), ...(prm.indexed ? { indexed: prm.indexed === "1" } : {}), ...(rib ? { rib } : {}), vw: prm.tail === "hairs" && prm.t_law !== "0" });   // RB: rib   // VW: vw
+  const R = await createTailRendererGC(device, { lut, lo: LO, hi: HI, geo, still, region: CROP, W, H, kernel: "tent", M: Number(prm.M || 3), errors: be.errors, ...(prm.accu ? { accUFormat: prm.accu } : {}), ...(prm.indexed ? { indexed: prm.indexed === "1" } : {}), ...(rib ? { rib } : {}), vw: prm.tail === "hairs" && prm.t_law !== "0", tiled: prm.t_tiles !== "0" });   // RB: rib   // VW: vw, tiled
   await VDM("renderer made");
   if (VDS.tail) { Object.assign(res.tail, await VDS.tail.ready()); await VDM("new tail ready"); }   // VW
   if(VB_LIVE && prm.wakeprime!=="0")res.primedDraw=R.primeIndirect();   // VD

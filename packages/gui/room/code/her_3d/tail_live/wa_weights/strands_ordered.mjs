@@ -116,6 +116,7 @@
 import { WGSL_VIEW_TRANSFORM, GROUPS } from "/live/gpu/frame_pass.mjs";
 import { WGSL_CAMERA } from "/live/gpu/camera.mjs";
 import { SHADOW } from "/live/vw_hairs/tail_mend.mjs";   // VW
+import { createTileDraw } from "/live/vw_hairs/tail_draw.mjs";   // VW
 
 export const STRANDS_VERSION = "l3g-rb-strands-1";   // RB (HB: l3c4-hb-strands-1)
 export const TAU_PX = 1.5;   // GC-c: the travel over which a hair's stored look fades out (the plan: "about a pixel or two")
@@ -795,7 +796,7 @@ async function compile(device, code, label, errors) {
 // still: { full: {g: GPUTexture}, base: {g: GPUTexture}, depth: GPUTexture, tabs: GPUTexture (GC: 2d-array, 7 layers over
 //   the region, gc_prep.py) }; region: [x0, y0, x1, y1] (GC: the clip crop)
 // opt: { kernel: "tent" | "box", M }
-export async function createTailRendererGC(device, { lut, lo, hi, geo, still, region, W = 2048, H = 1152, kernel = "tent", M = 3, errors = [], accUFormat = "rgba32float", indexed = false, rib = null, vw = false }) {   // VW: vw: the still picture mixed by the shadow that falls now
+export async function createTailRendererGC(device, { lut, lo, hi, geo, still, region, W = 2048, H = 1152, kernel = "tent", M = 3, errors = [], accUFormat = "rgba32float", indexed = false, rib = null, vw = false, tiled = true }) {   // VW: vw: the still picture mixed by the shadow that falls now
      // RB: rib
   const [RX0, RY0, RX1, RY1] = region;
   const RW = RX1 - RX0, RH = RY1 - RY0;
@@ -815,10 +816,10 @@ export async function createTailRendererGC(device, { lut, lo, hi, geo, still, re
   const usage = GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC;
   const T = {
     depth1: device.createTexture({ size: [W, H], format: "depth32float", usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING, label: "ea-depth1" }),   // QA: + TEXTURE_BINDING (QA-S)
-    accA: device.createTexture({ size: [W, H], format: "rgba32float", usage, label: "ea-accA" }),
+    accA: device.createTexture({ size: [W, H], format: "rgba32float", usage: vw ? usage | GPUTextureUsage.STORAGE_BINDING : usage, label: "ea-accA" }),
     out8: device.createTexture({ size: [W, H], format: "rgba8unorm", usage: usage | GPUTextureUsage.COPY_DST, label: "ea-out8" }),   // QA REPAIR: + COPY_DST (the held untouched frame is copied in; no value changes)
     lin: device.createTexture({ size: [W, H], format: "rgba32float", usage, label: "ea-lin" }),
-    accU: device.createTexture({ size: [W, H], format: accUFormat, usage, label: "gc-accU" }),   // GC-c; HB-S1
+    accU: device.createTexture({ size: [W, H], format: accUFormat, usage: vw ? usage | GPUTextureUsage.STORAGE_BINDING : usage, label: "gc-accU" }),   // GC-c; HB-S1
     // GC-e: the region's stored data (7 layers), the live transmittance (2), the prep's per-group rest draws (5)
     reg: device.createTexture({ size: [RW, RH, 7], format: "rgba32float", usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.COPY_SRC, label: "gc-reg" }),
     tn: device.createTexture({ size: [RW, RH, 2], format: "rgba32float", usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.COPY_SRC, label: "gc-tn" }),
@@ -981,6 +982,7 @@ export async function createTailRendererGC(device, { lut, lo, hi, geo, still, re
       ],
     });
   }
+  const tiles = vw && tiled && bundles && rib ? await createTileDraw(device, { W, H, tau: TAU_PX, du: duBuf, lu: luBuf, proj: B.proj, col: B.col, off: geo.off, order: bundles.order, args: bundles.args, trav: B.trav, ribM: rib.T.ribM, ribZ: rib.T.ribZ, depth1: T.depth1, accA: T.accA, accU: T.accU }).catch((e) => { errors.push({ source: "vw_tiles", message: String((e && e.message) || e) }); return null; }) : null;   // VW: a card that refuses them draws the triangles
   // QA-S: the low-resolution strand pass's targets, pipelines and bindings (made when setQa asks for a scale)
   async function makeLo(s) {
     if (accUFormat !== "rgba32float") throw new Error("QA-S needs accU rgba32float");
@@ -1137,7 +1139,7 @@ export async function createTailRendererGC(device, { lut, lo, hi, geo, still, re
       return weighted;
     },
     texBytes,
-    bufBytes: bufBytes + needed.size + (bundles?.bytes || 0),
+    bufBytes: bufBytes + needed.size + (bundles?.bytes || 0) + (tiles?.bytes || 0),   // VW: tiles
     steps: steps.length,
     // camU = DA's cameraUniform; w = [sun, sky, lamp, screen, ceiling]; opt = { widthScale, fx }
     setStep(step) {
@@ -1257,6 +1259,7 @@ export async function createTailRendererGC(device, { lut, lo, hi, geo, still, re
       rp.end();
       if (rib) rib.encodeDepth(enc);   // RB-a
       if (qa.lo) {   // QA-S: the strand pass at the low resolution, then written up over the region
+        if (tiles) tiles.other();   // VW
         const L = qa.lo;
         rp = enc.beginRenderPass({ label: "qa_ldepth", colorAttachments: [], depthStencilAttachment: { view: L.t.depth.createView(), depthClearValue: 0, depthLoadOp: "clear", depthStoreOp: "store" } });
         rp.setPipeline(L.ldPipe); rp.setBindGroup(0, L.ldBG); rp.draw(3); rp.end();
@@ -1275,7 +1278,8 @@ export async function createTailRendererGC(device, { lut, lo, hi, geo, still, re
             { view: T.accU.createView(), loadOp: "clear", clearValue: [0, 0, 0, 0], storeOp: "store" }],
         });
         rp.setPipeline(L.upPipe); rp.setBindGroup(0, L.upBG); rp.draw(3); rp.end();
-      } else {
+      } else if (tiles && compact) { tiles.encode(enc); } else {   // VW
+      if (tiles) tiles.other();
       rp = enc.beginRenderPass({
         label: "ea_strands",
         colorAttachments: [{ view: T.accA.createView(), loadOp: "clear", clearValue: [0, 0, 0, 1], storeOp: "store" },

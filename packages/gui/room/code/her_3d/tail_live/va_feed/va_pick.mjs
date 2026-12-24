@@ -36,7 +36,10 @@ export function inBox(b, x, y) {
 //   legStill: booleans.
 export function pickThing(x, y, w) {
   if (w.prop) return { thing: "props", prop: { thing: w.prop.thing, part: w.prop.part } };
-  if (w.legStill && !w.fabricAwake && w.grips && inBox(STOCKING_BOX, x, y)) {
+  if (w.grips && w.grips.pick) {   // VY: the net of her whole stocking (vy_net/net.mjs) knows which point of the cloth a pixel shows; it can be taken again while it goes home
+    const g = w.legStill && !(w.hairOver && w.hairOver(x, y)) ? w.grips.pick(x, y) : null;
+    if (g) return { thing: "stocking", grip: g };
+  } else if (w.legStill && !w.fabricAwake && w.grips && inBox(STOCKING_BOX, x, y)) {
     const g = gripPick(x, y, w.grips);
     if (g) return { thing: "stocking", grip: { node: g.node, x: g.x, y: g.y } };
   }

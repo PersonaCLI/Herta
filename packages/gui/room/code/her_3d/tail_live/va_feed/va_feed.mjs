@@ -151,7 +151,7 @@ export function createFeed(o) {
         const legStill = leg.rowAt(e.q) === null;
         const fabricAwake = stockingNow();
         const prop = world.propsPick ? world.propsPick(e.x, e.y) : null;
-        const pk = pickThing(e.x, e.y, { prop, grips: world.grips || null, fabricAwake, legStill });
+        const pk = pickThing(e.x, e.y, { prop, grips: world.grips || null, hairOver: world.hairOver || null, fabricAwake, legStill });
         holder = pk.thing; down = true;
         const took = { thing: pk.thing, at: [e.x, e.y], legStill, fabricAwake, gripsMade: !!world.grips };
         if (pk.prop) took.prop = pk.prop;

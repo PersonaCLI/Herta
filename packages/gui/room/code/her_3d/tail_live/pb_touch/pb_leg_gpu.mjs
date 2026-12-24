@@ -482,6 +482,8 @@ export async function createLeg(device, { spec, lut, lo, hi, W, H, full, R, regi
     get hasLinHold() { return !!linHold; },   // ZC
     get hasKept() { return !!kept; },   // ZC
     makeBox,   // ZC
+    // VY: what the stocking's own layer reads of the picture it is laid over (vy_net/net.mjs, encode)
+    get over() { return { COV_LO, lut: lutView, lo, hi, N: lut.N, T: R.T, rib: ribOn ? ribTex : null, kept, linHold, at: [bx0, by0], region, clockCrop, none: dummy2, none5: dummyA, stepFour: !(R.flags && R.flags.stepFour === 0) }; },
   };
 
   // ZC: the pull's GPU side, made when the first pointer goes down (the page calls it then; nothing here runs before)

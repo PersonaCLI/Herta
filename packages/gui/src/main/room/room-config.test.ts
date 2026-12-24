@@ -84,6 +84,9 @@ describe("roomPageConfig", () => {
       // The measured sessions had no picture-only form; in the app its
       // day runs with the clock.
       flatrate: "1",
+      // The measured sessions had the patch on her shin; the manifest now
+      // asks for the whole stocking, simulated on the graphics card.
+      stock: "net",
     });
   });
 
@@ -113,10 +116,11 @@ describe("roomPageConfig", () => {
     expect("manualentry" in sly.params).toBe(false);
   });
 
-  it("takes the rest picture and warm-up list from the manifest", () => {
+  it("takes the rest picture, warm-up list and stocking from the manifest", () => {
     expect(manifest.hostParams).toEqual({
       restpack: "rtx",
       warmlist: "rtx",
+      stock: "net",
     });
     const other = roomPageConfig({
       form: "rest",

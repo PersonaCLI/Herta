@@ -1,13 +1,14 @@
 {
  "what": "The room's files (ADR 0090): the code in room/code, the data beside the app's archive, and the files rebuilt at load. Written by scripts/room-code.mjs; never edited by hand.",
  "from": {
-  "manifestSha256": "0741efa330d711d6b8281b9c33a4e0a249ced05e3b3791bd0d9dfc58758a8b04",
-  "provenanceUnit": "VX"
+  "manifestSha256": "c951b4ff18c602913e9c5b0b7f4470bc5a1795e1520fa93d072d732bff5c69cc",
+  "provenanceUnit": "VY"
  },
  "layout": "as <engine>: her_3d/tail_live/..., her_3d/..., stage2/..., combined1/...",
  "hostParams": {
   "restpack": "rtx",
-  "warmlist": "rtx"
+  "warmlist": "rtx",
+  "stock": "net"
  },
  "lean": "the files under 'built' are not stored: the host builds each from its parts when the engine asks for it (her_3d/tail_live/vf_pack/vf_lean.mjs, lean/index.json, lean/<family>/recipes.mjs)",
  "files": [
@@ -70,8 +71,8 @@
   },
   {
    "path": "her_3d/tail_live/pb_touch/pb_leg_gpu.mjs",
-   "bytes": 41737,
-   "sha256": "e8af8b78dc98a056deb48f4339d11835e898efafc996cc86f4790b0caea95808",
+   "bytes": 42074,
+   "sha256": "32c5a2858ea23795e35a7e30c5acfed3747623417b0bdb1f93756121a497c1d9",
    "tiers": [
     "live"
    ],
@@ -216,8 +217,8 @@
   },
   {
    "path": "her_3d/tail_live/va_feed/va_feed.mjs",
-   "bytes": 15138,
-   "sha256": "8329379f3afdc496f0360dab444b739e5e152edde49c27f493cc6da647ff76d8",
+   "bytes": 15172,
+   "sha256": "bad0bb55a519fa8c82369a67663a40ea01817f12948f013511dc4b5610351d66",
    "tiers": [
     "flat",
     "rest",
@@ -237,8 +238,8 @@
   },
   {
    "path": "her_3d/tail_live/va_feed/va_pick.mjs",
-   "bytes": 2850,
-   "sha256": "71d4da21eded92a2e073e62f77c41c07817acce3b669e5320fc8351bd330fa65",
+   "bytes": 3174,
+   "sha256": "636931e4263756045870acc0d0206d5ef52ad901341b0d43c98bb39364e69d3b",
    "tiers": [
     "flat",
     "rest",
@@ -378,8 +379,8 @@
   },
   {
    "path": "her_3d/tail_live/vd_stage/vd_hair.mjs",
-   "bytes": 165381,
-   "sha256": "1bf503354acd754aa158c4f64b2cb2e58f2577613099c8b8e5bd037199e152b5",
+   "bytes": 166401,
+   "sha256": "be21d9b12734279850899cce6c84e48eb957495add74f361905164ed01987881",
    "tiers": [
     "live"
    ],
@@ -408,7 +409,7 @@
   {
    "path": "her_3d/tail_live/vd_stage/vd_warm.mjs",
    "bytes": 12919,
-   "sha256": "71a144a5f5f5262b8f8b3886caa3456516fdd9939bc739ae4cee23a9101f56c7",
+   "sha256": "7c809e60266dd21cc9ad4edef3ca65b46496c815bd634f3fd24813438868cac5",
    "tiers": [
     "live"
    ],
@@ -434,8 +435,8 @@
   },
   {
    "path": "her_3d/tail_live/vd_stage/warm/rtx/warm.json",
-   "bytes": 350348,
-   "sha256": "689234378df405540a2a47b386b4bfbe3712b2aa262b1bcc087c7ab35eb86b8a",
+   "bytes": 379697,
+   "sha256": "5a092578d3774c93b0c713814c0443eb891b192bf81aab92e167571f61849096",
    "tiers": [
     "live"
    ],
@@ -1055,6 +1056,24 @@
    "path": "her_3d/tail_live/vx_one/field.mjs",
    "bytes": 4580,
    "sha256": "9415de79f95a712f300d9ba39d6bd2fe4d60c5a9e4ace886c201ce4c53fc5f42",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/vy_net/net.mjs",
+   "bytes": 33379,
+   "sha256": "072bd0ad243ae9faf62e19e1b3340c43bf32df710d84165e1d0b45ac11f9db16",
+   "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/vy_net/net_wgsl.mjs",
+   "bytes": 41007,
+   "sha256": "f520f4137c34b02c6cc17bca0bc7c5b8d3d33c38b293744a21c5284ff669d39c",
    "tiers": [
     "live"
    ],
@@ -3272,6 +3291,24 @@
    "path": "her_3d/tail_live/vx_one/hand.bin",
    "bytes": 252292,
    "sha256": "9c74c2984b8d5fc7ec098bf604da53e619095a39152a4d14fbec56af201fd42f",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vy_net/net.json",
+   "bytes": 2919,
+   "sha256": "e1d7ceebc37c996a46b74186fb5e56aca88685141185aeb1609c499b26a44fcc",
+   "tiers": [
+    "live"
+   ],
+   "kind": "data"
+  },
+  {
+   "path": "her_3d/tail_live/vy_net/net.bin",
+   "bytes": 38019984,
+   "sha256": "2f7bc140ed3fec0be47c7ef6272a3599b44ad1488b04af6de33f902623a8dd02",
    "tiers": [
     "live"
    ],

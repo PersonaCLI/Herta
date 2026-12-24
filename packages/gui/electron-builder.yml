@@ -162,7 +162,7 @@ publish:
 win:
   target:
     - nsis
-  # The room's data (ADR 0090 §4, build step 7): 242 files, about 414 MB,
+  # The room's data (ADR 0090 §4, build step 7): 244 files, about 452 MB,
   # beside the archive at <install>/resources/room-data, where
   # src/main/room/room-install.ts looks for it. Never inside the archive and
   # never through asarUnpack: the integrity fuse would list every file in

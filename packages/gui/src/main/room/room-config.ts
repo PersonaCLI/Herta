@@ -82,10 +82,8 @@ const ENGINE_PARAMS: Readonly<Record<string, string>> = {
   swingpress: "hold",
   props: "1",
   // Her stocking can be pulled (the owner, 2026-12-18; question 11 held it
-  // back until then). The engine makes the pull unless it is told
-  // `stocking: "0"`, so nothing is sent for it. Which stocking it makes is
-  // the manifest's word (`stock: "net"`: the whole stocking, simulated on
-  // the graphics card; without the word, the patch on her shin of 0.2.0).
+  // back until then). The engine makes it ready unless it is told
+  // `stocking: "0"`, so nothing is sent for it.
   // While nothing in the scene moves and nothing is pressed, its loop waits
   // this many milliseconds between two ticks, or until an event comes.
   // Without it the loop ran as fast as the GPU answered: about 350 ticks a
@@ -109,12 +107,10 @@ const ENGINE_PARAMS: Readonly<Record<string, string>> = {
   weighted: "1",
   accu: "rg32float",
   stream: "1",
-  prime: "1",
   held: "1",
   history: "1",
   overlap: "1",
   late: "1",
-  warm: "1",
   stage: "rest",
   wake: "fast",
   prewarmwait: "1",

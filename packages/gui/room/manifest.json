@@ -1,14 +1,13 @@
 {
  "what": "The room's files (ADR 0090): the code in room/code, the data beside the app's archive, and the files rebuilt at load. Written by scripts/room-code.mjs; never edited by hand.",
  "from": {
-  "manifestSha256": "c951b4ff18c602913e9c5b0b7f4470bc5a1795e1520fa93d072d732bff5c69cc",
-  "provenanceUnit": "VY"
+  "manifestSha256": "68864f2eb6381ce20ef38194e7a5f0512523b538ce400d940c528f8801f423eb",
+  "provenanceUnit": "VZ"
  },
  "layout": "as <engine>: her_3d/tail_live/..., her_3d/..., stage2/..., combined1/...",
  "hostParams": {
   "restpack": "rtx",
-  "warmlist": "rtx",
-  "stock": "net"
+  "warmlist": "rtx"
  },
  "lean": "the files under 'built' are not stored: the host builds each from its parts when the engine asks for it (her_3d/tail_live/vf_pack/vf_lean.mjs, lean/index.json, lean/<family>/recipes.mjs)",
  "files": [
@@ -71,8 +70,8 @@
   },
   {
    "path": "her_3d/tail_live/pb_touch/pb_leg_gpu.mjs",
-   "bytes": 42074,
-   "sha256": "32c5a2858ea23795e35a7e30c5acfed3747623417b0bdb1f93756121a497c1d9",
+   "bytes": 25629,
+   "sha256": "d30fbc4c3da66566b90a7f03751cc0e1dac05304b7c29407748c29c56bd82d6d",
    "tiers": [
     "live"
    ],
@@ -217,8 +216,8 @@
   },
   {
    "path": "her_3d/tail_live/va_feed/va_feed.mjs",
-   "bytes": 15172,
-   "sha256": "bad0bb55a519fa8c82369a67663a40ea01817f12948f013511dc4b5610351d66",
+   "bytes": 13914,
+   "sha256": "3a63722b98f3d579328158ea9844a819120abcdc73bec17318c1394f259e077b",
    "tiers": [
     "flat",
     "rest",
@@ -238,8 +237,8 @@
   },
   {
    "path": "her_3d/tail_live/va_feed/va_pick.mjs",
-   "bytes": 3174,
-   "sha256": "636931e4263756045870acc0d0206d5ef52ad901341b0d43c98bb39364e69d3b",
+   "bytes": 1756,
+   "sha256": "d255f1cf9bc6bce5657f3357dd16900b25fe8e8a30c8b5f154f0730a75b372a0",
    "tiers": [
     "flat",
     "rest",
@@ -249,8 +248,8 @@
   },
   {
    "path": "her_3d/tail_live/vc_window/host/room_host.mjs",
-   "bytes": 48451,
-   "sha256": "e00c4998fc647786e6837ed56bb3f928741185547c9f716e4bed5f838e63ff9d",
+   "bytes": 47429,
+   "sha256": "b24b7dde8ee17221f0b0b7d871e61ea223992977b568aa5e343533de2597cb40",
    "tiers": [
     "flat",
     "rest",
@@ -379,8 +378,8 @@
   },
   {
    "path": "her_3d/tail_live/vd_stage/vd_hair.mjs",
-   "bytes": 166401,
-   "sha256": "be21d9b12734279850899cce6c84e48eb957495add74f361905164ed01987881",
+   "bytes": 138680,
+   "sha256": "0da453947732bbd298ea9e46c24a20fb64916fe7d48e17c3796d160996eab39c",
    "tiers": [
     "live"
    ],
@@ -398,8 +397,8 @@
   },
   {
    "path": "her_3d/tail_live/vd_stage/vd_rest.mjs",
-   "bytes": 32313,
-   "sha256": "eeaeb9cc6ea358fe3d3e02eae8fc118c8dd3eb0665a763f7e8c527c01fcf221b",
+   "bytes": 32232,
+   "sha256": "a66e6c8c10b61329b98b17f6dafd83919c0b2bf01c1dfce502c08d3da5fa0b53",
    "tiers": [
     "rest",
     "live"
@@ -408,8 +407,8 @@
   },
   {
    "path": "her_3d/tail_live/vd_stage/vd_warm.mjs",
-   "bytes": 12919,
-   "sha256": "7c809e60266dd21cc9ad4edef3ca65b46496c815bd634f3fd24813438868cac5",
+   "bytes": 12922,
+   "sha256": "00c70acee1dd430b880d8a363429a1b168902457d14c9ebe789e2362e890dd3f",
    "tiers": [
     "live"
    ],
@@ -453,8 +452,8 @@
   },
   {
    "path": "her_3d/tail_live/ve_flat/ve_core.mjs",
-   "bytes": 36396,
-   "sha256": "c2389b0d6506d46ab4069097236df0b0ef05a91ad158b9b14725ec28f8c1bd0d",
+   "bytes": 36359,
+   "sha256": "c37b11cc6bb18584d1562c89267d7ded5bc82004e6a88d352344f3998a94bf2c",
    "tiers": [
     "flat"
    ],
@@ -811,96 +810,6 @@
    "kind": "code"
   },
   {
-   "path": "her_3d/tail_live/zd_knit/zd_pointer.mjs",
-   "bytes": 8856,
-   "sha256": "321f00d7c0162acfe77a84b8d8c4018f680c221a56145008528f7e956a615570",
-   "tiers": [
-    "live"
-   ],
-   "kind": "code"
-  },
-  {
-   "path": "her_3d/tail_live/zf_pose/zf_posedata.mjs",
-   "bytes": 1201,
-   "sha256": "53388e0e210c366d9c869505613828077c03647e468e38b8bac1ee1c865790f1",
-   "tiers": [
-    "live"
-   ],
-   "kind": "code"
-  },
-  {
-   "path": "her_3d/tail_live/zg_draw/zg_chamfer.mjs",
-   "bytes": 5887,
-   "sha256": "e36ca6cbbff21294aa1157352b5ad70add1887a246b7c843d8d8ac4a4f94d87a",
-   "tiers": [
-    "live"
-   ],
-   "kind": "code"
-  },
-  {
-   "path": "her_3d/tail_live/zg_draw/zg_draw_wgsl.mjs",
-   "bytes": 14244,
-   "sha256": "4bde1cc43e12fa6f184cbfd67a76bd5677e972474ff75db9ae6e9ca14cd69f00",
-   "tiers": [
-    "live"
-   ],
-   "kind": "code"
-  },
-  {
-   "path": "her_3d/tail_live/zh_pull/arrays_perf.mjs",
-   "bytes": 27600,
-   "sha256": "272f8359e35ca17e29b2e97c66134e2705c730550f28c7f1f16c03aae628da84",
-   "tiers": [
-    "live"
-   ],
-   "kind": "code"
-  },
-  {
-   "path": "her_3d/tail_live/zh_pull/worker_perf.mjs",
-   "bytes": 10608,
-   "sha256": "82f1ccdff015efeb62fd93f3fa726eac5a2d517edb73ca1d1ac7b8e4ea9bfedf",
-   "tiers": [
-    "live"
-   ],
-   "kind": "code"
-  },
-  {
-   "path": "her_3d/tail_live/zh_pull/zh_draw_gpu.mjs",
-   "bytes": 17834,
-   "sha256": "14dab7e3207fb854da5af4594068b7cbbf58e2e1dab42bcbd6f58e938c087019",
-   "tiers": [
-    "live"
-   ],
-   "kind": "code"
-  },
-  {
-   "path": "her_3d/tail_live/zh_pull/zh_knit.mjs",
-   "bytes": 59105,
-   "sha256": "a5ea3cd0cbbcb637b1f229ccd66a86e8df758ca83d3ce255a75d67b4a500f7ac",
-   "tiers": [
-    "live"
-   ],
-   "kind": "code"
-  },
-  {
-   "path": "her_3d/tail_live/zh_pull/zh_perf.mjs",
-   "bytes": 73726,
-   "sha256": "d4ccbaee7eb665e8676f712c88fa684f593f1228bf507f56168d5aa5d421855d",
-   "tiers": [
-    "live"
-   ],
-   "kind": "code"
-  },
-  {
-   "path": "her_3d/tail_live/zh_pull/zh_pull.mjs",
-   "bytes": 7952,
-   "sha256": "205f1790635b1ad93b7ff2bb048d40c750c4b820c92db3107c2e7bb72cd8c805",
-   "tiers": [
-    "live"
-   ],
-   "kind": "code"
-  },
-  {
    "path": "stage2/engine/fast2/pace/instrument_pace2.mjs",
    "bytes": 19845,
    "sha256": "7bb4635e97747d7f28b2f1e93482e0790c636fed177bba33ae0a5002ca89da8d",
@@ -1063,8 +972,8 @@
   },
   {
    "path": "her_3d/tail_live/vy_net/net.mjs",
-   "bytes": 33379,
-   "sha256": "072bd0ad243ae9faf62e19e1b3340c43bf32df710d84165e1d0b45ac11f9db16",
+   "bytes": 33140,
+   "sha256": "a0c347a00981341f01fa5822e11d5163f2d7e7b43f51e470884c251003c866fc",
    "tiers": [
     "live"
    ],
@@ -3210,60 +3119,6 @@
    "path": "her_3d/tail_live/xg_swing/bake/poses.u16",
    "bytes": 83652910,
    "sha256": "c55fc139263b9773533fcbb1cdfb3285a0734a065051f882663bb43651d16b22",
-   "tiers": [
-    "live"
-   ],
-   "kind": "data"
-  },
-  {
-   "path": "her_3d/tail_live/zd_knit/tethers.json",
-   "bytes": 388302,
-   "sha256": "1e1609a4e1eee7f22d545154ee65637d8e7548dd2d90dcac22589d5f192689e5",
-   "tiers": [
-    "live"
-   ],
-   "kind": "data"
-  },
-  {
-   "path": "her_3d/tail_live/zd_knit/tracks.json",
-   "bytes": 44531,
-   "sha256": "0b282098aba29e44ee74bfd4e0ed8342664502a8412a3983e4b9cae76cc25a1f",
-   "tiers": [
-    "live"
-   ],
-   "kind": "data"
-  },
-  {
-   "path": "her_3d/tail_live/zf_pose/pose/index.json",
-   "bytes": 758687,
-   "sha256": "b0715b3b3124017ac3f4694433c1aabc450bd63f6bf5848c76d5c8dfbadfca0b",
-   "tiers": [
-    "live"
-   ],
-   "kind": "data"
-  },
-  {
-   "path": "her_3d/tail_live/zf_pose/pose/rest.bin",
-   "bytes": 1490464,
-   "sha256": "a8dad2dfb44184814dbaf0688e27b76930f76ee1d6c7de7d09a54054baac610f",
-   "tiers": [
-    "live"
-   ],
-   "kind": "data"
-  },
-  {
-   "path": "her_3d/tail_live/zf_pose/pose/static.bin",
-   "bytes": 560520,
-   "sha256": "e6c2e26a2826d4e3bc759da9b2b9fbb53fe3874f84aead1460e23fac3a2bd7c1",
-   "tiers": [
-    "live"
-   ],
-   "kind": "data"
-  },
-  {
-   "path": "her_3d/tail_live/zg_draw/checks/facts.json",
-   "bytes": 3005,
-   "sha256": "6619add5e6ca29125fc42c019d599a9a03175b7f028f6364314c840b75ecabef",
    "tiers": [
     "live"
    ],

@@ -1,5 +1,5 @@
 // VD2 (unit VD, part 3, 2026-12-13, the orchestrator's own): THE WARM-UP. Two halves, both used only by vd_page.mjs.
-//   recordPipelines(device)        a measuring run only (--param warm=save, stage=all): the device's own create calls are wrapped on the
+//   recordPipelines(device)        a measuring run only (--param prewarm=save, stage=all): the device's own create calls are wrapped on the
 //                                  object, and every shader module, bind group layout, pipeline layout and pipeline the live module asks
 //                                  for is noted. manifest() gives them as JSON (the WGSL, the descriptors, no GPU object).
 //   warmPipelines(device, man)     staging (--param prewarm=1): on a device of its own, the manifest's pipelines are asked for again with the

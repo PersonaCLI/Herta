@@ -20,7 +20,7 @@ import { roomPlates, standbyClock, carriedLayers } from "./scene_codec.mjs";
 //   const R = await createRest(ctx, { device, be, prm, events, mark })
 //     device   the GPU device to draw on (stage 2: the host's own, ctx.be.raw.device); be its backend (be.info: the adapter)
 //     prm      the page's parameters: tod (HH:MM[:SS], required), todrate (0), lamp (auto), dayhold (1 = the day held at tod), clock
-//              (absent = the day's clock; 0 = none), fabric (the feed's fabricMode)
+//              (absent = the day's clock; 0 = none)
 //     events   the events the feed is given before the first tick: key events of the day only (L ] [ 0); anything else is refused
 //     mark     (name) -> void, the page's time marks
 //   R.firstPicture    a promise: resolved after frame 0's submit has completed on the GPU (present included)
@@ -50,7 +50,7 @@ const WB_DIRS = { wb_clock: { dir: "wb_clock", crop: [352, 96, 512, 452] }, wd_s
 const wdHit = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];   // WD: two boxes [x0, y0, x1, y1] share a pixel
 const W = 2048, H = 1152, LO = -16, HI = 7;   // VD: vc_hair 1043
 const CROP = [779, 389, 1243, 1144];   // VD: vc_hair 1097
-export const DAY_KEYS = ["L", "]", "[", "0"];   // VD: the feed's keys that act on the day only (va_feed.mjs 137-138)
+export const DAY_KEYS = ["L", "]", "[", "0"];   // VD: the feed's keys that act on the day only (va_feed.mjs, KEYS)
 // VD: the versions of the code the pack was drawn with (pack.json "versions" of both saves, stage 1). A pack naming anything else is refused,
 // but for RULE_VERSION (VX): the contact rule of 0.2.0's ponytail, named by the packs saved before 2026-12-23. No picture at rest depends on it.
 const EXPECT_VERSIONS = {   // VD
@@ -183,7 +183,7 @@ export async function createRest(ctx, { device, be, prm, events = [], mark = () 
     const clockOn = prm.clock === undefined;   // VD: vc_hair 1571: with tod and no clock= the day's clock; clock=0 none
     if (!clockOn && parseClock(prm.clock) !== null) throw new Error("VD rest: clock=HH:MM:SS is not supported (the day's clock or clock=0)");   // VD
     for (const e of events) if (e.type !== "key" || !DAY_KEYS.includes(String(e.key))) throw new Error("VD rest: an event that is not a key of the day: " + JSON.stringify(e));   // VD
-    const feed = createFeed({ tod, wa: { rowAt, lampDefault, weights15, toMin }, dayStartMs: WCD.t0 * 1000, legRows: 0, fabricMode: prm.fabric || "step" });   // VD: legRows 0: no swing (key S refused above)
+    const feed = createFeed({ tod, wa: { rowAt, lampDefault, weights15, toMin }, dayStartMs: WCD.t0 * 1000, legRows: 0 });   // VD: legRows 0: no swing (key S refused above)
     for (const e of events) feed.event(e);   // VD
     // ---- the colour table (vc_hair 1295: readNpyP "lut", which the hair layers pass through unchanged)
     const lutNpy = parseNpy(await readBytes(inputLut));   // VD
@@ -241,7 +241,7 @@ export async function createRest(ctx, { device, be, prm, events = [], mark = () 
       if (!(ms > lastMs)) throw new Error(`VD rest: tick at ${ms} ms is not after ${lastMs}`);   // VD
       lastMs = ms;   // VD
       const o = feed.tick(ms, WORLD());   // VD
-      if (o.took.length || o.fabric.length || o.prepare || o.leg !== null || o.hair.s.length || o.props.ops.some((op) => op[0] !== "step")) throw new Error("VD rest: the feed ordered something beyond the day at " + ms);   // VD
+      if (o.took.length || o.fabric.length || o.leg !== null || o.hair.s.length || o.props.ops.some((op) => op[0] !== "step")) throw new Error("VD rest: the feed ordered something beyond the day at " + ms);   // VD
       for (const k of o.keys) st.keys.push({ p, ...k });   // VD
       if (prm.test !== "1" && st.keys.length > 200) st.keys.splice(0, st.keys.length - 100);   // VJ: decision 10: the day keys a ring of at most 200 (100 kept at each cut) under test=0
       if (dayhold) { if (o.day.lam !== lamHeld) { lamHeld = o.day.lam; Lw = weights15(rowAt(tod, WCD.t0 / 60), o.day.lam); } }   // VD: vc_hair 2989

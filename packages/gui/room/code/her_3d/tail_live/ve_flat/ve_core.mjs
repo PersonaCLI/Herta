@@ -421,13 +421,13 @@ const same15 = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
 //     made as before, and a sweep under way is cut short by a whole picture on that frame.
 // A frame of a sweep has row.slice = { y0, y1, done, sweepMs (when done: the page time the sweep took) }. S.clockTime() gives the
 // last frame's clock times { Th, Tp } (for a check that makes the same picture another way).
-export function createRestState(F, { tod, prm, events = [], fabric = "step", rate = 1, lightHoldS = 0, slice = null }) {
+export function createRestState(F, { tod, prm, events = [], rate = 1, lightHoldS = 0, slice = null }) {
   const WCD = wcDay(prm, tod);
   if (WCD.rate !== 0 || WCD.lampMode !== "auto") throw new Error("VE: tod=, todrate=0, lamp=auto (as the rest tier)");
   const W0 = WCD.at(0).slice();
   if (F.clockReset) F.clockReset();
   const dayhold = prm.dayhold === "1";
-  const feed = createFeed({ tod, wa: { rowAt, lampDefault, weights15, toMin }, dayStartMs: WCD.t0 * 1000, legRows: 0, fabricMode: fabric });
+  const feed = createFeed({ tod, wa: { rowAt, lampDefault, weights15, toMin }, dayStartMs: WCD.t0 * 1000, legRows: 0 });
   for (const e of events) feed.event(e);
   if (!(rate >= 0) || !Number.isFinite(rate)) throw new Error("VE: rate >= 0");
   let p = 0, WCUR = W0.slice(), Lw = W0.slice(), lamHeld, lastMs = -Infinity, ms0 = null, clk = { Th: WCD.t0 * 60, Tp: WCD.t0 * 60 };

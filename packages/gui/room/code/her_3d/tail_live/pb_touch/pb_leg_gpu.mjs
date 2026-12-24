@@ -1,12 +1,6 @@
-// JOB L7a, unit PB: A COPY of zc_page/zc_leg_gpu.mjs (sha256 in pb_touch/copies.json). This line is the only change: the STILL state draws the leg through its live path (encodeLive) as an awake frame does, so the module needed nothing new.
-// JOB L6b-3, unit ZC: A COPY of xh_leg/xh_leg_gpu.mjs (sha256 in zc_page/copies.json). Changed, marked "ZC" (LEGWEAR_PLAN.md ZC step 3):
-//   THE BOX LAYER: makeBox() (called by the page at the first pointer down, never at start-up) gives the pull's GPU side: the box's
-//             group buffer's base (pullBase: F_g read back from the page's own still.full textures over the region, plus the pose's
-//             stored difference where the pose holds an entry, summed in float32), Lh for a rest-kind leg (a copy of the page's lin
-//             over the box), the pull's shown texture, and encodeBox: one point per box pixel the module's mask holds, the leg's own
-//             formula with X' = sum_g c_g (buffer_g - F_g) in the place of X (held: code8(view(Lh + X')); live: code8(view(lin + k X'))
-//             with the leg's k). encodeHeld takes the pose's tag from the caller (the leg holds its pose while the fabric is held).
-//   Nothing else changed.
+// HER LEG IN THE PAGE: xh_leg/xh_leg_gpu.mjs, by way of zc_page/ and pb_touch/; encodeHeld takes the pose's tag from the caller (ZC). VZ (2026-12-24): the
+// layer that drew the stocking's pull of 0.2.0 over it (makeBox) is out; the stocking's own layer (vy_net/net.mjs) asks for what it reads (over, VY). The
+// module with both: vy_net/code.
 // JOB L5b, unit XC (own): the leg's swing on the page (LEG_PLAN.md XC; the rulings 20 to 22). The bake is XF's (tail_live/xf_bake/bake:
 // index.json, idx.u32 = (y - B.y0) * B.w + (x - B.x0), poses.u16 = 5 RGB indices an entry: D sun rgb, sky, lamp, screen, ceiling; per pose,
 // linear, against its batch's rest). wb_clock/wb_clock_gpu.mjs is the pattern: only the pixels a pose holds are touched, and a frame whose
@@ -154,89 +148,6 @@ struct VO { @builtin(position) pos: vec4f, }
   return o;
 }
 @fragment fn fs_restore(v: VO) -> @location(0) vec4f { return textureLoad(hold, vec2i(v.pos.xy), 0); }`;
-// ZC: the box layer. ZU = LU + zb (the box x0, y0, w, h), zr (the region x0, y0, w), zf (x: Lh from kept/F (1) or the Lh texture (0)),
-// lo (the Lh texture's origin in frame px)
-const ZU = "struct ZU { c0: vec4f, c1: vec4f, c2: vec4f, c3: vec4f, c4: vec4f, vt: vec4f, reg: vec4i, b: vec4i, fl: vec4u, wh: vec4f, zb: vec4i, zr: vec4i, zf: vec4u, lo: vec4i, }";
-const WGSL_BOX = (COV_LO) => /* wgsl */ `
-${ZU}
-@group(0) @binding(0) var<uniform> lu: ZU;
-@group(0) @binding(1) var<storage, read> zbuf: array<f32>;
-@group(0) @binding(2) var<storage, read> zmask: array<u32>;
-@group(0) @binding(3) var lut: texture_3d<f32>;
-@group(0) @binding(4) var linT: texture_2d<f32>;
-@group(0) @binding(5) var reg: texture_2d_array<f32>;
-@group(0) @binding(6) var accU: texture_2d<f32>;
-@group(0) @binding(7) var ribM: texture_2d_array<f32>;
-@group(0) @binding(8) var linH: texture_2d<f32>;
-@group(0) @binding(9) var kept: texture_2d_array<f32>;
-@group(0) @binding(10) var f_sun: texture_2d<f32>;
-@group(0) @binding(11) var f_sky: texture_2d<f32>;
-@group(0) @binding(12) var f_lamp: texture_2d<f32>;
-@group(0) @binding(13) var f_screen: texture_2d<f32>;
-@group(0) @binding(14) var f_ceiling: texture_2d<f32>;
-struct VO { @builtin(position) pos: vec4f, }
-@vertex fn vs_box(@builtin(vertex_index) i: u32) -> VO {
-  var o: VO;
-  if (zmask[i] == 0u) { o.pos = vec4f(4.0, 4.0, 0.0, 1.0); return o; }   // not held by the mask: outside the clip volume, nothing drawn
-  let w = u32(lu.zb.z);
-  let x = f32(lu.zb.x + i32(i % w)) + 0.5;
-  let y = f32(lu.zb.y + i32(i / w)) + 0.5;
-  o.pos = vec4f(x / lu.wh.x * 2.0 - 1.0, 1.0 - y / lu.wh.y * 2.0, 0.0, 1.0);
-  return o;
-}
-fn bg3(o: u32) -> vec3f { return vec3f(zbuf[o], zbuf[o + 1u], zbuf[o + 2u]); }
-fn xprime(q: vec2i) -> vec3f {
-  let o = u32((q.y - lu.zr.y) * lu.zr.z + (q.x - lu.zr.x)) * 15u;
-  return (bg3(o) - textureLoad(f_sun, q, 0).xyz) * lu.c0.xyz + (bg3(o + 3u) - textureLoad(f_sky, q, 0).xyz) * lu.c1.xyz
-       + (bg3(o + 6u) - textureLoad(f_lamp, q, 0).xyz) * lu.c2.xyz + (bg3(o + 9u) - textureLoad(f_screen, q, 0).xyz) * lu.c3.xyz
-       + (bg3(o + 12u) - textureLoad(f_ceiling, q, 0).xyz) * lu.c4.xyz;
-}
-${WGSL_VIEW_TRANSFORM}
-fn ramp(c: f32) -> f32 { return clamp((c - ${COV_LO}) / ${COV_LO}, 0.0, 1.0); }
-@fragment fn fs_box_live(v: VO) -> @location(0) vec4f {
-  let q = vec2i(v.pos.xy);
-  let L = textureLoad(linT, q, 0);
-  var k = 1.0;
-  let inReg = q.x >= lu.reg.x && q.y >= lu.reg.y && q.x < lu.reg.z && q.y < lu.reg.w;
-  if (inReg) {
-    let r = q - lu.reg.xy;
-    let cov = L.w;
-    let T = 1.0 - cov;
-    let L0 = textureLoad(reg, r, 0, 0);
-    var a = 0.0; var inR = false; var wrx = 1.0;
-    if (lu.fl.x == 1u) { let wv = textureLoad(ribM, r, 1, 0); inR = wv.y > 0.5; wrx = wv.x; a = textureLoad(ribM, r, 0, 0).w; }
-    var wgt = 0.0;
-    if (lu.fl.y == 1u && L0.y > ${COV_LO}) {
-      let un = textureLoad(accU, q, 0).x;
-      let wu = select(un / L0.x, 1.0, un == L0.x);
-      let wc = select(ramp(cov) / ramp(L0.y), 1.0, cov == L0.y);
-      wgt = clamp(min(wu, wc), 0.0, 1.0);
-      if (inR) { wgt = min(wgt, wrx); }
-    } else if (lu.fl.y == 1u && inR) { wgt = wrx; }
-    k = T * (1.0 - a) + wgt * (1.0 - (1.0 - L0.y) * (1.0 - a));
-  }
-  let lin = L.xyz + k * xprime(q);
-  return vec4f(code8(view_transform(lin, lu.vt)), 1.0);
-}
-@fragment fn fs_box_held(v: VO) -> @location(0) vec4f {
-  let q = vec2i(v.pos.xy);
-  var Lh: vec3f;
-  if (lu.zf.x == 0u) {
-    Lh = textureLoad(linH, q - lu.lo.xy, 0).xyz;
-  } else {
-    let inReg = q.x >= lu.reg.x && q.y >= lu.reg.y && q.x < lu.reg.z && q.y < lu.reg.w;
-    if (inReg) {
-      let r = q - lu.reg.xy;
-      Lh = textureLoad(kept, r, 0, 0).xyz * lu.c0.xyz + textureLoad(kept, r, 1, 0).xyz * lu.c1.xyz + textureLoad(kept, r, 2, 0).xyz * lu.c2.xyz
-         + textureLoad(kept, r, 3, 0).xyz * lu.c3.xyz + textureLoad(kept, r, 4, 0).xyz * lu.c4.xyz;
-    } else {
-      Lh = textureLoad(f_sun, q, 0).xyz * lu.c0.xyz + textureLoad(f_sky, q, 0).xyz * lu.c1.xyz + textureLoad(f_lamp, q, 0).xyz * lu.c2.xyz
-         + textureLoad(f_screen, q, 0).xyz * lu.c3.xyz + textureLoad(f_ceiling, q, 0).xyz * lu.c4.xyz;
-    }
-  }
-  return vec4f(code8(view_transform(Lh + xprime(q), lu.vt)), 1.0);
-}`;
-// ZC: a half (IEEE binary16) as a float
 // the rows of a swing (tags in play order; "rest" for the rest rows) and the poses by index (0 = rest, then the swing's order)
 export function legRows(index) {
   const sr = index.swing_rows;
@@ -436,7 +347,7 @@ export async function createLeg(device, { spec, lut, lo, hi, W, H, full, R, regi
       return tag;
     },
     // held: the texture to show instead of `hold` (legShown with frame f's pose), or `hold` itself when the pose is rest
-    encodeHeld(enc, f, c15, hold, tagGiven = null) {   // ZC: tagGiven (the pose of the leg's own frame; f stays the page's frame)
+    encodeHeld(enc, f, c15, hold, tagGiven = null) {   // ZC: tagGiven: the pose in force, from the live loop
       const tag = tagGiven || tagAt(f);
       if (tag === "rest") { if (G) G.shown.valid = false; return hold; }
       if (!linHold && !kept) throw new Error("XC: a held picture with a pose needs keepHold or kept groups");
@@ -479,150 +390,7 @@ export async function createLeg(device, { spec, lut, lo, hi, W, H, full, R, regi
       return true;
     },
     get allocated() { return !!G; },
-    get hasLinHold() { return !!linHold; },   // ZC
-    get hasKept() { return !!kept; },   // ZC
-    makeBox,   // ZC
     // VY: what the stocking's own layer reads of the picture it is laid over (vy_net/net.mjs, encode)
     get over() { return { COV_LO, lut: lutView, lo, hi, N: lut.N, T: R.T, rib: ribOn ? ribTex : null, kept, linHold, at: [bx0, by0], region, clockCrop, none: dummy2, none5: dummyA, stepFour: !(R.flags && R.flags.stepFour === 0) }; },
   };
-
-  // ZC: the pull's GPU side, made when the first pointer goes down (the page calls it then; nothing here runs before)
-  async function makeBox({ box, region: zreg, clockCrop: cc = clockCrop }) {   // zreg: the group buffer's region (region = the page's hair region)
-    const [zx0, zy0, zx1, zy1] = box, zw = zx1 - zx0, zh = zy1 - zy0;
-    const [rx0, ry0, rx1, ry1] = zreg, rw = rx1 - rx0, rh = ry1 - ry0;
-    if (zx0 < rx0 || zy0 < ry0 || zx1 > rx1 || zy1 > ry1) throw new Error("ZC: the box is not inside the region");
-    if (rx0 < bx0 || ry0 < by0 || rx1 > bx1 || ry1 > by1) throw new Error("ZC: the region is not inside B");
-    device.pushErrorScope("validation");
-    const mBox = device.createShaderModule({ code: WGSL_BOX(COV_LO), label: "zc_box" });
-    const bglBox = device.createBindGroupLayout({ label: "zc-box-bgl", entries: [
-      { binding: 0, visibility: C_, buffer: { type: "uniform" } }, { binding: 1, visibility: C_, buffer: { type: "read-only-storage" } },
-      { binding: 2, visibility: C_, buffer: { type: "read-only-storage" } }, { binding: 3, visibility: C_, texture: { sampleType: UF, viewDimension: "3d" } },
-      { binding: 4, visibility: C_, texture: { sampleType: UF } }, { binding: 5, visibility: C_, texture: { sampleType: UF, viewDimension: "2d-array" } },
-      { binding: 6, visibility: C_, texture: { sampleType: UF } }, { binding: 7, visibility: C_, texture: { sampleType: UF, viewDimension: "2d-array" } },
-      { binding: 8, visibility: C_, texture: { sampleType: UF } }, { binding: 9, visibility: C_, texture: { sampleType: UF, viewDimension: "2d-array" } },
-      ...[10, 11, 12, 13, 14].map((binding) => ({ binding, visibility: C_, texture: { sampleType: UF } }))] });
-    const pl = device.createPipelineLayout({ bindGroupLayouts: [bglBox] });
-    const mkP = (fs, label) => device.createRenderPipelineAsync({   /* VK: async (VK1) */ label, layout: pl, vertex: { module: mBox, entryPoint: "vs_box" }, fragment: { module: mBox, entryPoint: fs, targets: [{ format: "rgba8unorm" }] }, primitive: { topology: "point-list" } });
-    const pBoxLive = await mkP("fs_box_live", "zc_box_live"), pBoxHeld = await mkP("fs_box_held", "zc_box_held");   // VK: async (VK1)
-    // VK: the mask copy's pipeline (checks only) is asked for here, with the box, no longer at its first use inside a frame; the same descriptor
-    const mcMod = device.createShaderModule({ label: "zc_maskcopy", code: `@group(0) @binding(0) var<storage, read> a: array<u32>; @group(0) @binding(1) var<storage, read_write> b: array<u32>;
-@compute @workgroup_size(64) fn cs(@builtin(global_invocation_id) g: vec3u) { if (g.x < arrayLength(&a)) { b[g.x] = a[g.x]; } }` });   // VK
-    const mcPipe = await device.createComputePipelineAsync({ label: "zc_maskcopy", layout: "auto", compute: { module: mcMod, entryPoint: "cs" } });   // VK: async (VK1)
-    const e = await device.popErrorScope();
-    if (e) { errors.push("ZC box: " + e.message); throw new Error("ZC box pipelines: " + e.message); }
-    const uBox = device.createBuffer({ size: 224, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST, label: "zc-u-box" });
-    const Z = { box, region: zreg, uBox, Lh: null, LhAt: null, shown: null, bgs: new Map(), st: { boxPasses: 0, copies: 0, lhCopies: 0, baseMs: 0 } };
-    const fullOk = GROUPS.every((g) => full[g].format === "rgba32float");
-    if (!fullOk) throw new Error("ZC: still.full is not rgba32float: " + GROUPS.map((g) => full[g].format).join(","));
-    // the base over the region: F_g (the page's own textures, read back) + the pose's stored difference where it holds an entry, f32
-    async function pullBase(tag) {
-      const t0 = performance.now();
-      const bpr = Math.ceil((rw * 16) / 256) * 256;
-      const rb = device.createBuffer({ size: bpr * rh * 5, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST, label: "zc-fread" });
-      const enc = device.createCommandEncoder({ label: "zc-fread" });
-      GROUPS.forEach((g, gi) => enc.copyTextureToBuffer({ texture: full[g], origin: { x: rx0, y: ry0, z: 0 } }, { buffer: rb, offset: gi * bpr * rh, bytesPerRow: bpr, rowsPerImage: rh }, [rw, rh, 1]));
-      device.queue.submit([enc.finish()]);
-      await rb.mapAsync(GPUMapMode.READ);
-      const F = new Float32Array(rb.getMappedRange().slice(0));
-      rb.unmap(); rb.destroy();
-      const base = new Float32Array(rw * rh * 15);
-      const fstride = bpr / 4;
-      for (let gi = 0; gi < 5; gi++) for (let y = 0; y < rh; y++) for (let x = 0; x < rw; x++) {
-        const s = gi * fstride * rh + y * fstride + 4 * x, d = (y * rw + x) * 15 + 3 * gi;
-        base[d] = F[s]; base[d + 1] = F[s + 1]; base[d + 2] = F[s + 2];
-      }
-      let held = 0;
-      if (tag !== "rest") {
-        const [o, n] = index.tags[tag];
-        const [a, b] = await Promise.all([readRange(LEG_BAKE + "/idx.u32", o * 4, n * 4), readRange(LEG_BAKE + "/poses.u16", o * 10, n * 10)]);
-        if (a.byteLength !== n * 4 || b.byteLength !== n * 10) throw new Error("ZC: short read of " + tag);
-        const ia = new Uint32Array(a.buffer.slice(a.byteOffset, a.byteOffset + a.byteLength));
-        const hb = new Uint16Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));
-        const f32 = new Float32Array(1);
-        for (let k = 0; k < n; k++) {
-          const p = ia[k], x = bx0 + (p % bw), y = by0 + Math.floor(p / bw);
-          if (x < rx0 || y < ry0 || x >= rx1 || y >= ry1) continue;
-          const d = ((y - ry0) * rw + (x - rx0)) * 15;
-          for (let c = 0; c < 15; c++) { f32[0] = base[d + c] + table[3*(65536*Math.floor(c/3)+hb[5*k+Math.floor(c/3)])+(c%3)]; base[d + c] = f32[0]; }
-          held++;
-        }
-      }
-      Z.st.baseMs = performance.now() - t0;
-      return { base, held, ms: Z.st.baseMs };
-    }
-    // Lh for a leg that keeps no linHold and no kept groups (kind rest): the page's lin over the box, copied now
-    function lhFromLin(enc) {
-      if (!Z.Lh) Z.Lh = device.createTexture({ size: [zw, zh], format: "rgba32float", usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.COPY_SRC, label: "zc-lh" });
-      enc.copyTextureToTexture({ texture: R.T.lin, origin: { x: zx0, y: zy0, z: 0 } }, { texture: Z.Lh }, [zw, zh, 1]);
-      Z.LhAt = [zx0, zy0];
-      Z.st.lhCopies++;
-      Z.bgs.clear();
-    }
-    const lhSource = () => (kept ? { tex: dummy2, flz: 1, at: [0, 0] } : linHold ? { tex: linHold, flz: 0, at: [bx0, by0] } : Z.Lh ? { tex: Z.Lh, flz: 0, at: Z.LhAt } : null);
-    function shownTex() {
-      if (!Z.shown) Z.shown = device.createTexture({ size: [W, H], format: "rgba8unorm", usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST, label: "zc-pullshown" });
-      return Z.shown;
-    }
-    // src (the texture the leg's page shows this frame) into the pull's shown texture, the clock's crop aside (the clock composes its own)
-    function copySrc(enc, src) {
-      const t = shownTex();
-      const rects = [];
-      if (!cc) rects.push([0, 0, W, H]);
-      else { const [cx0, cy0, cx1, cy1] = cc; rects.push([0, 0, W, cy0], [0, cy0, cx0, cy1], [cx1, cy0, W, cy1], [0, cy1, W, H]); }
-      for (const [x0, y0, x1, y1] of rects) if (x1 > x0 && y1 > y0) enc.copyTextureToTexture({ texture: src, origin: { x: x0, y: y0, z: 0 } }, { texture: t, origin: { x: x0, y: y0, z: 0 } }, [x1 - x0, y1 - y0, 1]);
-      Z.st.copies++;
-      return t;
-    }
-    // the box layer into target: path "held" | "live"; zbuf = the group buffer over the region, zmask = the module's mask over the box
-    function encodeBox(enc, c15, target, path, zbuf, zmask) {
-      const L = lhSource();
-      if (path === "held" && !L) throw new Error("ZC: a held box layer needs Lh (linHold, kept, or lhFromLin)");
-      const Ls = L || { tex: dummy2, flz: 0, at: [0, 0] };
-      const key = [path, zbuf.label, zmask.label, Ls.tex.label, kept ? "k" : ""].join("|");
-      let bgx = Z.bgs.get(key);
-      if (!bgx || bgx.zmask !== zmask || bgx.zbuf !== zbuf || bgx.lh !== Ls.tex) {
-        bgx = { zmask, zbuf, lh: Ls.tex, bg: device.createBindGroup({ layout: bglBox, entries: [
-          { binding: 0, resource: { buffer: uBox } }, { binding: 1, resource: { buffer: zbuf } }, { binding: 2, resource: { buffer: zmask } },
-          { binding: 3, resource: lutView }, { binding: 4, resource: R.T.lin.createView() }, { binding: 5, resource: R.T.reg.createView({ dimension: "2d-array" }) },
-          { binding: 6, resource: R.T.accU.createView() }, { binding: 7, resource: (ribOn ? ribTex : dummyA).createView({ dimension: "2d-array" }) },
-          { binding: 8, resource: Ls.tex.createView() }, { binding: 9, resource: (kept || dummyA).createView({ dimension: "2d-array" }) },
-          ...GROUPS.map((g, i) => ({ binding: 10 + i, resource: full[g].createView() }))] }) };
-        Z.bgs.set(key, bgx);
-      }
-      const u = new ArrayBuffer(224), fv = new Float32Array(u), iv = new Int32Array(u), uv = new Uint32Array(u);
-      for (let g = 0; g < 5; g++) { fv[4 * g] = c15[3 * g]; fv[4 * g + 1] = c15[3 * g + 1]; fv[4 * g + 2] = c15[3 * g + 2]; }
-      fv[20] = lo; fv[21] = hi; fv[22] = lut.N; fv[23] = 0;
-      iv.set(region, 24);
-      iv.set([bx0, by0, bw, 0], 28);
-      uv.set([ribOn ? 1 : 0, R.flags && R.flags.stepFour === 0 ? 0 : 1, kept ? 1 : 0, 0], 32);
-      fv[36] = W; fv[37] = H;
-      iv.set([zx0, zy0, zw, zh], 40);
-      iv.set([rx0, ry0, rw, 0], 44);
-      uv.set([Ls.flz, 0, 0, 0], 48);
-      iv.set([Ls.at[0], Ls.at[1], 0, 0], 52);
-      device.queue.writeBuffer(uBox, 0, u);
-      const rp = enc.beginRenderPass({ label: "zc_box_" + path, colorAttachments: [{ view: target.createView(), loadOp: "load", storeOp: "store" }] });
-      rp.setPipeline(path === "live" ? pBoxLive : pBoxHeld); rp.setBindGroup(0, bgx.bg); rp.draw(zw * zh); rp.end();
-      Z.st.boxPasses++;
-    }
-    // the module's mask (a storage buffer without COPY_SRC) copied by a compute pass into a buffer the page can read back (checks only)
-    let mc = null;
-    function copyMask(enc, zmask) {
-      if (!mc) {
-        mc = { pipe: mcPipe,   // VK: made in makeBox (async, VK1); was a shader module and a synchronous pipeline here
-          out: device.createBuffer({ size: zw * zh * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC, label: "zc-maskcopy" }), src: null, bg: null };
-      }
-      if (mc.src !== zmask) { mc.src = zmask; mc.bg = device.createBindGroup({ layout: mc.pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: zmask } }, { binding: 1, resource: { buffer: mc.out } }] }); }
-      const cp = enc.beginComputePass({ label: "zc_maskcopy" }); cp.setPipeline(mc.pipe); cp.setBindGroup(0, mc.bg); cp.dispatchWorkgroups(Math.ceil((zw * zh) / 64)); cp.end();
-      return mc.out;
-    }
-    function free() {
-      if (mc) mc.out.destroy();
-      uBox.destroy();
-      if (Z.Lh) Z.Lh.destroy();
-      if (Z.shown) Z.shown.destroy();
-      Z.Lh = null; Z.shown = null; Z.bgs.clear();
-    }
-    return { pullBase, lhFromLin, lhSource, shownTex, copySrc, encodeBox, copyMask, free, st: Z.st, get bytes() { return 224 + (Z.Lh ? zw * zh * 16 : 0) + (Z.shown ? W * H * 4 : 0); } };
-  }
 }

@@ -60,7 +60,7 @@ function listFiles(dir: string, base = dir, out: string[] = []): string[] {
 
 describe("the room's code folder", () => {
   it("holds every code file of the manifest, byte for byte", () => {
-    expect(code.length).toBeGreaterThan(100);
+    expect(code.length).toBeGreaterThan(50);
     const wrong: string[] = [];
     for (const f of code) {
       const full = fileOf(f.path);

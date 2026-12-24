@@ -21,8 +21,9 @@ const config = (form: "flat" | "rest" | "live" = "rest", scene = true) =>
 
 /** The page's settings in the study's long session of 2026-12-18, less the
  *  three that were the session's own (its events file, its signal script,
- *  its fixed time of day) and five that chose the ponytail of 0.2.0 and its
- *  parts, which the engine no longer has. */
+ *  its fixed time of day) and seven that chose the ponytail and the
+ *  stocking's pull of 0.2.0 and their parts, which the engine no longer
+ *  has. */
 const MEASURED: Record<string, string> = {
   M: "1",
   indexed: "1",
@@ -48,12 +49,10 @@ const MEASURED: Record<string, string> = {
   weighted: "1",
   accu: "rg32float",
   stream: "1",
-  prime: "1",
   held: "1",
   history: "1",
   overlap: "1",
   late: "1",
-  warm: "1",
   stage: "rest",
   wake: "fast",
   prewarmwait: "1",
@@ -62,7 +61,7 @@ const MEASURED: Record<string, string> = {
 };
 
 describe("roomPageConfig", () => {
-  it("gives the page the settings its measured sessions had, her stocking's pull among them", () => {
+  it("gives the page the settings its measured sessions had", () => {
     expect(config().params).toEqual({
       ...MEASURED,
       events: "dom",
@@ -84,9 +83,6 @@ describe("roomPageConfig", () => {
       // The measured sessions had no picture-only form; in the app its
       // day runs with the clock.
       flatrate: "1",
-      // The measured sessions had the patch on her shin; the manifest now
-      // asks for the whole stocking, simulated on the graphics card.
-      stock: "net",
     });
   });
 
@@ -116,11 +112,10 @@ describe("roomPageConfig", () => {
     expect("manualentry" in sly.params).toBe(false);
   });
 
-  it("takes the rest picture, warm-up list and stocking from the manifest", () => {
+  it("takes the rest picture and warm-up list from the manifest", () => {
     expect(manifest.hostParams).toEqual({
       restpack: "rtx",
       warmlist: "rtx",
-      stock: "net",
     });
     const other = roomPageConfig({
       form: "rest",

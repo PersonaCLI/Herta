@@ -87,6 +87,7 @@ import { SHADOW } from "/live/vw_hairs/tail_mend.mjs";   // VW
 // VX (2026-12-23): the ponytail of 0.2.0 is out of this module with everything only it used: its solver's worker, the skin and the hold
 // passes, the contact rule with its place guard, their measures, and the study's other modes (rec, flick, prof, measure, legstill, clk ...),
 // all of which stepped it. The module as it was, with the long history of its parts, is vw_hairs/code.
+// VZ (2026-12-24): so is the stocking's pull of 0.2.0, with its worker, its solver, its drawing and its data; the module with both stockings is vy_net/code.
 //
 // Every frame is one of three:
 //   AWAKE    the hair moves, or has just stopped: hair, ribbons and their light are made and drawn
@@ -95,17 +96,17 @@ import { SHADOW } from "/live/vw_hairs/tail_mend.mjs";   // VW
 //   ASLEEP   the hair is home, to the bit: the picture of frame 0 is held, relit when the day's weights change
 //
 // The letters in the comments name the study's units: VB the live loop, VC the window, VD the staged start, VI the reader, VJ the room, VK the
-// graphics' limits, VU and VV the mends and the faster start, VW the hair (vw_hairs/), VX this one (vx_one/); FA .. HB, TB the still hair and its
+// graphics' limits, VU and VV the mends and the faster start, VW the hair (vw_hairs/), VX the ponytail of 0.2.0 taken out (vx_one/), VY her stocking (vy_net/), VZ this one (vz_one/); FA .. HB, TB the still hair and its
 // drawing, LC its light, RB and WA the ribbons' picture and the day's weights, RD the ribbons as cloth, QA and QB the levels, SC and SD the things on the desk, WB .. WD
 // the clock, XC and ZC her leg and the stocking, PB and UB the finger. RTX = the big GPU of the PC the engine was made on, 780M its small one.
 //
 // PARAMETERS (all strings; the page gives them, the app's from room-config.ts and the bundle's manifest):
-//   mode=live (nothing else)   tail=hairs (nothing else; may be left out)   level=A   props=1   rib=1   leg=swing:<frame>:<cycles>   tod=HH:MM:SS
+//   mode=live (nothing else)   tail=hairs, stock=net (nothing else; both may be left out)   level=A   props=1   rib=1   leg=swing:<frame>:<cycles>   tod=HH:MM:SS
 //   todrate=0   lamp=auto   last=<frame>   strandsmod=<the drawing's module>   fac, shade, light=<files of the ribbons and the hair's light>
 //   ticks=clock | <file>, events=dom | <file>   the page's clock and its pointer, or a recorded session: frame p at the file's ms[p]
-//   fabric=step|live   stocking=0 (no pull can be made)   sleeptick=<ms> (the wait between two ticks with nothing to do)   vbendms=<ms>
+//   stocking=0 (her stocking is not made and cannot be pulled)   sleeptick=<ms> (the wait between two ticks with nothing to do)   vbendms=<ms>
 //   lean=1             set-up data that nothing reads again is let go at once; with it the steps of the set-up run beside each other (concurrent=0: not)
-//   stream, prime, held, history, overlap, late, weighted = 1     the faster loop (A1); overlapcloth, earlyfabric, wakeprime, holdstart = 0 switch theirs off
+//   stream, held, history, overlap, late, weighted = 1     the faster loop (A1); overlapcloth, earlyfabric, wakeprime, holdstart = 0 switch theirs off
 //   vbread=0           no picture is read back; without it every frame's sha256 is in sleep_rows.json, and png=, vid=a-b, legcrop=a-b save pictures
 //   marks=0|1|2        the set-up's marks (2: with a drain of the queue before each)   pack=save (the still pictures written out)
 //   checkprep=1, verifyfield=1    the prepared data are checked against their sums
@@ -155,407 +156,16 @@ import { createSCProps, SC_VERSION } from "/live/sd_look/sd_props_gpu.mjs";   //
 import { createFeed } from "/live/va_feed/va_feed.mjs";   // VB: VA's feed, where it is
 import { pickThing } from "/live/va_feed/va_pick.mjs";   // APP (2026-12-19): the feed's own pick, asked for the pointer's shape (vbLive.hover)
 import { createLiveMotion } from "/live/vc_window/vc_step.mjs";   // VB: the props stepped by the feed's ops   // VC: vc_window/vc_step.mjs (was /live/vb_live/vb_step.mjs; without vcwin the same code)
-import { gripPixels } from "/live/zd_knit/zd_pointer.mjs";   // VB: the grips' pixels (the feed's world.grips), as va_run.mjs makes them
-import { withNodeMath } from "/live/sc_props/sc_libm.mjs";   // VB
 let VB_LIVE = null;   // VB: the live loop's state
 let LEG = null, XC_KEPT = null, XC_COVLO = null;   // XC: the leg (null: leg=0), WA's kept rest groups when the weights change, the compose's COV_LO
-// ZC: THE PULL (LEGWEAR_PLAN.md ZC step 3). --param pull=<track>@<frame>[,...] (a case of zd_knit/tracks.json, or zc_page/tracks/<name>.json:
-// {pose, track, stills}), --param pullmode=step|live (step if absent). Without pull: ZCP = null and nothing below is called (XH's page).
-// Everything of the pull (the worker, ZH's module, the box's group buffer, ZF's index and static data, the box layer's pipelines and
-// textures) is made when the first pointer goes down; it is kept to the run's end and freed there (res.zc.made, res.zc.freed).
-// Per frame: step(p) (the worker's frame, before the leg's pose is read: the leg holds its pose while the fabric is held), legF(p) (the
-// leg's own frame: p less the frames it waited), draw() (the module's frame, inside the page's timed frame), encode() (the box layer:
-// the texture the leg's page shows copied into the pull's own, the mask's pixels written; before the clock), after() (the checks).
+// HER STOCKING (VY, vy_net/net.mjs): simulated and drawn on the graphics card, made beside the set-up and ready before the first press; ZCP is null with
+// stocking=0. A picture: step() (how many small steps it takes), feedMsg() (the feed's press and pointer), draw() (its own command buffer, inside the
+// timed frame), encode() (its light laid over the picture the leg's page shows, before the clock), after() (the run's notes). While the cloth
+// rests step, draw and encode do nothing.
 let ZCP = null;
 let SCP = null, SCM = null, SC_TOD = null, SC_BOXES = null;   // SC: the props' drawing (sc_props_gpu.mjs), their motion (sc_step.mjs), the day's table (the switch's default)
 import { VF } from "../vf_pack/vf_roots.mjs";   // VF (2026-12-14): the folders come from one module (were literal paths of the build PC)
-const ZC_TL = VF.live;   // VF: the folder comes from vf_roots.mjs (was the literal path of tail_live on the build PC)
-const ZC_BOX = [1174, 816, 1348, 996], ZC_REG = [1158, 800, 1364, 1012];   // ZC: the stocking's box (D_BOX) and the group buffer's region (the box grown 16 px, as ZH's)
-let ZC_SEEN = ZC_BOX;   // VY: the box in use
-const ZC_STILLS = { W1: [15, 60], W4: [12], W2: [60], W3: [60], W9: [60], W10: [40], W7: [60] };   // ZC: the stills, frames counted from the pointer going down
-function zcMake(ctx, { device, R, res, spec, read8 }) {   // ZC: the controller; it makes nothing until the first down
-  const now = () => performance.now();
-  const sum = { made: false, madeAtFrame: null, makeMs: null, freed: false, pulls: [], errors: [], frames: 0 };
-  res.zc = { spec, box: ZC_BOX, region: ZC_REG, ...sum };
-  let M = null, poseName = null, act = null, waited = 0, k = 0, fr = null, rbuf = null;
-  const rw = ZC_REG[2] - ZC_REG[0], rh = ZC_REG[3] - ZC_REG[1];
-  const bw = ZC_BOX[2] - ZC_BOX[0], bh = ZC_BOX[3] - ZC_BOX[1];
-  const vbRead = async (p) => (VB_LIVE && p.startsWith(ZC_TL + "/") ? window.runner.read("/live/" + p.slice(ZC_TL.length + 1)) : window.runner.read(p));   // VB: mode live reads the pull's data by the page's own path   // VI: through the reader (was fetch("/live/" + ...))
-  const readJson = async (p) => JSON.parse(new TextDecoder().decode(await vbRead(p)));   // VB: vbRead (was window.runner.read)
-  const u8copy = (u) => { const c = new Uint8Array(u.byteLength); c.set(u); return c; };
-  const u8 = (a) => new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
-
-  let task=null, prepared=null, starting=null, closed=false;
-  async function start(before) {
-    const t0 = now();
-    const { createZgDraw } = await import("/live/zh_pull/zh_draw_gpu.mjs");
-    const { arraysFrom } = await import("/live/zf_pose/zf_posedata.mjs");
-    const index = await readJson(`${ZC_TL}/zf_pose/pose/index.json`);
-    const tracks = await readJson(`${ZC_TL}/zd_knit/tracks.json`);
-    const tethers = await readJson(`${ZC_TL}/zd_knit/tethers.json`);
-    const facts = await readJson(`${ZC_TL}/zg_draw/checks/facts.json`);
-    const nV = index.static.scalars.nV;
-    const staticBin = u8copy(await vbRead(`${ZC_TL}/zf_pose/pose/static.bin`)).buffer;   // VB: vbRead
-    const faces = Uint32Array.from(arraysFrom(staticBin, index.static.arrays.filter((a) => a.name === "Fl")).Fl);
-    const restPs = arraysFrom(u8copy(await vbRead(`${ZC_TL}/zf_pose/pose/${index.poses.rest.file}`)).buffer,   /* VB: vbRead */ index.poses.rest.arrays.filter((a) => a.name === "X0"));
-    const XrefRest = Float64Array.from(restPs.X0);
-    if(closed)throw Error("Fabric closed during startup");
-    const worker = starting = new Worker("/live/zh_pull/worker_perf.mjs", { type: "module" });
-    const W = { received: 0, posted: 0, waiters: [], mapWaiters: new Map(), mapId: 0, liveSink: null, errors: [] };
-
-    let failed;
-    worker.onerror=worker.onmessageerror=e=>{
-      failed=new Error("Fabric: "+String(e.message||e));
-      W.errors.push(failed.message);
-      for(const reply of W.waiters.splice(0))reply(Promise.reject(failed));
-      for(const reply of W.mapWaiters.values())reply({out:Promise.reject(failed)});
-      W.mapWaiters.clear();
-    };
-    worker.onmessage = (e) => {
-      W.received++;
-      const m = e.data;
-      if (m.type === "map") { const r = W.mapWaiters.get(m.id); W.mapWaiters.delete(m.id); r(m); return; }
-      if (W.liveSink && m.type === "state") { W.liveSink(m); return; }
-      const w = W.waiters.shift();
-      if (w) w(m); else W.errors.push(`unexpected ${m.type}`);
-    };
-    const post = (msg, transfer = []) => { W.posted++; worker.postMessage(msg, transfer); };
-    const call = (msg, transfer = []) => new Promise((r) => { if(failed)throw failed; W.waiters.push(r); post(msg, transfer); });
-    const mapCall = (type) => (src, Wd, Hd) => new Promise((r) => { if(failed)throw failed; const id = ++W.mapId; W.mapWaiters.set(id, (m) => r(m.out)); post({ type, id, src: src.slice(), W: Wd, H: Hd }); });
-    const sOk = await call({ type: "static", index, staticBin: staticBin.slice(0), tethers, XrefRest });
-    if (sOk.type !== "static_ok") throw new Error("ZC: static " + sOk.type);
-
-    if(before){
-      prepared=await workerPose({index,arraysFrom,call},"rest");
-      if(ctx.params.warm==="1")await primeSteps(call);
-      res.zc.earlyMs=now()-t0;
-    }
-    return {index,tracks,facts,nV,faces,arraysFrom,worker,W,post,call,mapCall,createZgDraw,sOk,t0};
-  }
-  async function make(p) {
-    const {index,tracks,facts,nV,faces,arraysFrom,worker,W,post,call,mapCall,createZgDraw,sOk,t0}=await (task?task():start(false));
-    task=null;
-    if(closed)throw Error("Fabric closed before material");
-    const zh = await createZgDraw(device, {   /* VK: async (VK1) */ label: "zc", maps: { safeOf: mapCall("safe_of"), outsideOf: mapCall("outside_of") } });
-    const zbuf = device.createBuffer({ size: rh * rw * 15 * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST, label: "zc-zbuf" });
-    const box = await LEG.makeBox({ box: ZC_BOX, region: ZC_REG });
-    M = { index, tracks, facts, nV, faces, arraysFrom, worker, W, post, call, zh, zbuf, box };
-    Object.assign(res.zc, { made: true, madeAtFrame: p, makeMs: now() - t0, staticMs: sOk.ms });
-    ctx.log(`[zc] made at ${p}: ${(now() - t0).toFixed(1)} ms`);
-  }
-
-  async function primeSteps(call){
-    const w=await call({type:"warm"});
-    if(w.type!=="warm_ok")throw Error("fabric startup failed");
-    res.zc.warm={steps:w.steps,ms:w.ms,wasm:w.wasm};
-  }
-  function trackOf(name) {
-    if (M.tracks.cases[name]) { const c = M.tracks.cases[name]; return { pose: c.pose, track: c.track, stills: ZC_STILLS[name] || [] }; }
-    return null;
-  }
-  const boxOf = (reg, box) => { const w = box[2] - box[0], h = box[3] - box[1], out = new Float32Array(w * h * 15); for (let y = 0; y < h; y++) { const o = ((box[1] - ZC_REG[1] + y) * rw + (box[0] - ZC_REG[0])) * 15; out.set(reg.subarray(o, o + w * 15), y * w * 15); } return out; };
-  async function workerPose(M,tag) {
-    const P = M.index.poses[tag];
-    if (!P) throw new Error("ZC: no ZF pose " + tag);
-    if (P.box.join() !== ZC_BOX.join()) throw new Error("ZC: the pose's box " + P.box);
-    const bin = u8copy(await vbRead(`${ZC_TL}/zf_pose/pose/${P.file}`));   // VB: vbRead
-    const v = M.arraysFrom(bin.buffer, P.arrays.filter((a) => a.name === "kind" || a.name === "dep"));
-    const kind = v.kind.slice(), dep = v.dep.slice();
-    const ok = await M.call({ type: "pose", name: tag, poseBin: bin.buffer }, [bin.buffer]);
-    if (ok.type !== "pose_ok") throw new Error(`ZC: pose ${tag}: ${ok.type}`);
-    return {P,kind,dep,ok};
-  }
-  async function setPose(tag) {
-    const t0=now();
-    const {P,kind,dep,ok}=tag==="rest"&&prepared?prepared:await workerPose(M,tag);
-    prepared=null;
-    const b = await M.box.pullBase(tag);
-    const info = await M.zh.setPose({ box: P.box, camera: P.prep_meta.camera, faces: M.faces, nV: M.nV, rest: { X: ok.rest.X, N: ok.rest.N }, kind, dep, idsMeta: P.ids_meta, base: boxOf(b.base, P.box), params: M.facts.params, skin: M.facts.skin });
-    M.zh.setTarget(M.zbuf, ZC_REG);
-    device.queue.writeBuffer(M.zbuf, 0, b.base);
-    await device.queue.onSubmittedWorkDone();
-    poseName = tag; M.base = b.base;
-    const w = await ctx.writeNpy(`pull/base_${tag}.npy`, { dtype: "float32", shape: [rh, rw, 15], data: b.base });
-    const row = { pose: tag, ms: now() - t0, workerPoseMs: ok.ms, seen: ok.seen, baseMs: b.ms, bakeEntriesInRegion: b.held, moduleMs: info.ms, baseSha256: w.sha256 };
-    res.zc.poseSets = (res.zc.poseSets || []).concat([row]);
-    return row;
-  }
-  async function readBuf() {
-    if (!rbuf) rbuf = device.createBuffer({ size: rh * rw * 15 * 4, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST, label: "zc-read" });
-    const mb = device.createBuffer({ size: bw * bh * 4, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST, label: "zc-mread" });
-    const enc = device.createCommandEncoder({ label: "zc-read" });
-    enc.copyBufferToBuffer(M.zbuf, 0, rbuf, 0, rbuf.size);
-    enc.copyBufferToBuffer(M.box.copyMask(enc, M.zh.mask), 0, mb, 0, mb.size);   // the module's mask has no COPY_SRC: copied by a pass first
-    device.queue.submit([enc.finish()]);
-    await Promise.all([rbuf.mapAsync(GPUMapMode.READ), mb.mapAsync(GPUMapMode.READ)]);
-    const a = new Float32Array(rbuf.getMappedRange().slice(0)); rbuf.unmap();
-    const m = new Uint32Array(mb.getMappedRange().slice(0)); mb.unmap(); mb.destroy();
-    return { a, m };
-  }
-  async function readMask() {
-    const mb = device.createBuffer({ size: bw * bh * 4, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST, label: "zc-mread" });
-    const enc = device.createCommandEncoder({ label: "zc-mread" });
-    enc.copyBufferToBuffer(M.box.copyMask(enc, M.zh.mask), 0, mb, 0, mb.size);   // the module's mask has no COPY_SRC: copied by a pass first
-    device.queue.submit([enc.finish()]);
-    await mb.mapAsync(GPUMapMode.READ);
-    const m = new Uint32Array(mb.getMappedRange().slice(0)); mb.unmap(); mb.destroy();
-    return m;
-  }
-  function take(s) {
-    act.newest = s; act.states++;
-    act.disp.push(s.disp);
-    if (s.asleep) act.asleepState = s.frame;
-    act.ms.push([s.msStep, s.msArrays]);   // ZC r2: the worker's step (solver, arrays) per state, for ZC7
-  }
-  async function begin(item, p, legTag) {
-    const t0 = now();
-    if (!M) await make(p);
-    const tr = trackOf(item.name) || await readJson(`${ZC_TL}/zc_page/tracks/${item.name}.json`);
-    if (tr.pose && tr.pose !== legTag) throw new Error(`ZC: ${item.name}'s pose ${tr.pose}, the leg's at ${p} is ${legTag}`);
-    let ps = null;
-    if (poseName !== legTag) ps = await setPose(legTag);
-    else if (M.drew) { M.zh.drawFrame(null); M.drew = false; }   // ZC r2: ZH's forNext (the group buffer back to the base before a pull), made at the next down so that from the asleep frame on nothing runs (ZC5)
-    if (!LEG.hasKept && !LEG.hasLinHold) { const enc = device.createCommandEncoder({ label: "zc-lh" }); M.box.lhFromLin(enc); device.queue.submit([enc.finish()]); }
-    const live = spec.mode === "live";
-    const tag = `${item.name}_${p}`;
-    act = { item, tag, D: p, legTag, track: tr.track, stills: tr.stills || [], i: 0, newest: null, drawnSeq: -1, states: 0, disp: [], t0, firstDrawn: null, frames: [], live, liveStates: 0, ms: [], arrivals: [], ahead: null, prefetched: 0 };   // ZC r2: ms, arrivals, ahead, prefetched
-    if (live) M.W.liveSink = (m) => { if (!act) { M.W.errors.push("state after the pull ended"); return; } act.liveStates++; act.arrivals.push([m.state.seq, m.state.frame, now() - act.t0]); take(m.state); };   // ZC r2: arrivals (seq, the state's frame, ms since the page's down began)
-    const d = await M.call({ type: "down", sample: tr.track[0], live });
-    if (!d.picked) { res.zc.pulls.push({ tag, D: p, picked: null, reason: d.reason }); act = null; M.W.liveSink = null; return; }
-    act.picked = d.picked; act.downMs = now() - t0; act.poseSet = ps;
-    take(d.state);
-    if (live) act.arrivals.push([d.state.seq, 0, now() - t0]);   // ZC r2: the down's state (frame 0)
-    if (live) {
-      // ZC (live, v3): a pointer moves on the wall clock, not on the page's frames: the track's sample j is posted once 1/60 s x j has
-      // passed since the down (only the newest counts: the worker steps with the newest it has), and past the track's end the pointer
-      // goes up (undefined, runTrack's rule, as the stepped path). A timer of its own, so a slow page frame (this page's per-frame checks)
-      // slows what is drawn, never the pointer or the fabric.
-      const mine = act;
-      mine.tDown = now(); mine.sent = 0; mine.upSent = false; mine.samplesPosted = 0;
-      const feed = () => {
-        mine.feeder = null;
-        if (act !== mine || mine.upSent) return;
-        const j = Math.floor((now() - mine.tDown) / (1000 / 60));
-        if (j > mine.sent) {
-          if (j < mine.track.length) { M.post({ type: "sample", sample: mine.track[j] }); mine.samplesPosted++; }
-          else { M.post({ type: "sample", sample: undefined }); mine.upSent = true; mine.upAtMs = now() - mine.tDown; }
-          mine.sent = j;
-        }
-        if (!mine.upSent) mine.feeder = setTimeout(feed, 2);
-      };
-      mine.feeder = setTimeout(feed, 2);
-    }
-  }
-  function end(p) {
-    const a = act;
-    a.A = p;
-    const row = { tag: a.tag, name: a.item.name, D: a.D, A: p, legTag: a.legTag, picked: a.picked.node, states: a.states, liveStates: a.liveStates, framesHeld: p - a.D, downMs: a.downMs, firstDrawnMs: a.firstDrawnMs,
-      poseSet: a.poseSet, asleepStateFrame: a.asleepState, lastDispAllPlusZero: new Uint32Array(a.disp[a.disp.length - 1].buffer, a.disp[a.disp.length - 1].byteOffset, a.disp[a.disp.length - 1].length).every((x) => x === 0), waitedAfter: waited };
-    if (a.live) { if (a.feeder) clearTimeout(a.feeder); Object.assign(row, { samplesPosted: a.samplesPosted, upSent: a.upSent, upAtMs: a.upAtMs, liveMs: now() - a.tDown, firstStateFrame: a.firstLiveFrame, lastStateFrame: a.newest ? a.newest.frame : null, arrivals: a.arrivals, tDownFromT0: a.tDown - a.t0 }); }   // ZC (live, v3); ZC r2: arrivals, tDownFromT0
-    row.workerMs = a.ms; row.prefetched = a.prefetched;   // ZC r2: per state [solver ms, arrays ms]; the states fetched a frame ahead (stepped, after the release)
-    res.zc.pulls.push(row);
-    a.row = row;
-    act = null;
-    if (M.W.liveSink) M.W.liveSink = null;
-    return a;
-  }
-  let ended = null;
-  let vbGrips = null, vbN = 0;   // VB
-  let lastZ = null, span = { r0: 0, p0: 0 };   // ZC r2: the frame span's message counts (step to step)
-  const recvN = () => (M ? M.W.received : 0), postN = () => (M ? M.W.posted : 0);   // ZC r2
-  return {
-    spec,
-    get active() { return !!act; },
-    // VB: mode live. prepare (orders.prepare = "pull"): the worker, the module, the rest pose and the grips' pixels, made once
-    // Build static mesh, GPU pipelines and the fixed rest-pose material now.
-    // The event feed must not see grips before its normal prepare call.
-
-    prepareEarly(){
-      if(task || M || closed)throw Error("Unexpected fabric preparation");
-      task=onceReady(()=>start(true),true);
-    },
-    async prime() {
-      if (!M) await make(-1);
-      if (poseName !== "rest") await setPose("rest");
-      if(ctx.params.warm==="1" && !res.zc.warm)await primeSteps(M.call);
-    },
-    async prepare(p) {
-      if (!M) await make(p);
-      if (poseName !== "rest") await setPose("rest");
-      if (!vbGrips) {
-        const P = M.index.poses.rest;
-        const bin = u8copy(await vbRead(`${ZC_TL}/zf_pose/pose/${P.file}`));
-        const v = M.arraysFrom(bin.buffer, P.arrays.filter((a) => a.name === "X0" || a.name === "seen"));
-        const seen = M.index.grip_points.grip_points.filter((_, k) => v.seen[k] === 1);
-        vbGrips = withNodeMath(() => gripPixels(P.prep_meta.camera, v.X0, seen));
-        res.zc.vbPrepared = { p, grips: vbGrips.length };
-      }
-    },
-    get grips() { return vbGrips; },
-    get fabricAwake() { return !!(act && act.newest && !act.newest.asleep && !act.newest.capped); },
-    // VB: one fabric message of the feed (down / step / sample), after step(p) of the same frame
-    async feedMsg(m, p, legTag) {
-      if (m.type === "down") {
-        if (act) { res.zc.vbDownsIgnored = (res.zc.vbDownsIgnored || 0) + 1; return; }
-        const t0 = now();
-        if (!M) await make(p);
-        let ps = null;
-        if (poseName !== legTag) ps = await setPose(legTag);
-        else if (M.drew) { M.zh.drawFrame(null); M.drew = false; }
-        if (!LEG.hasKept && !LEG.hasLinHold) { const enc = device.createCommandEncoder({ label: "zc-lh" }); M.box.lhFromLin(enc); device.queue.submit([enc.finish()]); }
-        const tag = `feed${vbN++}_${p}`;
-        act = { item: { name: "feed" }, tag, D: p, legTag, track: null, stills: [], i: 0, newest: null, drawnSeq: -1, states: 0, disp: [], t0, firstDrawn: null, frames: [], live: false, feed: true, liveStates: 0, ms: [], arrivals: [], ahead: null, prefetched: 0 };
-        const d = await M.call({ type: "down", sample: m.sample, live: false });
-        if (!d.picked) { res.zc.pulls.push({ tag, D: p, picked: null, reason: d.reason }); act = null; return; }
-        act.picked = d.picked; act.downMs = now() - t0; act.poseSet = ps;
-        take(d.state);
-      } else if (m.type === "step") {
-        if (!act) { res.zc.errors.push(`VB: a step with no pull at ${p}`); return; }
-        act.i++;
-        const r = await M.call({ type: "step", sample: m.sample });
-        if (!r.state) throw new Error(`VB: ${act.tag}: null state at ${act.i}`);
-        take(r.state);
-        if (act.newest.asleep || act.newest.capped) ended = end(p);
-      } else if (m.type === "sample") { if (M) M.post({ type: "sample", sample: m.sample }); }
-    },
-    wantsImg: () => !!(act && fr && fr.shown),
-    legF: (p) => p - waited,
-    // the worker's frame (before the leg's pose of this frame is read)
-    async step(p, legTagAt) {
-      // ZC r2: a frame's messages are those the page got and posted from this step() to the next one (a live state that comes between
-      // one frame's checks and the next step() is counted in the frame it came in, not lost); the frame before is closed here
-      if (lastZ) { lastZ.msgs = recvN() - span.r0; lastZ.posts = postN() - span.p0; lastZ = null; }
-      span = { r0: recvN(), p0: postN() };
-      fr = { p, recv0: M ? M.W.received : 0, posted0: M ? M.W.posted : 0, zf0: M ? M.zh.stats.frames : 0, zn0: M ? M.zh.stats.nullFrames : 0, box0: M ? M.box.st.boxPasses : 0, bytes: 0, drawn: false, waitMs: 0, mainMs: 0, i: null, tag: null };
-      ended = null;
-      const t0 = now();
-      if (!act && k < spec.items.length && spec.items[k].f === p) { const it = spec.items[k++]; await begin(it, p, legTagAt(p - waited)); fr.begin = it.name; }
-      else if (!act && k < spec.items.length && spec.items[k].f < p) throw new Error(`ZC: pull ${spec.items[k].name}@${spec.items[k].f} missed (the one before still held)`);
-      else if (act) {
-        act.i++;
-        if (!act.live && !act.feed) {   // VB: a pull of the feed is stepped by its messages (feedMsg)
-          const smp = (i) => (i < act.track.length ? act.track[i] : undefined);
-          let st = null;
-          if (act.ahead) { st = act.ahead; act.ahead = null; }   // ZC r2: fetched in the frame before (below)
-          else { const r = await M.call({ type: "step", sample: smp(act.i) }); st = r.state; }
-          if (!st) throw new Error(`ZC: ${act.tag}: null state at ${act.i}`);
-          take(st);
-          // ZC r2: once the grip has let go (the state's row: grip false after frame 0), zh_pull's stepper no longer reads the pointer's
-          // sample (st.released), so the next frame's state is the same bytes whenever it is asked for: it is fetched now, with the sample
-          // that frame would send, and the frame the fabric is asleep on gets no message (ZC5 as worded). The bytes: ZC2.
-          if (!st.asleep && act.i >= 1 && st.row && st.row.grip === false) {
-            const r2 = await M.call({ type: "step", sample: smp(act.i + 1) });
-            if (!r2.state) throw new Error(`ZC: ${act.tag}: null state ahead of ${act.i}`);
-            act.ahead = r2.state; act.prefetched++;
-          }
-        }   // ZC (live, v3): the live pointer's samples are posted by feed() on the wall clock, not per page frame
-        if (act.newest && act.newest.asleep) ended = end(p);
-      }
-      if (act) { fr.i = act.i; fr.tag = act.tag; if (act.live) { fr.t = now(); fr.newestFrame = act.newest ? act.newest.frame : null; fr.liveStates = act.liveStates; } }   // ZC (live, v3): when the frame ran and the newest state it had
-      if (act && p > act.D) waited++;
-      fr.waitMs = now() - t0;
-    },
-    // the module's frame: the newest state not yet drawn (never the asleep one: from that frame nothing is drawn)
-    draw() {
-      if (!act || !act.newest || act.newest.seq === act.drawnSeq || act.newest.asleep) return;
-      const t0 = now();
-      const s = act.newest;
-      const r = M.zh.drawFrame({ X: s.X, N: s.N, ks: s.ks, kp: s.kp });
-      act.drawnSeq = s.seq; act.drawnState = s; M.drew = true;   // ZC r2: M.drew
-      fr.drawn = true; fr.bytes = r.bytesUploaded; fr.mainMs += now() - t0;
-      if (act.firstDrawn === null) act.firstDrawn = fr.p;
-    },
-    // the box layer over the texture the leg's page shows (curTex); returns the texture to show
-    encode(enc, c15, curTex, path) {
-      if (!act) return curTex;
-      const t0 = now();
-      const t = M.box.copySrc(enc, curTex);
-      M.box.encodeBox(enc, c15, t, path, M.zbuf, M.zh.mask);
-      fr.path = path; fr.src = curTex; fr.shown = t;
-      fr.mainMs += now() - t0;
-      return t;
-    },
-    // after the frame's submit: the frame's counts; on a pull frame the checks (the frame without the pull, the mask) and the stills
-    async after(row, img) {
-      const z = { legF: row.legF, i: fr.i, tag: fr.tag, drawn: fr.drawn, bytes: fr.bytes, waitMs: fr.waitMs, mainMs: fr.mainMs, path: fr.path || null };
-      if (M) {
-        z.msgs = M.W.received - fr.recv0; z.posts = M.W.posted - fr.posted0;
-        z.moduleFrames = M.zh.stats.frames - fr.zf0; z.moduleNullFrames = M.zh.stats.nullFrames - fr.zn0; z.boxPasses = M.box.st.boxPasses - fr.box0;
-      } else { z.msgs = 0; z.posts = 0; z.moduleFrames = 0; z.moduleNullFrames = 0; z.boxPasses = 0; }
-      lastZ = z;   // ZC r2: msgs and posts above are this far; the next step() (or finish()) sets them for the whole frame span
-      if (fr.begin) z.begin = fr.begin;
-      if (fr.t !== undefined) { z.t = fr.t; z.newestFrame = fr.newestFrame; z.liveStates = fr.liveStates; }   // ZC (live, v3)
-      if (ended) { z.asleep = ended.tag; }
-      if (act && fr.shown) {
-        if (act.firstDrawn === fr.p && act.firstDrawnMs === undefined) { await device.queue.onSubmittedWorkDone(); act.firstDrawnMs = now() - act.t0; }
-        const src = await read8(fr.src);
-        const mask = await readMask();
-        // the shown frame with the mask's pixels taken from the frame without the pull: the leg's page's own frame where the mask is not
-        const comp = img.slice();
-        let nMask = 0, dOutMask = 0, dInMask = 0, maxIn = 0;
-        for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) {
-          const m = mask[y * bw + x];
-          const o = ((ZC_BOX[1] + y) * W + ZC_BOX[0] + x) * 3;
-          if (m) { nMask++; for (let c = 0; c < 3; c++) { const d = Math.abs(img[o + c] - src[o + c]); if (d) { dInMask++; if (d > maxIn) maxIn = d; } comp[o + c] = src[o + c]; } }
-        }
-        // outside the mask, the shown frame against the frame without the pull (the clock's crop aside: the clock composes its own there)
-        const cc = CLK ? CLK.crop : null;
-        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-          if (cc && x >= cc[0] && y >= cc[1] && x < cc[2] && y < cc[3]) continue;
-          const bi = x >= ZC_BOX[0] && y >= ZC_BOX[1] && x < ZC_BOX[2] && y < ZC_BOX[3] ? (y - ZC_BOX[1]) * bw + (x - ZC_BOX[0]) : -1;
-          if (bi >= 0 && mask[bi]) continue;
-          const o = (y * W + x) * 3;
-          if (img[o] !== src[o] || img[o + 1] !== src[o + 1] || img[o + 2] !== src[o + 2]) dOutMask++;
-        }
-        z.maskPx = nMask; z.diffInMaskChannels = dInMask; z.maxInMask = maxIn; z.diffOutsideMaskPx = dOutMask;
-        z.compSha256 = await ctx.sha256(comp);
-        z.srcSha256 = await ctx.sha256(src);
-        if (act.stills.includes(act.i) && fr.drawn) {
-          const d = `pull/${act.tag}`;
-          const s = act.drawnState;
-          const b = await readBuf();
-          z.still = {
-            buf: (await ctx.writeNpy(`${d}/buf_f${String(act.i).padStart(3, "0")}.npy`, { dtype: "float32", shape: [rh, rw, 15], data: b.a })).sha256,
-            mask: (await ctx.writeNpy(`${d}/mask_f${String(act.i).padStart(3, "0")}.npy`, { dtype: "uint32", shape: [bh, bw], data: b.m })).sha256,
-          };
-          const ab = new Uint8Array(s.X.byteLength + s.N.byteLength + s.ks.byteLength + s.kp.byteLength);
-          let o = 0; for (const a of [s.X, s.N, s.ks, s.kp]) { ab.set(u8(a), o); o += a.byteLength; }
-          z.still.arrays = (await VDW(`${d}/arr_f${String(act.i).padStart(3, "0")}.bin`, ab)).sha256;   // VD: VDW (the prefix)
-          const crop = (im) => { const c = new Uint8Array(bw * bh * 3); for (let y = 0; y < bh; y++) c.set(im.subarray(((ZC_BOX[1] + y) * W + ZC_BOX[0]) * 3, ((ZC_BOX[1] + y) * W + ZC_BOX[2]) * 3), y * bw * 3); return c; };
-          z.still.shownBox = (await ctx.writeNpy(`${d}/shown_f${String(act.i).padStart(3, "0")}.npy`, { dtype: "uint8", shape: [bh, bw, 3], data: crop(img) })).sha256;
-          z.still.srcBox = (await ctx.writeNpy(`${d}/src_f${String(act.i).padStart(3, "0")}.npy`, { dtype: "uint8", shape: [bh, bw, 3], data: crop(src) })).sha256;
-          z.still.frame = act.i; z.still.stateFrame = s.frame;
-        }
-      }
-      if (ended) {
-        const a = ended;
-        const n = a.disp.reduce((t, x) => t + x.length, 0), all = new Float32Array(n);
-        let o = 0; for (const x of a.disp) { all.set(x, o); o += x.length; }
-        a.row.disp = (await ctx.writeNpy(`pull/${a.tag}/disp.npy`, { dtype: "float32", shape: [a.disp.length, 1535, 3], data: all })).sha256;
-        a.row.dispFrames = a.disp.length;
-        ended = null;
-      }
-      res.zc.frames++;
-      row.zc = z;
-    },
-    async finish() {
-      if (act) res.zc.errors.push(`pull ${act.tag} still held at the run's end`);
-      if (lastZ) { lastZ.msgs = recvN() - span.r0; lastZ.posts = postN() - span.p0; lastZ = null; }   // ZC r2: the last frame's span (before the stats call)
-      closed=true;
-      if(!M){starting?.terminate();starting=null;task=null;prepared=null;return;}
-      res.zc.workerStats = (await M.call({ type: "stats" })).stats;
-      res.zc.workerErrors = M.W.errors;
-      res.zc.moduleStats = { ...M.zh.stats };
-      res.zc.heldBytes = { module: M.zh.heldBytes(), box: M.box.bytes, zbuf: M.zbuf.size, read: rbuf ? rbuf.size : 0 };
-      res.zc.boxStats = { ...M.box.st };
-      await M.call({ type: "release" });
-      M.worker.terminate();
-      M.zh.release(); M.box.free(); M.zbuf.destroy(); if (rbuf) rbuf.destroy();
-      await device.queue.onSubmittedWorkDone();
-      res.zc.freed = true;
-    },
-  };
-}
+const ZC_BOX = [1096, 744, 1368, 1024];   // the part of the picture a pull can change (vy_net/net.json, box): the clock's part stays clear of it, and the checks that leave the stocking out leave this out
 // XC rework 1 (LS_high stopped for size at start-up, exit 77, 6.098 GB tree, 13 s): a console marker (time, JS heap) at the start-up's
 // stages and the legstill items, read in the runner's log; it touches no GPU work and no pixel
 const XCM = (s) => { const m = performance.memory; console.log(`[xc] ${s} t=${(performance.now() / 1000).toFixed(2)} heapMB=${m ? (m.usedJSHeapSize / 1048576).toFixed(0) : "?"} totalMB=${m ? (m.totalJSHeapSize / 1048576).toFixed(0) : "?"}`);   // VD: the line split (its end below)
@@ -869,6 +479,7 @@ async function vdMain(ctx) {   // VD: was "export default async function (ctx)";
   const prm = ctx.params;
   if (prm.mode !== "live") throw new Error("VX: mode=" + prm.mode + ": this module runs mode live only (the study's other modes: vw_hairs/code)");
   if (prm.tail !== undefined && prm.tail !== "hairs") throw new Error("VX: tail=" + prm.tail + ": there is one ponytail, tail=hairs (the one of 0.2.0: vw_hairs/code)");
+  if (prm.stock !== undefined && prm.stock !== "net") throw new Error("VZ: stock=" + prm.stock + ": there is one stocking, stock=net (the pull of 0.2.0: vy_net/code)");
   if (prm.lean !== undefined && prm.lean !== "1" && prm.lean !== "0") throw new Error("VD4: lean=1 or lean=0");   // VD4
   VD_LEAN = prm.lean === "1" ? { n: 0, bytes: 0, failed: [], items: {} } : null;   // VD4: set again at every build
   VB_LIVE = { prm };   // VB
@@ -982,11 +593,9 @@ async function vdMain(ctx) {   // VD: was "export default async function (ctx)";
   bk.vis = (await readNpyP(ctx, `${GA}/bake/sun_vis.npy`)).data;
     return bk;
   });
-  // VY: stock=net: her whole stocking, simulated on the graphics chip (vy_net/net.mjs); it answers the same calls as zcMake's pull
+  // VY: her stocking, simulated on the graphics chip (vy_net/net.mjs), made beside the set-up
   const net=()=>createStocking({device,res,read:n=>window.runner.read("/live/vy_net/"+n),range:(n,o,k)=>window.runner.readRange("/live/vy_net/"+n,o,k),leg:()=>LEG,full:()=>still.full,weights:()=>WCUR,clock:()=>VB_LIVE?VB_LIVE.lastMs:performance.now(),job:(s,f)=>VDH(s,device,f)});
-  if(prm.stock==="net")ZC_SEEN=[1096,744,1368,1024];
-  const earlyPull=concurrent && prm.earlyfabric!=="0" && prm.prime==="1" && prm.stocking!=="0" ?
-    prm.stock==="net" ? net() : zcMake(ctx,{device,res,spec:{items:[],mode:"step",text:"feed"},read8}) : null;
+  const earlyPull=concurrent && prm.earlyfabric!=="0" && prm.stocking!=="0" ? net() : null;
   if(earlyPull){ZCP=earlyPull;earlyPull.prepareEarly();}   // VD
 
   // RD: RA's cloth beside the page (its DEFAULTS; a c_* parameter would be recorded, none is used by RD) and the ribbons' tie
@@ -1280,7 +889,7 @@ async function vdMain(ctx) {   // VD: was "export default async function (ctx)";
     if (idx.length * 16 !== val.length || idx.length !== index.entries) throw new Error("WB: bake sizes");
     if (C.crop.join(",") !== WB_CROP.join(",")) throw new Error("WB: clock.json crop differs from WB_CROP");
     if (String(index.crop) !== String(C.crop)) throw new Error("WD: the clock's bake and clock.json name different crops");   // WD
-    if (wdHit(C.crop, CROP) || wdHit(C.crop, prm.stock === "net" ? ZC_SEEN : ZC_REG)) throw new Error("WD: the clock's crop reaches into the hair's region or the stocking's");   // WD: the clock composes its crop from the still pictures alone
+    if (wdHit(C.crop, CROP) || wdHit(C.crop, ZC_BOX)) throw new Error("WD: the clock's crop reaches into the hair's region or the stocking's");   // WD: the clock composes its crop from the still pictures alone
     if (SCP) for (const sb of SCP.st.boxes) if (sb.rect && wdHit(C.crop, sb.rect)) throw new Error("WD: the clock's crop reaches into the rectangle the props draw again (" + sb.name + ")");   // WD: a moved prop writes its rectangle again; the clock would not know
     VB_LIVE.clk = { Th: WCD.t0 * 60, Tp: WCD.t0 * 60 };   // VB
     const timeAt = wcClock ? (() => VB_LIVE.clk) : null;   // VB: the feed's time
@@ -1306,15 +915,10 @@ async function vdMain(ctx) {   // VD: was "export default async function (ctx)";
     XCM("leg made");   // XC rework 1: a marker
     Object.assign(res.leg, { B: LEG.B, swingEnd: LEG.swingEnd, seqLength: LEG.seq.length, poseTag: LEG.poseTag, maxN: LEG.maxN, kept: !!XC_KEPT });
   }
-  ZCP = earlyPull;   // ZC: the pull's controller (it makes nothing until the first pointer goes down)
-  {
-    const zcSpec = prm.stocking === "0" ? null : { items: [], mode: "step", text: "feed" };   // VB: the pulls are the feed's   // step 7 (2026-12-18): stocking=0 makes no pull
-    if (zcSpec) {
-      if (!LEG) throw new Error("ZC: a pull needs the leg (--param leg=...)");
-      ZCP=earlyPull??(prm.stock==="net"?net():zcMake(ctx,{device,R,res,spec:zcSpec,read8}));   // VY
-      await VDM("fabric controller made");   // VD
-    } else res.zc = { spec: null, made: false };
-  }
+  if (prm.stocking !== "0" && !LEG) throw new Error("ZC: the stocking needs the leg (--param leg=...)");
+  ZCP = prm.stocking === "0" ? null : earlyPull ?? net();
+  if (ZCP) await VDM("fabric controller made");   // VD
+  else res.zc = { stocking: null, made: false };
   res.prepClamp = await readCnt();
   await VDM("prepClamp read");   // VD
   const diagnostics = ["qacfg","sres"];
@@ -1358,7 +962,7 @@ export default async function (ctx) {   // VD
   return res;   // VD
 }   // VD
 // VD: let go of everything the module holds (only with ctx.vd). The normal end path already ended the hair worker (Wk.terminate) and the
-// VD fabric's (ZCP.finish); after a throw they are ended here. Every module-level variable that can hold GPU objects or big arrays is cleared.
+// VD stocking (ZCP.finish); after a throw they are ended here. Every module-level variable that can hold GPU objects or big arrays is cleared.
 async function vdRelease(failed) {   // VD
   const out = { failed, worker: null, zc: null, canvasRemoved: false, vbLiveDeleted: false, cleared: [] };   // VD
   VDS.preparing?.close(); VDS.preparing=null;
@@ -1621,7 +1225,7 @@ async function runSleep(ctx, { device, be, res, N, tail, LM, R, ST, prm, readBuf
     } finally { packed.unmap(); }
   }
   if (held) saved = await prepDiff();   // VK: async (VK1)
-  if (ZCP && (prm.prime === "1" || prm.stock === "net")) {   // VY: the net is made before the first press, always
+  if (ZCP) {   // VY: the net is made before the first press, always
     const then = performance.now();
     await ZCP.prime();
     stats.primeMs = performance.now() - then;
@@ -1662,7 +1266,7 @@ async function runSleep(ctx, { device, be, res, N, tail, LM, R, ST, prm, readBuf
     const EV = L.eventsName === "dom" ? { dayStartMs: WCD.t0 * 1000, events: [] } : await readJsonVB(L.eventsName);
     if (EV.dayStartMs !== WCD.t0 * 1000) throw new Error(`VB: the events' dayStartMs ${EV.dayStartMs} is not tod= (${WCD.t0 * 1000})`);
     const vuDay0 = L.eventsName === "dom" && L.ticksName === "clock" && VDS.ctxvd && typeof VDS.ctxvd.dayStartMs === "function" ? VDS.ctxvd.dayStartMs : null;   // VU (2026-12-20): the page's own time of day at this scene's tick 0 (room.mjs: a scene built again starts at the time it is, not at the entry's)
-    L.feed = createFeed({ tod: SC_TOD, wa: { rowAt, lampDefault, weights15, toMin }, dayStartMs: vuDay0 || EV.dayStartMs, legRows: LEG.seq.length, fabricMode: prm.fabric || "step" });   // VU: vuDay0
+    L.feed = createFeed({ tod: SC_TOD, wa: { rowAt, lampDefault, weights15, toMin }, dayStartMs: vuDay0 || EV.dayStartMs, legRows: LEG.seq.length });   // VU: vuDay0
     if (VDS.ctxvd && VDS.ctxvd.wrapFeed) L.feed = VDS.ctxvd.wrapFeed(L.feed);   // VJ
     for (const e of EV.events) L.feed.event(e);
     const hairOver = (x, y) => !!VDS.tail && VDS.tail.S.mode !== "rest" && VDS.tail.over(x, y);   // VY: hair that hangs over her leg is taken, not the stocking behind it
@@ -1671,7 +1275,7 @@ async function runSleep(ctx, { device, be, res, N, tail, LM, R, ST, prm, readBuf
       const r = L.feed.event(e); if (L.wakeFn) L.wakeFn(); return r; }, get frames() { return L.nLines + L.lines.length; }, get idleWaits() { return L.idleWaits; },
       // APP (2026-12-19, ADR 0090 question 39): what a press at this frame pixel would take NOW, by the feed's own pick over the props, the grips and
       // the leg of the moment ("props" | "stocking" | "hair"; "hair" is the pick's last case, wherever the pointer is). It takes nothing and sends nothing.
-      hover: (x, y) => pickThing(x, y, { prop: SCM && SCM.hover ? SCM.hover(x, y) : null, grips: ZCP ? ZCP.grips : null, hairOver, fabricAwake: ZCP ? !!ZCP.fabricAwake : false, legStill: L.legRow === null }).thing };   // events=dom: the window's shell   // app step 7: an event ends the idle wait
+      hover: (x, y) => pickThing(x, y, { prop: SCM && SCM.hover ? SCM.hover(x, y) : null, grips: ZCP ? ZCP.grips : null, hairOver, legStill: L.legRow === null }).thing };   // events=dom: the window's shell   // app step 7: an event ends the idle wait
     // App step 7: sleeptick=<ms> (the clock only): after a tick in which the page was asleep (nothing moved, nothing was pressed) the next tick
     // waits <ms>, or until an event comes. Without it the loop ran as fast as the GPU answered, about 350 ticks a second with nothing to draw.
     L.idleMs = L.ticksName === "clock" && Number(prm.sleeptick) > 0 ? Number(prm.sleeptick) : 0; L.wakeFn = null; L.idleWaits = 0;
@@ -1723,7 +1327,6 @@ async function runSleep(ctx, { device, be, res, N, tail, LM, R, ST, prm, readBuf
       if (VDS.ctxvd && VDS.ctxvd.beforeTick) VDS.ctxvd.beforeTick(p, ms);   // VJ
       const o = L.feed.tick(ms, world);
       L.lines.push(JSON.stringify(o));
-      if (o.prepare === "pull" && ZCP) await ZCP.prepare(p);
       // the hair: the samples of this tick, then the decisions of the frame before (they ask the pointer at this frame's steps)
       if (o.hair.k0 !== undefined || o.hair.s.length) await Wk.samples(o.hair.k0 !== undefined ? { k0: o.hair.k0, s: o.hair.s } : { s: o.hair.s });
       if (L.pending) {
@@ -1756,14 +1359,14 @@ async function runSleep(ctx, { device, be, res, N, tail, LM, R, ST, prm, readBuf
       // the props, the fabric, the day, the clock, the leg
       let scD = null, propsSteps = 0;
       // VB r2 (VB5): THE PAGE ASLEEP. The hair asleep (the page's own rule, decided for this frame above), every prop at rest and none
-      // held, the fabric not awake and no fabric message, no pull's things made this frame, the leg at rest (this row and the one
+      // held, the fabric not awake and no fabric message, the leg at rest (this row and the one
       // before), no ramp of the lamp and no glide of the day, no key, nothing taken, nothing holding the pointer and no props sample: then the props' steps of this frame are owed
-      // (vb_step.mjs: made, in order, before the next ops carried out); a frame whose hair wakes below is not asleep (row.vb.pageAsleep).
-      const vwQuiet = (!SCM || SCM.allRest) && !(ZCP && ZCP.fabricAwake) && !o.fabric.length && !o.prepare && o.leg === null && L.legRow === null && !o.day.ramping && !o.day.gliding && !o.keys.length && !o.took.length && o.holder == null && o.props.ops.every((op) => op[0] === "step");   // VB r2 (round 2, second build: nothing holds the pointer and no props sample)
+      // (vc_window/vc_step.mjs: made, in order, before the next ops carried out; with vcwin=1, as the app has it, made at once); a frame whose hair wakes below is not asleep (row.vb.pageAsleep).
+      const vwQuiet = (!SCM || SCM.allRest) && !(ZCP && ZCP.fabricAwake) && !o.fabric.length && o.leg === null && L.legRow === null && !o.day.ramping && !o.day.gliding && !o.keys.length && !o.took.length && o.holder == null && o.props.ops.every((op) => op[0] === "step");   // VB r2 (round 2, second build: nothing holds the pointer and no props sample)
       const vbAsleep = asleep && vwQuiet;   // VW: vwQuiet: all of it but the hair
       let propsDeferred = 0, propsCaughtUp = 0;   // VB r2
       if (SCM) { const d = await SCM.ops(o.props.ops, p, vbAsleep); L.clicksNext = d.clicks.length; propsSteps = d.steps; propsDeferred = d.deferred || 0; propsCaughtUp = d.caughtUp || 0; scD = { dirty: d.dirty, clicks: d.clicks, M: d.M, ms: 0 }; }   // VB r2: vbAsleep
-      if (ZCP) { await ZCP.step(p, () => "rest"); for (const m of o.fabric) await ZCP.feedMsg(m, p, "rest"); }   // VF (2026-12-14): "rest" (was L.legTag, the pose of the tick BEFORE, which can still name a swing pose in a tick just after a swing although the leg is still; the fabric then loaded that pose). A stocking is picked only while the leg is still (va_pick.mjs), so the pose at a pull's start is the rest pose; no other pose file is read in the scene
+      if (ZCP) { await ZCP.step(); for (const m of o.fabric) await ZCP.feedMsg(m); }   // taken only while the leg is still (va_pick.mjs), and the leg starts no swing while it is awake (va_feed.mjs)
       if (prm.dayhold === "1") { if (o.day.lam !== L.lamHeld) { L.lamHeld = o.day.lam; L.w = weights15(rowAt(SC_TOD, WCD.t0 / 60), o.day.lam); } }   // VB5: the day held at tod= (the feed's lamp)
       else if (o.day.w) L.w = o.day.w.slice();
       L.clk = { Th: o.clock.daySec * 60, Tp: WCD.t0 * 60 + o.clock.pageS * 60 };
@@ -1793,7 +1396,7 @@ async function runSleep(ctx, { device, be, res, N, tail, LM, R, ST, prm, readBuf
       const fw = await VDW("feed.jsonl", new TextEncoder().encode(L.lines.length ? L.lines.join("\n") + "\n" : ""));   // VD: VDW (the prefix)
       if (SCM) { const w = await VDW("sc/rows.jsonl", new TextEncoder().encode(SCM.rowsText())); res.sc.rowsSha256 = w.sha256; }   // VD: VDW (the prefix)
       const dm = L.decideMs.slice().sort((a, b) => a - b);
-      res.vb = { wall0: L.wall0 ?? null, ticks: L.ticksName, events: L.eventsName, fabric: prm.fabric || "step", frames: L.nLines + L.lines.length, chunks: L.chunkN, feedJsonlSha256: fw.sha256, feedStats: L.feed.stats,
+      res.vb = { wall0: L.wall0 ?? null, ticks: L.ticksName, events: L.eventsName, frames: L.nLines + L.lines.length, chunks: L.chunkN, feedJsonlSha256: fw.sha256, feedStats: L.feed.stats,
         props: SCM ? { steps: SCM.st.steps, samples: SCM.st.samples, picks: SCM.st.picks, pickMs: SCM.st.pickMs, clicks: SCM.st.clicks, deferredFrames: SCM.st.deferredFrames, deferredSteps: SCM.st.deferredSteps, catchUps: SCM.st.catchUps } : null, legFrees: L.legFrees,   // VB r2: deferred, catchUps
         decideMs: { n: dm.length, median: dm.length ? dm[dm.length >> 1] : null, max: dm.length ? dm[dm.length - 1] : null } };
     };
@@ -1810,12 +1413,10 @@ async function runSleep(ctx, { device, be, res, N, tail, LM, R, ST, prm, readBuf
       if (res.history && scD?.dirty.size) {
         for (const name of scD.dirty) R.invalidateHistory(SCP.rectOf(name));
       }
-      const legF = ZCP ? ZCP.legF(p) : p;   // ZC: the leg's own frame (it holds its pose while the fabric is held)
       const legLd = LEG ? VB_LIVE.legLd : null;   // VB: loaded in vbTick
       const t0 = performance.now();
       const row = { p, a1TickStart, a1RenderStart: t0 };
       row.vb = VB_LIVE.rowInfo;   // VB
-      if (ZCP) row.legF = legF;   // ZC
       if (scD) row.sc = { moved: [...scD.dirty], ms: scD.ms, clicks: scD.clicks.length };   // SC
       if (LEG) { row.legTag = legLd.tag; row.legMs = legLd.ms; }   // XC
       if (asleep) {
@@ -1881,7 +1482,7 @@ async function runSleep(ctx, { device, be, res, N, tail, LM, R, ST, prm, readBuf
         // Keep the anchor only while the unmodified solver is asleep.
         if(scD?.dirty.size)anchor=null;   // WA: the weights may change while asleep (the held picture is made again; nothing else runs)
         await timer.beginFrame(rows.length);
-        if (ZCP) ZCP.draw();   // ZC: the module's frame (its own command buffer, inside the timed frame)
+        if (ZCP) ZCP.draw();   // VY: the cloth's steps and its drawing (a command buffer of their own, inside the timed frame)
         const enc = device.createCommandEncoder({ label: "hb-asleep" });
         if (scD && scD.dirty.size) SCP.encodeDirty(enc, scD.dirty, scD.M);   // SC: the moved boxes, before anything reads the pictures
         curTex = out8;   // QB: level A presents the frame it holds (out8)
@@ -1894,8 +1495,8 @@ async function runSleep(ctx, { device, be, res, N, tail, LM, R, ST, prm, readBuf
           const dd = DISP.asleep(enc, p); curTex = dd.tex; row.disp = dd.kind; if (dd.k !== undefined) row.dispK = dd.k;
         }
         if (SCP && DISP && curTex === DISP.T.hold0 && SCP.encodeHold(enc, curTex, WCUR)) row.scHold = true;   // SC: HOLD0's moved rectangles (before the leg)
-        if (LEG && DISP && curTex === DISP.T.hold0) { curTex = LEG.encodeHeld(enc, p, WCUR, curTex, vbTag(legF)); if (curTex !== DISP.T.hold0) row.legPath = "held"; }   /* VB: vbTag */   // XC: the asleep frame remade inside B; ZC: the pose of legF
-        if (ZCP) curTex = ZCP.encode(enc, WCUR, curTex, curTex === out8 ? "live" : "held");   // ZC: the box layer (after the leg, before the clock)
+        if (LEG && DISP && curTex === DISP.T.hold0) { curTex = LEG.encodeHeld(enc, p, WCUR, curTex, vbTag()); if (curTex !== DISP.T.hold0) row.legPath = "held"; }   /* VB: vbTag */   // XC: the asleep frame remade inside B
+        if (ZCP) curTex = ZCP.encode(enc, WCUR, curTex, curTex === out8 ? "live" : "held");   // VY: laid over the picture (after the leg, before the clock)
         if (CLK) { const ps = CLK.encode(enc, p, WCUR, curTex); row.clk = { m: ps.m, h: ps.h, p: ps.p }; }   // WB: the clock swings asleep too
         P.encode(enc, curTex);
         if (held) {
@@ -1928,12 +1529,12 @@ async function runSleep(ctx, { device, be, res, N, tail, LM, R, ST, prm, readBuf
       } else if (still) {   // PB: a STILL frame (header)
         const wCh = waApply(p);
         if (wCh) row.wChanged = true;
-        const legTag = LEG ? vbTag(legF) : null;   // VB: vbTag
+        const legTag = LEG ? vbTag() : null;   // VB: vbTag
         const ck = CLK ? CLK.at(p) : null;
         const handCh = !!(CLK && pbLast.clk && (ck.m !== pbLast.clk.m || ck.h !== pbLast.clk.h));
         const legCh = !!(LEG && legTag !== pbLast.legTag);
         const scCh = !!(scD && scD.dirty.size);   // SC: a thing moved: the frame is drawn
-        const zcCh = !!(ZCP && (ZCP.active || vuPullWas)); vuPullWas = !!(ZCP && ZCP.active);   // VU: a pull in hand, or ended on the frame before
+        const zcCh = !!(ZCP && (ZCP.fabricAwake || vuPullWas)); vuPullWas = !!(ZCP && ZCP.fabricAwake);   // VU: a pull in hand, or ended on the frame before
         const change = pbAlways || wCh || legCh || handCh || zcCh || scCh;   // VU: zcCh (was !!ZCP)   // SC: || scCh
         await timer.beginFrame(rows.length);
         if (ZCP) ZCP.draw();
@@ -1943,7 +1544,7 @@ async function runSleep(ctx, { device, be, res, N, tail, LM, R, ST, prm, readBuf
         if (SCP && DISP && wCh) SCP.markHoldStale();   // SC
         if (change) {
           pbStillEnc(enc, p);
-          if (LEG && qaDrawn(p) && LEG.encodeLive(enc, legF, WCUR, VB_LIVE ? VB_LIVE.legTag : null)) row.legPath = "live";
+          if (LEG && qaDrawn(p) && LEG.encodeLive(enc, p, WCUR, VB_LIVE ? VB_LIVE.legTag : null)) row.legPath = "live";
           pbLast.legTag = legTag; pbLast.clk = ck;
           row.stillDraw = true; pbStillDraws++;
           row.stillWhy = [pbAlways && "always", wCh && "weights", legCh && "leg", handCh && "hand", zcCh && "pull", scCh && "props"].filter(Boolean);   // SC: props
@@ -1991,7 +1592,7 @@ async function runSleep(ctx, { device, be, res, N, tail, LM, R, ST, prm, readBuf
         const enc = device.createCommandEncoder({ label: "hb-awake" });
         if (scD && scD.dirty.size) SCP.encodeDirty(enc, scD.dirty, scD.M);   // SC
         if(!reuse)frameEnc(enc, true, p, fr.maxMove > 0);   // QA: p
-        if (LEG && DISP && !DISP.aMode && qaDrawn(p) && LEG.encodeLive(enc, legF, WCUR, VB_LIVE ? VB_LIVE.legTag : null)) row.legPath = "live";   // XC: levels B to D (before the fade reads out8); ZC: legF
+        if (LEG && DISP && !DISP.aMode && qaDrawn(p) && LEG.encodeLive(enc, p, WCUR, VB_LIVE ? VB_LIVE.legTag : null)) row.legPath = "live";   // XC: levels B to D (before the fade reads out8)
         curTex = out8;
         if (DISP && wCh && !(DISP.aMode && p === 0)) DISP.remake(enc, WCUR);   // WA
         if (SCP && DISP && wCh && !(DISP.aMode && p === 0)) SCP.markHoldStale();   // SC
@@ -2003,8 +1604,8 @@ async function runSleep(ctx, { device, be, res, N, tail, LM, R, ST, prm, readBuf
         }
         if (DISP) { const dd = DISP.awake(enc, p, fr.maxMove > 0, true); if(reuse && dd.tex!==DISP.T.hold0)throw Error("Anchor left before motion"); curTex = dd.tex; row.disp = dd.kind; if (dd.k !== undefined) row.dispK = dd.k; }   // QB
         if (SCP && DISP && curTex === DISP.T.hold0 && SCP.encodeHold(enc, curTex, WCUR)) row.scHold = true;   // SC: HOLD0's moved rectangles (before the leg)
-        if (LEG && curTex === out8 && (!DISP || DISP.aMode) && qaDrawn(p) && LEG.encodeLive(enc, legF, WCUR, VB_LIVE ? VB_LIVE.legTag : null)) row.legPath = "live";   // XC: level A shows its own drawing; ZC: legF
-        else if (LEG && DISP && curTex === DISP.T.hold0) { curTex = LEG.encodeHeld(enc, p, WCUR, curTex, vbTag(legF)); if (curTex !== DISP.T.hold0) row.legPath = "held"; }   /* VB: vbTag */   // XC: level A shows HOLD0 (the hair unmoved); ZC: legF
+        if (LEG && curTex === out8 && (!DISP || DISP.aMode) && qaDrawn(p) && LEG.encodeLive(enc, p, WCUR, VB_LIVE ? VB_LIVE.legTag : null)) row.legPath = "live";   // XC: level A shows its own drawing
+        else if (LEG && DISP && curTex === DISP.T.hold0) { curTex = LEG.encodeHeld(enc, p, WCUR, curTex, vbTag()); if (curTex !== DISP.T.hold0) row.legPath = "held"; }   /* VB: vbTag */   // XC: level A shows HOLD0 (the hair unmoved)
         if (ZCP) curTex = ZCP.encode(enc, WCUR, curTex, curTex === out8 ? "live" : "held");   // ZC
         if (CLK) { const ps = CLK.encode(enc, p, WCUR, curTex); row.clk = { m: ps.m, h: ps.h, p: ps.p }; }   // WB
         P.encode(enc, curTex);
@@ -2111,7 +1712,7 @@ async function runSleep(ctx, { device, be, res, N, tail, LM, R, ST, prm, readBuf
         }
         return pbSlept; };   // VB
         VB_LIVE.pending = { run: vbDecide, p, fr, row, sxv: row._sx, finish };   // VB
-        pbLast.legTag = LEG ? vbTag(legF) : null; pbLast.clk = CLK ? CLK.at(p) : null;   // PB: what this awake frame drew
+        pbLast.legTag = LEG ? vbTag() : null; pbLast.clk = CLK ? CLK.at(p) : null;   // PB: what this awake frame drew
       }
       // the picture: every frame's 8-bit image hashed; the crop kept for the frame-to-frame measure where needed
       if (VBCOV) row.vbcov = await VBCOV(p);   // VB r2: the hair's coverage at the rectangles (after the frame's timing)
@@ -2125,14 +1726,14 @@ async function runSleep(ctx, { device, be, res, N, tail, LM, R, ST, prm, readBuf
       if (SCP && prm.scdiag === "1") await SCP.diagImage(p, img, { zc: LEG ? ZC_BOX : null, clk: CLK ? CLK.crop : null });   // SC REPAIR: SC4 diagnosis only (--param scdiag=1)
       if (LEG) row.outBSha256 = await ctx.sha256(zeroCrop(img, LEG.B, W));   // XC: the frame outside B
       if (LEG && CLK) row.outBCSha256 = await ctx.sha256(zeroCrop(zeroCrop(img, LEG.B, W), CLK.crop, W));   // XD: outside B and the clock's crop
-      if (LEG) row.outDSha256 = await ctx.sha256(zeroCrop(img, ZC_SEEN, W));   // ZC: the frame with the stocking's box zeroed
+      if (LEG) row.outDSha256 = await ctx.sha256(zeroCrop(img, ZC_BOX, W));   // ZC: the frame with the stocking's box zeroed
       if (LEG && LCROP && LCROP.has(p)) row.legcrop = (await VDW(`legcrop/f_${fstr(p)}.png`, await pngBox(img, LEG.B))).sha256;   // XC   // VD: VDW (the prefix)
       if (VB_LIVE.freeLeg && LEG.allocated) { await device.queue.onSubmittedWorkDone(); LEG.free(); VB_LIVE.freeLeg = false; VB_LIVE.legFrees.push(p); }   // VB: the feed's swing over
-      if (LEG && LEG.swingEnd !== null && legF >= LEG.swingEnd && LEG.allocated) { await device.queue.onSubmittedWorkDone(); LEG.free(); res.legFreedAt = p; }   // XC: the swing over; ZC: legF (was p)
-      if (ZCP) await ZCP.after(row, img);   // ZC
+      if (LEG && LEG.swingEnd !== null && p >= LEG.swingEnd && LEG.allocated) { await device.queue.onSubmittedWorkDone(); LEG.free(); res.legFreedAt = p; }   // XC: the swing over
+      if (ZCP) await ZCP.after(row);   // ZC
       if (prm.clock !== undefined || CLK) row.outSha256 = await ctx.sha256(zeroCrop(img, CLK ? CLK.crop : WB_CROP, W));   // WB: the frame outside the clock's crop; WC: also when the day's clock runs
-      if (SC_BOXES) { let z = img; for (const b of SC_BOXES) z = zeroCrop(z, b, W); if (CLK) z = zeroCrop(z, CLK.crop, W); if (LEG) z = zeroCrop(z, ZC_SEEN, W); row.outBoxSha256 = await ctx.sha256(z); }   // SC (SC2): the frame with SA's boxes, the clock's crop and the stocking's box zeroed
-      if (pbOut8) { const o8 = curTex === out8 ? img : await read8(out8); row.out8OutCSha256 = await ctx.sha256(zeroCrop(zeroCrop(o8, CLK ? CLK.crop : WB_CROP, W), ZC_SEEN, W)); }   // PB r2
+      if (SC_BOXES) { let z = img; for (const b of SC_BOXES) z = zeroCrop(z, b, W); if (CLK) z = zeroCrop(z, CLK.crop, W); if (LEG) z = zeroCrop(z, ZC_BOX, W); row.outBoxSha256 = await ctx.sha256(z); }   // SC (SC2): the frame with SA's boxes, the clock's crop and the stocking's box zeroed
+      if (pbOut8) { const o8 = curTex === out8 ? img : await read8(out8); row.out8OutCSha256 = await ctx.sha256(zeroCrop(zeroCrop(o8, CLK ? CLK.crop : WB_CROP, W), ZC_BOX, W)); }   // PB r2
       if (prm.dstat === "1") {   // WC (WC3): outside the clock's crop, the frame's mean level per channel, and its change from the frame before
         const [cx0, cy0, cx1, cy1] = CLK ? CLK.crop : WB_CROP;
         const sm = [0, 0, 0]; let n = 0, mx = 0, mxAt = null, over1 = 0, over3 = 0, sad = 0;

@@ -10,15 +10,14 @@
 // 1/60 s of its own time, one per drawn frame, HAND_WINDOW_PLAN.md decision 1); the props' are SECONDS OF THEIR MODULE
 // (sb_motion/sb_props.mjs: frame k covers [k/60, (k+1)/60)).
 //
-//   const feed = createFeed({ tod, wa, dayStartMs, legRows, fabricMode, propsMaxSteps })
+//   const feed = createFeed({ tod, wa, dayStartMs, legRows, propsMaxSteps })
 //     tod: wa_weights/tod.json parsed; wa: { rowAt, lampDefault, weights15, toMin } of wa_weights/wa_tod.mjs; dayStartMs: the
 //     time of the day at the first tick, ms after midnight (the page reads the machine's time ONCE, outside the feed);
-//     legRows: the swing's length in rows (IN + one CYCLE + OUT); fabricMode: "step" (one fabric step a drawn frame: the files)
-//     or "live" (the fabric's worker steps by itself on the clock and is sent the newest sample); propsMaxSteps: 8 (decision 2)
+//     legRows: the swing's length in rows (IN + one CYCLE + OUT); propsMaxSteps: 8 (decision 2)
 //   feed.event({ ms, type, x, y, key })   type: down | move | up | cancel | leave | key. In ms order (equal allowed).
 //   feed.tick(ms, world) -> orders        one call a drawn frame, ms strictly increasing. world, what the page knows at the
-//     frame's start: { propsPick(x, y) (the props' pick, a query; asked only at a pointer-down), grips (the seen grip points'
-//     pixels at the leg's pose, [{node, x, y, z}], or null before the pull's data are made), fabricAwake (bool, the fabric's
+//     frame's start: { propsPick(x, y) (the props' pick, a query; asked only at a pointer-down), grips and hairOver(x, y) (what the
+//     pick asks of her stocking and of hair that hangs over it, va_pick.mjs), fabricAwake (bool, the fabric's
 //     state after the last orders), propsClicks (the chain's clicks the props' steps of the last orders made) }.
 //
 // WHAT A TICK DOES, in this order:
@@ -47,16 +46,14 @@
 //      t + 0.5 bits). A sample is given just before the first frame whose end it does not pass, compared AS THE MODULE COMPARES
 //      IT (tm <= (4k + 4) / 240 in float64): the same samples before the same frames as sb_motion/tools/sb_run.mjs's run 1.
 //      orders.props.ops: ["s", t, x, y, down] and ["step"] in the order to carry them out.
-//   5. THE FABRIC (decision 4, LEGWEAR_PLAN.md rulings 63, 73): a down that takes the stocking orders { type: "down", sample,
-//      live }; then, stepped, one { type: "step", sample } a tick while the fabric is awake (the newest sample: runTrack's rule,
-//      one sample a frame), or, live, one { type: "sample", sample } a tick in which the stroke's newest sample changed. The
-//      first time the pointer is inside the stocking's box (a hover or a down), orders.prepare = "pull" (decision 7: the
-//      worker, the drawing module and the pose's data are made then, never at the pointer-down).
+//   5. THE FABRIC (decision 4): a down that takes the stocking orders { type: "down", sample }; then one { type: "step", sample }
+//      a tick while the fabric is awake, with the newest sample. How far the cloth goes on in that time is its own clock's
+//      (vy_net/net.mjs).
 //   6. THE DAY, THE CLOCK AND THE LEG follow the clock (decision 2; va_day.mjs): the whole second of the day, the lamp's
 //      weight, the fifteen weights when they change, the clock's second (the hands) and the page's seconds (the pendulum), the
 //      leg's swing row.
 import { createDay, createLeg, U_PER_S, U_FRAME } from "./va_day.mjs";
-import { pickThing, inBox, STOCKING_BOX } from "./va_pick.mjs";
+import { pickThing } from "./va_pick.mjs";
 
 export const FEED_VERSION = "va-feed-1";
 export const U_STEP = 500000;
@@ -65,8 +62,6 @@ const TYPES = ["down", "move", "up", "cancel", "leave", "key"];
 const KEYS = ["L", "]", "[", "0", "S", "D", "H"];
 
 export function createFeed(o) {
-  const fabricMode = o.fabricMode || "step";
-  if (fabricMode !== "step" && fabricMode !== "live") throw new Error("va_feed: fabricMode step | live");
   const MAXS = o.propsMaxSteps === undefined ? 8 : o.propsMaxSteps;
   let dayU0 = typeof o.dayStartMs === "function" ? null : toU(o.dayStartMs);   // VU (2026-12-20): a function is asked at the first tick: the day's time AT that tick (a scene built minutes after its page's tod=)
   const queue = [];
@@ -77,7 +72,7 @@ export function createFeed(o) {
   let hairO = null, hairLastT = -Infinity;
   let pf = 0, slip = 0, P0 = null, base = 0, lastTm = -Infinity;
   const pending = [];
-  let fabricDownTick = -1, fabricNewest = null, fabricSentKey = null, prepared = false;
+  let fabricDownTick = -1, fabricNewest = null;
   let debug = false, help = false;
   const stats = { events: 0, downs: 0, downsIgnored: 0, keys: 0, keysIgnored: 0, hairSamples: 0, propsSamples: 0, propsSteps: 0, slips: 0, fabricDowns: 0 };
 
@@ -125,10 +120,7 @@ export function createFeed(o) {
       pending.push(p);
       stats.propsSamples++;
     };
-    const notePos = (x, y) => {
-      pos = [x, y];
-      if (!prepared && inBox(STOCKING_BOX, x, y)) { prepared = true; out.prepare = "pull"; }
-    };
+    const notePos = (x, y) => { pos = [x, y]; };
     for (const e of win) {
       if (e.type === "key") {
         stats.keys++;
@@ -151,7 +143,7 @@ export function createFeed(o) {
         const legStill = leg.rowAt(e.q) === null;
         const fabricAwake = stockingNow();
         const prop = world.propsPick ? world.propsPick(e.x, e.y) : null;
-        const pk = pickThing(e.x, e.y, { prop, grips: world.grips || null, hairOver: world.hairOver || null, fabricAwake, legStill });
+        const pk = pickThing(e.x, e.y, { prop, grips: world.grips || null, hairOver: world.hairOver || null, legStill });
         holder = pk.thing; down = true;
         const took = { thing: pk.thing, at: [e.x, e.y], legStill, fabricAwake, gripsMade: !!world.grips };
         if (pk.prop) took.prop = pk.prop;
@@ -161,8 +153,8 @@ export function createFeed(o) {
         if (holder === "hair") hairSample(e.q, e.x, e.y, true);
         if (holder === "stocking") {
           const s = { x: e.x, y: e.y, down: true };
-          out.fabric.push({ type: "down", sample: s, live: fabricMode === "live" });
-          fabricDownTick = n; fabricNewest = s; fabricSentKey = s.x + "," + s.y + ",1"; stats.fabricDowns++;
+          out.fabric.push({ type: "down", sample: s });
+          fabricDownTick = n; fabricNewest = s; stats.fabricDowns++;
         }
         continue;
       }
@@ -214,12 +206,7 @@ export function createFeed(o) {
     out.props.slipU = slip;
     out.props.behindU = Q - Q0 - slip - pf * U_FRAME;
     // 5. the fabric
-    if (fabricMode === "step") {
-      if (world.fabricAwake && fabricDownTick !== n) out.fabric.push({ type: "step", sample: fabricNewest });
-    } else if (fabricNewest && fabricDownTick !== n) {
-      const key = fabricNewest.x + "," + fabricNewest.y + "," + (fabricNewest.down ? 1 : 0);
-      if (key !== fabricSentKey && (world.fabricAwake || fabricDownTick === n - 1)) { out.fabric.push({ type: "sample", sample: fabricNewest }); fabricSentKey = key; }
-    }
+    if (world.fabricAwake && fabricDownTick !== n) out.fabric.push({ type: "step", sample: fabricNewest });
     // 6. the day, the clock, the leg
     const d = day.at(Q);
     out.day = { sec: d.sec, lam: d.lam, target: d.target, switched: d.switched, ramping: d.ramping, gliding: d.gliding, wSerial: d.wSerial };

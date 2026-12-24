@@ -7,7 +7,7 @@
 //     stands, however far the pointer goes on, and it stays in the fingers until they let go.
 //   THE PICTURE stays the still one: a pixel's light changes by what the drawn cloth differs from its own drawing at rest. Where nothing moved
 //     nothing changes, at any hour; the light of the hour is mixed from tables of the room's five lights (balls of the same knit, lit in Blender).
-// With nothing held none of this runs. createStocking keeps the calls the page made on the pull before it (vd_hair.mjs, zcMake).
+// While the cloth rests none of this runs.
 import { GROUPS, WGSL_VIEW_TRANSFORM } from "../gpu/frame_pass.mjs";
 import { WGSL_DRAW, WGSL_LAY, WGSL_LIGHT, WGSL_OVER, WGSL_SHAPE, WGSL_STEP, WGSL_STILL } from "./net_wgsl.mjs";
 
@@ -231,13 +231,10 @@ export function createStocking({ device, read, range, res, leg, full, weights, c
   const end = () => { log.pulls.push({ node: S.node, held: +S.t.toFixed(3), pictures: S.ticks, steps: S.steps, lost: +S.lost.toFixed(3) }); Object.assign(S, { on: false, held: false, last: null, drawn: false }); };
 
   return {
-    spec: { items: [], mode: "net", text: "feed" },
-    get active() { return S.on; },
     get fabricAwake() { return S.on; },
     get grips() { return ready ? grips : null; },   // what a press asks: the point of the cloth a pixel shows (90 % of what is seen of it; the rest is within 8 mm of her clothes and boot)
     prepareEarly() { early = make(); early.catch(() => {}); },   // looked at again when it is awaited
-    prime: finishMaking, prepare: finishMaking,
-    wantsImg: () => false, legF: (p) => p,
+    prime: finishMaking,
     async step() {   // once a tick, before the pointer's news of it: how many small steps this picture takes
       S.n = 0; if (!S.on) return;
       const now = clock(), all = S.lag + Math.max(0, now - S.last) / 1000 / H, n = Math.floor(all); S.last = now; S.lag = all - n; S.n = Math.min(MOST, n); S.lost += (n - S.n) * H;   // a picture that took longer than an eighth of a second: the rest of it does not count

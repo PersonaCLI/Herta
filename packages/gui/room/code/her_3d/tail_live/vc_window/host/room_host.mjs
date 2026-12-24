@@ -363,28 +363,15 @@ if (!H.hidden) {
   window.addEventListener("keydown", (e) => { if (!e.ctrlKey && !e.altKey && !e.metaKey) { if (KEYS && ["l", "L", "]", "[", "0", "s", "S", "d", "D", "h", "H"].includes(e.key)) e.preventDefault();   /* VU: KEYS */ handle({ type: "keydown", key: e.key, repeat: e.repeat, timeStamp: e.timeStamp }); } });
 }
 // ---- APP (2026-12-19, ADR 0090 question 39; the owner: "Yes, a hand"): THE POINTER'S SHAPE. With hand=1 the pointer is an open hand over
-// what a press would take at that moment, and a closed one while a thing is held: a prop's moving part and a grip point of her stocking
-// as the feed's own pick finds them (vbLive.hover: va_feed/va_pick.mjs over the props, the grips and the leg of the moment), her hair
-// where it hangs at rest (the cells of pa_finger/span/depth_span.json that hold the hair and the cells beside them; the page reads that
-// file once, at the first move over the scene that finds no prop and no grip). Asked 30 times a second at most, never while the screen
+// what a press would take at that moment, and a closed one while a thing is held: a prop's moving part and her stocking where it can be taken,
+// as the feed's own pick finds them (vbLive.hover: va_feed/va_pick.mjs over the props, the stocking and the leg of the moment), her hair
+// where it is at that moment (vbLive.hairAt). Asked 30 times a second at most, never while the screen
 // moves, and only while the scene takes events. It sends the feed nothing and draws nothing. Without hand=1 nothing here runs: the
 // pointer is the page's own, as before.
 const HAND = !H.hidden && PRM0.hand === "1";
 if (HAND) {
-  const HS = { at: null, held: false, shape: "", last: -Infinity, timer: 0, foot: null, footAsked: false, footFails: 0 };
+  const HS = { at: null, held: false, shape: "", last: -Infinity, timer: 0 };
   const set = (s) => { if (s !== HS.shape) { HS.shape = s; hit.style.cursor = s; } };
-  const overHair = (x, y) => {
-    const F = HS.foot, i = Math.floor((x - F.x0) / F.cell), j = Math.floor((y - F.y0) / F.cell);
-    for (let b = j - 1; b <= j + 1; b++) for (let a = i - 1; a <= i + 1; a++) if (a >= 0 && a < F.nx && b >= 0 && b < F.ny && F.inside[b * F.nx + a]) return true;
-    return false;
-  };
-  const askFoot = () => {
-    if (HS.footAsked || HS.footFails >= 3) return;
-    HS.footAsked = true;
-    readJsonR("/live/pa_finger/span/depth_span.json").then(
-      (ds) => { HS.foot = { x0: ds.x0, y0: ds.y0, cell: ds.cell, nx: ds.nx, ny: ds.ny, inside: Uint8Array.from(ds.inside, (v) => (v ? 1 : 0)) }; },
-      () => { HS.footAsked = false; HS.footFails++; });
-  };
   const thingAt = (cx, cy) => {
     const L = window.vbLive;
     if (!L || typeof L.hover !== "function" || !H.eventsDom || !clk() || (SCR && SCR.moving)) return null;
@@ -393,9 +380,7 @@ if (HAND) {
     let th = null;
     try { th = L.hover(f.x, f.y); } catch { th = null; }
     if (th !== "hair") return th;
-    if (typeof L.hairAt === "function") return L.hairAt(f.x, f.y) ? "hair" : null;   // VW: the new ponytail says where it is now
-    if (!HS.foot) { askFoot(); return null; }
-    return overHair(f.x, f.y) ? "hair" : null;
+    return L.hairAt(f.x, f.y) ? "hair" : null;   // VW: the ponytail says where it is now
   };
   const ask = () => { HS.timer = 0; HS.last = performance.now(); if (HS.held) return; set(HS.at && thingAt(HS.at[0], HS.at[1]) ? "grab" : ""); };
   const soon = () => { if (HS.timer) return; const d = 33 - (performance.now() - HS.last); if (d <= 0) ask(); else HS.timer = setTimeout(ask, d); };

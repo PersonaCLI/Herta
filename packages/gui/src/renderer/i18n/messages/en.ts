@@ -10,7 +10,19 @@ export const en = {
   "nav.window": "Window",
   "nav.update": "Updates",
   "update.intro":
-    "New versions download in the background and install automatically on exit.",
+    "New versions download in the background and install when Herta exits.",
+  // What counts as exiting, by platform and the tray setting (ADR 0092):
+  // the close button only hides the app, and Windows ends a running app at
+  // shutdown without letting it install.
+  "update.exitWinTray":
+    "Closing the window keeps Herta running in the tray, and shutting the PC down installs nothing either. Choose Exit in the tray menu, or press Restart & update once an update is ready.",
+  "update.exitWin":
+    "Shutting the PC down while Herta is running installs nothing. Close the window first.",
+  "update.exitTray":
+    "Closing the window keeps Herta running in the tray and installs nothing. Choose Exit in the tray menu.",
+  "update.exitMac":
+    "Closing the window keeps Herta running and installs nothing. Quit with ⌘Q.",
+  "update.waitingAria": "Update ready",
   "update.betaLead": "Beta: ",
   "update.betaNotice":
     "still under test — releases may include breaking changes, and past sessions or settings may not fully survive an update.",
@@ -22,7 +34,7 @@ export const en = {
   "update.checking": "Checking…",
   "update.available": "New version found:",
   "update.downloading": "Downloading",
-  "update.ready": "Ready — installs on exit:",
+  "update.ready": "Ready — installs when Herta exits:",
   "update.error": "Check failed",
   "update.unreachable":
     "The update server (GitHub) could not be reached. Check the network or VPN; the latest build is also on Baidu Netdisk.",
@@ -68,6 +80,7 @@ export const en = {
   "settings.shortcuts": "Shortcuts",
   "settings.sectionsAria": "Settings sections",
   "settings.dialogAria": "Settings",
+  "settings.updateReadyAria": "Settings, update ready",
   "settings.loadFailed":
     "Could not load this setting — reopen Settings to retry",
   "language.rowLabel": "Display language",

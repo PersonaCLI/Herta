@@ -47,7 +47,8 @@ export interface UpdateService {
   start(): void;
   /** Manual check (Settings button). Errors surface (unlike auto checks). */
   checkNow(): Promise<void>;
-  /** Quit and install a `ready` update. No-op unless ready. */
+  /** Quit and install a `ready` update (Settings, the tray's menu). No-op
+   *  unless ready, and once the hand-over has begun. */
   restartAndInstall(): void;
   /** The renderer's initial snapshot (invoke-time state). */
   current(): UpdateState;
@@ -86,6 +87,17 @@ export function createUpdateService(deps: UpdateServiceDeps): UpdateService {
     ? { phase: "idle", unsupported: true }
     : { phase: "idle" };
   let manualCheck = false;
+  /** The version whose installer is on disk and will be installed on exit.
+   *  It outlives the checks that follow: every four hours one runs, and an
+   *  offline one used to turn `ready` into an error, which took the restart
+   *  button away from an update already downloaded (review 2026-12-24). */
+  let ready: string | null = null;
+  /** A check is asking the feed and has no answer yet: a failure now is the
+   *  question's, and touches no file. */
+  let asking = false;
+  /** The hand-over to the installer has begun: a second one would start the
+   *  installer twice. */
+  let installing = false;
   let launchTimer: NodeJS.Timeout | null = null;
   let interval: NodeJS.Timeout | null = null;
   let autoEnabled = deps.autoEnabled ?? true;
@@ -130,23 +142,44 @@ export function createUpdateService(deps: UpdateServiceDeps): UpdateService {
     if (deps.feedUrlOverride !== undefined) {
       updater.setFeedURL({ provider: "generic", url: deps.feedUrlOverride });
     }
-    updater.on("checking-for-update", () => set({ phase: "checking" }));
-    updater.on("update-available", (info: UpdateInfo) =>
-      set({ phase: "available", version: info.version }),
-    );
+    // What a check says on its way is told only while nothing is ready: the
+    // installer on disk is what the user can act on.
+    const underway = (next: UpdateState): void => {
+      if (ready === null) set(next);
+    };
+    updater.on("checking-for-update", () => {
+      asking = true;
+      underway({ phase: "checking" });
+    });
+    updater.on("update-available", (info: UpdateInfo) => {
+      asking = false;
+      // Another version than the one waiting: electron-updater empties its
+      // folder as this download STARTS, the older installer with it, and
+      // still answers a restart as if it were there — the app would close
+      // and install nothing. So it is offered no longer. The same version is
+      // found on disk and stays.
+      if (info.version !== ready) ready = null;
+      underway({ phase: "available", version: info.version });
+    });
     // An ANSWER, not silence: the feed said there is nothing newer. Distinct
     // from the `idle` the silent-failure paths use (audit 2026-07-24, 1.13).
-    updater.on("update-not-available", () => set({ phase: "up-to-date" }));
+    updater.on("update-not-available", () => {
+      asking = false;
+      manualCheck = false;
+      underway({ phase: "up-to-date" });
+    });
     updater.on("download-progress", (p: { percent: number }) =>
-      set({
+      underway({
         phase: "downloading",
         version: state.version,
         progress: Math.round(p.percent),
       }),
     );
-    updater.on("update-downloaded", (info: UpdateInfo) =>
-      set({ phase: "ready", version: info.version }),
-    );
+    updater.on("update-downloaded", (info: UpdateInfo) => {
+      ready = info.version;
+      asking = false;
+      set({ phase: "ready", version: info.version });
+    });
     updater.on("error", (err: Error) => report(err));
   };
 
@@ -158,10 +191,28 @@ export function createUpdateService(deps: UpdateServiceDeps): UpdateService {
    * VPN and the netdisk: nothing to nag about, and the pane is the only
    * place it shows. Any other automatic failure (a private feed's 404)
    * stays silent as before; a manual check reports whatever it hit.
+   *
+   * With an update ready, a check that gets no answer says nothing: the
+   * installer is still there. Any other failure takes it away: the file
+   * could not be fetched again, or, on a Mac, the system's own updater
+   * refused what it was handed, which it says only after the download was
+   * announced. So does one of the hand-over itself, which is always
+   * reported.
    */
   const report = (err: unknown): void => {
+    const unanswered = asking;
+    asking = false;
+    if (ready !== null && unanswered && !installing) {
+      manualCheck = false;
+      return;
+    }
+    const failedInstall = installing;
+    ready = null;
+    installing = false;
     const message = errorMessage(err);
-    if (isUnreachable(message)) {
+    if (failedInstall) {
+      set({ phase: "error", message });
+    } else if (isUnreachable(message)) {
       set({ phase: "error", message, network: true });
     } else if (manualCheck) {
       set({ phase: "error", message });
@@ -181,8 +232,10 @@ export function createUpdateService(deps: UpdateServiceDeps): UpdateService {
       // checkForUpdates rejects AND emits "error" for the same failure. The
       // event lands first and, being terminal, clears the manual latch — so
       // this catch used to take the silent branch and overwrite a reported
-      // error with idle (owner 2026-09-09). The event's report stands.
-      if (state.phase === "error") return;
+      // error with idle (owner 2026-09-09). The event's report stands. So
+      // does an update still ready after it: the rejection is only ever the
+      // question's, never the download's.
+      if (state.phase === "error" || ready !== null) return;
       report(err);
     }
   };
@@ -230,7 +283,8 @@ export function createUpdateService(deps: UpdateServiceDeps): UpdateService {
       await check();
     },
     restartAndInstall(): void {
-      if (state.phase !== "ready") return;
+      if (ready === null || installing) return;
+      installing = true;
       // quitAndInstall quits DIRECTLY — the window has not closed yet at
       // before-quit time, so the flush hold's pendingDispose (assigned only
       // by the window's closed handler) was still null and the hold never

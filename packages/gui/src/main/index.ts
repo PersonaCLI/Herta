@@ -1082,6 +1082,11 @@ function startBackgroundServices(): void {
             if (win !== null && !win.isDestroyed()) {
               win.webContents.send(EVT.update, state);
             }
+            // The tray is where the app is once its window is closed: its
+            // menu offers the update there (ADR 0092).
+            tray?.setUpdateReady(
+              state.phase === "ready" ? (state.version ?? null) : null,
+            );
           },
           // macOS closes the windows BEFORE before-quit on this path, so
           // the close-to-tray guard must already know a quit is under way
@@ -1117,6 +1122,7 @@ function startBackgroundServices(): void {
         },
         showWindow: showMainWindow,
         requestExit,
+        restartToUpdate: () => updateService?.restartAndInstall(),
         getLocale: async () => {
           const s = await readGlobalSettings(app.getPath("userData"));
           return resolveInitialLocale(s, osLocale(process.platform, app));

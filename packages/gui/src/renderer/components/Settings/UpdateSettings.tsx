@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { NETDISK_URL } from "../../../shared/links.js";
 import { useHertaBridge } from "../../context/HertaBridgeContext.js";
+import type { MessageKey } from "../../i18n/keys.js";
 import { useT } from "../../i18n/LocaleProvider.js";
 import type { UpdateState } from "../../ipc/bridge-types.js";
 import { Button, Toggle } from "../ui/index.js";
@@ -8,6 +9,21 @@ import { SettingRow } from "./SettingRow.js";
 import { useRememberedSetting } from "./settings-snapshot.js";
 
 const IDLE_STATE: UpdateState = { phase: "idle" };
+
+/**
+ * What counts as exiting here (ADR 0092). An update installs when the app
+ * exits, and the usual ways of leaving it are not that: with 关闭时收进托盘 on
+ * the close button hides the window, a Mac app outlives its window, and
+ * Windows ends a running app at shutdown without a chance to install
+ * (measured 2026-12-24).
+ */
+function exitNote(platform: string, closeToTray: boolean): MessageKey | null {
+  if (platform === "darwin") return "update.exitMac";
+  if (platform === "win32") {
+    return closeToTray ? "update.exitWinTray" : "update.exitWin";
+  }
+  return closeToTray ? "update.exitTray" : null;
+}
 
 /**
  * Settings → Update (2026-07-10): current version + update state + the two
@@ -44,6 +60,14 @@ export function UpdateSettings(): JSX.Element {
     true,
   );
   const [autoFailed, setAutoFailed] = useState(false);
+  // The close button's setting (Settings → Window), with that pane's own
+  // fallback: main's default for the platform.
+  const [closeToTray, setCloseToTray] = useRememberedSetting(
+    bridge,
+    "window.closeToTray",
+    bridge.platform !== "linux",
+  );
+  const note = exitNote(bridge.platform, closeToTray);
   // Unsupported also when main says this install cannot update itself (a
   // Linux build outside an AppImage, 2026-09-23): "Check now" would never
   // report anything there.
@@ -66,12 +90,20 @@ export function UpdateSettings(): JSX.Element {
         if (alive) setAutoUpdate(on);
       });
     }
+    if (bridge.settingKeys.includes("closeToTray")) {
+      void bridge.getSetting("closeToTray").then(
+        (on) => {
+          if (alive) setCloseToTray(on);
+        },
+        () => undefined,
+      );
+    }
     const unsub = bridge.onUpdate?.((s) => setState(s));
     return () => {
       alive = false;
       unsub?.();
     };
-  }, [bridge, setVersion, setState, setAutoUpdate]);
+  }, [bridge, setVersion, setState, setAutoUpdate, setCloseToTray]);
 
   const statusText = ((): string => {
     switch (state.phase) {
@@ -105,6 +137,11 @@ export function UpdateSettings(): JSX.Element {
   return (
     <>
       <p className="settings-intro">{t("update.intro")}</p>
+      {supported && note !== null && (
+        <p className="settings-intro" data-testid="update-exit-note">
+          {t(note)}
+        </p>
+      )}
       <p className="settings-intro">
         <strong>{t("update.betaLead")}</strong>
         {t("update.betaNotice")}

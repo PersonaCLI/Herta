@@ -420,6 +420,17 @@ button.chip:disabled {
   grid-column: 1 / -1;
 }
 
+/* ── Update dot: a downloaded update waits (ADR 0092) ────────────────────
+   Beside the word it belongs to: the sidebar's Settings row, the Update
+   section. Flow's unread dot in colour and size, and as still. */
+.update-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--banzhuan-led);
+}
+
 /* ── Dialog: a card over a scrim ──────────────────────────────────────────
    In at slow, out at base with the scrim (slice 3's table). */
 .scrim {

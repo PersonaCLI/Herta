@@ -4,6 +4,7 @@ import { useFlipList } from "../../hooks/useFlipList.js";
 import { useReducedMotion } from "../../hooks/useReducedMotion.js";
 import { useSessionList } from "../../hooks/useSessionList.js";
 import { useSessionSelector } from "../../hooks/useSessionSelector.js";
+import { useUpdateReady } from "../../hooks/useUpdateReady.js";
 import { useT } from "../../i18n/LocaleProvider.js";
 import { useShortcut } from "../../lib/shortcut-registry.js";
 import { KeyCaps } from "../common/KeyCaps.js";
@@ -51,6 +52,7 @@ export function Sidebar(props: SidebarProps): JSX.Element {
   const t = useT();
   const { bridge } = useHertaBridge();
   const sessions = useSessionList();
+  const updateReady = useUpdateReady();
   const ownSearchRef = useRef<HTMLInputElement>(null);
   const searchInputRef = props.searchInputRef ?? ownSearchRef;
   const searchOpen = props.searchOpen ?? false;
@@ -307,11 +309,14 @@ export function Sidebar(props: SidebarProps): JSX.Element {
       <button
         type="button"
         className="sidebar-settings"
-        aria-label={t("topbar.settings")}
+        aria-label={
+          updateReady ? t("settings.updateReadyAria") : t("topbar.settings")
+        }
         onClick={props.onOpenSettings}
       >
         <SettingsIcon />
         <span className="sidebar-settings-label">{t("topbar.settings")}</span>
+        {updateReady && <i className="update-dot" aria-hidden="true" />}
         {/* The row names itself; its key shows at the right on hover and
             focus, as a menu item's would (ADR 0082 §8). */}
         <KeyCaps

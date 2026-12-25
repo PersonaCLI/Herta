@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useState } from "react";
 import { useHertaBridge } from "../../context/HertaBridgeContext.js";
+import { useUpdateReady } from "../../hooks/useUpdateReady.js";
 import type { MessageKey } from "../../i18n/keys.js";
 import { useT } from "../../i18n/LocaleProvider.js";
 import { OVERLAY_Z } from "../../lib/overlay-stack.js";
@@ -352,6 +353,7 @@ export function SettingsModal({
   }, [open]);
 
   const mac = useMacKeys();
+  const updateReady = useUpdateReady();
 
   // Stacking, Escape, the focus in and back, Tab, a press outside and the
   // exit are the shell's (`Dialog`, ADR 0089 slice 6). Only the dialog on
@@ -387,6 +389,13 @@ export function SettingsModal({
                 >
                   <s.Icon />
                   <span>{t(s.labelKey)}</span>
+                  {s.key === "update" && updateReady && (
+                    <i
+                      className="update-dot"
+                      role="img"
+                      aria-label={t("update.waitingAria")}
+                    />
+                  )}
                 </button>
               ))}
             </Fragment>

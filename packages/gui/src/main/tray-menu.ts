@@ -16,6 +16,8 @@ export interface TrayLabels {
   readonly newChat: string;
   readonly open: string;
   readonly exit: string;
+  /** The row that installs a downloaded update now. */
+  readonly restartToUpdate: (version: string) => string;
   readonly untitled: string;
   readonly tooltip: string;
 }
@@ -31,6 +33,7 @@ export function trayLabels(locale: Locale): TrayLabels {
       newChat: "新对话",
       open: "打开黑塔",
       exit: "退出",
+      restartToUpdate: (version) => `重启并更新到 v${version}`,
       untitled: "未命名",
       tooltip: "黑塔",
     };
@@ -41,6 +44,7 @@ export function trayLabels(locale: Locale): TrayLabels {
     newChat: "New Chat",
     open: "Open Herta",
     exit: "Exit",
+    restartToUpdate: (version) => `Restart to update to v${version}`,
     untitled: "Untitled",
     tooltip: "Herta",
   };
@@ -76,6 +80,8 @@ export interface TrayMenuHandlers {
   onOpenSession(sessionId: string): void;
   onNewChat(): void;
   onShow(): void;
+  /** Quit, install the downloaded update and start again. */
+  onRestartToUpdate(): void;
   onExit(): void;
 }
 
@@ -90,7 +96,12 @@ export interface TrayMenuHandlers {
  *   ─────
  *   Open Herta
  *   ─────
+ *   Restart to update to v0.2.1   (only while an update is downloaded)
  *   Exit
+ *
+ * The update row is here because the window's close button only hides the
+ * app: whoever never exits never installs, and on Windows shutting down
+ * installs nothing either (review 2026-12-24, ADR 0092).
  *
  * Sessions are re-sorted by lastActivityAt defensively (listSessions() is
  * already newest-first, but the menu must stay correct if an upstream
@@ -100,6 +111,8 @@ export function buildTrayMenuTemplate(
   sessions: readonly SessionMetadata[],
   labels: TrayLabels,
   handlers: TrayMenuHandlers,
+  /** The version downloaded and waiting for an exit, or null. */
+  updateReady: string | null = null,
 ): MenuItemConstructorOptions[] {
   const sorted = [...sessions].sort(
     (a, b) => Date.parse(b.lastActivityAt) - Date.parse(a.lastActivityAt),
@@ -129,6 +142,12 @@ export function buildTrayMenuTemplate(
   items.push({ type: "separator" });
   items.push({ label: labels.open, click: () => handlers.onShow() });
   items.push({ type: "separator" });
+  if (updateReady !== null) {
+    items.push({
+      label: labels.restartToUpdate(updateReady),
+      click: () => handlers.onRestartToUpdate(),
+    });
+  }
   items.push({ label: labels.exit, click: () => handlers.onExit() });
   return items;
 }

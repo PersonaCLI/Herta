@@ -86,6 +86,7 @@ const deps = (over: Partial<AppTrayDeps> = {}): AppTrayDeps => ({
   newChat: async () => undefined,
   showWindow: () => undefined,
   requestExit: () => undefined,
+  restartToUpdate: () => undefined,
   getLocale: async () => "en",
   ...over,
 });
@@ -132,6 +133,41 @@ describe("createAppTray (menu models per platform)", () => {
     expect(tray().contextMenus).toEqual([]);
     tray().handlers.get("right-click")?.();
     await vi.waitFor(() => expect(tray().popped).not.toBeNull());
+  });
+
+  it("a downloaded update is in the next menu, and its row installs it (ADR 0092)", async () => {
+    const restartToUpdate = vi.fn();
+    const t = createAppTray(deps({ platform: "win32", restartToUpdate }));
+    tray().handlers.get("right-click")?.();
+    await vi.waitFor(() => expect(tray().popped).not.toBeNull());
+    expect(labels(tray().popped)).not.toContain("Restart to update to v0.2.1");
+    t.setUpdateReady("0.2.1");
+    tray().popped = null;
+    tray().handlers.get("right-click")?.();
+    await vi.waitFor(() => expect(tray().popped).not.toBeNull());
+    expect(labels(tray().popped)).toContain("Restart to update to v0.2.1");
+    const row = (
+      tray().popped as { template: { label?: string; click?: () => void }[] }
+    ).template.find((i) => i.label?.startsWith("Restart"));
+    row?.click?.();
+    expect(restartToUpdate).toHaveBeenCalledTimes(1);
+  });
+
+  it("linux: the attached menu follows the update, once per change", async () => {
+    const t = createAppTray(deps({ platform: "linux" }));
+    await vi.waitFor(() => expect(tray().contextMenus).toHaveLength(1));
+    t.setUpdateReady(null); // nothing was ready before either
+    t.setUpdateReady("0.2.1");
+    t.setUpdateReady("0.2.1");
+    await vi.waitFor(() => expect(tray().contextMenus).toHaveLength(2));
+    expect(labels(tray().contextMenus[1])).toContain(
+      "Restart to update to v0.2.1",
+    );
+    t.setUpdateReady(null);
+    await vi.waitFor(() => expect(tray().contextMenus).toHaveLength(3));
+    expect(labels(tray().contextMenus[2])).not.toContain(
+      "Restart to update to v0.2.1",
+    );
   });
 
   it("linux: a destroyed tray is left alone", async () => {

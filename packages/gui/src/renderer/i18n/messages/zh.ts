@@ -7,7 +7,17 @@ export const zh = {
   "nav.language": "语言",
   "nav.window": "窗口",
   "nav.update": "更新",
-  "update.intro": "新版本在后台下载，退出时自动安装。",
+  "update.intro": "新版本在后台下载，退出黑塔时自动安装。",
+  // What counts as exiting, by platform and the tray setting (ADR 0092):
+  // the close button only hides the app, and Windows ends a running app at
+  // shutdown without letting it install.
+  "update.exitWinTray":
+    "关闭窗口后，黑塔仍在托盘中运行；直接关机也不会安装。请在托盘菜单中选择「退出」，或在更新就绪后点击「重启并更新」。",
+  "update.exitWin": "黑塔仍在运行时直接关机不会安装，请先关闭窗口。",
+  "update.exitTray":
+    "关闭窗口后，黑塔仍在托盘中运行，不会安装。请在托盘菜单中选择「退出」。",
+  "update.exitMac": "关闭窗口后，黑塔仍在运行，不会安装。请按 ⌘Q 退出。",
+  "update.waitingAria": "更新已就绪",
   "update.betaLead": "Beta 测试版：",
   "update.betaNotice":
     "目前仍处于测试阶段，版本之间可能出现破坏性改动，更新后历史会话或设置未必能完整保留。",
@@ -19,7 +29,7 @@ export const zh = {
   "update.checking": "正在检查…",
   "update.available": "发现新版本",
   "update.downloading": "正在下载",
-  "update.ready": "已就绪，退出时安装：",
+  "update.ready": "已就绪，退出黑塔时安装：",
   "update.error": "检查失败",
   "update.unreachable":
     "无法连接更新服务器（GitHub）。请检查网络或 VPN；也可从百度网盘下载最新版本。",
@@ -64,6 +74,7 @@ export const zh = {
   "settings.shortcuts": "快捷键",
   "settings.sectionsAria": "设置分区",
   "settings.dialogAria": "设置",
+  "settings.updateReadyAria": "设置，更新已就绪",
   "settings.loadFailed": "设置读取失败，请重新打开设置。",
   "language.rowLabel": "界面语言",
   "language.intro": "按钮、菜单与提示所用的语言。",

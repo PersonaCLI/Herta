@@ -18,6 +18,8 @@ export interface AppTrayDeps {
   showWindow(): void;
   /** Real exit — the close-to-tray override must NOT apply here. */
   requestExit(): void;
+  /** Quit, install the downloaded update and start again. */
+  restartToUpdate(): void;
   /** Persisted UI locale; the menu is rebuilt per open so a language switch
    *  in Settings applies to the very next right-click. */
   getLocale(): Promise<Locale>;
@@ -38,6 +40,9 @@ export interface AppTray {
    *  built per open. Called at creation, on a locale change, after the menu's
    *  own actions, and when the window hides to the tray. */
   refreshMenu(): void;
+  /** The version downloaded and waiting for an exit, or null: the menu has
+   *  a row that installs it now. */
+  setUpdateReady(version: string | null): void;
   destroy(): void;
 }
 
@@ -110,6 +115,8 @@ export function createAppTray(deps: AppTrayDeps): AppTray {
   };
   refreshTooltip();
 
+  let updateReady: string | null = null;
+
   const show = (): void => deps.showWindow();
   tray.on("click", show);
   tray.on("double-click", show);
@@ -123,21 +130,27 @@ export function createAppTray(deps: AppTrayDeps): AppTray {
       // settings unreadable → English labels; the menu still works.
     }
     const labels = trayLabels(locale);
-    const template = buildTrayMenuTemplate(deps.listSessions(), labels, {
-      // Opening a session / starting a chat from the tray also SHOWS the
-      // window — the tray is a launcher, not a headless console; the
-      // renderer adopts the activation via the session:reset it receives.
-      onOpenSession: (id) => {
-        deps.showWindow();
-        afterAction(deps.openSession(id));
+    const template = buildTrayMenuTemplate(
+      deps.listSessions(),
+      labels,
+      {
+        // Opening a session / starting a chat from the tray also SHOWS the
+        // window — the tray is a launcher, not a headless console; the
+        // renderer adopts the activation via the session:reset it receives.
+        onOpenSession: (id) => {
+          deps.showWindow();
+          afterAction(deps.openSession(id));
+        },
+        onNewChat: () => {
+          deps.showWindow();
+          afterAction(deps.newChat());
+        },
+        onShow: show,
+        onRestartToUpdate: () => deps.restartToUpdate(),
+        onExit: () => deps.requestExit(),
       },
-      onNewChat: () => {
-        deps.showWindow();
-        afterAction(deps.newChat());
-      },
-      onShow: show,
-      onExit: () => deps.requestExit(),
-    });
+      updateReady,
+    );
     return Menu.buildFromTemplate(template);
   };
 
@@ -168,6 +181,11 @@ export function createAppTray(deps: AppTrayDeps): AppTray {
   return {
     refreshTooltip,
     refreshMenu,
+    setUpdateReady: (version) => {
+      if (version === updateReady) return;
+      updateReady = version;
+      refreshMenu();
+    },
     destroy: () => tray.destroy(),
   };
 }

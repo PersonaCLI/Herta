@@ -1,4 +1,4 @@
-import { act, screen } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { HertaBridgeProvider } from "../../context/HertaBridgeContext.js";
 import { renderWithLocale } from "../../i18n/test-util.js";
@@ -36,6 +36,39 @@ describe("UpdateSettings — a failed write (UX review 2026-09-22, item 17)", ()
       await screen.findByText("Could not save — try again."),
     ).toBeInTheDocument();
     expect(toggle).toHaveAttribute("aria-checked", "true");
+  });
+});
+
+describe("UpdateSettings — what counts as exiting (ADR 0092)", () => {
+  const withTray = (platform: string, on: boolean) => {
+    const mock = createMockHertaBridge({ appVersion: "0.1.0", platform });
+    Object.assign(
+      mock.bridge,
+      withSetting(mock.bridge, "closeToTray", {
+        get: async () => on,
+        set: async () => undefined,
+      }),
+    );
+    renderPane(mock);
+  };
+
+  it.each([
+    ["win32", true, /shutting the PC down installs nothing either/],
+    ["win32", false, /Close the window first/],
+    ["linux", true, /Choose Exit in the tray menu/],
+    ["darwin", true, /Quit with ⌘Q/],
+    ["darwin", false, /Quit with ⌘Q/],
+  ])("%s, close to tray %s", async (platform, on, says) => {
+    withTray(platform, on);
+    await waitFor(() =>
+      expect(screen.getByTestId("update-exit-note")).toHaveTextContent(says),
+    );
+  });
+
+  it("linux with the tray off: closing the window exits, so there is nothing to add", async () => {
+    withTray("linux", false);
+    await screen.findByText("v0.1.0");
+    expect(screen.queryByTestId("update-exit-note")).toBeNull();
   });
 });
 

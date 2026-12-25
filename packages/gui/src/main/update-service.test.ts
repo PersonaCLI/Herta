@@ -248,9 +248,14 @@ describe("createUpdateService", () => {
     await manual;
     fire("update-downloaded", { version: "0.2.0" });
     expect(states[states.length - 1]?.phase).toBe("ready");
-    // A later automatic failure stays silent (the private-feed 404 case).
+    // A later automatic failure stays silent (the private-feed 404 case):
+    // had the latch stayed, it would be reported as an error. The update
+    // stays ready (ADR 0092; it used to be lost here).
+    const sent = states.length;
+    fire("checking-for-update");
     fire("error", new Error("HttpError: 404"));
-    expect(states[states.length - 1]?.phase).toBe("idle");
+    expect(states.length).toBe(sent);
+    expect(svc.current()).toEqual({ phase: "ready", version: "0.2.0" });
     svc.dispose();
   });
 
@@ -302,6 +307,148 @@ describe("createUpdateService", () => {
     });
     expect(updater.autoDownload).toBe(true);
     expect(updater.autoInstallOnAppQuit).toBe(true);
+    svc.dispose();
+  });
+});
+
+describe("a downloaded update stays ready until it installs (ADR 0092, review 2026-12-24)", () => {
+  function readyService(extra: { beforeQuitAndInstall?: () => void } = {}) {
+    const u = mkUpdater();
+    const states: UpdateState[] = [];
+    const svc = createUpdateService({
+      updater: u.updater,
+      isPackaged: true,
+      send: (s) => states.push(s),
+      ...extra,
+    });
+    svc.start();
+    u.fire("update-available", { version: "0.2.1" });
+    u.fire("update-downloaded", { version: "0.2.1" });
+    states.length = 0;
+    return { ...u, svc, states };
+  }
+
+  it("an offline check says nothing and takes nothing away", async () => {
+    const { svc, states, fire, checkForUpdates, quitAndInstall } =
+      readyService();
+    // Both ways a failure arrives: the event, then the rejection.
+    checkForUpdates.mockImplementationOnce(async () => {
+      fire("checking-for-update");
+      fire("error", new Error("net::ERR_INTERNET_DISCONNECTED"));
+      throw new Error("net::ERR_INTERNET_DISCONNECTED");
+    });
+    await svc.checkNow();
+    expect(states).toEqual([]);
+    expect(svc.current()).toEqual({ phase: "ready", version: "0.2.1" });
+    svc.restartAndInstall();
+    expect(quitAndInstall).toHaveBeenCalledTimes(1);
+    svc.dispose();
+  });
+
+  it("the four-hourly check that finds the same version keeps it ready all along", () => {
+    const { svc, states, fire } = readyService();
+    fire("checking-for-update");
+    fire("update-available", { version: "0.2.1" });
+    fire("update-downloaded", { version: "0.2.1" });
+    expect(states.map((s) => s.phase)).toEqual(["ready"]);
+    svc.dispose();
+  });
+
+  it("a newer version ends it as its download starts: electron-updater has deleted the older installer by then", () => {
+    const { svc, states, fire, quitAndInstall } = readyService();
+    fire("checking-for-update");
+    expect(svc.current().phase).toBe("ready");
+    fire("update-available", { version: "0.2.2" });
+    fire("download-progress", { percent: 40 });
+    expect(states).toEqual([
+      { phase: "available", version: "0.2.2" },
+      { phase: "downloading", version: "0.2.2", progress: 40 },
+    ]);
+    // Handed over now, the app would close and nothing would be installed.
+    svc.restartAndInstall();
+    expect(quitAndInstall).not.toHaveBeenCalled();
+    fire("update-downloaded", { version: "0.2.2" });
+    expect(svc.current()).toEqual({ phase: "ready", version: "0.2.2" });
+    svc.restartAndInstall();
+    expect(quitAndInstall).toHaveBeenCalledTimes(1);
+    svc.dispose();
+  });
+
+  it("a newer version whose download fails leaves nothing to install", () => {
+    const { svc, fire, quitAndInstall } = readyService();
+    fire("update-available", { version: "0.2.2" });
+    fire("download-progress", { percent: 40 });
+    fire("error", new Error("net::ERR_CONNECTION_RESET"));
+    expect(svc.current()).toMatchObject({ phase: "error", network: true });
+    svc.restartAndInstall();
+    expect(quitAndInstall).not.toHaveBeenCalled();
+    svc.dispose();
+  });
+
+  it("the same version fetched again, and that fails: its file is gone, and it is said", () => {
+    const { svc, fire, quitAndInstall } = readyService();
+    fire("checking-for-update");
+    fire("update-available", { version: "0.2.1" });
+    fire("error", new Error("net::ERR_CONNECTION_RESET"));
+    expect(svc.current()).toMatchObject({ phase: "error", network: true });
+    svc.restartAndInstall();
+    expect(quitAndInstall).not.toHaveBeenCalled();
+    svc.dispose();
+  });
+
+  it("a Mac's own updater refuses the file after it was announced: no button is left that does nothing", () => {
+    const { svc, states, fire, quitAndInstall } = readyService();
+    fire("error", new Error("Code signature did not pass validation"));
+    expect(states).toEqual([{ phase: "idle" }]);
+    svc.restartAndInstall();
+    expect(quitAndInstall).not.toHaveBeenCalled();
+    svc.dispose();
+  });
+
+  it("a Mac's own updater refuses it after the restart was asked for: it is said, and the next one can be tried", () => {
+    const { svc, states, fire, quitAndInstall } = readyService();
+    svc.restartAndInstall();
+    fire("error", new Error("Code signature did not pass validation"));
+    expect(states).toEqual([
+      { phase: "error", message: "Code signature did not pass validation" },
+    ]);
+    fire("update-downloaded", { version: "0.2.1" });
+    svc.restartAndInstall();
+    expect(quitAndInstall).toHaveBeenCalledTimes(2);
+    svc.dispose();
+  });
+
+  it("a feed that no longer offers it changes nothing: it still installs on exit", () => {
+    const { svc, states, fire } = readyService();
+    fire("checking-for-update");
+    fire("update-not-available");
+    expect(states).toEqual([]);
+    expect(svc.current().phase).toBe("ready");
+    svc.dispose();
+  });
+
+  it("hands over once: a second press while the app is closing starts no second installer", () => {
+    const { svc, quitAndInstall } = readyService();
+    svc.restartAndInstall();
+    svc.restartAndInstall();
+    expect(quitAndInstall).toHaveBeenCalledTimes(1);
+    svc.dispose();
+  });
+
+  it("an installer that would not start is reported, and is no longer offered", () => {
+    const { svc, states, fire, quitAndInstall } = readyService();
+    quitAndInstall.mockImplementation(() =>
+      fire("error", new Error("No update filepath provided")),
+    );
+    svc.restartAndInstall();
+    expect(states).toEqual([
+      { phase: "error", message: "No update filepath provided" },
+    ]);
+    // The next check brings it back, and then it can be tried again.
+    fire("update-downloaded", { version: "0.2.1" });
+    quitAndInstall.mockReset();
+    svc.restartAndInstall();
+    expect(quitAndInstall).toHaveBeenCalledTimes(1);
     svc.dispose();
   });
 });

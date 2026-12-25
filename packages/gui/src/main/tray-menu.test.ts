@@ -24,6 +24,7 @@ function noopHandlers(): TrayMenuHandlers {
     onOpenSession: vi.fn(),
     onNewChat: vi.fn(),
     onShow: vi.fn(),
+    onRestartToUpdate: vi.fn(),
     onExit: vi.fn(),
   };
 }
@@ -201,6 +202,26 @@ describe("buildTrayMenuTemplate", () => {
     expect(handlers.onShow).toHaveBeenCalledTimes(1);
     clickOf("Exit")?.();
     expect(handlers.onExit).toHaveBeenCalledTimes(1);
+  });
+
+  it("a downloaded update has its row beside Exit, and only then (ADR 0092)", () => {
+    const handlers = noopHandlers();
+    const items = buildTrayMenuTemplate([], labels(), handlers, "0.2.1");
+    expect(labelsOf(items)).toEqual([
+      "New Chat",
+      "---",
+      "Open Herta",
+      "---",
+      "Restart to update to v0.2.1",
+      "Exit",
+    ]);
+    const row = items.find((i) => i.label?.startsWith("Restart"));
+    (row?.click as () => void)();
+    expect(handlers.onRestartToUpdate).toHaveBeenCalledTimes(1);
+    expect(handlers.onExit).not.toHaveBeenCalled();
+    expect(trayLabels("zh").restartToUpdate("0.2.1")).toBe(
+      "重启并更新到 v0.2.1",
+    );
   });
 
   it("zh labels are used when locale is zh", () => {

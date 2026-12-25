@@ -72,6 +72,8 @@ describe("settings IPC — 实时语音 off mid-reply (ADR 0042 §7c)", () => {
       minimaxVoice: null,
       engine: "local",
       realtimeEnabled: true,
+      cleanVoice: false,
+      spokenEnglish: false,
       minimaxFetch: (async () => new Response("")) as never,
       anyMiniMaxKey: () => false,
       minimaxRefusal: () => null,
@@ -97,6 +99,49 @@ describe("settings IPC — 实时语音 off mid-reply (ADR 0042 §7c)", () => {
   });
 });
 
+describe("settings IPC — the voice's two switches (ADR 0042 amendment 2026-12-25)", () => {
+  it("both default off; a write is kept, reaches the running voice, and ignores anything but a boolean", async () => {
+    userData.dir = mkdtempSync(join(tmpdir(), "herta-settings-"));
+    const handlers = new Map<string, Handler>();
+    const voice: VoiceSettingsState = {
+      synthesizer: null,
+      voiceModel: null,
+      minimaxVoice: null,
+      engine: "minimax",
+      realtimeEnabled: true,
+      cleanVoice: false,
+      spokenEnglish: false,
+      minimaxFetch: (async () => new Response("")) as never,
+      anyMiniMaxKey: () => false,
+      minimaxRefusal: () => null,
+      stopSpeech: () => {},
+    };
+    registerSettingsHandlers({
+      handle: ((channel: string, fn: Handler) => {
+        handlers.set(channel, fn);
+      }) as never,
+      hooks: {},
+      host: () => null,
+      workspaceRoot: () => userData.dir,
+      voice,
+    });
+    for (const key of ["cleanVoice", "spokenEnglish"] as const) {
+      const { get, set } = settingOf(handlers, key);
+      expect(await get()).toBe(false);
+      await set(true);
+      expect(await get()).toBe(true);
+      expect(voice[key]).toBe(true);
+      await set("no");
+      expect(await get()).toBe(true);
+      expect(voice[key]).toBe(true);
+    }
+    const { set } = settingOf(handlers, "cleanVoice");
+    await set(false);
+    expect([voice.cleanVoice, voice.spokenEnglish]).toEqual([false, true]);
+    expect(await settingOf(handlers, "spokenEnglish").get()).toBe(true);
+  });
+});
+
 describe("settings IPC — Dream says what the running app has (dream review 2026-09-22, finding 20)", () => {
   it("answers the saved flag AND the running one; before bootstrap it says only the saved one", async () => {
     userData.dir = mkdtempSync(join(tmpdir(), "herta-settings-"));
@@ -115,6 +160,8 @@ describe("settings IPC — Dream says what the running app has (dream review 202
         minimaxVoice: null,
         engine: "local",
         realtimeEnabled: false,
+        cleanVoice: false,
+        spokenEnglish: false,
         minimaxFetch: (async () => new Response("")) as never,
         anyMiniMaxKey: () => false,
         minimaxRefusal: () => null,
@@ -158,6 +205,8 @@ describe("settings IPC — PDF picture transcription (2026-10-01)", () => {
         minimaxVoice: null,
         engine: "local",
         realtimeEnabled: false,
+        cleanVoice: false,
+        spokenEnglish: false,
         minimaxFetch: (async () => new Response("")) as never,
         anyMiniMaxKey: () => false,
         minimaxRefusal: () => null,
@@ -195,6 +244,8 @@ describe("settings IPC — attention (ADR 0072 §1)", () => {
         minimaxVoice: null,
         engine: "local",
         realtimeEnabled: false,
+        cleanVoice: false,
+        spokenEnglish: false,
         minimaxFetch: (async () => new Response("")) as never,
         anyMiniMaxKey: () => false,
         minimaxRefusal: () => null,
@@ -252,6 +303,8 @@ describe("settings IPC — models and effort apply live (ADR 0081)", () => {
         minimaxVoice: null,
         engine: "local",
         realtimeEnabled: false,
+        cleanVoice: false,
+        spokenEnglish: false,
         minimaxFetch: (async () => new Response("")) as never,
         anyMiniMaxKey: () => false,
         minimaxRefusal: () => null,
@@ -608,6 +661,8 @@ describe("settings IPC — the other providers' keys (ADR 0088 §20)", () => {
         minimaxVoice: null,
         engine: "local",
         realtimeEnabled: false,
+        cleanVoice: false,
+        spokenEnglish: false,
         minimaxFetch: (async () => new Response("")) as never,
         anyMiniMaxKey: () => false,
         minimaxRefusal: () => null,
@@ -718,6 +773,8 @@ describe("settings IPC — one keyed pair (owner 2026-11-23)", () => {
         minimaxVoice: null,
         engine: "local" as const,
         realtimeEnabled: false,
+        cleanVoice: false,
+        spokenEnglish: false,
         minimaxFetch: (async () => new Response("")) as never,
         anyMiniMaxKey: () => false,
         minimaxRefusal: () => null,
@@ -793,6 +850,8 @@ describe("settings IPC — a model the table does not list yet (ADR 0088 amendme
         minimaxVoice: null,
         engine: "local",
         realtimeEnabled: false,
+        cleanVoice: false,
+        spokenEnglish: false,
         minimaxFetch: (async () => new Response("")) as never,
         anyMiniMaxKey: () => false,
         minimaxRefusal: () => null,

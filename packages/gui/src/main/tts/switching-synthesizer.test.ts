@@ -53,6 +53,18 @@ describe("createSwitchingSynthesizer", () => {
     expect(minimax.cancels).toEqual(["minimax:u2", "minimax:unknown"]);
   });
 
+  it("readsEnglish() is the answer of the engine in use; an engine that cannot say does not (ADR 0042 amendment 2026-12-25)", () => {
+    let choice: VoiceEngine = "local";
+    const sw = createSwitchingSynthesizer({
+      engine: () => choice,
+      local: engine("local").synth,
+      minimax: { ...engine("minimax").synth, readsEnglish: () => true },
+    });
+    expect(sw.readsEnglish?.()).toBe(false);
+    choice = "minimax";
+    expect(sw.readsEnglish?.()).toBe(true);
+  });
+
   it("warm() is the answer of the engine the next stream would use; an engine that cannot say is cold", () => {
     let choice: VoiceEngine = "local";
     let localWarm = false;

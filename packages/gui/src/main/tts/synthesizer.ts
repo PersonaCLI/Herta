@@ -104,6 +104,9 @@ export interface TtsSynthesizerOpts {
   /** Comm-channel preset the worker applies to every unit (`"none"` for
    *  the dry voice). Default `TTS_EFFECT` — the station-terminal sound. */
   readonly effect?: string;
+  /** Settings → 原声, read per unit: the unit comes back without the preset
+   *  above. */
+  readonly clean?: () => boolean;
   /** Absolute path to `tts-worker.cjs` in the built output. */
   readonly workerPath: string;
   /** Absolute path to the `sherpa-onnx-node` entry module, or null when the
@@ -400,6 +403,10 @@ export function createTtsSynthesizer(opts: TtsSynthesizerOpts): TtsSynthesizer {
     },
 
     async synthesize(req: SynthesisRequest): Promise<SynthesizedAudio | null> {
+      // Her English did not pass the owner's ear on this model (ADR 0042
+      // §4b.2). A reply cut for an engine that reads it reaches this one when
+      // the user changes engines before its first sentence: those units type.
+      if (req.lang === "zh" && /[A-Za-z]/.test(req.text)) return null;
       // The toggle is read per request, not only at a stream's start (ADR
       // 0042 §7c): 实时语音 turned off mid-reply used to cut the unit on air
       // and let every later unit synthesize and play as if nothing changed.
@@ -442,6 +449,7 @@ export function createTtsSynthesizer(opts: TtsSynthesizerOpts): TtsSynthesizer {
             lang: req.lang,
             // The worker's queue lets a normal request pass a low one.
             ...(req.priority === "low" ? { low: true } : {}),
+            ...(opts.clean?.() === true ? { clean: true } : {}),
           });
         } catch (err) {
           log(

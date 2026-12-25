@@ -42,6 +42,10 @@ export function createSwitchingSynthesizer(
     warm(): boolean {
       return pick(opts.engine()).warm?.() === true;
     },
+    // The engine the opening stream will speak through, as for `available`.
+    readsEnglish(): boolean {
+      return pick(opts.engine()).readsEnglish?.() === true;
+    },
     synthesize(req: SynthesisRequest): Promise<SynthesizedAudio | null> {
       let engine = latched.get(req.utteranceId);
       if (engine === undefined) {

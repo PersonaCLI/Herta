@@ -159,6 +159,10 @@ export interface VoiceSettingsState {
   readonly minimaxVoice: MiniMaxVoiceService | null;
   engine: VoiceEngine;
   realtimeEnabled: boolean;
+  /** Without the terminal effect, on either engine. */
+  cleanVoice: boolean;
+  /** The English in a Chinese reply read aloud, on the cloud voice. */
+  spokenEnglish: boolean;
   /** The cloud voice's network path (Chromium's fetch, then Node's). */
   readonly minimaxFetch: Parameters<typeof probeHost>[0];
   /** Either MiniMax key is enough to try for a voice (ADR 0062 §1.8). */
@@ -750,6 +754,34 @@ export function settingRows(deps: SettingsIpcDeps): SettingRows {
           ...s,
           realtimeVoice: next,
         }));
+      },
+    },
+    // Settings → Voice: her voice without the terminal effect, and the
+    // English in a Chinese reply read aloud (ADR 0042 amendment 2026-12-25).
+    // Per user and LIVE, both off unless stored as on. Anything but a
+    // boolean is ignored.
+    cleanVoice: {
+      get: async () =>
+        (await readGlobalSettings(userData())).cleanVoice === true,
+      set: async (value) => {
+        if (typeof value !== "boolean") return;
+        await updateGlobalSettings(userData(), (s) => ({
+          ...s,
+          cleanVoice: value,
+        }));
+        voice.cleanVoice = value;
+      },
+    },
+    spokenEnglish: {
+      get: async () =>
+        (await readGlobalSettings(userData())).spokenEnglish === true,
+      set: async (value) => {
+        if (typeof value !== "boolean") return;
+        await updateGlobalSettings(userData(), (s) => ({
+          ...s,
+          spokenEnglish: value,
+        }));
+        voice.spokenEnglish = value;
       },
     },
   };

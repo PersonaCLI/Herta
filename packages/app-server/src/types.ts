@@ -205,6 +205,12 @@ export interface SpeechSynthesizer {
    *  unit is held to the same liveness cap as any later one (ADR 0042 §7d).
    *  Absent reads as cold: the head keeps its own, longer rules. */
   warm?(): boolean;
+  /** True when this engine is to speak the English inside a Chinese reply
+   *  (ADR 0042 amendment 2026-12-25): the user asked for it, and the engine
+   *  is one whose English was accepted by ear. Read once, as a stream opens.
+   *  Absent reads as no: a Chinese sentence with Latin letters left in it is
+   *  shown and not spoken. */
+  readsEnglish?(): boolean;
   synthesize(req: SynthesisRequest): Promise<SynthesizedAudio | null>;
   cancel(utteranceId: string): void;
 }

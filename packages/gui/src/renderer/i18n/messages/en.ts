@@ -212,6 +212,11 @@ export const en = {
   "voice.cloneFailed.cancelled": "Cancelled.",
   "voice.cloneFailed.other": "Cloning failed; try again later.",
   "voice.cloneFailed.reference": "This install lacks the reference recording.",
+  "voice.english": "Read English aloud",
+  "voice.englishDesc":
+    "In a Chinese conversation, sentences containing English are spoken too, possibly with an accent. When off, they appear as text only.",
+  "voice.clean": "Clean voice",
+  "voice.cleanDesc": "Play her synthesized voice without the terminal effect.",
   "voice.mute": "Mute voice",
   "voice.muteDesc": "Silence all of Herta's voice.",
   "voice.volume": "Volume",

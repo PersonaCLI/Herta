@@ -192,6 +192,13 @@ export const zh = {
   "voice.cloneFailed.cancelled": "已取消。",
   "voice.cloneFailed.other": "克隆失败。请稍后重试。",
   "voice.cloneFailed.reference": "当前安装缺少参考录音。",
+  // Two switches a user asked for (ADR 0042 amendment 2026-12-25). English
+  // is offered under the cloud engine alone.
+  "voice.english": "朗读英文",
+  "voice.englishDesc":
+    "中文对话中，含英文的句子也会读出，英文可能带有口音。关闭时，这些句子仅显示文字。",
+  "voice.clean": "原声",
+  "voice.cleanDesc": "合成语音不添加终端音效。",
   "voice.mute": "静音",
   "voice.muteDesc": "关闭黑塔的全部语音。",
   "voice.volume": "音量",

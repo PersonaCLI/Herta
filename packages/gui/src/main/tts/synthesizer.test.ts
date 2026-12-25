@@ -78,13 +78,14 @@ function makeBundle(root: string): string {
   return root;
 }
 
-function setup(over: { enabled?: () => boolean } = {}) {
+function setup(over: { enabled?: () => boolean; clean?: () => boolean } = {}) {
   const modelRoot = makeBundle(tmp());
   const synth = createTtsSynthesizer({
     modelRoots: [modelRoot],
     workerPath: "/fake/tts-worker.cjs",
     sherpaPath: "/fake/sherpa-onnx.js",
     enabled: over.enabled ?? (() => true),
+    ...(over.clean !== undefined ? { clean: over.clean } : {}),
     log: () => undefined,
   });
   return { synth, modelRoot };
@@ -114,6 +115,30 @@ afterEach(() => {
 });
 
 describe("createTtsSynthesizer", () => {
+  it("a Chinese unit with English in it is not spoken by this engine, whatever the reply was cut for (ADR 0042 amendment 2026-12-25)", async () => {
+    const { synth } = setup();
+    await expect(
+      synth.synthesize({ ...REQ, text: "去把 parser 修了。" }),
+    ).resolves.toBeNull();
+    expect(children).toHaveLength(0);
+  });
+
+  it("原声 travels with each unit, as the switch stands when it is asked for; this engine never says it reads English (ADR 0042 amendment 2026-12-25)", async () => {
+    let clean = false;
+    const { synth } = setup({ clean: () => clean });
+    void synth.synthesize(REQ);
+    const child = ready();
+    await Promise.resolve();
+    clean = true;
+    void synth.synthesize({ ...REQ, seq: 1 });
+    await Promise.resolve();
+    const units = child.sent
+      .filter((m) => (m as { type: string }).type === "synth")
+      .map((m) => (m as { clean?: boolean }).clean);
+    expect(units).toEqual([undefined, true]);
+    expect(synth.readsEnglish).toBeUndefined();
+  });
+
   it("available() folds the bundle, the runtime, the setting and a dead worker into one answer", () => {
     const { synth } = setup();
     expect(synth.available()).toBe(true);

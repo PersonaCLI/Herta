@@ -369,6 +369,10 @@ export interface SynthesizeOptions {
   readonly text: string;
   readonly model?: string;
   readonly sampleRate?: number;
+  /** `language_boost`: what the platform is told of the text's language.
+   *  "auto" has it find out by itself — for a Chinese sentence with English
+   *  in it. Default "Chinese". */
+  readonly language?: "Chinese" | "auto";
   readonly signal?: AbortSignal;
 }
 
@@ -395,7 +399,7 @@ export async function synthesizePcm(
       text: opts.text,
       voice_setting: { voice_id: opts.voiceId, speed: 1, vol: 1, pitch: 0 },
       audio_setting: { sample_rate: sampleRate, format: "pcm", channel: 1 },
-      language_boost: "Chinese",
+      language_boost: opts.language ?? "Chinese",
       output_format: "hex",
     }),
     signal: opts.signal,

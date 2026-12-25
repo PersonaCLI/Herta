@@ -17,6 +17,63 @@ import { Select } from "./Select.js";
 import { SettingRow } from "./SettingRow.js";
 import { useRememberedSetting } from "./settings-snapshot.js";
 
+/** One of the pane's plain switches: read on mount, written at once, put
+ *  back with a line when the write failed. Nothing where the host does not
+ *  have it. */
+function VoiceSwitch(p: {
+  readonly setting: "cleanVoice" | "spokenEnglish";
+  readonly title: string;
+  readonly description: string;
+}): JSX.Element | null {
+  const t = useT();
+  const { bridge } = useHertaBridge();
+  const { setting } = p;
+  const has = bridge.settingKeys.includes(setting);
+  const [on, setOn] = useRememberedSetting(
+    bridge,
+    setting === "cleanVoice" ? "voice.clean" : "voice.english",
+    false,
+  );
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (!has) return;
+    let alive = true;
+    void bridge.getSetting(setting).then(
+      (v) => {
+        if (alive) setOn(v);
+      },
+      () => undefined,
+    );
+    return () => {
+      alive = false;
+    };
+  }, [bridge, has, setting, setOn]);
+  if (!has) return null;
+  return (
+    <>
+      <SettingRow
+        title={p.title}
+        description={p.description}
+        control={
+          <Toggle
+            checked={on}
+            ariaLabel={p.title}
+            onChange={(next) => {
+              setOn(next);
+              setFailed(false);
+              void bridge.setSetting(setting, next).catch(() => {
+                setOn(!next);
+                setFailed(true);
+              });
+            }}
+          />
+        }
+      />
+      {failed && <p className="settings-note">{t("common.couldntSave")}</p>}
+    </>
+  );
+}
+
 const mb = (bytes: number): string => String(Math.round(bytes / 1e6));
 
 function failureKey(reason: VoiceModelFailure) {
@@ -561,8 +618,18 @@ export function VoiceSettings(): JSX.Element {
                   </button>
                 </p>
               )}
+              <VoiceSwitch
+                setting="spokenEnglish"
+                title={t("voice.english")}
+                description={t("voice.englishDesc")}
+              />
             </>
           )}
+          <VoiceSwitch
+            setting="cleanVoice"
+            title={t("voice.clean")}
+            description={t("voice.cleanDesc")}
+          />
         </>
       )}
       <SettingRow

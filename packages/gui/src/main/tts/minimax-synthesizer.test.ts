@@ -98,6 +98,51 @@ describe("createMiniMaxSynthesizer", () => {
     await expect(synth.synthesize(REQ)).resolves.toBeNull();
   });
 
+  it("原声 returns the samples as they came, read per unit; 朗读英文 is what readsEnglish answers (ADR 0042 amendment 2026-12-25)", async () => {
+    let clean = false;
+    let english = false;
+    const synth = createMiniMaxSynthesizer({
+      fetch: fakeT2a({ samples: [1000, -1000] }).fetch,
+      key: () => "k",
+      voice: () => ({ voiceId: "v", host: "https://h" }),
+      enabled: () => true,
+      applyEffect: (f) => f.map((x) => x / 2),
+      clean: () => clean,
+      readsEnglish: () => english,
+      log: () => undefined,
+    });
+    const samples = async (): Promise<number[]> => [
+      ...((await synth.synthesize(REQ))?.samples ?? []),
+    ];
+    expect(await samples()).toEqual([500, -500]);
+    clean = true;
+    expect(await samples()).toEqual([1000, -1000]);
+    clean = false;
+    expect(await samples()).toEqual([500, -500]);
+
+    expect(synth.readsEnglish?.()).toBe(false);
+    english = true;
+    expect(synth.readsEnglish?.()).toBe(true);
+  });
+
+  it("a unit with English in it has the platform find the language out; a Chinese one is said to be Chinese", async () => {
+    const asked: unknown[] = [];
+    const t2a = fakeT2a({});
+    const synth = createMiniMaxSynthesizer({
+      fetch: (url, init) => {
+        asked.push(JSON.parse(init.body as string).language_boost);
+        return t2a.fetch(url, init);
+      },
+      key: () => "k",
+      voice: () => ({ voiceId: "v", host: "https://h" }),
+      enabled: () => true,
+      log: () => undefined,
+    });
+    await synth.synthesize(REQ);
+    await synth.synthesize({ ...REQ, seq: 1, text: "去把 parser 修了。" });
+    expect(asked).toEqual(["Chinese", "auto"]);
+  });
+
   it("warm() is always true: a cloud voice has no model to load (ADR 0042 §7d)", () => {
     const synth = createMiniMaxSynthesizer({
       fetch: fakeT2a({ delayMs: 0 }).fetch,

@@ -675,6 +675,12 @@ export interface SettingReads {
    *  here at all, so the row can say why it is silent. Live, from the next
    *  reply. */
   realtimeVoice: RealtimeVoiceState;
+  /** Her synthesized voice without the terminal effect, on either engine
+   *  (default off). Live, from the next sentence synthesized. */
+  cleanVoice: boolean;
+  /** The English in a Chinese reply read aloud, on the cloud voice only
+   *  (default off). Live, from the next reply. */
+  spokenEnglish: boolean;
 }
 
 /** What each setting writes (`setSetting`). "follow" deletes the stored
@@ -693,6 +699,8 @@ export interface SettingWrites {
   pdfPictureTranscripts: boolean;
   composerPredictions: boolean;
   realtimeVoice: boolean;
+  cleanVoice: boolean;
+  spokenEnglish: boolean;
 }
 
 export interface HertaBridge {

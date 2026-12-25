@@ -26,7 +26,9 @@ import { stripDisplayUnsafe } from "@herta/core/text-sanitize";
  *   - In a Chinese session a sentence that still carries Latin letters after
  *     all of the above is shown, never spoken (owner, 2026-09-06: the voice
  *     was fine-tuned on single-language sentences, and the English islands
- *     did not pass the ear). The sentence types at the read-along cadence.
+ *     did not pass the ear). That is the default and the local voice's rule;
+ *     where the engine `readsEnglish()` — the user's switch, on the cloud
+ *     voice — the sentence is a unit like any other (2026-12-25).
  *
  * Nothing is ever ADDED in her voice: the transform only deletes, splits or
  * substitutes a pronunciation for a glyph (`.` → 点/dot inside a filename).
@@ -107,11 +109,31 @@ export const SOFT_MAX_UNIT_CHARS = 48;
  *  far above it; this bounds per-unit synthesis latency on a slow CPU). */
 export const HARD_MAX_UNIT_CHARS = 80;
 
-/** Latin letters left in the SPOKEN text of a Chinese unit: not her voice. */
-const LATIN_RE = /[A-Za-z]/;
+/** Latin letters left in the SPOKEN text of a Chinese unit: not her voice,
+ *  unless the engine reads English. */
+export function carriesLatin(speak: string): boolean {
+  return /[A-Za-z]/.test(speak);
+}
 
 function isWhitespace(ch: string | undefined): boolean {
   return ch === " " || ch === "\t" || ch === "\n" || ch === "\r";
+}
+
+/** The `:` at `at` ends a URL's scheme. Judged by what is before it, like a
+ *  drive's below. */
+function isUrlColon(chars: readonly string[], at: number): boolean {
+  return /(?:^|[^a-z\d])https?$/i.test(
+    chars.slice(Math.max(0, at - 6), at).join(""),
+  );
+}
+
+/** The `:` at `at` follows one ASCII letter that stands by itself. */
+function isDriveColon(chars: readonly string[], at: number): boolean {
+  return (
+    chars[at] === ":" &&
+    /^[A-Za-z]$/.test(chars[at - 1] ?? "") &&
+    !/^[A-Za-z0-9]$/.test(chars[at - 2] ?? "")
+  );
 }
 
 function isFenceLine(line: string): boolean {
@@ -135,11 +157,15 @@ interface Scan {
  * Walk prose from `from` to the next sentence boundary. Returns null while
  * the sentence is still open (no ender yet, or an ender whose follower —
  * a possible closer — has not arrived and input is not finished).
+ * `readsEnglish`: the colon after a lone letter is a drive's (`C:\Users`),
+ * and a unit is not cut there. It is judged by what is before it alone, so
+ * text still to come cannot change a unit already cut.
  */
 function scanSentence(
   chars: readonly string[],
   from: number,
   finished: boolean,
+  readsEnglish: boolean,
 ): Scan | null {
   const n = chars.length;
   const clauses: number[] = [];
@@ -156,6 +182,9 @@ function scanSentence(
    * behaves like an unclosed fence: the unit waits for more input.
    */
   let inCode = false;
+  /** Inside a URL, whose colon, commas and semicolons are no clause marks: a
+   *  long address was cut at `https:`, and she said that. */
+  let inUrl = false;
   const cap = (): Scan => ({
     // Prefer a clause mark, then a WORD boundary, and only then cut where
     // we stand. The word boundary matters for English, where a long
@@ -201,7 +230,13 @@ function scanSentence(
         return { end: k, kind: "sentence", clauses };
       }
     }
-    if (CLAUSE_END.has(ch)) {
+    if (inUrl && URL_STOP_RE.test(ch)) inUrl = false;
+    else if (ch === ":" && isUrlColon(chars, j)) inUrl = true;
+    if (
+      CLAUSE_END.has(ch) &&
+      !inUrl &&
+      !(readsEnglish && isDriveColon(chars, j))
+    ) {
       lastClause = j + 1;
       clauses.push(j + 1);
     }
@@ -231,7 +266,9 @@ function scanSentence(
  *     mark or word boundary;
  *   - in a Chinese session, a sentence whose spoken text still carries
  *     Latin letters is its own SILENT unit — never merged into a neighbour,
- *     so the short sentence before it is still spoken;
+ *     so the short sentence before it is still spoken — unless
+ *     `readsEnglish`, which cuts it like any sentence. One value per
+ *     stream: the units must stay prefix-stable as the text grows;
  *   - input finishing closes whatever is pending.
  * Trailing whitespace after an ender is absorbed into the unit that ended,
  * so the next unit starts on a real character.
@@ -240,6 +277,7 @@ export function segmentSpeechUnits(
   chars: readonly string[],
   finished: boolean,
   lang: SpeechLang = "zh",
+  readsEnglish = false,
 ): SpeechUnit[] {
   const units: SpeechUnit[] = [];
   const n = chars.length;
@@ -341,7 +379,7 @@ export function segmentSpeechUnits(
       }
     }
     // Prose: the next sentence.
-    let scan = scanSentence(chars, i, finished);
+    let scan = scanSentence(chars, i, finished, readsEnglish);
     if (scan === null) {
       if (!finished) break; // still open — wait for more input
       scan = { end: n, kind: "sentence", clauses: [] };
@@ -351,7 +389,8 @@ export function segmentSpeechUnits(
     // its voice.
     const latin =
       lang === "zh" &&
-      LATIN_RE.test(toSpeakableText(chars.slice(i, scan.end).join(""), lang));
+      !readsEnglish &&
+      carriesLatin(toSpeakableText(chars.slice(i, scan.end).join(""), lang));
     if (latin) {
       if (unitStart < i) flush(unitStart, i, clauses);
       let end = scan.end;
@@ -414,7 +453,16 @@ const NAME_LIKE_RE = /^@?[\p{L}\p{N}_$.\-/\\:]{1,48}$/u;
  *  extension so ordinary words never match. */
 const BARE_PATH_RE =
   /(?<![\p{L}\p{N}_./\\-])(?:[\w.-]+(?:[/\\][\w.-]+)+|[\w-]+\.(?:[a-z]{1,5}))(?![\p{L}\p{N}_./\\-])/gu;
-const URL_RE = /\bhttps?:\/\/\S+/giu;
+/** A bare path that starts at a root: `C:\Users\me\a.ts`, `/home/me/a.ts`,
+ *  `\\server\share`. BARE_PATH_RE starts at a name and never saw these; a
+ *  sentence with one was silent anyway until an engine could read English.
+ *  A letter must be in it, so nothing a Chinese-only voice says changes. */
+const ROOTED_PATH_RE =
+  /(?<![A-Za-z\d_./\\-])(?:[A-Za-z]:[/\\]+[\p{L}\p{N}_.-]+|(?=[\w./\\-]*[A-Za-z])[/\\]{1,2}[\w.-]+)(?:[/\\]+[\p{L}\p{N}_.-]+)*[/\\]*/gu;
+/** A URL ends at whitespace or at a Chinese mark: `看 https://x.y/a，写得清楚`
+ *  goes on after the address, and the rest of the sentence is hers to say. */
+const URL_RE = /\bhttps?:\/\/[^\s，。！？；：、（）【】「」『』《》“”…]+/giu;
+const URL_STOP_RE = /[\s，。！？；：、（）【】「」『』《》“”…]/u;
 const IMAGE_RE = /!\[[^\]]*\]\([^)]*\)/gu;
 const LINK_RE = /\[([^\]]+)\]\([^)]*\)/gu;
 /** Emoji and other symbols, with any trailing variation selector. Written as
@@ -483,6 +531,7 @@ export function toSpeakableText(raw: string, lang: SpeechLang = "zh"): string {
     .join("\n");
   t = t.replace(/\*\*|__|~~/g, "").replace(/\*/g, "");
   // Bare paths / filenames in prose read like names.
+  t = t.replace(ROOTED_PATH_RE, (m) => ` ${pronounceName(m, lang)} `);
   t = t.replace(BARE_PATH_RE, (m) => ` ${pronounceName(m, lang)} `);
   // `#E-207` → E-207 (the hash is layout); lone hashes vanish.
   t = t.replace(/#(?=[\p{L}\p{N}])/gu, "").replace(/#/g, " ");

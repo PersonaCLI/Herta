@@ -13,7 +13,7 @@
 // file inside it, the runtime path and the comm-channel effect; requests are
 // processed one at a time (a single OfflineTts handle is not reentrant);
 // `cancel` drops an utterance's not-yet-started requests. Audio crosses back
-// as Int16 PCM with the effect already applied.
+// as Int16 PCM with the effect already applied, unless the request is `clean`.
 
 "use strict";
 
@@ -34,14 +34,16 @@ const { createSherpaTextMapper } = require(
 
 let tts = null;
 let sherpa = null;
-/** Comm-channel preset applied to every unit, or "none" for the dry voice. */
+/** Comm-channel preset applied to every unit not marked `clean`, or "none"
+ *  for the dry voice. */
 let effect = "none";
 /** Text mapper built from the bundle's lexicons at init (see
  *  sherpa-punctuation.cjs); `punctuation` false = the text goes as is. */
 let mapper = { punctuation: false, english: false, toSherpaText: (t) => t };
-/** FIFO of { id, utteranceId, seq, text, lang, low }. A `low` entry (the
- *  veto reaction's filler, ADR 0042 §7b) waits until no normal entry is
- *  queued — it must never delay the reply's own sentences. */
+/** FIFO of { id, utteranceId, seq, text, lang, low, clean }. A `low` entry
+ *  (the veto reaction's filler, ADR 0042 §7b) waits until no normal entry is
+ *  queued — it must never delay the reply's own sentences. A `clean` one
+ *  comes back without the effect (Settings → 原声). */
 const queue = [];
 /** The next entry to synthesize: the first normal one, else the head. */
 function takeNext() {
@@ -167,7 +169,7 @@ async function drain() {
         // and the sample count is unchanged, so the reveal's timing is the
         // synthesis timing.
         const wet =
-          effect === "none"
+          effect === "none" || req.clean
             ? audio.samples
             : applyCommChannel(audio.samples, audio.sampleRate, {
                 preset: effect,
@@ -255,6 +257,7 @@ process.parentPort.on("message", (evt) => {
       text: data.text,
       lang: data.lang,
       low: data.low === true,
+      clean: data.clean === true,
     });
     void drain();
     return;

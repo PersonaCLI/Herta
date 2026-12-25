@@ -401,6 +401,12 @@ export interface MockHertaBridgeOpts {
       readonly refusal?: MiniMaxRefusalState | null;
     };
   };
+  /** Seeds for Settings → 语音's two switches (ADR 0042 amendment
+   *  2026-12-25). Default off, as in the app; mutated by a write. */
+  readonly cleanVoiceResult?: boolean;
+  readonly spokenEnglishResult?: boolean;
+  /** When true, a write of either rejects. */
+  readonly failSetVoiceSwitch?: boolean;
   /** When true, setMiniMaxKey rejects every key (neither platform accepts
    *  it) — `{ ok: false, reason: "rejected" }`, status unchanged. */
   readonly rejectMiniMaxKey?: boolean;
@@ -496,6 +502,8 @@ export interface MockHertaBridge {
     setInteractionLanguage: InteractionLanguageChoice[];
     getRealtimeVoice: number;
     setRealtimeVoice: boolean[];
+    setCleanVoice: boolean[];
+    setSpokenEnglish: boolean[];
     downloadVoiceModel: number;
     cancelVoiceModelDownload: number;
     removeVoiceModel: number;
@@ -637,6 +645,8 @@ export function createMockHertaBridge(
     setInteractionLanguage: [],
     getRealtimeVoice: 0,
     setRealtimeVoice: [],
+    setCleanVoice: [],
+    setSpokenEnglish: [],
     downloadVoiceModel: 0,
     cancelVoiceModelDownload: 0,
     removeVoiceModel: 0,
@@ -807,6 +817,8 @@ export function createMockHertaBridge(
     voice: minimaxVoice,
     refusal: minimaxRefusal,
   });
+  let cleanVoice = opts.cleanVoiceResult ?? false;
+  let spokenEnglish = opts.spokenEnglishResult ?? false;
   const voiceView = (): RealtimeVoiceState => ({
     ...seededVoice,
     bundle: realtimeVoice.bundle,
@@ -972,6 +984,22 @@ export function createMockHertaBridge(
         calls.setRealtimeVoice.push(enabled);
         if (opts.failSetRealtimeVoice === true) throw new Error("write failed");
         realtimeVoice = { ...realtimeVoice, enabled };
+      },
+    },
+    cleanVoice: {
+      get: async () => cleanVoice,
+      set: async (on) => {
+        calls.setCleanVoice.push(on);
+        if (opts.failSetVoiceSwitch === true) throw new Error("write failed");
+        cleanVoice = on;
+      },
+    },
+    spokenEnglish: {
+      get: async () => spokenEnglish,
+      set: async (on) => {
+        calls.setSpokenEnglish.push(on);
+        if (opts.failSetVoiceSwitch === true) throw new Error("write failed");
+        spokenEnglish = on;
       },
     },
   };

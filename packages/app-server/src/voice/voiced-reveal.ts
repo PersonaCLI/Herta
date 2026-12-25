@@ -11,6 +11,7 @@ import type {
   VoiceCueEvent,
 } from "../types.js";
 import {
+  carriesLatin,
   type SpeechLang,
   type SpeechUnit,
   segmentSpeechUnits,
@@ -169,10 +170,18 @@ type UnitState =
   /** Heard already (the vetoed stream played it): revealed at once. */
   | { readonly status: "spoken" };
 
+/** What one letter of English takes of a voiced unit's time, a Chinese
+ *  character being 1: about fourteen letters are said in the time of five
+ *  characters. At 1 a word like `parser` held the text back for six
+ *  characters' worth while she was two words on. */
+export const LETTER_WEIGHT = 0.35;
+
 /** Per-character reveal weight: the same pause vocabulary the text cadence
  *  uses, so a unit's characters spread over its audio the way a listener
- *  hears them — a breath after 。，and a longer one at a newline. */
-function charWeight(ch: string): number {
+ *  hears them — a breath after 。，and a longer one at a newline. `mixed`:
+ *  the unit is Chinese with English she says aloud. */
+function charWeight(ch: string, mixed = false): number {
+  if (mixed && (ch === " " || carriesLatin(ch))) return LETTER_WEIGHT;
   if (ch === "\n") return 1 + NEWLINE_PAUSE_RATIO;
   if (PAUSE_PUNCTUATION.has(ch)) return 1 + PUNCTUATION_PAUSE_RATIO;
   return 1;
@@ -180,6 +189,9 @@ function charWeight(ch: string): number {
 
 export function createVoicedReveal(deps: VoicedRevealDeps): VoicedReveal {
   const lookahead = deps.lookahead ?? 2;
+  // Once per stream: units already cut must not change under the reveal.
+  const readsEnglish =
+    deps.lang === "zh" && deps.synth.readsEnglish?.() === true;
   const chars: string[] = [];
   let inputFinished = false;
   let cursor = 0;
@@ -279,7 +291,12 @@ export function createVoicedReveal(deps: VoicedRevealDeps): VoicedReveal {
     chars.slice(unit.start, unit.end).join("");
 
   const resegment = (): void => {
-    const fresh = segmentSpeechUnits(chars, inputFinished, deps.lang);
+    const fresh = segmentSpeechUnits(
+      chars,
+      inputFinished,
+      deps.lang,
+      readsEnglish,
+    );
     // Prefix-stable by construction; only APPENDED units are new.
     units = fresh;
     requestSynthesis();
@@ -356,26 +373,29 @@ export function createVoicedReveal(deps: VoicedRevealDeps): VoicedReveal {
    * Reveal `unit`'s characters spread over `durationMs` from now: each
    * reveal step (a code point, or an EN word) lands at the cumulative
    * punctuation-weighted fraction of the span. Absolute targets, so timer
-   * drift never accumulates across a long unit.
+   * drift never accumulates across a long unit. `mixed`: she is saying the
+   * English in it too, and a letter takes less of the span (LETTER_WEIGHT).
    */
   const scheduleReveal = (
     unit: SpeechUnit,
     durationMs: number,
     timers: Set<ReturnType<typeof setTimeout>>,
     onEnd: () => void,
+    mixed = false,
   ): void => {
     const startAt = Date.now();
     // Reveal steps over [cursor, unit.end).
     const steps: { end: number; at: number }[] = [];
     let total = 0;
     for (let i = cursor; i < unit.end; i += 1)
-      total += charWeight(chars[i] ?? "");
+      total += charWeight(chars[i] ?? "", mixed);
     let acc = 0;
     let pos = cursor;
     while (pos < unit.end) {
       const stepEnd = Math.min(unit.end, nextRevealEnd(chars, pos, deps.mode));
       const safeEnd = stepEnd > pos ? stepEnd : pos + 1;
-      for (let i = pos; i < safeEnd; i += 1) acc += charWeight(chars[i] ?? "");
+      for (let i = pos; i < safeEnd; i += 1)
+        acc += charWeight(chars[i] ?? "", mixed);
       steps.push({
         end: safeEnd,
         at: startAt + (total > 0 ? (durationMs * acc) / total : 0),
@@ -453,7 +473,13 @@ export function createVoicedReveal(deps: VoicedRevealDeps): VoicedReveal {
         sampleRate: st.audio.sampleRate,
         durationMs: st.audio.durationMs,
       });
-      scheduleReveal(unit, st.audio.durationMs, timers, onEnd);
+      scheduleReveal(
+        unit,
+        st.audio.durationMs,
+        timers,
+        onEnd,
+        readsEnglish && carriesLatin(unit.speak),
+      );
       return;
     }
     // failed → unvoiced, at the read-along cadence.

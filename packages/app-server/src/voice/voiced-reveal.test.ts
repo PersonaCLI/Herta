@@ -392,6 +392,33 @@ describe("createVoicedReveal", () => {
     expect(h.synth.requests).toHaveLength(0);
   });
 
+  it("a Chinese sentence with English in it is asked for only where the engine reads English, as it says when the stream opens (ADR 0042 amendment 2026-12-25)", async () => {
+    const TEXT = "去把 parser 的游标重置修了。";
+    const plain = harness();
+    plain.ctl.pushToken(TEXT);
+    plain.ctl.finishInput();
+    expect(plain.synth.requests).toEqual([]);
+    await vi.advanceTimersByTimeAsync(SILENT_UNIT_MS);
+    await plain.ctl.done;
+    expect(plain.text()).toBe(TEXT);
+
+    let on = true;
+    const synth = Object.assign(fakeSynth(), { readsEnglish: () => on });
+    const h = harness({ synth });
+    on = false; // switched off mid-reply: this reply keeps what it began with
+    h.ctl.pushToken(TEXT);
+    h.ctl.finishInput();
+    expect(h.synth.requests.map((r) => r.text)).toEqual([TEXT]);
+    h.synth.resolve(0, 1000);
+    // Weights: 去把 2, " parser " 8 × 0.35 = 2.8, 的游标重置修了 7, 。3.
+    // The word is out at 4.8 / 14.8 of the audio, not at 10 / 20.
+    await vi.advanceTimersByTimeAsync(330);
+    expect(h.text()).toBe("去把 parser ");
+    await vi.advanceTimersByTimeAsync(700);
+    await h.ctl.done;
+    expect(h.text()).toBe(TEXT);
+  });
+
   it("EN word mode reveals whole words per step across the audio", async () => {
     const h = harness({ lang: "en", mode: "word" });
     h.ctl.pushToken("Run it again. ");

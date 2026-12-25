@@ -103,6 +103,12 @@ export function createVoiceStack(
   // read at every stream's start), the MiniMax synthesizer and the clone it
   // uses. The key itself stays in the secure store and is read per call.
   let voiceEngine: VoiceEngine = "local";
+  // The two switches of ADR 0042's amendment of 2026-12-25, both off unless
+  // the user turned them on: her synthesized voice without the terminal
+  // effect, on either engine, and the English in a Chinese reply read aloud,
+  // on the cloud voice alone.
+  let cleanVoice = false;
+  let spokenEnglish = false;
   let minimaxSynth: MiniMaxSynthesizer | null = null;
   let minimaxVoice: MiniMaxVoiceService | null = null;
   // The cloud voice's network path (ADR 0062 §1.4, amended): Chromium's
@@ -155,6 +161,18 @@ export function createVoiceStack(
     set realtimeEnabled(next) {
       realtimeVoiceEnabled = next;
     },
+    get cleanVoice() {
+      return cleanVoice;
+    },
+    set cleanVoice(next) {
+      cleanVoice = next;
+    },
+    get spokenEnglish() {
+      return spokenEnglish;
+    },
+    set spokenEnglish(next) {
+      spokenEnglish = next;
+    },
     minimaxFetch,
     anyMiniMaxKey,
     minimaxRefusal,
@@ -182,6 +200,7 @@ export function createVoiceStack(
         startDir: __dirname,
       }),
       enabled: () => realtimeVoiceEnabled,
+      clean: () => cleanVoice,
       // Not on this thread at launch: the probe stats every file the
       // bundle's manifest lists (~50 ms, ADR 0068 §14).
       probeInBackground: true,
@@ -234,6 +253,8 @@ export function createVoiceStack(
       throw new Error("voice stack: startCloud before startLocal");
     }
     voiceEngine = startupSettings.voiceEngine ?? "local";
+    cleanVoice = startupSettings.cleanVoice === true;
+    spokenEnglish = startupSettings.spokenEnglish === true;
     const referencePath = resolveVoiceCloneReference({
       isPackaged: installMode().installed,
       resourcesPath: installMode().resourcesPath,
@@ -278,6 +299,8 @@ export function createVoiceStack(
       key: () => readMiniMaxPlanKeyPlain() ?? readMiniMaxKeyPlain(),
       voice: () => voiceService.voice(),
       enabled: () => realtimeVoiceEnabled && voiceEngine === "minimax",
+      readsEnglish: () => spokenEnglish,
+      clean: () => cleanVoice,
       applyEffect: loadCommChannelEffect(),
       onVoiceMissing: (id) => voiceService.markMissing(id),
       onUsed: () => voiceService.stampUsed(),

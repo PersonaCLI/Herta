@@ -53,6 +53,8 @@ export interface SettingsSnapshot {
   "voice.minimaxPlanKey": DeepSeekKeyStatus | null;
   "voice.clone": MiniMaxVoiceState | null;
   "voice.refusal": MiniMaxRefusalState | null;
+  "voice.clean": boolean;
+  "voice.english": boolean;
   /** A MiniMax key saved while the platform could not check it (未核对).
    *  Only the save's answer says so — main keeps no such flag, so no read
    *  primes these; the pane's own write is what a remount shows (UX review
@@ -186,6 +188,8 @@ export function primeSettings(bridge: HertaBridge): void {
     keep("voice.clone", v.minimax.voice);
     keep("voice.refusal", v.minimax.refusal);
   });
+  read("cleanVoice", (v) => keep("voice.clean", v));
+  read("spokenEnglish", (v) => keep("voice.english", v));
   read("dream", (c) => keep("dream.enabled", c.enabled));
   void bridge
     .getDeepSeekKeyStatus?.()

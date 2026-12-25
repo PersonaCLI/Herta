@@ -163,6 +163,42 @@ describe("VoiceSettings", () => {
     ).toBeTruthy();
   });
 
+  it("Clean voice is offered with either engine, off by default, and is written at once", async () => {
+    const { findByLabelText, queryByLabelText, mock } = setup();
+    const toggle = await findByLabelText("Clean voice");
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    // English is the cloud voice's alone.
+    expect(queryByLabelText("Read English aloud")).toBeNull();
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+    expect(mock.calls.setCleanVoice).toEqual([true]);
+  });
+
+  it("Read English aloud stands under the cloud engine; a write that fails puts it back and says so", async () => {
+    const { findByLabelText, findByText, getByLabelText, mock } = setup({
+      realtimeVoiceResult: {
+        enabled: true,
+        bundle: true,
+        runtime: true,
+        failed: false,
+        engine: "minimax",
+      },
+      cleanVoiceResult: true,
+      failSetVoiceSwitch: true,
+    });
+    const english = await findByLabelText("Read English aloud");
+    expect(english.getAttribute("aria-checked")).toBe("false");
+    await vi.waitFor(() =>
+      expect(getByLabelText("Clean voice").getAttribute("aria-checked")).toBe(
+        "true",
+      ),
+    );
+    fireEvent.click(english);
+    expect(mock.calls.setSpokenEnglish).toEqual([true]);
+    expect(await findByText("Could not save — try again.")).toBeTruthy();
+    expect(english.getAttribute("aria-checked")).toBe("false");
+  });
+
   it("hides the rows entirely on a host without the setting (website demo)", () => {
     const mock = createMockHertaBridge();
     const { queryByLabelText } = renderWithLocale(

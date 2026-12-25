@@ -59,6 +59,11 @@ export interface MiniMaxSynthesizerOpts {
   /** The live toggle + engine choice (both read per call). */
   readonly enabled: () => boolean;
   readonly model?: string;
+  /** Settings → 朗读英文, read as a stream opens (`readsEnglish`). */
+  readonly readsEnglish?: () => boolean;
+  /** Settings → 原声, read per unit: the voice as it was synthesized,
+   *  without the treatment below. */
+  readonly clean?: () => boolean;
   /** The comm-channel treatment; identity when omitted. */
   readonly applyEffect?: (
     samples: Float32Array,
@@ -206,6 +211,10 @@ export function createMiniMaxSynthesizer(
       return true;
     },
 
+    readsEnglish(): boolean {
+      return opts.readsEnglish?.() === true;
+    },
+
     async synthesize(req: SynthesisRequest): Promise<SynthesizedAudio | null> {
       // The toggle is read per request (ADR 0042 §7c), like the local engine.
       if (disposed || !opts.enabled()) return null;
@@ -230,10 +239,13 @@ export function createMiniMaxSynthesizer(
           voiceId: voice.voiceId,
           text: req.text,
           model: opts.model ?? MINIMAX_DEFAULT_MODEL,
+          // A sentence that carries English reaches here only when the user
+          // asked for it; the rest are Chinese, and are said to be.
+          ...(/[A-Za-z]/.test(req.text) ? { language: "auto" as const } : {}),
           signal: ac.signal,
         });
         const wet =
-          opts.applyEffect === undefined
+          opts.applyEffect === undefined || opts.clean?.() === true
             ? out.samples
             : toInt16(opts.applyEffect(toFloat(out.samples), out.sampleRate));
         lastFailure = null;

@@ -72,6 +72,14 @@ export interface GlobalSettings {
   /** Which engine speaks (ADR 0062). ABSENT = local. Live: the switching
    *  synthesizer reads it at every speech stream's start. */
   readonly voiceEngine?: VoiceEngine;
+  /** Her synthesized voice without the terminal effect, on either engine
+   *  (ADR 0042 amendment 2026-12-25). ABSENT = off. Live, from the next
+   *  sentence synthesized. */
+  readonly cleanVoice?: boolean;
+  /** The English in a Chinese reply is read aloud (same amendment). ABSENT =
+   *  off. Live, from the next reply, and on the cloud voice only: the local
+   *  model's English did not pass the owner's ear. */
+  readonly spokenEnglish?: boolean;
   /** The MiniMax clone this install made, or absent when none / forgotten. */
   readonly minimaxVoice?: MiniMaxVoiceRecord;
   /** OS notifications while the window is not attended (ADR 0072 §1).

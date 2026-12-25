@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { access } from "node:fs/promises";
+import { access, lstat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import {
   type BrowserHost,
+  countWorkspaceFiles,
   defaultWorkspaceFor,
   deleteSessionFiles,
   dispatchJournalDir,
@@ -11,6 +12,7 @@ import {
   dreamDirFor,
   ensureHertaGitignore,
   importLegacyReviewChoices,
+  managedWorkspaceDir,
   readSessionFileAsync,
   listSessionHeaders as readSessionHeaders,
   listSessions as readSessionListings,
@@ -21,6 +23,7 @@ import {
   type TerminalRecord,
   type TerminalRecordBlock,
   V2RecordPersister,
+  type WorkspaceFileCount,
   WorkspacePermissions,
   workspacesBaseDir,
   writeSessionTitle,
@@ -65,6 +68,8 @@ import { cachedRecapBoundary } from "./session-wiring.js";
 import type {
   AppServerConfig,
   CreateSessionOpts,
+  DeleteSessionOpts,
+  DeleteSessionResult,
   DreamStandDown,
   ListSessionsOpts,
   OpenSessionOpts,
@@ -898,13 +903,29 @@ class SessionHostImpl implements SessionHost {
 
   deleteSession(
     sessionId: string,
-  ): Promise<{ ok: boolean; wasActive: boolean }> {
-    return this.serializeLifecycle(() => this.deleteSessionInner(sessionId));
+    opts: DeleteSessionOpts = {},
+  ): Promise<DeleteSessionResult> {
+    return this.serializeLifecycle(() =>
+      this.deleteSessionInner(sessionId, opts),
+    );
+  }
+
+  async managedWorkspace(
+    sessionId: string,
+  ): Promise<({ readonly dir: string } & WorkspaceFileCount) | null> {
+    const dir = managedWorkspaceDir(workspacesBaseDir(homedir()), sessionId);
+    if (dir === null) return null;
+    const isDir = await lstat(dir).then(
+      (s) => s.isDirectory(),
+      () => false,
+    );
+    return isDir ? { dir, ...(await countWorkspaceFiles(dir)) } : null;
   }
 
   private async deleteSessionInner(
     sessionId: string,
-  ): Promise<{ ok: boolean; wasActive: boolean; removed?: boolean }> {
+    opts: DeleteSessionOpts,
+  ): Promise<DeleteSessionResult> {
     const wasActive =
       this._active !== null && this._active.sessionId === sessionId;
     // Close FIRST so the persister releases its handle on `<id>.jsonl`
@@ -916,6 +937,11 @@ class SessionHostImpl implements SessionHost {
     // main thread), and this whole method runs inside the lifecycle
     // serializer, so nothing reopens the session until it is gone.
     if (wasActive) await this.closeActiveInner();
+    // Its dev servers run in the folder and hold it: they stop before it
+    // moves, not after a delete that they made fail (review 2026-12-24).
+    await opts.release?.().catch((err) => {
+      console.warn(`[herta] releasing session ${sessionId} failed:`, err);
+    });
     // The session's managed workspace goes with it, and so does the choice
     // made for that folder: it is kept outside the folder now, and would
     // otherwise stay in the file for good. While the folder is still there,
@@ -929,6 +955,7 @@ class SessionHostImpl implements SessionHost {
         // Also the recap sidecar under `.herta/compaction` (audit BL8) — it
         // lives outside transcriptDir, so it used to survive every delete.
         this.config.workspaceRoot,
+        this.config.trashItem,
       );
     } catch (err) {
       // The transcript goes first; what can fail after it is the managed
@@ -945,7 +972,16 @@ class SessionHostImpl implements SessionHost {
         () => false,
         () => true,
       );
-      return { ok: false, wasActive, removed };
+      // Whatever failed, what 板砖 made may still be there: the workspace
+      // goes last. Said only when the session is gone, since then nothing
+      // else leads to the folder any more.
+      const left = removed ? await this.managedWorkspace(sessionId) : null;
+      return {
+        ok: false,
+        wasActive,
+        removed,
+        ...(left !== null && left.files > 0 ? { filesKept: true } : {}),
+      };
     }
     return { ok: true, wasActive, removed: true };
   }

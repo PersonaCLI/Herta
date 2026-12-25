@@ -63,3 +63,32 @@ describe("the window's dev servers as it closes (ADR 0083 §5)", () => {
     expect(exited).toHaveBeenCalledWith(4242);
   });
 });
+
+describe("a session is deleted (ADR 0091)", () => {
+  it("resolves only once its servers have stopped: they hold the folder that goes next", async () => {
+    const registry = new ServerRegistry();
+    registry.forSession("s9");
+    const launcher = h.launchers.at(-1) as FakeLauncher & {
+      stopAll(): Promise<void>;
+    };
+    let stop: () => void = () => undefined;
+    launcher.stopAll = () =>
+      new Promise((r) => {
+        stop = () => {
+          launcher.stopped = true;
+          r();
+        };
+      });
+    let closed = false;
+    const closing = registry.closeSession("s9").then(() => {
+      closed = true;
+    });
+    await Promise.resolve();
+    expect(closed).toBe(false);
+    stop();
+    await closing;
+    expect(launcher.stopped).toBe(true);
+    // A session with no servers has nothing to wait for.
+    await registry.closeSession("other");
+  });
+});

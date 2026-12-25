@@ -8,6 +8,7 @@ import { useT } from "../../i18n/LocaleProvider.js";
 import { useShortcut } from "../../lib/shortcut-registry.js";
 import { KeyCaps } from "../common/KeyCaps.js";
 import { useScrollEdges } from "../Workspace/useScrollEdges.js";
+import { FilesKeptNote } from "./FilesKeptNote.js";
 import { groupSessions } from "./group-sessions.js";
 import { SettingsIcon } from "./icons.js";
 import { SessionGroup } from "./SessionGroup.js";
@@ -302,6 +303,7 @@ export function Sidebar(props: SidebarProps): JSX.Element {
           ))
         )}
       </div>
+      <FilesKeptNote />
       <button
         type="button"
         className="sidebar-settings"

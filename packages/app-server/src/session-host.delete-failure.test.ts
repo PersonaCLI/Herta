@@ -8,8 +8,14 @@
  * throw here used to reach the window as a rejected delete, with the closed
  * session still on screen.
  */
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { removeTmpDir } from "./testing/tmp-workspace.js";
@@ -54,6 +60,7 @@ const { createSessionHost } = await import("./session-host.js");
 const tmpDirs: string[] = [];
 afterEach(async () => {
   failure.mode = "none";
+  vi.unstubAllEnvs();
   for (const d of tmpDirs.splice(0)) await removeTmpDir(d);
 }, 20_000);
 
@@ -87,6 +94,33 @@ describe("deleteSession — a remove that fails part-way resolves, never throws"
     expect(existsSync(join(cfg.transcriptDir, `${s.sessionId}.jsonl`))).toBe(
       false,
     );
+  }, 20_000);
+
+  it("files 板砖 made still in the folder: the answer says so, whichever step failed (ADR 0091)", async () => {
+    const cfg = mkConfig();
+    // A home of its own: this test writes nothing into the machine's.
+    vi.stubEnv("USERPROFILE", cfg.workspaceRoot);
+    vi.stubEnv("HOME", cfg.workspaceRoot);
+    expect(homedir()).toBe(cfg.workspaceRoot);
+    const host = createSessionHost(cfg);
+    const s = await host.createSession({});
+    const dir = join(homedir(), ".herta", "workspaces", s.sessionId);
+    mkdirSync(join(dir, ".herta"), { recursive: true });
+    writeFileSync(join(dir, "report.docx"), "x");
+    failure.mode = "after-transcript";
+    const r = await host.deleteSession(s.sessionId);
+    expect(r).toEqual({
+      ok: false,
+      wasActive: true,
+      removed: true,
+      filesKept: true,
+    });
+    // The folder can still be found, to be opened.
+    expect(await host.managedWorkspace?.(s.sessionId)).toEqual({
+      dir,
+      files: 1,
+      more: false,
+    });
   }, 20_000);
 
   it("nothing removed: ok false, removed FALSE — the session is still there to reopen", async () => {

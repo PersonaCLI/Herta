@@ -8,7 +8,9 @@ import type {
   SessionTopic,
   TerminalRecord,
   TerminalRecordBlock,
+  TrashItem,
   UndoFileResult,
+  WorkspaceFileCount,
 } from "@herta/core";
 import type { ServerNote } from "@herta/herta";
 import type { ProviderId } from "@herta/providers/catalog";
@@ -45,6 +47,11 @@ export interface AppServerConfig {
   /** Absolute. Where `<sessionId>.jsonl` files live. Typically
    *  `<workspaceRoot>/.herta/transcript/v2`. */
   readonly transcriptDir: string;
+  /** Moves a file or folder to the system's recycle bin, rejecting with
+   *  everything in place when it cannot: the desktop hands in Electron's
+   *  `shell.trashItem`. A deleted session's files go there (ADR 0091).
+   *  Absent, the session's managed workspace is removed for good. */
+  readonly trashItem?: TrashItem;
   /** Absolute. When set, every model call's token usage — as the API states
    *  it, prompt-cache hits included; numbers only — is appended to this
    *  JSONL file (`usage-log.ts`). Unset: nothing is recorded. */
@@ -643,6 +650,23 @@ export interface SessionModels {
   readonly thinking?: "low" | "high" | "max" | "off";
 }
 
+export interface DeleteSessionOpts {
+  /** Let go of what the host's window holds for the session (its dev
+   *  servers, its page), awaited once the session is closed and before its
+   *  files go: a server running in the folder holds it. */
+  readonly release?: () => Promise<void>;
+}
+
+export interface DeleteSessionResult {
+  readonly ok: boolean;
+  readonly wasActive: boolean;
+  /** The session itself is gone, whatever else failed. */
+  readonly removed?: boolean;
+  /** The session is gone, and files 板砖 made for it are still in its
+   *  folder: the recycle bin did not take them. */
+  readonly filesKept?: boolean;
+}
+
 export interface SessionHost {
   createSession(opts: CreateSessionOpts): Promise<Session>;
   openSession(opts: OpenSessionOpts): Promise<Session>;
@@ -660,10 +684,21 @@ export interface SessionHost {
    *  A remove that fails part-way resolves `ok: false` rather than throwing,
    *  with `removed` saying whether the session itself is gone (its transcript
    *  is removed first; a managed workspace held open by another program can
-   *  fail after it) — the caller drops the card only when it is. */
+   *  fail after it) — the caller drops the card only when it is. What 板砖
+   *  made in the managed workspace goes to the recycle bin (ADR 0091);
+   *  `filesKept` says that some of it is still in the folder instead. */
   deleteSession(
     sessionId: string,
-  ): Promise<{ ok: boolean; wasActive: boolean; removed?: boolean }>;
+    opts?: DeleteSessionOpts,
+  ): Promise<DeleteSessionResult>;
+  /** The session's managed workspace, for the line beside 确认删除 and for
+   *  opening it: where it is, and how many files in it would go to the
+   *  recycle bin. Null when the session has none. A folder the user picked
+   *  is not one: a delete leaves it alone. Optional: a host without the
+   *  GUI's sidebar omits it. */
+  managedWorkspace?(
+    sessionId: string,
+  ): Promise<({ readonly dir: string } & WorkspaceFileCount) | null>;
   /** Name a session by hand, open or not (ADR 0072 §3). The title is
    *  cleaned (one line, capped); an empty one, an unknown session or a
    *  failed write answers `ok: false`. Optional: a host without the GUI's

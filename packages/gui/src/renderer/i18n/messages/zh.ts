@@ -87,6 +87,18 @@ export const zh = {
   "session.searchUnavailable": "（内容检索不可用，仅按标题匹配）",
   "session.pendingApproval": "待批准",
   "session.confirmDelete": "确认删除",
+  // What the delete takes along (ADR 0091), and what it could not.
+  "session.filesToBin": "工作区 {n} 个文件将移到{bin}",
+  "session.filesToBinMany": "工作区 {n} 多个文件将移到{bin}",
+  "session.openFolder": "打开文件夹",
+  "session.deleting": "正在删除…",
+  "session.deleteFailed": "删除失败",
+  "session.filesKept":
+    "会话已删除，但工作区内的文件未能移到{bin}，仍保留在原文件夹中。如不再需要，请打开文件夹自行删除。",
+  "session.filesKeptDismiss": "关闭提示",
+  "bin.windows": "回收站",
+  "bin.mac": "废纸篓",
+  "bin.linux": "回收站",
   "session.deleteAria": "删除会话",
   "session.openFailed": "存档损坏",
   "session.switchInterrupts": "将中断当前回复，再次点击确认",

@@ -3,6 +3,7 @@ import type {
   AutoReviewState,
   ContinueInterruptedResult,
   CreateSessionOpts,
+  DeleteSessionResult,
   OverlayEvent,
   RecordEvent,
   RenameSessionResult,
@@ -51,6 +52,7 @@ import type {
   RealtimeVoiceState,
   RecordWindowRequest,
   SessionError,
+  SessionFileCount,
   SessionNoSession,
   SessionOpenFailure,
   SessionSnapshot,
@@ -371,6 +373,10 @@ export interface MockHertaBridgeOpts {
   /** Platform reported by the bridge (window controls hide on darwin).
    *  Defaults to "win32". */
   readonly platform?: string;
+  /** What a delete answers; default: gone, nothing kept. */
+  readonly deleteSessionResult?: DeleteSessionResult;
+  /** The files a delete would move to the recycle bin; default: none. */
+  readonly sessionFiles?: SessionFileCount;
   /** Seed for windowIsMaximized. Default false. */
   readonly windowIsMaximizedResult?: boolean;
   /** Seed for windowIsFullScreen. Default false. */
@@ -431,6 +437,7 @@ export interface MockHertaBridge {
     openSession: string[];
     createSession: CreateSessionOpts[];
     deleteSession: string[];
+    openSessionFolder: string[];
     resolveApproval: ResolveApprovalOpts[];
     getAutoReview: number;
     setAutoReview: Array<boolean | null>;
@@ -589,6 +596,7 @@ export function createMockHertaBridge(
     openSession: [],
     createSession: [],
     deleteSession: [],
+    openSessionFolder: [],
     resolveApproval: [],
     getAutoReview: 0,
     setAutoReview: [],
@@ -1070,7 +1078,12 @@ export function createMockHertaBridge(
     },
     deleteSession: async (id) => {
       calls.deleteSession.push(id);
-      return { ok: true, wasActive: false };
+      return opts.deleteSessionResult ?? { ok: true, wasActive: false };
+    },
+    sessionFiles: async () => opts.sessionFiles ?? null,
+    openSessionFolder: async (id) => {
+      calls.openSessionFolder.push(id);
+      return true;
     },
     resolveApproval: async (o) => {
       calls.resolveApproval.push(o);

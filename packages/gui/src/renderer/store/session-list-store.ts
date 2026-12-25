@@ -29,6 +29,7 @@ export interface LiveTitle {
 export class SessionListStore {
   private sessions: readonly SessionMetadata[] = [];
   private liveTitle: LiveTitle | null = null;
+  private filesKept: readonly string[] = [];
   private activeSessionId: string | null = null;
   private readonly listeners = new Set<() => void>();
   private bridge: HertaBridge | null = null;
@@ -94,6 +95,24 @@ export class SessionListStore {
   };
 
   readonly getSnapshot = (): readonly SessionMetadata[] => this.sessions;
+
+  /** Deleted sessions whose files the recycle bin did not take, newest
+   *  first (ADR 0091). Their cards are gone, so the sidebar says it, and
+   *  opens the folder, until each is dismissed. */
+  readonly getFilesKeptSnapshot = (): readonly string[] => this.filesKept;
+
+  addFilesKept(sessionId: string): void {
+    this.filesKept = [
+      sessionId,
+      ...this.filesKept.filter((id) => id !== sessionId),
+    ];
+    for (const l of this.listeners) l();
+  }
+
+  dismissFilesKept(sessionId: string): void {
+    this.filesKept = this.filesKept.filter((id) => id !== sessionId);
+    for (const l of this.listeners) l();
+  }
 
   /** The session whose title just arrived live (for sidebar animation), or
    *  null. Stable reference until the next live title. */

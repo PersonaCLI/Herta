@@ -1,4 +1,8 @@
-import type { Session, SessionHost } from "@herta/app-server";
+import type {
+  DeleteSessionResult,
+  Session,
+  SessionHost,
+} from "@herta/app-server";
 import { describe, expect, it, vi } from "vitest";
 import { EVT } from "../preload/channels.js";
 import { createSessionActivation } from "./session-activation.js";
@@ -13,10 +17,11 @@ function fakeHost() {
   };
   const opens: Pending[] = [];
   const creates: Pending[] = [];
-  let deleteImpl: (
-    id: string,
-  ) => Promise<{ ok: boolean; wasActive: boolean; removed?: boolean }> =
-    async () => ({ ok: true, wasActive: false, removed: true });
+  let deleteImpl: (id: string) => Promise<DeleteSessionResult> = async () => ({
+    ok: true,
+    wasActive: false,
+    removed: true,
+  });
   const host = {
     get activeSession() {
       return state.active;
@@ -29,7 +34,13 @@ function fakeHost() {
       new Promise<Session>((resolve, reject) => {
         creates.push({ resolve, reject });
       }),
-    deleteSession: (id: string) => deleteImpl(id),
+    deleteSession: async (
+      id: string,
+      opts?: { release?: () => Promise<void> },
+    ) => {
+      await opts?.release?.();
+      return deleteImpl(id);
+    },
   } as unknown as SessionHost;
   return {
     host,
@@ -127,7 +138,7 @@ describe("session activation — the window follows the host (UX review 2026-09-
       return { ok: false, wasActive: true, removed: false };
     });
     const r = await activation.deleteAndReconcile("X");
-    expect(r).toEqual({ ok: false, wasActive: true });
+    expect(r).toEqual({ ok: false, wasActive: true, removed: false });
     expect(activation.pointed).toBeNull();
     expect(resets().at(-1)).toEqual({ noSession: true });
     expect(sent.some(([ch]) => ch === EVT.sessionDeleted)).toBe(false);
@@ -140,9 +151,11 @@ describe("session activation — the window follows the host (UX review 2026-09-
     activation.pointAt(x);
     h.setDelete(async () => {
       h.state.active = null;
-      return { ok: false, wasActive: true, removed: true };
+      return { ok: false, wasActive: true, removed: true, filesKept: true };
     });
-    await activation.deleteAndReconcile("X");
+    // The card's own answer still says that files stayed (ADR 0091).
+    const r = await activation.deleteAndReconcile("X");
+    expect(r.filesKept).toBe(true);
     expect(sent.at(-1)).toEqual([EVT.sessionDeleted, { sessionId: "X" }]);
     expect(activation.pointed).toBeNull();
   });
@@ -159,8 +172,22 @@ describe("session activation — the window follows the host (UX review 2026-09-
     await expect(activation.deleteAndReconcile("X")).resolves.toEqual({
       ok: false,
       wasActive: false,
+      removed: false,
     });
     expect(resets().at(-1)).toEqual({ noSession: true });
+  });
+
+  it("what the window holds for the session is handed to the host to let go, for before the files go (ADR 0091)", async () => {
+    const { h, activation } = setup();
+    const order: string[] = [];
+    h.setDelete(async () => {
+      order.push("files");
+      return { ok: true, wasActive: false, removed: true };
+    });
+    await activation.deleteAndReconcile("X", async () => {
+      order.push("let go");
+    });
+    expect(order).toEqual(["let go", "files"]);
   });
 
   it("a page that asks for its state gets the open session again, or the connect screen — and nothing before the host exists (the reload re-sync, item 7)", () => {

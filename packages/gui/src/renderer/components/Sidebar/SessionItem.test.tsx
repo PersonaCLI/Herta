@@ -1,3 +1,4 @@
+import type { DeleteSessionResult } from "@herta/app-server";
 import { act, fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { HertaBridgeProvider } from "../../context/HertaBridgeContext.js";
@@ -8,6 +9,7 @@ import {
   type MockHertaBridge,
 } from "../../ipc/mock-bridge.js";
 import { mockSessionList } from "../../mocks/sessions.js";
+import { FilesKeptNote } from "./FilesKeptNote.js";
 import { SessionItem } from "./SessionItem.js";
 
 const SESSION = mockSessionList[0] ?? {
@@ -17,11 +19,15 @@ const SESSION = mockSessionList[0] ?? {
   lastActivityAt: "",
 };
 
-function setup(activeId: string): MockHertaBridge {
-  const mock = createMockHertaBridge();
+function setup(
+  activeId: string,
+  opts: Parameters<typeof createMockHertaBridge>[0] = {},
+): MockHertaBridge {
+  const mock = createMockHertaBridge(opts);
   renderWithLocale(
     <HertaBridgeProvider bridge={mock.bridge}>
       <SessionItem session={SESSION} title="Test session" />
+      <FilesKeptNote />
     </HertaBridgeProvider>,
   );
   act(() => {
@@ -239,6 +245,184 @@ describe("SessionItem badge", () => {
   });
 });
 
+describe("SessionItem delete — the files that go with it (ADR 0091)", () => {
+  const press = async (name: string): Promise<void> => {
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name }));
+    });
+  };
+
+  it("says how many files go to the recycle bin, while 确认删除 stands, and opens their folder", async () => {
+    const mock = setup("other", { sessionFiles: { files: 12, more: false } });
+    const card = screen.getByTestId("session-card");
+    expect(card).not.toHaveTextContent("Recycle Bin");
+    await press("Delete session");
+    expect(card).toHaveTextContent(
+      "Workspace files (12) go to the Recycle Bin",
+    );
+    await press("Open folder");
+    expect(mock.calls.openSessionFolder).toEqual([SESSION.sessionId]);
+    // Looking is neither a delete nor an open.
+    expect(mock.calls.deleteSession).toEqual([]);
+    expect(mock.calls.openSession).toEqual([]);
+    fireEvent.keyDown(card, { key: "Escape" });
+    expect(card).not.toHaveTextContent("Recycle Bin");
+  });
+
+  it("looking at the folder first is not a change of mind: the question is still there afterwards", async () => {
+    const mock = setup("other", { sessionFiles: { files: 3, more: false } });
+    const card = screen.getByTestId("session-card");
+    const focused = vi.spyOn(document, "hasFocus");
+    try {
+      await press("Delete session");
+      const folder = screen.getByRole("button", { name: "Open folder" });
+      act(() => folder.focus());
+      await press("Open folder");
+      // The file manager comes to the front: the pointer and the window's
+      // focus go to it.
+      focused.mockReturnValue(false);
+      fireEvent.mouseLeave(card);
+      fireEvent.blur(folder, { relatedTarget: null });
+      expect(card).toHaveTextContent("Workspace files (3)");
+      // Back again, and the button does what it says.
+      focused.mockReturnValue(true);
+      fireEvent.mouseEnter(card);
+      await press("Confirm delete");
+      expect(mock.calls.deleteSession).toEqual([SESSION.sessionId]);
+    } finally {
+      focused.mockRestore();
+    }
+  });
+
+  it("after looking, leaving the card takes the question back as always", async () => {
+    setup("other", { sessionFiles: { files: 3, more: false } });
+    const card = screen.getByTestId("session-card");
+    await press("Delete session");
+    await press("Open folder");
+    fireEvent.mouseLeave(card);
+    fireEvent.mouseEnter(card);
+    expect(card).toHaveTextContent("Workspace files (3)");
+    fireEvent.mouseLeave(card);
+    fireEvent.mouseEnter(card);
+    expect(card).not.toHaveTextContent("Workspace files");
+    // And so does going on to something else in this window, which still
+    // has the focus then.
+    const focused = vi.spyOn(document, "hasFocus").mockReturnValue(true);
+    try {
+      await press("Delete session");
+      await press("Open folder");
+      fireEvent.blur(card, { relatedTarget: document.body });
+      expect(card).not.toHaveTextContent("Workspace files");
+    } finally {
+      focused.mockRestore();
+    }
+  });
+
+  it("the switch warning takes the slot: the files line does not stay behind without its button", async () => {
+    const mock = setup("other", { sessionFiles: { files: 3, more: false } });
+    act(() => mock.emitTurn({ kind: "started", turnId: "t1" }));
+    const card = screen.getByTestId("session-card");
+    await press("Delete session");
+    expect(card).toHaveTextContent("Workspace files (3)");
+    fireEvent.click(card);
+    expect(card).toHaveTextContent("This interrupts the current reply");
+    expect(card).not.toHaveTextContent("Workspace files");
+    expect(screen.queryByRole("button", { name: "Open folder" })).toBeNull();
+  });
+
+  it("a count that stopped at its limit says there are more", async () => {
+    setup("other", { sessionFiles: { files: 1000, more: true } });
+    await press("Delete session");
+    expect(screen.getByTestId("session-card")).toHaveTextContent(
+      "Workspace files (1000+)",
+    );
+  });
+
+  it.each([
+    ["darwin", "Trash"],
+    ["linux", "trash"],
+  ])("names the bin as the system does: %s", async (platform, bin) => {
+    setup("other", { platform, sessionFiles: { files: 1, more: false } });
+    await press("Delete session");
+    expect(screen.getByTestId("session-card")).toHaveTextContent(
+      `go to the ${bin}`,
+    );
+  });
+
+  it.each([
+    ["none of its own (a folder the user picked)", undefined],
+    ["an empty one", { files: 0, more: false }],
+  ])("a session with %s: nothing is said of files", async (_what, count) => {
+    setup("other", count === undefined ? {} : { sessionFiles: count });
+    await press("Delete session");
+    expect(screen.getByTestId("session-card")).not.toHaveTextContent("bin");
+    expect(screen.queryByRole("button", { name: "Open folder" })).toBeNull();
+  });
+
+  it("a second press while the first delete runs is not a second delete, and the card does not open", async () => {
+    const mock = setup("other", { sessionFiles: { files: 2, more: false } });
+    let done: (r: DeleteSessionResult) => void = () => undefined;
+    const asked: string[] = [];
+    Object.assign(mock.bridge, {
+      deleteSession: (id: string) => {
+        asked.push(id);
+        return new Promise<DeleteSessionResult>((r) => {
+          done = r;
+        });
+      },
+    });
+    await press("Delete session");
+    await press("Confirm delete");
+    await press("Deleting…");
+    fireEvent.click(screen.getByTestId("session-card"));
+    expect(asked).toEqual([SESSION.sessionId]);
+    expect(mock.calls.openSession).toEqual([]);
+    await act(async () => done({ ok: true, wasActive: false, removed: true }));
+    expect(screen.queryByText("Deleting…")).toBeNull();
+    expect(screen.queryByText("Delete failed")).toBeNull();
+    expect(screen.queryByTestId("files-kept")).toBeNull();
+  });
+
+  it("a session that could not be deleted says so on its card", async () => {
+    setup("other", {
+      deleteSessionResult: { ok: false, wasActive: false, removed: false },
+    });
+    await press("Delete session");
+    await press("Confirm delete");
+    expect(screen.getByText("Delete failed")).toBeInTheDocument();
+    expect(screen.queryByTestId("files-kept")).toBeNull();
+  });
+
+  it("a host that refuses without a word about the session (the website's demo) shows no failure", async () => {
+    setup("other", { deleteSessionResult: { ok: false, wasActive: false } });
+    await press("Delete session");
+    await press("Confirm delete");
+    expect(screen.queryByText("Delete failed")).toBeNull();
+    expect(screen.getByTestId("session-delete")).toBeInTheDocument();
+  });
+
+  it("files the bin did not take: the sidebar says they are still there, opens them, and is dismissed", async () => {
+    const mock = setup("other", {
+      deleteSessionResult: {
+        ok: false,
+        wasActive: false,
+        removed: true,
+        filesKept: true,
+      },
+    });
+    await press("Delete session");
+    await press("Confirm delete");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "could not be moved to the Recycle Bin and are still in their folder",
+    );
+    expect(screen.queryByText("Delete failed")).toBeNull();
+    await press("Open folder");
+    expect(mock.calls.openSessionFolder).toEqual([SESSION.sessionId]);
+    await press("Dismiss");
+    expect(screen.queryByTestId("files-kept")).toBeNull();
+  });
+});
+
 describe("SessionItem delete", () => {
   it("shows a trash button; clicking it reveals Confirm delete; clicking that deletes", () => {
     const mock = setup("other-session");
@@ -248,6 +432,20 @@ describe("SessionItem delete", () => {
     const confirm = screen.getByRole("button", { name: "Confirm delete" });
     fireEvent.click(confirm);
     expect(mock.calls.deleteSession).toEqual([SESSION.sessionId]);
+  });
+
+  it("Enter on the confirm pill is the pill's: it does not open the session", () => {
+    const mock = setup("other-session");
+    fireEvent.click(screen.getByTestId("session-delete"));
+    const confirm = screen.getByRole("button", { name: "Confirm delete" });
+    // The browser clicks a focused button on Enter unless someone prevents
+    // it, which is what the card did.
+    expect(fireEvent.keyDown(confirm, { key: "Enter" })).toBe(true);
+    expect(mock.calls.openSession).toEqual([]);
+    fireEvent.keyDown(confirm, { key: "Escape" });
+    expect(
+      screen.queryByRole("button", { name: "Confirm delete" }),
+    ).not.toBeInTheDocument();
   });
 
   it("a DOUBLE-click on the trash does not delete — the second click lands on the pill and is not its confirm (UX review 2026-09-22, item 3)", () => {

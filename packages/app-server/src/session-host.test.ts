@@ -4,6 +4,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  rmSync,
   utimesSync,
   writeFileSync,
 } from "node:fs";
@@ -417,6 +418,51 @@ describe("deleteSession", () => {
     writeFileSync(join(wsDir, "x.txt"), "x");
     await host.deleteSession(s.sessionId);
     expect(existsSync(wsDir)).toBe(false);
+  });
+
+  it("with a recycle bin, the folder is handed to it, after what the window holds is let go (ADR 0091)", async () => {
+    const order: string[] = [];
+    const cfg = mkConfig();
+    // A home of its own: this test writes nothing into the machine's.
+    vi.stubEnv("USERPROFILE", cfg.workspaceRoot);
+    vi.stubEnv("HOME", cfg.workspaceRoot);
+    expect(homedir()).toBe(cfg.workspaceRoot);
+    const host = createSessionHost({
+      ...cfg,
+      trashItem: async (path) => {
+        order.push(`bin ${path}`);
+        rmSync(path, { recursive: true });
+      },
+    });
+    const s = await host.createSession({});
+    const wsDir = join(homedir(), ".herta", "workspaces", s.sessionId);
+    mkdirSync(wsDir, { recursive: true });
+    writeFileSync(join(wsDir, "x.txt"), "x");
+    const r = await host.deleteSession(s.sessionId, {
+      release: async () => {
+        // The session is closed by now, and its files are all still there.
+        expect(host.activeSession).toBeNull();
+        expect(
+          existsSync(join(cfg.transcriptDir, `${s.sessionId}.jsonl`)),
+        ).toBe(true);
+        order.push("let go");
+      },
+    });
+    expect(r).toEqual({ ok: true, wasActive: true, removed: true });
+    expect(order).toEqual(["let go", `bin ${wsDir}`]);
+    vi.unstubAllEnvs();
+  });
+
+  it("a release that fails does not stop the delete", async () => {
+    const cfg = mkConfig();
+    const host = createSessionHost(cfg);
+    const s = await host.createSession({});
+    const r = await host.deleteSession(s.sessionId, {
+      release: async () => {
+        throw new Error("the page would not close");
+      },
+    });
+    expect(r.ok).toBe(true);
   });
 });
 

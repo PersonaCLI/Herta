@@ -42,6 +42,8 @@ const bridge: Required<HertaBridge> = {
   openSession: (id) => ipcRenderer.invoke(CMD.open, id),
   createSession: (opts) => ipcRenderer.invoke(CMD.create, opts),
   deleteSession: (id) => ipcRenderer.invoke(CMD.deleteSession, id),
+  sessionFiles: (id) => ipcRenderer.invoke(CMD.sessionFiles, id),
+  openSessionFolder: (id) => ipcRenderer.invoke(CMD.openSessionFolder, id),
   renameSession: (id, title) =>
     ipcRenderer.invoke(CMD.renameSession, id, title),
   readSessionForExport: (id) =>

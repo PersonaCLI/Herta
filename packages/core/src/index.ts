@@ -252,6 +252,12 @@ export {
   type SessionListEntry,
 } from "./session-io/list-sessions.js";
 export {
+  countWorkspaceFiles,
+  managedWorkspaceDir,
+  type TrashItem,
+  type WorkspaceFileCount,
+} from "./session-io/managed-workspace.js";
+export {
   type LastTurnEnd,
   readSessionFile,
   readSessionFileAsync,

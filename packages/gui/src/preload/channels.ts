@@ -14,6 +14,8 @@ export const CMD = {
   open: "session:open",
   create: "session:create",
   deleteSession: "session:delete",
+  sessionFiles: "session:files",
+  openSessionFolder: "session:openFolder",
   renameSession: "session:rename",
   readSessionForExport: "session:readForExport",
   saveSessionExport: "session:saveExport",

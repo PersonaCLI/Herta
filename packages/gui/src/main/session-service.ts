@@ -135,6 +135,7 @@ const USER_ACTION_CHANNELS: ReadonlySet<string> = new Set([
   CMD.recordSlice,
   CMD.recordWindow,
   CMD.deleteSession,
+  CMD.openSessionFolder,
   CMD.renameSession,
   CMD.saveSessionExport,
   CMD.resolveApproval,
@@ -544,7 +545,7 @@ export type SessionServiceHooks = SettingsHooks & {
    *  dev_server; a deleted session's servers stop. */
   readonly servers?: {
     forSession(sessionId: string): ServerHost;
-    closeSession(sessionId: string): void;
+    closeSession(sessionId: string): Promise<void>;
     attachJournal(
       journal: ReturnType<NonNullable<SessionHost["serverJournal"]>> | null,
     ): void;
@@ -849,10 +850,11 @@ export function createSessionService(
       host: () => host,
       activation,
       snapshot,
-      // The window's page and dev servers for that session (ADR 0083).
-      onDeleted: (id) => {
+      // The window's page and dev servers for that session (ADR 0083),
+      // let go before its files are taken away (ADR 0091).
+      release: async (id) => {
         hooks.browser?.closeSession(id);
-        hooks.servers?.closeSession(id);
+        await hooks.servers?.closeSession(id);
       },
       win,
     });
@@ -1037,6 +1039,10 @@ export function createSessionService(
         // A large view_image picture goes smaller (ADR 0048 amendment
         // 2026-11-20): Electron decodes it, so it is set here too.
         shrinkPicture: shrinkPictureWithNativeImage,
+        // A deleted session's files go to the recycle bin (ADR 0091). It
+        // refuses rather than deletes where there is no bin to go to
+        // (measured 2026-12-25).
+        trashItem: (path) => shell.trashItem(path),
         // A refusal ended a dream pass (ADR 0088 amendment item 28): it runs
         // on DeepSeek Pro until the owner picks again, and Settings → 入梦
         // says why. Kept in the workspace's settings, beside the choice.

@@ -1,5 +1,6 @@
 import type {
   CreateSessionOpts,
+  DeleteSessionResult,
   OpenSessionOpts,
   Session,
   SessionHost,
@@ -37,9 +38,12 @@ export interface SessionActivation {
   resync(): void;
   openAndPoint(id: string): Promise<Session | SessionOpenFailure | null>;
   createAndPoint(opts: CreateSessionOpts): Promise<Session | null>;
+  /** `letGo`: what the window holds for the session, let go of before its
+   *  files are taken away. */
   deleteAndReconcile(
     id: string,
-  ): Promise<{ readonly ok: boolean; readonly wasActive: boolean }>;
+    letGo?: () => Promise<void>,
+  ): Promise<DeleteSessionResult>;
 }
 
 /**
@@ -179,12 +183,16 @@ export function createSessionActivation(
 
   async function deleteAndReconcile(
     id: string,
-  ): Promise<{ readonly ok: boolean; readonly wasActive: boolean }> {
+    letGo?: () => Promise<void>,
+  ): Promise<DeleteSessionResult> {
     const host = deps.host();
-    if (host === null) return { ok: false, wasActive: false };
-    let r: Awaited<ReturnType<SessionHost["deleteSession"]>>;
+    if (host === null) return { ok: false, wasActive: false, removed: false };
+    let r: DeleteSessionResult;
     try {
-      r = await host.deleteSession(id);
+      r = await host.deleteSession(
+        id,
+        letGo !== undefined ? { release: letGo } : {},
+      );
     } catch (err) {
       // The host reports a part-way remove itself; a throw is a failure
       // before anything was removed. The session is still on disk,
@@ -203,7 +211,7 @@ export function createSessionActivation(
     // window must not keep showing it as open. The card stays; a click
     // reopens it.
     reconcile(activationSeq);
-    return { ok: r.ok, wasActive: r.wasActive };
+    return r;
   }
 
   return {

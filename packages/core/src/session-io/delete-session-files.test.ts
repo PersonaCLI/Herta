@@ -9,11 +9,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { undoStoreDir } from "../backend/undo-store.js";
-import {
-  deleteSessionFiles,
-  recapCachePath,
-  rmTreeWithRetry,
-} from "./delete-session-files.js";
+import { deleteSessionFiles, recapCachePath } from "./delete-session-files.js";
+import { rmTreeWithRetry } from "./managed-workspace.js";
 
 describe("rmTreeWithRetry — the managed workspace while a child still holds it (2026-09-18)", () => {
   const busy = (code: string) => Object.assign(new Error(code), { code });

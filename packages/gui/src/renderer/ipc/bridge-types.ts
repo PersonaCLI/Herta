@@ -7,6 +7,7 @@ import type {
   CommitDescription,
   ContinueInterruptedResult,
   CreateSessionOpts,
+  DeleteSessionResult,
   LogPage,
   LogQuery,
   OverlayEvent,
@@ -62,6 +63,13 @@ import type {
 } from "../../shared/room.js";
 import type { SettingKey } from "../../shared/setting-keys.js";
 import type { ShortcutId } from "../../shared/shortcuts.js";
+
+/** Files in a session's managed workspace, counted up to a limit: `more`
+ *  says there are more than `files`. */
+export interface SessionFileCount {
+  readonly files: number;
+  readonly more: boolean;
+}
 
 /** One file's progress in an attach in flight, from main (2026-10-01). */
 export interface AttachProgressEvent extends AttachProgress {
@@ -803,9 +811,16 @@ export interface HertaBridge {
     sessionId: string,
   ): Promise<SessionSnapshot | SessionOpenFailure | null>;
   createSession(opts: CreateSessionOpts): Promise<SessionSnapshot | null>;
-  deleteSession(
-    sessionId: string,
-  ): Promise<{ readonly ok: boolean; readonly wasActive: boolean }>;
+  /** `removed: false`: the session is still there. `filesKept`: it is gone,
+   *  and what 板砖 made for it is still in its folder, because the recycle
+   *  bin did not take it (ADR 0091). */
+  deleteSession(sessionId: string): Promise<DeleteSessionResult>;
+  /** How many files in the session's managed workspace a delete would move
+   *  to the recycle bin; null when it has none (a folder the user picked is
+   *  never touched). OPTIONAL: without it the card names no files. */
+  sessionFiles?(sessionId: string): Promise<SessionFileCount | null>;
+  /** Show that folder in the file manager; false when it is not there. */
+  openSessionFolder?(sessionId: string): Promise<boolean>;
   /** Name a session by hand, open or not (ADR 0072 §3). Resolves the title
    *  as kept (cleaned: one line, capped), or `ok: false`. OPTIONAL — the
    *  sidebar's menu offers no rename without it. */

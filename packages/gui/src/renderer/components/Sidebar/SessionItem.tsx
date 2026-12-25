@@ -1,4 +1,4 @@
-import type { SessionMetadata } from "@herta/app-server";
+import type { DeleteSessionResult, SessionMetadata } from "@herta/app-server";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useHertaBridge } from "../../context/HertaBridgeContext.js";
@@ -8,16 +8,18 @@ import { usePresence } from "../../hooks/usePresence.js";
 import { useReducedMotion } from "../../hooks/useReducedMotion.js";
 import { useSessionSelector } from "../../hooks/useSessionSelector.js";
 import { useT } from "../../i18n/LocaleProvider.js";
+import type { SessionFileCount } from "../../ipc/bridge-types.js";
 import {
   aliasBanzhuanPlain,
   stripInlineCodeTicks,
 } from "../../lib/banzhuan-mention.js";
 import { journeyMark } from "../../lib/journey.js";
 import { quotedMessagePreview } from "../../lib/quote-format.js";
+import { binKey } from "../../lib/recycle-bin.js";
 import { isRepeatClick } from "../../lib/repeat-click.js";
 import { afterMotion, DUR } from "../../styles/motion.js";
 import { TitleText } from "../TitleText.js";
-import { IconButton } from "../ui/index.js";
+import { Button, IconButton } from "../ui/index.js";
 import { TrashIcon } from "./icons.js";
 import { PreviewText } from "./PreviewText.js";
 import {
@@ -28,8 +30,9 @@ import {
 import { runSessionExport } from "./session-markdown.js";
 
 /** The card's brief notices after a menu action (ADR 0072 §3). */
-type Notice = "exported" | "exportFailed" | "renameFailed";
+type Notice = "exported" | "exportFailed" | "renameFailed" | "deleteFailed";
 const NOTICE_KEY = {
+  deleteFailed: "session.deleteFailed",
   exported: "session.exported",
   exportFailed: "session.exportFailed",
   renameFailed: "session.renameFailed",
@@ -137,6 +140,42 @@ export function SessionItem(props: SessionItemProps): JSX.Element {
     const id = requestAnimationFrame(() => setConfirmOpen(true));
     return () => cancelAnimationFrame(id);
   }, [confirming, reduced]);
+  // What the delete takes along (ADR 0091): the files 板砖 made in the
+  // session's own folder, asked for when the trash is pressed and said on
+  // the card while 确认删除 stands. Nothing is said for a session without
+  // any, or one that worked in a folder the user picked.
+  const [files, setFiles] = useState<SessionFileCount | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  // 打开文件夹 was pressed: the file manager takes the focus and the pointer,
+  // which is not a change of mind. The question waits for them to come back.
+  const looking = useRef(false);
+  const askDelete = (): void => {
+    looking.current = false;
+    setConfirming(true);
+    setFiles(null);
+    void bridge.sessionFiles?.(props.session.sessionId).then(setFiles, () => {
+      // Not counted: the card says nothing of files, as before.
+    });
+  };
+  const deleteNow = (): void => {
+    if (deleting) return;
+    setDeleting(true);
+    const id = props.session.sessionId;
+    const over = (r: Partial<DeleteSessionResult>): void => {
+      setDeleting(false);
+      setConfirming(false);
+      // Gone: the card leaves on main's event. What the bin did not take is
+      // said in the sidebar, since this card can no longer say it.
+      if (r.filesKept === true) sessionListStore.addFilesKept(id);
+      // Only a host that says the session is still there: the website's
+      // demo keeps its own sessions and says nothing about it.
+      if (r.removed === false) showNotice("deleteFailed");
+    };
+    void bridge
+      .deleteSession(id)
+      .then(over, () => over({ ok: false, removed: false }));
+  };
+
   // Tracks whether the pointer has genuinely left the card, so a spurious
   // onMouseEnter (fired when the trash <svg> is unmounted on click — React
   // rebuilds enter/leave from a detached relatedTarget) doesn't cancel the
@@ -441,7 +480,7 @@ export function SessionItem(props: SessionItemProps): JSX.Element {
     // concurrent submit) and a double-click double-fired the orphan-reply
     // regeneration. There is nothing a re-open adds; ignore the click.
     const jumpTo = props.searchJumpIndex;
-    if (gatePending) return;
+    if (gatePending || deleting) return;
     if (isActive) {
       // Re-opening the already-open session is still refused (see above) —
       // but a search hit inside the CURRENT session is pure navigation and
@@ -480,6 +519,25 @@ export function SessionItem(props: SessionItemProps): JSX.Element {
       }, OPEN_FAILED_RESET_MS);
     });
   };
+
+  // The delete's question holds the action slot, and the files line stands
+  // with it: something else in the slot (an approval, a notice, the switch
+  // warning) has no 确认删除 for the line to speak of.
+  const asksDelete =
+    (confirming || deleting) &&
+    !editing &&
+    !pendingApproval &&
+    !noticePresence.mounted &&
+    !openFailed &&
+    !gatePending &&
+    !arm.mounted;
+  const filesLine =
+    asksDelete && files !== null && files.files > 0
+      ? t(files.more ? "session.filesToBinMany" : "session.filesToBin", {
+          n: files.files,
+          bin: t(binKey(bridge.platform)),
+        })
+      : null;
 
   return (
     // biome-ignore lint/a11y/useSemanticElements: the card nests the delete <button>, and a <button> cannot contain another <button>; a div with role="button" + keyboard handlers is the correct accessible container here.
@@ -577,6 +635,7 @@ export function SessionItem(props: SessionItemProps): JSX.Element {
       onMouseEnter={() => {
         cancelConfirmLeaveTimer();
         armTip();
+        looking.current = false;
         if (pointerOutside.current) {
           pointerOutside.current = false;
           setConfirming(false);
@@ -586,8 +645,9 @@ export function SessionItem(props: SessionItemProps): JSX.Element {
         }
       }}
       onMouseLeave={() => {
-        pointerOutside.current = true;
         closeTip();
+        if (looking.current) return;
+        pointerOutside.current = true;
         if (confirming) {
           // Start the width shrink NOW (the pill collapses while it fades,
           // returning its flex width to the title continuously)…
@@ -617,8 +677,10 @@ export function SessionItem(props: SessionItemProps): JSX.Element {
       }}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node)) {
-          setConfirming(false);
           closeTip();
+          // The window itself lost the focus, to the folder just opened.
+          if (looking.current && !document.hasFocus()) return;
+          setConfirming(false);
         }
       }}
     >
@@ -778,20 +840,26 @@ export function SessionItem(props: SessionItemProps): JSX.Element {
             >
               {t("session.switchInterrupts")}
             </span>
-          ) : confirming ? (
+          ) : asksDelete ? (
             <button
               key="confirm-del"
               type="button"
               className={`session-item__confirm-del${
-                confirmOpen ? " is-open" : ""
+                confirmOpen || deleting ? " is-open" : ""
               }`}
+              aria-disabled={deleting}
               onClick={(e) => {
                 e.stopPropagation();
                 // The pill mounts in the trash's own slot: a double-click on
                 // the trash lands its second click here (UX review
                 // 2026-09-22, item 3). Only a fresh click deletes.
                 if (isRepeatClick(e)) return;
-                void bridge.deleteSession(props.session.sessionId);
+                deleteNow();
+              }}
+              onKeyDown={(e) => {
+                // Enter here is this button's: the card took it and opened
+                // the session instead. Escape is still the card's.
+                if (e.key !== "Escape") e.stopPropagation();
               }}
             >
               {/* Own span so the LABEL can fade on its own clock (user
@@ -799,7 +867,7 @@ export function SessionItem(props: SessionItemProps): JSX.Element {
                 — text sliding under the narrowing clip edge read rough —
                 while the capsule keeps its back-half fade. */}
               <span className="session-item__confirm-del__text">
-                {t("session.confirmDelete")}
+                {t(deleting ? "session.deleting" : "session.confirmDelete")}
               </span>
             </button>
           ) : (
@@ -811,7 +879,7 @@ export function SessionItem(props: SessionItemProps): JSX.Element {
               label={t("session.deleteAria")}
               onClick={(e) => {
                 e.stopPropagation();
-                setConfirming(true);
+                askDelete();
               }}
               onKeyDown={(e) => e.stopPropagation()}
             >
@@ -820,15 +888,43 @@ export function SessionItem(props: SessionItemProps): JSX.Element {
           )}
         </span>
       </span>
-      {showPreview && (
+      {(showPreview || filesLine !== null) && (
         <span
           className={`session-item__preview-wrap${
             // A snippet forces the row open: it can arrive after mount (the
             // debounced scan), when the type-in gate has already passed.
-            messageOpen || snippet !== undefined ? " is-open" : ""
+            // So does the files line, on a card with no preview of its own.
+            messageOpen || snippet !== undefined || filesLine !== null
+              ? " is-open"
+              : ""
           }`}
         >
-          <PreviewText text={message} />
+          {filesLine === null ? (
+            <PreviewText text={message} />
+          ) : (
+            <span className="session-item__files" role="status">
+              {filesLine}
+              {bridge.openSessionFolder !== undefined && !deleting && (
+                <Button
+                  variant="link"
+                  size="sm"
+                  className="session-item__folder"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    looking.current = true;
+                    void bridge.openSessionFolder?.(props.session.sessionId);
+                  }}
+                  onKeyDown={(e) => {
+                    // Escape still belongs to the card: it takes the
+                    // question back.
+                    if (e.key !== "Escape") e.stopPropagation();
+                  }}
+                >
+                  {t("session.openFolder")}
+                </Button>
+              )}
+            </span>
+          )}
         </span>
       )}
     </div>

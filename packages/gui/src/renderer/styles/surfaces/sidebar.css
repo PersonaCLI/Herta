@@ -745,7 +745,55 @@ button.session-item__badge--dismiss {
 .session-item__preview.is-fading {
   opacity: 0;
 }
+/* What the delete takes along (ADR 0091), in the preview's place while
+   确认删除 stands: the same size and leading, so the card keeps its height
+   where the preview was two lines. */
+.session-item__files {
+  min-height: 0;
+  margin-top: 4px;
+  font-size: var(--type-ui);
+  line-height: var(--leading-ui);
+  color: var(--text-2);
+  overflow: hidden;
+  animation: sidebar-note-in var(--dur-fast) var(--ease-standard);
+}
+/* On a line of its own, its words under the sentence's. */
+.session-item__folder {
+  display: flex;
+  margin-inline-start: -10px;
+}
+/* A deleted session's files that the recycle bin did not take: at the foot
+   of the list, above Settings, until dismissed. */
+.sidebar-note {
+  flex: none;
+  box-sizing: border-box;
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--warning-soft);
+  animation: sidebar-note-in var(--dur-base) var(--ease-standard);
+}
+.sidebar-note__text {
+  margin: 0;
+  font-size: var(--type-caption);
+  line-height: var(--leading-ui);
+  color: var(--text-1);
+}
+.sidebar-note__actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+@keyframes sidebar-note-in {
+  from {
+    opacity: 0;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
+  .session-item__files,
+  .sidebar-note {
+    animation: none;
+  }
   .session-item__preview-wrap {
     transition: none;
   }

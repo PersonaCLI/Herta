@@ -18,7 +18,7 @@ import {
   RECORD_WINDOW_WEIGHT,
 } from "@herta/core/record-window";
 import { validateWorkspaceRoot } from "@herta/tools";
-import { app, type BrowserWindow, dialog, type ipcMain } from "electron";
+import { app, type BrowserWindow, dialog, type ipcMain, shell } from "electron";
 import { CMD } from "../preload/channels.js";
 import type { SessionSnapshot } from "../renderer/ipc/bridge-types.js";
 import type { SessionActivation } from "./session-activation.js";
@@ -146,14 +146,15 @@ export interface SessionListIpcDeps {
   >;
   /** What the window is told of a session it now shows. */
   readonly snapshot: (s: Session) => SessionSnapshot;
-  /** A session was deleted: what the window holds for it goes too. */
-  readonly onDeleted: (sessionId: string) => void;
+  /** A session is being deleted: let go of what the window holds for it,
+   *  its page and its dev servers. Its files go once this resolves. */
+  readonly release: (sessionId: string) => Promise<void>;
   /** The window the export's save dialog belongs to. */
   readonly win: BrowserWindow;
 }
 
 export function registerSessionListHandlers(deps: SessionListIpcDeps): void {
-  const { handle, host, activation, snapshot, onDeleted, win } = deps;
+  const { handle, host, activation, snapshot, release, win } = deps;
   const { openAndPoint, createAndPoint } = activation;
   // Bounded at the IPC boundary (audit BL11). Unbounded, every sidebar
   // refresh ran a full synchronous listing — statSync, a 128KB read and a
@@ -225,10 +226,25 @@ export function registerSessionListHandlers(deps: SessionListIpcDeps): void {
   });
   handle(CMD.deleteSession, async (_e, id: string) => {
     // Same id gate as CMD.open — deleteSession feeds rmSync path joins.
-    if (!isSafeSessionId(id)) return { ok: false, wasActive: false };
-    const result = await activation.deleteAndReconcile(id);
-    if (result.ok) onDeleted(id);
-    return result;
+    if (!isSafeSessionId(id)) {
+      return { ok: false, wasActive: false, removed: false };
+    }
+    return activation.deleteAndReconcile(id, () => release(id));
+  });
+  // What 确认删除 will move to the recycle bin (ADR 0091): the files in the
+  // session's managed workspace, counted when the button is armed. Null for
+  // a session without one, a folder of the user's own among them.
+  handle(CMD.sessionFiles, async (_e, id: string) => {
+    if (!isSafeSessionId(id)) return null;
+    const ws = (await host()?.managedWorkspace?.(id)) ?? null;
+    return ws === null ? null : { files: ws.files, more: ws.more };
+  });
+  // That folder, in the file manager: before a delete to look, and after one
+  // whose files could not go. The path is the host's, never the window's.
+  handle(CMD.openSessionFolder, async (_e, id: string) => {
+    if (!isSafeSessionId(id)) return false;
+    const ws = (await host()?.managedWorkspace?.(id)) ?? null;
+    return ws !== null && (await shell.openPath(ws.dir)) === "";
   });
   // Rename and export (ADR 0072 §3), from the sidebar's session menu —
   // any session, open or not. Same id gate: both join transcript paths.

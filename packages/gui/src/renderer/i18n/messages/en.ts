@@ -92,6 +92,18 @@ export const en = {
   "session.searchUnavailable": "(content search unavailable — titles only)",
   "session.pendingApproval": "Pending approval",
   "session.confirmDelete": "Confirm delete",
+  // What the delete takes along (ADR 0091), and what it could not.
+  "session.filesToBin": "Workspace files ({n}) go to the {bin}",
+  "session.filesToBinMany": "Workspace files ({n}+) go to the {bin}",
+  "session.openFolder": "Open folder",
+  "session.deleting": "Deleting…",
+  "session.deleteFailed": "Delete failed",
+  "session.filesKept":
+    "The session is deleted, but the files in its workspace could not be moved to the {bin} and are still in their folder. If you no longer need them, open the folder and delete them there.",
+  "session.filesKeptDismiss": "Dismiss",
+  "bin.windows": "Recycle Bin",
+  "bin.mac": "Trash",
+  "bin.linux": "trash",
   "session.deleteAria": "Delete session",
   "session.openFailed": "Archive damaged",
   "session.switchInterrupts":

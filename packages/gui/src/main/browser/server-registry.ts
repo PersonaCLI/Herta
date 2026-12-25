@@ -60,12 +60,14 @@ export class ServerRegistry {
     return launcher;
   }
 
-  /** The session was deleted: its servers stop. */
-  closeSession(sessionId: string): void {
+  /** The session is being deleted: its servers stop. Resolves once they
+   *  have (the launcher's own grace bounds it): one that still runs in the
+   *  session's folder holds it, and the folder could not go (ADR 0091). */
+  async closeSession(sessionId: string): Promise<void> {
     const launcher = this.launchers.get(sessionId);
     if (launcher === undefined) return;
     this.launchers.delete(sessionId);
-    void launcher.stopAll();
+    await launcher.stopAll();
   }
 
   /** The window or the app closes: every server stops. */

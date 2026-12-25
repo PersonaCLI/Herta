@@ -2,6 +2,7 @@ import {
   chmodSync,
   mkdirSync,
   mkdtempSync,
+  realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -66,7 +67,11 @@ const denied = async (line: string): Promise<string | null> => {
 };
 
 beforeEach(() => {
-  base = mkdtempSync(join(tmpdir(), "herta-reader-guard-"));
+  // As a workspace's root is (`canonicalWorkspaceRoot`): on a Mac the folder
+  // for temporary files stands behind a link.
+  base = realpathSync.native(
+    mkdtempSync(join(tmpdir(), "herta-reader-guard-")),
+  );
   ws = join(base, "ws");
   for (const f of [
     "one/a.txt",

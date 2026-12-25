@@ -112,7 +112,7 @@ Installers are on the [releases page](https://github.com/PersonaCLI/Herta/releas
 
 - **Windows 10/11 (x64)** — `Herta-Setup-<version>.exe`. The installer is not
   code-signed, so SmartScreen warns on first run: More info → Run anyway.
-  From v0.2.0 it carries her room's data and is about 640 MB.
+  It carries her room's data and is about 370 MB.
 - **macOS 13+** — `Herta-<version>-arm64.dmg` (Apple Silicon) or
   `Herta-<version>-x64.dmg` (Intel). Signed and notarized.
 - **Linux (x64)** — `Herta-x86_64.AppImage`, from v0.1.6. Run

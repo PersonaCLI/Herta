@@ -88,14 +88,20 @@ jobs:
       # PIPESTATUS, and that was probed on bash 5.3 (Git for Windows) only. A
       # Mac's own bash is 3.2: it is the one an app started from the Finder
       # finds, and no other machine of ours has it. `HERTA_BASH` pins it here,
-      # whatever Homebrew put on the runner's PATH. These files run a real
-      # shell; a red one stops the run before anything is signed.
-      - name: the shell's pipe-status reading under macOS's own bash (ADR 0040)
+      # whatever Homebrew put on the runner's PATH. A red test stops the run
+      # before anything is built or signed.
+      # The whole tools package since 0.2.1: how a command is judged was
+      # written anew (ADR 0040 amendment 2026-12-24), against bash 5 on
+      # Windows, and the daily suite is Linux. With it the two files that say
+      # what a deleted session takes along (ADR 0091). The guard tests that
+      # run only on darwin were a step of their own at the end of the run
+      # (0.1.10 pre-release review, H1); they are among these.
+      - name: the tools and what a deletion takes, under macOS and its own bash (ADR 0040, 0064, 0091)
         env:
           HERTA_BASH: /bin/bash
         run: |
           /bin/bash --version | head -1
-          pnpm exec vitest run packages/tools/src/bash/persistent-shell.test.ts packages/tools/src/bash/index.test.ts packages/tools/src/bash/last-pipeline.test.ts packages/tools/src/bash/test-hint.test.ts
+          pnpm exec vitest run packages/tools/src packages/core/src/session-io/managed-workspace.test.ts packages/core/src/session-io/delete-session-files.test.ts
 
       # The App Store Connect key has to be a FILE on disk — electron-builder
       # passes APPLE_API_KEY to notarytool as a path, not as key material. Kept
@@ -612,10 +618,3 @@ jobs:
         run: |
           rm -rf "$RUNNER_TEMP/asc" "$RUNNER_TEMP/cert.p12" || true
           security delete-keychain "$RUNNER_TEMP/signing.keychain-db" 2>/dev/null || true
-
-      # The guard tests that run only on darwin (the 0.1.10 pre-release review,
-      # H1): CI's suite is Linux, so they had never run. They come last, after
-      # the installer is uploaded, so a failure turns the run red without
-      # holding the build back.
-      - name: darwin-only guard tests (shell classifier, path safety, workspace root)
-        run: pnpm exec vitest run packages/tools/src/bash/shell-classifier.test.ts packages/tools/src/path-safety.test.ts packages/tools/src/validate-workspace-root.test.ts

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   gitInternalsWrite,
   globReachesHertaState,
+  globSegmentMatches,
   hertaStateWriteDenial,
   holdsWorkspace,
   mentionsHertaState,
@@ -15,6 +16,48 @@ import {
   workspaceSpelling,
 } from "./path-safety.js";
 import { mkTmpWorkspace, type TmpWorkspace } from "./testing/tmp-workspace.js";
+
+describe("globSegmentMatches — one name against one pattern", () => {
+  it("reads a class as bash does (2026-12-25)", () => {
+    for (const [pattern, name] of [
+      ["x[]a]y", "x]y"],
+      ["x[]]y", "x]y"],
+      ["x[^]a]y", "xby"],
+      ["[[]a", "[a"],
+      ["x[a-]y", "x-y"],
+      ["x[+--]y", "x-y"],
+      // Upper and lower case are one in a name, not in what a class leaves out.
+      ["x[^a]y", "xAy"],
+      ["X[A]Y", "xay"],
+      // One that matches nothing is a name itself.
+      ["[x]", "[x]"],
+      ["x[a", "x[a"],
+      // In the C locale `?` is a byte, and a Mac may spell a letter in two.
+      ["??", "\u00e9"],
+      ["?", "\u00e9"],
+      ["????", "\u{1f600}"],
+      ["caf\u00e9*", "cafe\u0301.md"],
+      // Which letters lie between two hangs on the locale; and Git Bash sees
+      // two halves in a character beyond U+FFFF.
+      ["x[a-z]y", "x\u0142y"],
+      ["x[\u{1f600}-\u{1f602}]?y", "x\u{1f600}y"],
+    ] as const)
+      expect(globSegmentMatches(pattern, name), `${pattern} ${name}`).toBe(
+        true,
+      );
+    for (const [pattern, name] of [
+      ["x[]a]y", "xby"],
+      ["x[^]a]y", "x]y"],
+      ["x[a-c]y", "x-y"],
+      ["[a]b", "cb"],
+      ["*.ts", "a.js"],
+      ["??", "a"],
+    ] as const)
+      expect(globSegmentMatches(pattern, name), `${pattern} ${name}`).toBe(
+        false,
+      );
+  });
+});
 
 describe("globReachesHertaState — a pattern bash would expand (review 2026-09-30)", () => {
   it("matches under bash's default rule: a leading dot must be spelled", () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { expandBraces } from "./braces.js";
+import { bracesDiffer, expandBraces } from "./braces.js";
 
 /** Every row was checked against bash 5.3 on 2026-12-24. */
 describe("expandBraces — the words bash makes of one word", () => {
@@ -56,6 +56,33 @@ describe("expandBraces — the words bash makes of one word", () => {
       "{Z..a}",
     ])
       expect(expandBraces(word), word).toBeNull();
+  });
+
+  it("knows the words of which macOS's bash 3.2 makes others (2026-12-25)", () => {
+    for (const [word, older] of [
+      ["{01..03}", "1 2 3"],
+      ["x{1..9..2}", "x{1..9..2}"],
+      ["{a,{1..5..2}}", "a {1..5..2}"],
+      // Its reading ends at braces that hold no sequence.
+      ["{a,b}{1..c}{d,e}", "a{1..c}{d,e} b{1..c}{d,e}"],
+    ] as const) {
+      expect(expandBraces(word, true)?.join(" "), word).toBe(older);
+      expect(bracesDiffer(word), word).toBe(true);
+    }
+    for (const word of [
+      "{1..3}",
+      "{3..1}",
+      "-{o..o}",
+      "src/{a,b}.ts",
+      "{a}{b,c}",
+      "x{{a,b}}",
+      "x{y{b,c}",
+      "{1..b}",
+      "HEAD@{1}",
+      "{Z..a}",
+      "a..b",
+    ])
+      expect(bracesDiffer(word), word).toBe(false);
   });
 
   it("and for a word of more groups than anybody follows, in no time (2026-12-25)", () => {

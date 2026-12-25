@@ -30,7 +30,7 @@
  * `__SUBST__`. Everything downstream keeps working on text.
  */
 
-import { expandBraces } from "./braces.js";
+import { bracesDiffer, expandBraces, showsBraces } from "./braces.js";
 import { plainOutput } from "./plain-output.js";
 
 /** What stands in a command's text where a substitution was: nothing is known
@@ -118,6 +118,8 @@ export interface Word {
   readonly glob: boolean;
   /** It carries an unquoted `{`: bash may turn it into several words. */
   readonly brace: boolean;
+  /** An extended pattern is in it: its text holds a `*` the line does not. */
+  readonly extended: boolean;
 }
 
 export interface Redirect {
@@ -221,6 +223,9 @@ export interface Reading {
   readonly unread: string | null;
   /** The text ends inside something: a quote, a heredoc, an `if`. */
   readonly unfinished: boolean;
+  /** It uses syntax that came after bash 3.2, and the shell may be that one
+   *  (`ReadOptions.legacy`): there the same text is a mistake. */
+  readonly newer: boolean;
   /** Where the comments stand in `text`, in order. */
   readonly comments: ReadonlyArray<{
     readonly start: number;
@@ -229,10 +234,13 @@ export interface Reading {
 }
 
 export interface ReadOptions {
-  /** The shell is macOS's own bash 3.2, which finds the end of `$(…)` and
-   *  `${…}` by pairing brackets and quotes alone: a comment, a heredoc or a
-   *  `case` inside one is read as if its quotes and brackets counted. Text it
-   *  would end elsewhere is `unread`. */
+  /** The shell may be macOS's own bash 3.2, or a later one the user put on
+   *  PATH: text the two read differently is known of neither. 3.2 finds the
+   *  end of `$(…)` and `${…}` by pairing brackets and quotes alone, so a
+   *  comment, a heredoc or a `case` inside one is read as if its quotes and
+   *  brackets counted; it has no `{name}>file`, no `\u` in `$'…'`, and no
+   *  step or padding in `{01..9..2}`. Such text is `unread`, or its word is
+   *  one nobody knows. */
   readonly legacy?: boolean;
 }
 
@@ -261,13 +269,22 @@ export function readShell(command: string, opts: ReadOptions = {}): Reading {
     work: 200_000 + text.length * 40,
     depth: 0,
     legacy: opts.legacy === true,
+    newer: false,
+    patterned: false,
     seen: [],
   };
   const comments: Array<{ start: number; end: number }> = [];
   const reader = new Reader(text, shared, comments);
   try {
     const root = reader.whole();
-    return { text, root, unread: null, unfinished: false, comments };
+    return {
+      text,
+      root,
+      unread: null,
+      unfinished: false,
+      newer: shared.legacy && shared.newer && !shared.patterned,
+      comments,
+    };
   } catch (err) {
     // A stack that ran out is text nested past any honest use.
     const why =
@@ -284,6 +301,7 @@ export function readShell(command: string, opts: ReadOptions = {}): Reading {
       ),
       unread: why,
       unfinished: err instanceof Unfinished,
+      newer: shared.legacy && shared.newer,
       comments,
     };
   }
@@ -408,6 +426,9 @@ export function stripShellComments(command: string): string {
 
 // ───────────────────────────── the reader ─────────────────────────────
 
+/** The operators bash 3.2 does not have. */
+const SINCE_BASH_4 = new Set(["|&", "&>>", ";&", ";;&"]);
+
 class Unread extends Error {}
 /** The text ends inside something. */
 class Unfinished extends Unread {}
@@ -419,6 +440,11 @@ interface Shared {
   work: number;
   depth: number;
   readonly legacy: boolean;
+  /** Syntax that bash 3.2 does not have was met. */
+  newer: boolean;
+  /** An extended pattern was met outside `[[ … ]]`. An option that an earlier
+   *  call may have set turns it on, and `bash -n` knows nothing of that. */
+  patterned: boolean;
   /** Every command finished so far. */
   readonly seen: ReadCommand[];
 }
@@ -593,6 +619,12 @@ class Reader {
   /** The operator that starts here, and where it ends; null for anything
    *  else. `<(` and `>(` start a word. */
   private op(): { op: string; end: number } | null {
+    const t = this.operator();
+    if (t !== null && SINCE_BASH_4.has(t.op)) this.shared.newer = true;
+    return t;
+  }
+
+  private operator(): { op: string; end: number } | null {
     const a = this.s[this.i];
     if (a === undefined) return null;
     if (a === "\n") return { op: "\n", end: this.i + 1 };
@@ -737,6 +769,8 @@ class Reader {
     if (head?.word === "!") {
       this.i = head.end;
       const body = this.deeper(() => this.maybePipeline());
+      // An older bash takes one, and a command behind it.
+      if (body === null || body.kind === "not") this.shared.newer = true;
       return body === null
         ? { kind: "not", body: this.nothing() }
         : { kind: "not", body };
@@ -1078,6 +1112,8 @@ class Reader {
 
   /** `coproc [NAME] { … }` or `coproc cmd args`. */
   private coprocNode(): ShellNode {
+    // To an older bash it is the name of a program.
+    this.shared.newer = true;
     this.blanks();
     const from = this.i;
     const plain = this.deeper(() => this.compound());
@@ -1095,6 +1131,8 @@ class Reader {
    *  them. The operators are written quoted, so the text's `<` is never
    *  taken for a redirection. */
   private condition(): ReadCommand {
+    // `-v`, `-R` and a pattern such as `@(a|b)` came later than `[[` did.
+    this.shared.newer = true;
     const frame = newFrame();
     const words: Word[] = [literalWord("[[")];
     this.collect(frame, () => {
@@ -1112,7 +1150,7 @@ class Reader {
           this.i = t.end;
           continue;
         }
-        const w = this.word({ regexp });
+        const w = this.word({ regexp, condition: true });
         words.push(w);
         if (w.plain && w.literal === "]]") return;
         regexp = w.plain && w.literal === "=~";
@@ -1309,6 +1347,9 @@ class Reader {
     const next = this.s[at];
     if (next !== "<" && next !== ">") return null;
     if (this.s[this.past(at + 1)] === "(") return null;
+    // Before 4.1 it is a word: `cat {a}<notes.txt` reads the file `{a}`.
+    if (c === "{" && this.shared.legacy)
+      throw new Unread("macOS's bash takes a redirection's name for a word");
     return c === "{"
       ? { fd: null, name: text, end: at }
       : { fd: text, name: null, end: at };
@@ -1485,6 +1526,8 @@ class Reader {
     regexp?: boolean;
     /** An element of `name=(…)`. */
     element?: boolean;
+    /** It stands in `[[ … ]]`. */
+    condition?: boolean;
   }): Word & {
     assigns: Assignment | null;
     /** An assignment behind `export` and its like. */
@@ -1564,6 +1607,7 @@ class Reader {
       }
       if (PATTERN.has(c) && next === "(") {
         // An extended pattern: anything, as far as a path check can tell.
+        if (o.condition !== true) this.shared.patterned = true;
         this.i = this.past(this.i + 1) + 1;
         const inner = this.extent("(", ")", {});
         this.live(inner, "word");
@@ -1629,7 +1673,16 @@ class Reader {
       this.i += whole.length;
     }
     if (this.i === from) throw this.unexpected();
-    return { ...b.word(), assigns, declares };
+    const made = b.word();
+    // Where its text holds a quote or a `$` nobody expands it (`expanded`).
+    if (
+      this.shared.legacy &&
+      made.brace &&
+      !/['"$\\]/.test(made.text) &&
+      bracesDiffer(made.text)
+    )
+      throw new Unread("macOS's bash makes other words of these braces");
+    return { ...made, assigns, declares };
   }
 
   /** The elements of `name=( … )`, up to its `)`. */
@@ -1673,7 +1726,7 @@ class Reader {
   private ansiC(): AnsiC {
     const end = ansiCEnd(this.s, this.i);
     if (end === -1) throw new Unfinished("a $' is never closed");
-    const text = decodeAnsiC(this.s.slice(this.i, end));
+    const text = decodeAnsiC(this.s.slice(this.i, end), this.shared.legacy);
     this.spend(end - this.i);
     this.i = end + 1;
     return text;
@@ -1681,13 +1734,15 @@ class Reader {
 
   /** From after `"` to its closing quote. */
   private double(b: Spelling): void {
-    b.quoted("");
+    const front = b.length;
+    b.opens();
     for (;;) {
       this.spend();
       const c = this.s[this.i];
       if (c === undefined) throw new Unfinished('a " is never closed');
       if (c === '"') {
         this.i += 1;
+        if (b.length === front) b.nothing();
         return;
       }
       if (c === "\\") {
@@ -2113,7 +2168,7 @@ class Reader {
           // the result stays quoted; anywhere else it is read again:
           // `"${x:-$'\x60cmd\x60'}"` runs cmd.
           if (quotes !== "word") {
-            const { text: made, sure } = decodeAnsiC(said);
+            const { text: made, sure } = decodeAnsiC(said, this.shared.legacy);
             if (!sure || MEANS_SOMETHING.test(made))
               throw new Unread("an escape in `$'…'` may spell a substitution");
           }
@@ -2337,6 +2392,16 @@ class Spelling {
   private wasQuoted = false;
   private glob = false;
   private braces = false;
+  /** A quote stands behind one of its braces; one with nothing in it. */
+  private quoteInBraces = false;
+  private emptyInBraces = false;
+  /** Its first character is a quote. */
+  private quoteInFront = false;
+  /** Every character of it, and for each whether it was quoted (`q`): what
+   *  `meansOther` asks. An extended pattern is a `*` of its own mark (`x`), an
+   *  expansion a `$`. */
+  private said = "";
+  private marks = "";
   literal: string | null = "";
   /** Its characters while none was quoted or expanded, else null. */
   bare: string | null = "";
@@ -2356,9 +2421,17 @@ class Spelling {
   /** What one of its extended patterns stands for hangs on what comes in front
    *  of it, or behind. */
   private loose = false;
+  /** An extended pattern is in it, and one that is more than its letters. */
+  private extended = false;
+  private widened = false;
 
   get name(): string | null {
     return this.named ?? this.bare;
+  }
+
+  /** How many characters it says so far. */
+  get length(): number {
+    return this.said.length;
   }
 
   private write(s: string): void {
@@ -2374,6 +2447,32 @@ class Spelling {
   private flush(): void {
     this.write(quote(this.held));
     this.held = "";
+  }
+
+  private note(s: string, mark: "q" | "-" | "x"): void {
+    this.said += s;
+    this.marks += mark.repeat(s.length);
+  }
+
+  /**
+   * Whether it is a pattern of which its text says something else, so that
+   * nobody knows the word.
+   *
+   * `x[a"-"c]` matches `x-` and not `xb`, `"["a]*` a name that starts with a
+   * bracket. With the quotes gone the matcher took both for the classes they
+   * look like, so a link of that name was never looked at (2026-12-25). The
+   * text stays: a rule finds the `=` or the `$(…)` in it.
+   */
+  private meansOther(): boolean {
+    if (!this.glob) return false;
+    if (this.widened) return true;
+    const said = this.said;
+    const marks = this.marks;
+    // Between names on Windows, a letter elsewhere: nobody follows it there,
+    // nor in a class, nor behind a pattern written as the widest one.
+    const parts = process.platform === "win32" && !this.extended;
+    if (said.includes("\\") && (!parts || said.includes("["))) return true;
+    return quotesAClass(said, marks);
   }
 
   /** What a character does to the start of a name. */
@@ -2408,16 +2507,26 @@ class Spelling {
     if (this.bare !== null) this.bare += ch;
     if (ch === "*" || ch === "?" || ch === "[") this.glob = true;
     if (ch === "{") this.braces = true;
+    this.note(ch, "-");
     if (RAW.test(ch)) {
       this.flush();
       this.write(ch);
     } else this.held += ch;
   }
 
-  quoted(s: string): void {
-    if (this.literal !== null) this.literal += s;
+  /** A quote starts. */
+  opens(): void {
     this.bare = null;
     this.wasQuoted = true;
+    this.quoteInBraces ||= this.braces;
+    this.quoteInFront ||= this.said === "";
+  }
+
+  quoted(s: string): void {
+    this.opens();
+    if (s === "") this.nothing();
+    if (this.literal !== null) this.literal += s;
+    this.note(s, "q");
     if (this.start === "settled" && !this.starred && !s.includes("/"))
       this.held += s;
     else
@@ -2427,8 +2536,14 @@ class Spelling {
       }
   }
 
+  /** Quotes with nothing between them. */
+  nothing(): void {
+    this.emptyInBraces ||= this.braces;
+  }
+
   /** Something that expands, written as it is. */
   live(s: string): void {
+    this.note("$", "q");
     if (this.start === "open") this.start = "hidden";
     this.cutAt = -1;
     this.endName();
@@ -2453,6 +2568,11 @@ class Spelling {
     const start = startOf(sign, inner);
     this.loose ||= start !== "settled" || (sign === "!" && this.glob);
     this.glob = true;
+    this.extended = true;
+    // What it says is no longer in the text: a value with an option in it,
+    // where it matches nothing.
+    this.widened ||= /[\s'"\\$[\]]/.test(inner.replace(WHOLE_CLASS, ""));
+    this.note("*", "x");
     this.append("");
     if (this.start === "none") this.startAt = this.text.length;
     if (this.start === "none" || this.start === "open") this.start = start;
@@ -2510,15 +2630,27 @@ class Spelling {
     const plain = this.bare !== null;
     this.endName();
     this.flush();
-    // Of the words braces make of it, which start with a dot nobody counted:
-    // a quote keeps them together (`expanded`).
-    if (this.loose && this.braces && SEVERAL.test(this.text)) this.text += "''";
+    // Of the words braces make of it, which start with a dot nobody counted.
+    // And braces are found before a quote is taken away, which this text no
+    // longer shows: `{""},x}` is `}` and `x` where `{},x}` is one word, and
+    // `{1"."3}` is no range (2026-12-25). A quote at its end keeps such a word
+    // together, and nobody says which words it makes (`expanded`). In
+    // `{"a","b"}` they change nothing.
+    const unsure =
+      this.loose ||
+      this.emptyInBraces ||
+      (this.quoteInBraces && this.text.includes("..")) ||
+      (this.quoteInFront && this.text.startsWith("{"));
+    if (unsure && this.braces && SEVERAL.test(this.text)) this.text += "''";
+    const other = this.meansOther();
+    if (other) this.text += UNKNOWN;
     return {
       text: this.text === "" && this.wasQuoted ? "''" : this.text,
       literal: this.literal,
       plain,
       glob: this.glob,
-      brace: this.braces || this.hidden,
+      brace: this.braces || this.hidden || other,
+      extended: this.extended,
     };
   }
 }
@@ -2530,7 +2662,48 @@ function literalWord(text: string): Word {
     plain: true,
     glob: false,
     brace: false,
+    extended: false,
   };
+}
+
+/** Behind a word's text: it may be any words at all, and `expanded` does not
+ *  try to say which. */
+const UNKNOWN = "{*,.*}''";
+
+/** Whether one name of a pattern means something else than its characters say:
+ *  a bracket that a quote makes one, a quoted character in a class, which is
+ *  only itself there, or an extended pattern in one, which is its characters.
+ *  `w` marks a quoted value (`withValue`), where any sign counts. */
+function quotesAClass(said: string, marks: string): boolean {
+  let from = 0;
+  return said.split("/").some((name) => {
+    const at = from;
+    from += name.length + 1;
+    return quotesOne(name, marks.slice(at, at + name.length));
+  });
+}
+
+function quotesOne(name: string, marks: string): boolean {
+  /** Where the class it stands in opens, or -1. */
+  let open = -1;
+  let wild = false;
+  let quoted = false;
+  for (let i = 0; i < name.length; i += 1) {
+    const ch = name[i] as string;
+    const inClass = open !== -1;
+    if (marks[i] === "q" || marks[i] === "w") {
+      const own = marks[i] === "w" ? /\W/ : /[\]!^-]/;
+      quoted ||= ch === "[" || (inClass && own.test(ch));
+      continue;
+    }
+    wild ||= /[*?[]/.test(ch);
+    quoted ||= inClass && marks[i] === "x";
+    if (ch === "[" && !inClass) open = i;
+    // Right behind the opener, or its negation, it is one of the characters.
+    else if (ch === "]" && inClass && !/^\[[!^]?$/.test(name.slice(open, i)))
+      open = -1;
+  }
+  return wild && quoted;
 }
 
 /** The text of a word that is no assignment where one may stand. One that
@@ -2683,10 +2856,16 @@ function expanded(token: Token): Piece[] {
   const word = plainly(token);
   if (!word.brace) return [word];
   const made = token.bare && !word.live ? expandBraces(word.text) : null;
-  if (made === null)
+  if (made === null) {
     // With a quote in it, a brace or a comma may be a character: any pair
     // with a comma or a `..` in between counts.
-    return [{ ...word, brace: SEVERAL.test(word.text) }];
+    const brace = SEVERAL.test(word.text);
+    // `{""},x}` says `{},x}` without its quotes, which looks like no braces
+    // to a rule that has only the text (2026-12-25).
+    const text =
+      brace && !showsBraces(word.text) ? `${word.text}{,}` : word.text;
+    return [{ ...word, text, brace }];
+  }
   return made.map((text) => ({
     ...word,
     text,
@@ -2705,6 +2884,9 @@ function expanded(token: Token): Piece[] {
  * `matches`: the value is one name on disk that `value`, a pattern, matches.
  * The pattern stands for it, live and as one word, quoted or not — or
  * `quoted` only, where such a name could be cut or expanded again.
+ *
+ * Where the value and the word around it make something else together
+ * (`["$f"]`, `{$f,b}`), nobody knows the word (`meansMore`).
  */
 export function withValue(
   text: string,
@@ -2731,25 +2913,98 @@ export function withValue(
         .map(pattern)
         .join(" ");
   let out = "";
+  // The word it is in: its text, the same with the value in one piece, and
+  // what `Spelling` notes of it. Of a value, `v` stands bare and `w` quoted.
+  let word = "";
+  let asOne = "";
+  /** Its text with any character for a quoted `[`: beside a value that is a
+   *  pattern it would open a class. `echo "[$f]"` */
+  let wide = "";
+  let said = "";
+  let marks = "";
+  const add = (made: string, one: string, says: string, mark: string) => {
+    word += made;
+    wide +=
+      mark === "q" && made[0] === "'" ? made.replaceAll("[", "'?'") : made;
+    asOne += one;
+    said += says;
+    marks += mark.repeat(says.length);
+  };
+  const flush = (): void => {
+    // With a bracket of its own that is none, it stays a question.
+    const quotedOnly =
+      marks.includes("x") &&
+      ![...marks].some((m, i) => m === "-" && said[i] === "[");
+    if (quotedOnly) {
+      word = wide;
+      said = [...marks]
+        .map((m, i) => (m === "q" && said[i] === "[" ? "?" : said[i]))
+        .join("");
+    }
+    out += meansMore(said, marks, value) ? `${asOne}${UNKNOWN}` : word;
+    word = wide = asOne = said = marks = "";
+  };
   for (let i = 0; i < text.length; ) {
     const c = text[i] as string;
     if (c === "'" || c === '"') {
       const at = text.indexOf(c, i + 1);
       const end = at === -1 ? text.length : at;
       const inner = text.slice(i + 1, end);
-      out +=
-        c === '"' && named.exec(inner)?.[0] === inner
-          ? whole
-          : text.slice(i, end + 1);
+      const run = text.slice(i, end + 1);
+      if (c === '"' && named.exec(inner)?.[0] === inner)
+        add(whole, whole, matches ? "*" : value, matches ? "x" : "w");
+      else add(run, run, inner, "q");
       i = end + 1;
       continue;
     }
     const found =
       c === "$" && matches !== "quoted" ? named.exec(text.slice(i)) : null;
-    out += found === null ? c : split;
+    if (found !== null)
+      add(split, whole, matches ? "*" : value, matches ? "x" : "v");
+    else if (/\s/.test(c)) {
+      flush();
+      out += c;
+    } else add(c, c, c, "-");
     i += found === null ? 1 : found[0].length;
   }
+  flush();
   return out;
+}
+
+/** A class that is whole and holds nothing but what it says. */
+const WHOLE_CLASS = /\[[!^]?[\w.@+-]+\]/g;
+
+/**
+ * Whether a word a value was put into says more than its text will: bash looks
+ * for braces before it puts the value in and for patterns after, and there a
+ * quote still counts (2026-12-25). `["$f"]` with `a-c` for `f` matches `-`,
+ * and `{$f,b}` with `a b` is `a`, `b` and `b`.
+ */
+function meansMore(said: string, marks: string, value: string): boolean {
+  const bare = marks.includes("v");
+  if (!bare && !/[wx]/.test(marks)) return false;
+  if (quotesAClass(said, marks)) return true;
+  const holds = (sign: RegExp, mark: RegExp): boolean =>
+    [...marks].some((m, i) => mark.test(m) && sign.test(said[i] as string));
+  // On Windows it only stands between names, unless there is a pattern.
+  if (
+    value.includes("\\") &&
+    (process.platform !== "win32" || holds(/[*?[]/, /[vx-]/))
+  )
+    return true;
+  // It opens a class, and what stands behind it may have been quoted.
+  if (
+    /[vx]/.test(marks) &&
+    !/[vx]$/.test(marks) &&
+    value.replace(WHOLE_CLASS, "").includes("[")
+  )
+    return true;
+  return (
+    bare &&
+    ((/\s/.test(value) && holds(/\{/, /-/)) ||
+      // `shopt -s extglob`: a pattern made of a value is one.
+      /[?*+@!]\(/.test(said))
+  );
 }
 
 /**
@@ -2764,6 +3019,8 @@ export function readEvaluated(text: string): Frame | null {
     work: 20_000 + text.length * 40,
     depth: 0,
     legacy: false,
+    newer: false,
+    patterned: false,
     seen: [],
   };
   try {
@@ -2940,7 +3197,8 @@ const ANSI_C: Readonly<Record<string, number>> = {
 export interface AnsiC {
   readonly text: string;
   /** False where bash's answer hangs on the locale: a character outside
-   *  ASCII by its number (`\u2713`), or bytes that make no character. */
+   *  ASCII by its number (`\u2713`), or bytes that make no character; and,
+   *  where the shell may be bash 3.2, on its version. */
   readonly sure: boolean;
 }
 
@@ -2950,8 +3208,12 @@ export interface AnsiC {
  * escape keeps its low eight bits, so `\456` is `.`; `\x{2e}` is allowed;
  * `\cX` keeps the low five of X's capital; an escape bash does not know keeps
  * its backslash; and the string ends at a NUL, as every C string does.
+ *
+ * `legacy`: the shell may be bash 3.2. It does not know `\u` and `\U`, so
+ * their backslash stays, and `\c\\` is two characters to it (its strtrans.c,
+ * read 2026-12-25).
  */
-export function decodeAnsiC(body: string): AnsiC {
+export function decodeAnsiC(body: string, legacy = false): AnsiC {
   const bytes: number[] = [];
   let sure = true;
   const put = (s: string): void => {
@@ -2986,12 +3248,12 @@ export function decodeAnsiC(body: string): AnsiC {
     } else if (wide !== null) {
       const code = Number.parseInt((wide[1] ?? wide[2]) as string, 16);
       put(code <= 0x10ffff ? String.fromCodePoint(code) : "\ufffd");
-      if (code > 0x7f) sure = false;
+      if (code > 0x7f || legacy) sure = false;
       i += 1 + wide[0].length;
     } else if (n === "c" && rest.length > 1) {
       const key = String.fromCodePoint(rest.codePointAt(1) as number);
       bytes.push(key === "?" ? 0x7f : key.toUpperCase().charCodeAt(0) & 0x1f);
-      if (key > "\x7f") sure = false;
+      if (key > "\x7f" || (legacy && /[\\?]/.test(key))) sure = false;
       i += 2 + key.length + (key === "\\" && rest[2] === "\\" ? 1 : 0);
     } else if (ANSI_C[n] !== undefined) {
       bytes.push(ANSI_C[n] as number);

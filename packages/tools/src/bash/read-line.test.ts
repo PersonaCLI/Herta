@@ -203,7 +203,9 @@ describe("readShell — a quote opens and closes where bash says", () => {
       "@(@(.)env)",
       "+(.)env",
     ])
-      expect(text(word), word).toMatch(/^\{\*,\.\*\}(?:env)?$/);
+      expect(text(word), word).toMatch(
+        /^\{\*,\.\*\}(?:env)?(?:\{\*,\.\*\}'')?$/,
+      );
     for (const word of ["?(a).env", "*(a).env", "*(a)'.env'", "@(|a).env"])
       expect(text(word), word).toMatch(/^\{\*,\.\*\}/);
     // Beside another one, inside another one, over the rest of its name. Read
@@ -504,6 +506,50 @@ describe("readShell — text it cannot follow is unread, never guessed", () => {
     for (const line of ["echo $(a)", "echo $(echo ')')", "echo $(a # b\n)"])
       expect(legacy(line), line).toBeNull();
   });
+
+  // A Mac runs its own 3.2, or the bash its user put on PATH: what the two
+  // read differently is known of neither (2026-12-25).
+  it("on a Mac a word that the versions read differently is nobody's", () => {
+    for (const [line, why] of [
+      ["cat {a}<notes.txt", /takes a redirection's name for a word/],
+      ["exec {fd}>out.txt", /takes a redirection's name for a word/],
+      ["cat x{01..03}", /makes other words of these braces/],
+      ["cat x{1..5..2}", /makes other words of these braces/],
+    ] as const) {
+      expect(readShell(line).unread, line).toBeNull();
+      expect(readShell(line, { legacy: true }).unread, line).toMatch(why);
+    }
+    for (const line of ["cat 2<notes.txt", "cat {a} <notes.txt", "ls {1..3}"])
+      expect(readShell(line, { legacy: true }).unread, line).toBeNull();
+    const word = (line: string, legacy: boolean) =>
+      commandsOf(readShell(line, { legacy }).root)[0]?.words[1]?.literal;
+    expect(word("cat $'\\u0061'", false)).toBe("a");
+    expect(word("cat $'\\u0061'", true)).toBeNull();
+    expect(word("cat $'\\x61'", true)).toBe("a");
+  });
+
+  it("on a Mac it says which text a bash 3.2 may take for a mistake", () => {
+    for (const line of [
+      "ls |& cat",
+      "ls &>> log.txt",
+      "case a in a) ls ;& b) ls ;; esac",
+      "case a in a) ls ;;& b) ls ;; esac",
+      "coproc cat",
+      "[[ -v x ]] && ls",
+      "echo $(ls |& cat)",
+    ]) {
+      expect(readShell(line, { legacy: true }).newer, line).toBe(true);
+      expect(readShell(line).newer, line).toBe(false);
+    }
+    for (const line of [
+      "ls 2>&1 | cat",
+      "ls &> log.txt",
+      "case a in a) ls;; esac",
+      "echo '|&' \"&>>\"",
+      "[ -n x ]",
+    ])
+      expect(readShell(line, { legacy: true }).newer, line).toBe(false);
+  });
 });
 
 describe("the smaller readers", () => {
@@ -540,6 +586,13 @@ describe("the smaller readers", () => {
       "\\c\u00e9",
     ])
       expect(decodeAnsiC(text).sure, text).toBe(false);
+    // To a bash 3.2 these are other characters.
+    for (const text of ["\\u0061", "\\U00000061", "\\c\\\\", "\\c?"]) {
+      expect(decodeAnsiC(text).sure, text).toBe(true);
+      expect(decodeAnsiC(text, true).sure, text).toBe(false);
+    }
+    for (const text of ["\\x61", "\\141", '\\"', "\\?", "\\E", "\\cA"])
+      expect(decodeAnsiC(text, true).sure, text).toBe(true);
   });
 
   it("a closing word that is not plain characters leaves the line unread", () => {

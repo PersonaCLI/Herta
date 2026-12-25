@@ -1,4 +1,5 @@
 import { pinnedScript } from "@herta/core";
+import { showsBraces } from "../bash/braces.js";
 import { holdsSubstitution, SUBST, SUBST_ONE } from "../bash/read-line.js";
 
 /**
@@ -32,7 +33,7 @@ function isUnresolvable(word: string): boolean {
     // is two allow-tier commands, and a persistent shell carries the
     // positionals from the first into the second.
     LIVE_PARAMETER.test(word) ||
-    /\{[^}]*(?:,|\.\.)[^}]*\}/.test(word)
+    showsBraces(word)
   );
 }
 

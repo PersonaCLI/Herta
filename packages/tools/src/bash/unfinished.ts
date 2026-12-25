@@ -9,6 +9,8 @@ export interface Refusal {
   readonly unfinished: boolean;
   /** bash's own first words about it. */
   readonly said: string;
+  /** The mistake may be syntax this bash is too old for. */
+  readonly newer?: true;
 }
 
 /**
@@ -26,8 +28,10 @@ export interface Refusal {
  *
  * `bash -n` decides, never a guess: it reads the text to its end and runs
  * nothing. It costs a process start, so it runs only for text `readShell`
- * gave up on. If bash cannot be asked (it fails to start, or takes longer
- * than `timeoutMs`), nothing is refused.
+ * gave up on, and on macOS for text its own bash 3.2 may be too old for
+ * (2026-12-25: `|&`, `&>>`, `;&`, `coproc` and `[[ -v x ]]` are mistakes in
+ * the syntax there, and each would end the shell). If bash cannot be asked
+ * (it fails to start, or takes longer than `timeoutMs`), nothing is refused.
  *
  * bash's silence is not yet "whole" (2026-12-19). The warning for a heredoc
  * that ends with the input came with bash 4.0; an older bash takes the end of
@@ -41,19 +45,24 @@ export interface Refusal {
  * version. A bash that warned the first time is never asked twice.
  */
 export async function refusedByBash(
-  { text, unread }: Reading,
+  { text, unread, newer }: Reading,
   bashPath: string,
   timeoutMs = 5_000,
   ask: AskBash = bashParse,
 ): Promise<Refusal | null> {
-  if (unread === null) return null;
+  if (unread === null && !newer) return null;
   const said = await ask(text, bashPath, timeoutMs);
   if (said === null) return null;
   const lines = said.split("\n");
   const open = lines.find((l) => INCOMPLETE.test(l));
   if (open !== undefined) return { unfinished: true, said: words(open) };
   const wrong = lines.find((l) => AT_A_LINE.test(l));
-  if (wrong !== undefined) return { unfinished: false, said: words(wrong) };
+  if (wrong !== undefined)
+    return {
+      unfinished: false,
+      said: words(wrong),
+      ...(newer ? { newer } : {}),
+    };
   const probed = await ask(`${text}\n${PROBE}`, bashPath, timeoutMs);
   return probed !== null && !probed.split("\n").some((l) => AT_A_LINE.test(l))
     ? { unfinished: true, said: SWALLOWED }
@@ -61,7 +70,7 @@ export async function refusedByBash(
 }
 
 /** How a refusal is told: its code, what happened, and the way out. */
-export function refusalOf({ unfinished, said }: Refusal): {
+export function refusalOf({ unfinished, said, newer }: Refusal): {
   readonly code: "bash_unfinished" | "bash_syntax";
   readonly message: string;
   readonly suggestion: string;
@@ -76,8 +85,9 @@ export function refusalOf({ unfinished, said }: Refusal): {
     : {
         code: "bash_syntax",
         message: `bash cannot read the command (${said}): it would run none of it, and this shell would end.`,
-        suggestion:
-          "Correct the syntax and send the command again. `bash -n <file>` checks a script without running it.",
+        suggestion: newer
+          ? "This may be macOS's own bash 3.2, which has no `|&`, `&>>`, `;&`, `coproc`, `[[ -v x ]]` or `[[ x == @(a|b) ]]`. Write `2>&1 |` for `|&` and `>> file 2>&1` for `&>> file`."
+          : "Correct the syntax and send the command again. `bash -n <file>` checks a script without running it.",
       };
 }
 

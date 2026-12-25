@@ -616,42 +616,86 @@ export function globReachesHertaState(relative: string): boolean {
     .some((segment) => globSegmentMatches(segment, ".herta"));
 }
 
-/** Whether one glob segment matches one name, case-folded (the filesystems
- *  the harness runs on may be). Fail-closed on a bracket class the matcher
- *  does not read (`[[:alpha:]]`) or a pattern it cannot compile. */
+/**
+ * Whether one glob segment may match one name, as bash decides it, in every
+ * way the shell at hand may read the two: case-folded, since the filesystems
+ * the harness runs on may be; a name outside ASCII by its characters, by those
+ * of its composed form, and by its bytes, which are the characters of a shell
+ * in the C locale (`??` is `é` there). A pattern that matches nothing stands
+ * for itself, and a folder in front of one may be called `[x]`: so a name
+ * matches its own spelling. Fail-closed on a bracket class the matcher does
+ * not read (`[[:alpha:]]`) or cannot compile.
+ */
 export function globSegmentMatches(pattern: string, name: string): boolean {
   if (!/[*?[]/.test(pattern)) return false;
+  if (pattern.toLowerCase() === name.toLowerCase()) return true;
   if (name.startsWith(".") && !pattern.startsWith(".")) return false;
+  if (pattern !== compiled.pattern)
+    compiled = { pattern, parts: partsOf([...pattern]) };
+  const { parts } = compiled;
+  if (parts === null || wildcardMatches(parts, [...name])) return true;
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: ASCII is meant.
+  if (/^[\x00-\x7f]*$/.test(name)) return false;
+  // As a shell reads it: by letters, by bytes, and by halves of a character
+  // beyond U+FFFF (Git Bash).
+  return [
+    (text: string) => [...text.normalize("NFC")],
+    (text: string) => [...Buffer.from(text, "utf8").toString("latin1")],
+    (text: string) => text.split(""),
+  ].some((cut) => {
+    const parts = partsOf(cut(pattern));
+    return parts === null || wildcardMatches(parts, cut(name));
+  });
+}
+
+/** The last pattern asked about: it is held against every name in a folder. */
+let compiled: { pattern: string; parts: WildcardPart[] | null } = {
+  pattern: "",
+  parts: [],
+};
+
+/** What each part of a pattern may match. A character outside ASCII counts as
+ *  in every class: which letters lie between two hangs on the locale. */
+function partsOf(chars: readonly string[]): WildcardPart[] | null {
   const parts: WildcardPart[] = [];
-  const one = (source: string): void => {
-    const test = new RegExp(`^${source}$`, "i");
-    parts.push((ch) => test.test(ch));
-  };
-  for (let i = 0; i < pattern.length; i += 1) {
-    const ch = pattern[i] as string;
+  for (let i = 0; i < chars.length; i += 1) {
+    const ch = chars[i] as string;
     if (ch === "*") parts.push("*");
     else if (ch === "?") parts.push(() => true);
-    else if (ch === "[") {
-      // A `]` right after the opener (or after a negation) is literal.
-      let j = i + 1;
-      if (pattern[j] === "!" || pattern[j] === "^") j += 1;
-      if (pattern[j] === "]") j += 1;
-      const close = pattern.indexOf("]", j);
+    else {
+      const close = ch === "[" ? classEnd(chars, i) : -1;
       if (close === -1) {
-        one("\\[");
+        const folded = ch.toLowerCase();
+        parts.push((c) => c === ch || c.toLowerCase() === folded);
         continue;
       }
-      const body = pattern.slice(i + 1, close);
-      if (/\[[:=.]/.test(body)) return true;
+      const negated = /[!^]/.test(chars[i + 1] as string);
+      const body = chars.slice(i + (negated ? 2 : 1), close).join("");
+      if (/\[[:=.]/.test(body)) return null;
+      const set = body.replace(/[\\\][^]/g, "\\$&");
+      let test: RegExp;
       try {
-        one(`[${body.replace(/^[!^]/, "^").replace(/\\/g, "\\\\")}]`);
+        // What `[!a]` leaves out is `a` and not `A`.
+        test = new RegExp(
+          `^[${negated ? "^" : ""}${set}]$`,
+          negated ? "su" : "isu",
+        );
       } catch {
-        return true;
+        return null;
       }
+      parts.push((c) => c > "\x7f" || test.test(c));
       i = close;
-    } else one(ch.replace(/[.+^${}()|\\\]]/g, "\\$&"));
+    }
   }
-  return wildcardMatches(parts, name);
+  return parts;
+}
+
+/** Where the class that opens here closes: a `]` right behind the opener, or
+ *  behind its negation, is one of its characters. -1 when it does not. */
+function classEnd(chars: readonly string[], open: number): number {
+  let i = open + 1;
+  if (chars[i] === "!" || chars[i] === "^") i += 1;
+  return chars.indexOf("]", i + 1);
 }
 
 /** `*`, or a test of the one character that may stand there. */
@@ -662,7 +706,7 @@ export type WildcardPart = "*" | ((ch: string) => boolean);
  *  app lives over `*a*a*a*a*a*a*a*a*b` and a long name of `a`s. */
 export function wildcardMatches(
   parts: readonly WildcardPart[],
-  name: string,
+  name: string | readonly string[],
 ): boolean {
   let part = 0;
   let at = 0;

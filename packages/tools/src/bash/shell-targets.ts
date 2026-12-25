@@ -650,11 +650,20 @@ const openedBy = (t: Target, opts: ShellClassifyOpts): string[] => [
 const spelledBy = perWord("spelled", (t, opts): readonly string[] => {
   const named = homeNativeOf(t, opts) ?? onSharedDrive(t.text);
   if (named === null) return [];
-  const opened = t.text.startsWith("~") ? null : kernelPathOf(t.text, opts);
+  const opened = t.text.startsWith("~")
+    ? tildeAsName(t.text, opts)
+    : kernelPathOf(t.text, opts);
   return [named, opened ?? []]
     .flat()
     .flatMap((path) => [shellNameOf(path), openedByWindows(path) ?? []].flat());
 });
+
+/** `"~"/x` names no home: the `~` is a folder where the shell stands. The
+ *  text no longer tells the two apart, so such a folder is looked at too. */
+function tildeAsName(text: string, opts: ShellClassifyOpts): string | null {
+  const [name = ""] = text.split("/", 1);
+  return existsSync(resolve(cwdOf(opts), name)) ? placeOf(text, opts) : null;
+}
 
 /** The paths there are for a token's pattern, or for any number in it; null
  *  when they are too many to look at. */

@@ -407,6 +407,9 @@ export class Judgement {
    *  would: `PS4` with nothing in it to expand, a UTF-8 locale. */
   private readonly plain = new Set<string>();
   private readonly verbs = new Set<string>();
+  /** A `*` in its text may stand for what the line does not say: a name on
+   *  disk, or an extended pattern. bash evaluates that, not the star. */
+  private readonly standsFor: boolean;
 
   constructor(
     private readonly judge: LineJudge,
@@ -418,6 +421,14 @@ export class Judgement {
     this.text = withKnown(source.text, scene.vars);
     this.pieces = piecesOf(this.text);
     this.cuts = source.words[0]?.plain === false;
+    this.standsFor =
+      source.words.some((w) => w.extended) ||
+      [...scene.vars].some(
+        ([name, known]) =>
+          known.kind === "text" &&
+          known.pattern &&
+          new RegExp(`\\$\\{?${name}(?!\\w)`).test(source.text),
+      );
     // A name it assigns may be read before or after that: it is certain when
     // it is so in both cases.
     const own = new Map(scene.vars);
@@ -800,12 +811,15 @@ export class Judgement {
    *  the commands in that: `printf -v 'a[$(cmd)]' x`. Null when it names
    *  none, or none anybody can tell. */
   nameIn(w: Piece, builtin: string): string | null {
-    const m = /^([A-Za-z_][A-Za-z0-9_]*)(?:\[([\s\S]*)\])?$/.exec(w.text);
+    const stands = this.standsFor && w.glob;
+    const m = stands
+      ? null
+      : /^([A-Za-z_][A-Za-z0-9_]*)(?:\[([\s\S]*)\])?$/.exec(w.text);
     if (m !== null) {
       if (m[2] !== undefined) this.subscript(m[2]);
       return m[1] as string;
     }
-    if (this.unsure(w) || /[[$`]/.test(w.text)) {
+    if (stands || this.unsure(w) || /[[$`]/.test(w.text)) {
       this.setsAny = true;
       if (!this.asked.has(w.text))
         this.ask(
@@ -830,7 +844,7 @@ export class Judgement {
   }
 
   subscript(text: string): void {
-    if (text !== "@" && text !== "*") this.expression(text);
+    if (this.standsFor || (text !== "@" && text !== "*")) this.expression(text);
   }
 
   /** Text a builtin evaluates: `let`'s operands, `[[ … -eq … ]]`'s, a
@@ -846,7 +860,9 @@ export class Judgement {
     sure = false,
   ): ReadonlyMap<string, Known | null> {
     const { settled, sets } = evaluate(expr, vars, sure);
-    if (!settled) {
+    // A file called `a[$(cmd)]` is one to `for i in *; do [[ $i -eq 1 ]]`
+    // (2026-12-25).
+    if (!settled || (this.standsFor && /[*?]/.test(expr))) {
       this.ask(
         evaluates(
           `arithmetic reads a value the line does not show (${show(expr.trim())})`,

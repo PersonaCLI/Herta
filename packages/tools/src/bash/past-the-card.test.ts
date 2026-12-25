@@ -478,9 +478,30 @@ describe("no line runs without the card that shows it (2026-12-24)", () => {
       expect(judged(line), line).toEqual({ kind: "ask", codes: [code] });
   });
 
+  // On a Mac the shell may be bash 3.2 or a later one, and a name that only
+  // one of them opens was checked for neither (2026-12-25).
+  it("a word that two versions of bash read differently asks on a Mac", () => {
+    for (const line of [
+      "cat {a}<notes.txt",
+      "cat $'\\u0061'",
+      "cat x{01..03}",
+      "cat x{1..5..2}",
+      "cat {1..b}{1,2}",
+    ]) {
+      const on = (legacy: boolean) =>
+        classifyShellCommandDetailed(line, { ...opts, legacy }).verdict.kind;
+      expect(on(false), line).toBe("allow");
+      expect(on(true), line).toBe("ask");
+    }
+  });
+
   it("a computed word that can be no option leaves the command its class", () => {
     for (const [line, code] of [
-      ["git commit -m \"$(cat <<'EOF'\nfix: it's\nEOF\n)\"", "vcs"],
+      // macOS's bash 3.2 takes the `'` for an open quote, and refuses the line.
+      [
+        "git commit -m \"$(cat <<'EOF'\nfix: it's\nEOF\n)\"",
+        process.platform === "darwin" ? "opaque" : "vcs",
+      ],
       ['git commit -am "Release $(cat notes.txt)"', "vcs"],
       ['git commit --no-verify -m "$(cat notes.txt)"', "vcs"],
       ['git commit -m "a" -m "$(cat notes.txt)"', "vcs"],
@@ -734,6 +755,78 @@ describe("no line runs without the card that shows it (2026-12-24)", () => {
         "command_ask_opaque",
       );
     }
+  });
+
+  it("a quote among braces, and a value put between them, hide no word (2026-12-25)", () => {
+    for (const line of [
+      // Without its quotes each is one harmless word, or braces of others.
+      'git grep -e {""},-O./evil.sh,x}',
+      'cat {""},/etc/hosts}',
+      'cat {""},.herta/memory/project.jsonl}',
+      'cat {1."."3}/x',
+      "cat {'a',/etc/hosts}",
+      'cat {a," "}/x',
+      "sort {'a',-onotes.txt}",
+      // bash looks for the braces before it puts the value in.
+      "for f in 'a b'; do sort {$f,-onotes.txt}; done",
+      "for f in ' x'; do cat {$f,/etc/hosts}; done",
+    ])
+      expect(judged(line).kind, line).not.toBe("allow");
+    for (const line of [
+      "cat {notes,b}.txt",
+      'ls "src/[id]"/*',
+      "ls src/[id]/*",
+      'for f in a.ts b-c.ts; do cat "src/[id]/$f"; done',
+      'for f in a.ts b-c.ts; do cat src/[id]/"$f"; done',
+      "for f in a b; do cat src/$f*.ts; done",
+      'for f in src/[ab]*.ts; do wc -l "$f"; done',
+      "for f in 'src/[id].ts'; do cat \"$f\"; done",
+      'cat src/{"a","b"}.ts',
+      "for f in src/{'a','b'}.ts; do cat $f; done",
+      'for f in src/*.ts; do echo "[$f]"; done',
+      'for f in src/*; do echo "== [$f] =="; head -3 "$f"; done',
+      'for f in src/*.ts; do echo "- [$f]($f)"; done',
+      'for f in src/*.ts; do printf "[$f]\\n"; done',
+    ])
+      expect(judged(line).kind, line).toBe("allow");
+  });
+
+  it("a quote in a pattern hides neither a name nor an expression (2026-12-25)", () => {
+    const run = "$(bash x.sh - >&2)";
+    for (const line of [
+      'export PATH=./b["-"]n; sort notes.txt',
+      'declare -x NODE_OPTIONS=--require=./x.js["-"]; npm test',
+      `export PS4=x/['${run}']; set -x; echo a`,
+      `declare OPTIND=1/a['${run}']`,
+      `let 1/a['${run}']`,
+      `[[ a['${run}'] -eq 1 ]]`,
+      `printf -v q['${run}'] x`,
+      `test -v q['${run}']`,
+      `for x in a['${run}']; do [[ $x -eq 1 ]]; done`,
+      `for y in 'b[${run}]'; do let 1/x[y"-"1]; done`,
+      // What stands behind it was dropped from the text, a way out with it.
+      "shopt -s extglob; cat @(.a)'\\..\\..\\outside\\secret.txt'",
+    ])
+      expect(judged(line).kind, line).not.toBe("allow");
+  });
+
+  it("a file's name is no number (2026-12-25)", () => {
+    // One called `a[$(cmd)]` runs that command.
+    for (const line of [
+      'for i in *; do [[ "$i" -eq 1 ]]; done',
+      'for i in ?*; do if [[ 3 -lt "$i" ]]; then echo big; fi; done',
+      'for i in *; do let "x=$i"; done',
+      'for i in *; do test -v "q[$i]"; done',
+      'for i in *; do printf -v "q[$i]" x; done',
+      "shopt -s extglob; let 1+(x)",
+    ])
+      expect(judged(line).kind, line).not.toBe("allow");
+    for (const line of [
+      "for i in 1 2 3; do [[ $i*2 -gt 3 ]] && echo $i; done",
+      'for f in src/*; do [[ ${#f} -gt 3 ]] && echo "$f"; done',
+      'for f in *.ts; do [[ $f == *.test.ts ]] || echo "$f"; done',
+    ])
+      expect(judged(line).kind, line).toBe("allow");
   });
 
   it("a word every object has for a property is a word like any other (2026-12-25)", () => {

@@ -7,6 +7,7 @@ import {
   type RiskLevel,
   runnerSubcommand,
 } from "@herta/core";
+import { showsBraces } from "../bash/braces.js";
 import {
   commandsOf,
   holdsSubstitution,
@@ -2862,7 +2863,7 @@ function unreadOperand(risk: RiskLevel): Verdict {
 export function unresolvedProgramName(a0: string): string | null {
   if (/[$`]/.test(a0) || holdsSubstitution(a0))
     return "a variable or command substitution";
-  if (/\{[^}]*(?:,|\.\.)[^}]*\}/.test(a0)) return "a brace expansion";
+  if (showsBraces(a0)) return "a brace expansion";
   if (/[*?]|\[[^\]]*\]/.test(a0)) return "a glob";
   return null;
 }

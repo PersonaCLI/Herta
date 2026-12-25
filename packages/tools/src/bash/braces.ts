@@ -20,20 +20,35 @@ const MAX_LEVELS = 16;
 
 class TooMany extends Error {}
 
+/** Whether a word's text shows braces that make several words of it. The
+ *  program's argv is only text, so this is all a rule for it can ask. */
+export const showsBraces = (text: string): boolean =>
+  /\{[^}]*(?:,|\.\.)[^}]*\}/.test(text);
+
 /** The words bash makes of this one, in order; the word itself when its
  *  braces expand to nothing. Null when they would be too many, or hold
- *  characters (`{Z..a}`) that would need a quote. */
-export function expandBraces(word: string): string[] | null {
+ *  characters (`{Z..a}`) that would need a quote. `older`: as bash 3.2 does
+ *  it, macOS's own (its braces.c, read 2026-12-25). It has no step
+ *  (`{1..9..2}` stays as it is), pads nothing (`{01..03}` is `1 2 3`), and
+ *  braces with a `..` that is no sequence end its reading of the word. */
+export function expandBraces(word: string, older = false): string[] | null {
   try {
-    return expand(word).filter((w) => w !== "");
+    return expand(word, older).filter((w) => w !== "");
   } catch (err) {
     if (err instanceof TooMany) return null;
     throw err;
   }
 }
 
+/** Whether bash 3.2 makes other words of this one than a later bash. */
+export function bracesDiffer(word: string): boolean {
+  if (!word.includes("{") || !word.includes("..")) return false;
+  const [now, before] = [expandBraces(word), expandBraces(word, true)];
+  return now?.join("\n") !== before?.join("\n");
+}
+
 /** `level`: the braces it stands in. */
-function expand(text: string, level = 0): string[] {
+function expand(text: string, older: boolean, level = 0): string[] {
   if (level > MAX_LEVELS) throw new TooMany();
   let out = [""];
   // One pair after the other: a word may hold thousands (2026-12-25).
@@ -42,11 +57,18 @@ function expand(text: string, level = 0): string[] {
     if (open === rest.length) return product(out, [rest]);
     const inner = rest.slice(open + 1, close);
     let middle: string[];
-    if (find(inner, 0, ",") < inner.length) middle = alternatives(inner, level);
-    // A comma only in inner braces: those expand, and these stay.
-    else if (inner.includes(","))
-      middle = expand(inner, level + 1).map((w) => `{${w}}`);
-    else middle = sequence(inner) ?? [`{${inner}}`];
+    if (find(inner, 0, ",") < inner.length)
+      middle = alternatives(inner, older, level);
+    else {
+      const comma = inner.includes(",");
+      // What the older bash makes of inner braces nobody has measured.
+      if (comma && older) throw new TooMany();
+      const numbers = comma ? null : sequence(inner, older);
+      if (numbers === null && older) return product(out, [rest]);
+      // No word of their own: the braces in them expand, and these stay
+      // (`{{1..2}..b}` is `{1..b}` and `{2..b}`).
+      middle = numbers ?? expand(inner, older, level + 1).map((w) => `{${w}}`);
+    }
     const front = rest.slice(0, open);
     out = product(
       out,
@@ -98,11 +120,11 @@ function find(text: string, from: number, wanted: "{" | "}" | ","): number {
 }
 
 /** `a,{b,c},d`: each part expanded in turn. */
-function alternatives(inner: string, level: number): string[] {
+function alternatives(inner: string, older: boolean, level: number): string[] {
   const out: string[] = [];
   for (let from = 0; ; ) {
     const end = find(inner, from, ",");
-    out.push(...expand(inner.slice(from, end), level + 1));
+    out.push(...expand(inner.slice(from, end), older, level + 1));
     if (out.length > MAX_WORDS) throw new TooMany();
     if (end === inner.length) return out;
     from = end + 1;
@@ -110,14 +132,14 @@ function alternatives(inner: string, level: number): string[] {
 }
 
 /** `1..5`, `a..e`, `01..10..3`; null when it is none. */
-function sequence(inner: string): string[] | null {
+function sequence(inner: string, older: boolean): string[] | null {
   const at = inner.indexOf("..");
   if (at <= 0) return null;
   const first = inner.slice(0, at);
   const m = /^([-+]?\d+|[A-Za-z])(?:\.\.([-+]?\d+))?$/.exec(
     inner.slice(at + 2),
   );
-  if (m === null) return null;
+  if (m === null || (older && m[2] !== undefined)) return null;
   const last = m[1] as string;
   const step = Math.abs(Number(m[2] ?? 1)) || 1;
   if (/^[A-Za-z]$/.test(first) && /^[A-Za-z]$/.test(last)) {
@@ -130,7 +152,7 @@ function sequence(inner: string): string[] | null {
   if (!/^[-+]?\d+$/.test(first) || !/\d/.test(last)) return null;
   if (first.length > 9 || last.length > 9) throw new TooMany();
   // `{01..10}` pads every number to the widest end.
-  const padded = [first, last].some((s) => /^-?0\d/.test(s));
+  const padded = !older && [first, last].some((s) => /^-?0\d/.test(s));
   const width = padded ? Math.max(first.length, last.length) : 0;
   return count(Number(first), Number(last), step).map((n) =>
     n < 0

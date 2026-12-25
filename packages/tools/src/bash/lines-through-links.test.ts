@@ -56,6 +56,8 @@ beforeAll(() => {
   link("ws/gone", "outside/nothing");
   link("ws/inner", "ws/src/deep");
   link("ws/jn", "outside");
+  for (const name of ["x-y", "[a]b", "x]y", "x^y", "~", "{1..3}"])
+    link(`ws/${name}`, "outside/deep");
   file("ws/key.pem", "k\n");
   if (!onWindows) return;
   file("ws/short.lnk", "L");
@@ -123,6 +125,35 @@ describe("a line that acts through a link out of the workspace", () => {
       expect(v.leads, line).toEqual([{ path, target: join(base, target) }]);
       expect(v.reason, line).toContain(`${path} leads to `);
     }
+  });
+
+  it("sees one whose name a quote in a pattern spells (2026-12-25)", async () => {
+    // Without its quotes each is a class that no such name is in.
+    for (const word of [
+      'x[a"-"c]y',
+      "x[a\\-c]y",
+      "x['a-c']y",
+      "x[$'a-c']y",
+      "x[]-]y",
+      '"["a]*',
+      "'[a]'*",
+      "\\[a]b*",
+      "x[]a]y",
+      'x[a"]"]y',
+      'x["^"a]y',
+      '"~"',
+      "'{'1..3}",
+      "{1..3'}'",
+    ])
+      expect((await judged(`cat ${word}/x.txt`)).kind, word).not.toBe("allow");
+    // A loop's value stands in its quotes too.
+    for (const line of [
+      'for f in a-c; do cat x["$f"]y/x.txt; done',
+      "for f in '[a]'; do cat \"$f\"*/x.txt; done",
+      "for f in 'x[a'; do cat $f\"-\"c]y/x.txt; done",
+      'for f in a]b; do cat "["$f/x.txt; done',
+    ])
+      expect((await judged(line)).kind, line).not.toBe("allow");
   });
 
   it("a graver class keeps its name, and says it too", async () => {

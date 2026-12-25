@@ -142,6 +142,36 @@ describe.skipIf(BASH === null)(
       ).toBeNull();
     });
 
+    // 2026-12-25: to macOS's own bash 3.2 a newer operator is a mistake in
+    // the syntax, and the shell ends with it.
+    it("asks bash about syntax that a bash 3.2 does not have", async () => {
+      const asked: string[] = [];
+      const old: AskBash = async (text) => {
+        asked.push(text);
+        return "bash: line 1: syntax error near unexpected token `&'\n";
+      };
+      const on = (line: string, legacy: boolean, ask: AskBash) =>
+        refusedByBash(readShell(line, { legacy }), BASH as string, 5_000, ask);
+      const refusal = await on("ls |& cat", true, old);
+      expect(refusal).toMatchObject({ unfinished: false, newer: true });
+      expect(refusalOf(refusal as NonNullable<typeof refusal>)).toMatchObject({
+        code: "bash_syntax",
+        suggestion: expect.stringContaining("2>&1 |"),
+      });
+      // Nothing newer in it, or not on a Mac: not asked.
+      asked.length = 0;
+      expect(await on("ls 2>&1 | cat", true, old)).toBeNull();
+      expect(await on("ls |& cat", false, old)).toBeNull();
+      expect(asked).toEqual([]);
+      // A Mac with a later bash on PATH runs it: that one has nothing to say
+      // of the line, nor of what stands behind it.
+      const later: AskBash = async (text) =>
+        text.endsWith("\n)")
+          ? "bash: line 2: syntax error near unexpected token `)'\n"
+          : "";
+      expect(await on("ls |& cat", true, later)).toBeNull();
+    });
+
     it("asks bash a second time only when it had nothing to say", async () => {
       const asked: string[] = [];
       const counting =
@@ -150,8 +180,10 @@ describe.skipIf(BASH === null)(
           asked.push(text);
           return inner(text, bashPath, timeoutMs);
         };
-      // A bash that warns: one question.
-      await refused("cat <<EOF\nbody", undefined, 5_000, counting(bashParse));
+      // A bash that warns: one question. A stand-in, since macOS's does not.
+      const warns: AskBash = async () =>
+        "bash: warning: here-document at line 1 delimited by end-of-file (wanted `EOF')\n";
+      await refused("cat <<EOF\nbody", undefined, 5_000, counting(warns));
       expect(asked).toEqual(["cat <<EOF\nbody"]);
       // Silence: the same text again, with the line after it.
       asked.length = 0;

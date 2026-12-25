@@ -126,13 +126,19 @@ function atHome(s: readonly string[], i: number): boolean {
   return up === "users" || up === "home" || (up === "var" && prev === "root");
 }
 
+/** Whether a segment stands for a name. */
+type Stands = (segment: string, name: string) => boolean;
+
 /** True when the segments contain a credential location from the sequence
  *  lists above. Callers pass split path segments (workspace-relative in
  *  path-safety, raw argv components in the classifier). */
-export function hasCredentialSequence(segments: readonly string[]): boolean {
+export function hasCredentialSequence(
+  segments: readonly string[],
+  stands: Stands = (segment, name) => segment === name,
+): boolean {
   const s = segments.map(foldName);
   const at = (i: number, seq: readonly string[]): boolean =>
-    seq.every((part, k) => s[i + k] === part);
+    seq.every((part, k) => stands(s[i + k] ?? "", part));
   for (let i = 0; i < s.length; i++) {
     for (const seq of SENSITIVE_DIR_SEQUENCES) {
       if (at(i, seq)) return true;
@@ -193,10 +199,82 @@ export function isCredentialBasename(name: string): boolean {
   return false;
 }
 
+/** The names above as Windows shortens them: `env` of `ENV~1`, `id_ed2` of
+ *  `ID_ED2~1`. */
+const SHORT_STEMS: ReadonlySet<string> = new Set(
+  [...EXACT_CREDENTIAL_BASENAMES, ...SENSITIVE_SEGMENTS].map((name) =>
+    name.replace(/^\./, "").replace(/\..*$/, "").slice(0, 6),
+  ),
+);
+
+/** Whether a name may be the short one of such a file or folder (2026-12-25),
+ *  for text that nobody looks up: a guard that does finds the real name. */
+export function mayBeShortCredential(name: string): boolean {
+  const [, stem] = /^([^~]+)~\d+(?:\.|$)/.exec(foldName(name)) ?? [];
+  return stem !== undefined && SHORT_STEMS.has(stem);
+}
+
 /** True when a path SEGMENT is a credential directory (.ssh/.aws/.gnupg). */
 export function isSensitiveSegment(seg: string): boolean {
   return SENSITIVE_SEGMENTS.has(foldName(seg));
 }
+
+/** Names and endings a pattern matches that is about no key: `*`, `*.p??`,
+ *  `*b` (which fits `id_rsa.pub`). */
+const PLAIN_NAMES =
+  "main.ts index.js app.py notes.txt logo.png data my_file.ts config build classes web .github .vscode".split(
+    " ",
+  );
+const PLAIN_ENDINGS =
+  ".ts .js .py .md .txt .json .yml .xml .png .pdf .php .kt -old-doc.txt".split(
+    " ",
+  );
+
+/**
+ * Whether a path PATTERN may stand for credential material (2026-12-25), for
+ * text that nobody looks up: `scp -r ~/.ss? host:`, `~/.kube/conf?` and
+ * `server.k?y` sent it away at the lowest floor. `matches` is
+ * `globSegmentMatches`.
+ */
+export function mayMatchCredential(rawPath: string, matches: Stands): boolean {
+  const segments = segmentsOf(rawPath);
+  const last = segments.at(-1);
+  if (last === undefined || !segments.some((s) => /[*?[]/.test(s)))
+    return false;
+  const isBroad = (s: string): boolean =>
+    PLAIN_NAMES.some((name) => matches(s, name));
+  // `.*/` is a regular expression's more often than a folder's, and `*/*` is
+  // no more a keychain than anything else.
+  const stands: Stands = (segment, name) =>
+    segment === name ||
+    (matches(segment, name) &&
+      !((name.startsWith(".") || name === KEYCHAINS[0]) && isBroad(segment)));
+  const endings = Array.from(last, (_, i) => last.slice(i)).filter(
+    (end) => !end.includes("*"),
+  );
+  return (
+    segments.some((s) =>
+      [...SENSITIVE_SEGMENTS].some((name) => stands(foldName(s), name)),
+    ) ||
+    hasCredentialSequence(segments, stands) ||
+    (!isBroad(last) &&
+      [...EXACT_CREDENTIAL_BASENAMES].some((name) => matches(last, name))) ||
+    endings.some(
+      (end) =>
+        CREDENTIAL_SUFFIXES.some((suffix) => matches(end, suffix)) &&
+        !PLAIN_ENDINGS.some((plain) => matches(end, plain)),
+    )
+  );
+}
+
+/** The names of a raw path. `id_rsa.` and `key.pem ` are the key to a program
+ *  of Windows, which takes the dots and blanks at a name's end away
+ *  (2026-12-25). */
+const segmentsOf = (rawPath: string): string[] =>
+  rawPath
+    .split(/[\\/]+/)
+    .filter((s) => s.length > 0)
+    .map((s) => s.replace(/(?<=[^. ])[. ]+$/, ""));
 
 /** True when a RAW path string (mixed `\`/`/` separators, possibly absolute
  *  or `~`-prefixed) names credential material — either its final component is
@@ -204,7 +282,7 @@ export function isSensitiveSegment(seg: string): boolean {
  *  directory. For the classifier's raw argv tokens, which never went through
  *  resolveSafePath. */
 export function isCredentialPath(rawPath: string): boolean {
-  const segments = rawPath.split(/[\\/]+/).filter((s) => s.length > 0);
+  const segments = segmentsOf(rawPath);
   if (segments.length === 0) return false;
   for (let i = 0; i < segments.length; i++) {
     const seg = segments[i] as string;

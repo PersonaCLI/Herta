@@ -1,5 +1,6 @@
 import { execFile, spawnSync } from "node:child_process";
-import { isAbsolute, join, resolve } from "node:path";
+import { hostname } from "node:os";
+import { isAbsolute, join, posix, resolve } from "node:path";
 
 /**
  * How the shell spells paths vs how Node does (ADR 0040).
@@ -18,6 +19,9 @@ export interface ShellPaths {
   toShell(nativeAbs: string): string;
   /** True when a shell-side `/tmp` exists as a distinct native directory. */
   readonly tmpNative: string | null;
+  /** The shell's patterns never match `.` and `..` (bash 5.2 and later).
+   *  Absent: they may, and `cat .?/x` reads a file of the folder above. */
+  readonly skipsDots?: boolean;
 }
 
 const IDENTITY: ShellPaths = {
@@ -29,12 +33,20 @@ const IDENTITY: ShellPaths = {
 const cache = new Map<string, ShellPaths>();
 const priming = new Map<string, Promise<void>>();
 
-const PROBE_ARGS = ["--noprofile", "--norc", "-c", "cygpath -w /tmp"];
+const PROBE_ARGS = [
+  "--noprofile",
+  "--norc",
+  "-c",
+  'cygpath -w /tmp; echo "$BASH_VERSION"',
+];
 const PROBE_TIMEOUT_MS = 10_000;
 
-function tmpFromProbe(ok: boolean, stdout: string): string | null {
-  const out = stdout.trim().split(/\r?\n/)[0] ?? "";
-  return ok && /^[A-Za-z]:\\/.test(out) ? resolve(out) : null;
+/** What the probe printed: where `/tmp` is, and the shell's version. */
+export function pathsFromProbe(stdout: string): ShellPaths {
+  const tmp = /^[A-Za-z]:\\.*$/m.exec(stdout)?.[0].trim();
+  const [, major = "0", minor = "0"] = /^(\d+)\.(\d+)/m.exec(stdout) ?? [];
+  const skipsDots = Number(major) > 5 || (major === "5" && Number(minor) >= 2);
+  return makeMsysPaths(tmp === undefined ? null : resolve(tmp), skipsDots);
 }
 
 /** Probe once per bash binary; identity mapping on POSIX or when the probe
@@ -49,18 +61,18 @@ export function shellPathsFor(bashPath: string | null): ShellPaths {
   if (process.platform !== "win32" || bashPath === null) return IDENTITY;
   const cached = cache.get(bashPath);
   if (cached !== undefined) return cached;
-  let tmpNative: string | null = null;
+  let printed = "";
   try {
     const r = spawnSync(bashPath, PROBE_ARGS, {
       encoding: "utf8",
       timeout: PROBE_TIMEOUT_MS,
       windowsHide: true,
     });
-    tmpNative = tmpFromProbe(r.status === 0, r.stdout ?? "");
+    printed = r.stdout ?? "";
   } catch {
-    tmpNative = null;
+    // Nothing is known of it.
   }
-  const paths = makeMsysPaths(tmpNative);
+  const paths = pathsFromProbe(printed);
   cache.set(bashPath, paths);
   return paths;
 }
@@ -80,10 +92,10 @@ export function primeShellPaths(bashPath: string | null): Promise<void> {
   const inFlight = priming.get(bashPath);
   if (inFlight !== undefined) return inFlight;
   const p = new Promise<void>((settled) => {
-    const done = (tmpNative: string | null): void => {
+    const done = (printed: string): void => {
       // A synchronous probe may have answered meanwhile — first one wins,
       // so nobody ever holds a mapping that later changes under them.
-      if (!cache.has(bashPath)) cache.set(bashPath, makeMsysPaths(tmpNative));
+      if (!cache.has(bashPath)) cache.set(bashPath, pathsFromProbe(printed));
       priming.delete(bashPath);
       settled();
     };
@@ -92,41 +104,75 @@ export function primeShellPaths(bashPath: string | null): Promise<void> {
         bashPath,
         PROBE_ARGS,
         { encoding: "utf8", timeout: PROBE_TIMEOUT_MS, windowsHide: true },
-        (err, stdout) => done(tmpFromProbe(err === null, stdout)),
+        (_err, stdout) => done(stdout),
       );
     } catch {
-      done(null);
+      done("");
     }
   });
   priming.set(bashPath, p);
   return p;
 }
 
+/** The spellings of a path on a drive: its letter, and what follows. Each
+ *  opens the file that `C:/x` does (measured 2026-12-25), and one the guards
+ *  could not place was a card about a path outside, or about the network, for
+ *  a write into `.herta`. */
+const DRIVES: readonly RegExp[] = [
+  /^([A-Za-z]):([\\/].*)$/s,
+  /^\/(?:(?:proc\/)?cygdrive\/)?([A-Za-z])((?:[\\/].*)?)$/s,
+  // `\\?\C:\x`: Windows' own names for its devices.
+  /^[\\/]{2}[?.][\\/]+([A-Za-z]):((?:[\\/].*)?)$/s,
+];
+/** `\\localhost\C$\x`: the share Windows makes of every drive. */
+const SHARED_DRIVE =
+  /^[\\/]{2}(?:[?.][\\/]+UNC[\\/]+)?([^\\/]+)[\\/]+([A-Za-z])\$((?:[\\/].*)?)$/is;
+
+const isThisMachine = (host: string): boolean =>
+  /^(?:localhost|127(?:\.\d+){3})$/i.test(host) ||
+  host.toLowerCase() === hostname().toLowerCase();
+
+const onDrive = (letter = "", rest = ""): string =>
+  resolve(`${letter.toUpperCase()}:${rest === "" ? "\\" : rest}`);
+
+/** `//HOST/C$/x` as the place it is when HOST is this machine, by whatever
+ *  name or address: nobody can tell from the line. Only for the checks that
+ *  keep commands out of `.herta` and `.git`; to the others such a path is
+ *  another machine's (2026-12-25). */
+export function onSharedDrive(text: string): string | null {
+  const [, , letter, below] = SHARED_DRIVE.exec(text) ?? [];
+  return process.platform === "win32" && letter !== undefined
+    ? onDrive(letter, below)
+    : null;
+}
+
 /** Exposed for tests: an MSYS mapping with a known /tmp. */
-export function makeMsysPaths(tmpNative: string | null): ShellPaths {
+export function makeMsysPaths(
+  tmpNative: string | null,
+  skipsDots = true,
+): ShellPaths {
   return {
     tmpNative,
+    skipsDots,
     toNative(p: string): string | null {
-      const s = String(p).trim();
-      let m = /^\/([A-Za-z])(\/.*)?$/.exec(s);
-      if (m) {
+      const typed = String(p).trim();
+      // `/c/../c/x` and `///c/x` are `/c/x`; two slashes name a machine.
+      const s = /^\/(?:[^/]|\/{2})/.test(typed)
+        ? posix.normalize(typed)
+        : typed;
+      for (const spelling of DRIVES) {
+        const m = spelling.exec(s);
+        if (m !== null) return onDrive(m[1], m[2]);
+      }
+      const [, host = "", letter, below] = SHARED_DRIVE.exec(s) ?? [];
+      if (letter !== undefined && isThisMachine(host))
+        return onDrive(letter, below);
+      const tmp = /^\/tmp(\/.*)?$/s.exec(s);
+      if (tmp !== null && tmpNative !== null) {
         return resolve(
-          `${(m[1] as string).toUpperCase()}:${(m[2] ?? "/").replace(/\//g, "\\")}`,
+          join(tmpNative, ...(tmp[1] ?? "").split("/").filter(Boolean)),
         );
       }
-      m = /^\/cygdrive\/([A-Za-z])(\/.*)?$/.exec(s);
-      if (m) {
-        return resolve(
-          `${(m[1] as string).toUpperCase()}:${(m[2] ?? "/").replace(/\//g, "\\")}`,
-        );
-      }
-      m = /^\/tmp(\/.*)?$/.exec(s);
-      if (m && tmpNative !== null) {
-        return resolve(
-          join(tmpNative, ...(m[1] ?? "").split("/").filter(Boolean)),
-        );
-      }
-      if (/^[A-Za-z]:[\\/]/.test(s)) return resolve(s);
       // A bare `/x` root form is ambiguous on Windows (`/usr/bin`, `/etc`
       // are MSYS-internal); not a workspace path either way.
       return null;

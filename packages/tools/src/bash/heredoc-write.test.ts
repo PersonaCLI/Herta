@@ -2,7 +2,15 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { mkTmpWorkspace, type TmpWorkspace } from "../testing/tmp-workspace.js";
-import { findHeredocWrites, previewHeredocWrites } from "./heredoc-write.js";
+import {
+  findHeredocWrites as findIn,
+  type HeredocWrite,
+  previewHeredocWrites as previewIn,
+} from "./heredoc-write.js";
+import {
+  classifyShellCommandDetailed,
+  type ShellClassifyOpts,
+} from "./shell-classifier.js";
 import { makeMsysPaths, type ShellPaths } from "./shell-paths.js";
 
 const NATIVE: ShellPaths =
@@ -13,6 +21,12 @@ afterEach(async () => {
   if (ws) await ws.cleanup();
 });
 const opts = (root: string) => ({ workspaceRoot: root, paths: NATIVE });
+
+/** Both read the commands the classifier made of the line. */
+const findHeredocWrites = (cmd: string, o: ShellClassifyOpts): HeredocWrite[] =>
+  findIn(classifyShellCommandDetailed(cmd, o).steps, o);
+const previewHeredocWrites = (cmd: string, o: ShellClassifyOpts) =>
+  previewIn(classifyShellCommandDetailed(cmd, o).steps, o);
 
 describe("findHeredocWrites (pure)", () => {
   it("the contract's file-write idiom: `mkdir -p d && cat > d/f <<'EOF' … EOF` → one literal write", () => {

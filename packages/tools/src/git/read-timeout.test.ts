@@ -18,7 +18,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 // (public 2026-09-18, private 2026-09-20; one test, everything else green).
 //
 // So the clock is no longer raced. The `git` child here never finishes: the
-// only thing that can end the read is the deadline, on any machine.
+// only thing that can end the read is the deadline, on any machine. The first
+// `git` of every read, the one that asks for the repository's settings
+// (`repo-reader.ts`), answers "no repository here" unless a case has it hang.
 class HangingChild extends EventEmitter {
   readonly stdout = new PassThrough();
   readonly stderr = new PassThrough();
@@ -29,6 +31,7 @@ class HangingChild extends EventEmitter {
   }
 }
 const spawned: { args: readonly string[]; child: HangingChild }[] = [];
+const settings = { hang: false };
 vi.mock("node:child_process", async (importActual) => {
   const actual = await importActual<typeof import("node:child_process")>();
   return {
@@ -41,6 +44,16 @@ vi.mock("node:child_process", async (importActual) => {
           ...rest,
         );
       const child = new HangingChild();
+      if (args[0] === "config" && !settings.hang) {
+        setImmediate(() => {
+          child.stdout.end();
+          child.stderr.end(
+            "fatal: --local can only be used inside a git repository\n",
+          );
+          setImmediate(() => child.emit("close", 128));
+        });
+        return child;
+      }
       spawned.push({ args, child });
       return child;
     }) as typeof actual.spawn,
@@ -55,6 +68,7 @@ import { describeWorkingDiff } from "./working-diff.js";
 const dirs: string[] = [];
 afterEach(() => {
   spawned.length = 0;
+  settings.hang = false;
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 function mkDir(): string {
@@ -104,6 +118,31 @@ describe("git readers — a read the clock ends (ADR 0058 §7.7)", () => {
     const out = await describeWorkingDiff(dir, "src/a.ts", undefined, CLOCK);
     expect(isGitReadTimeout(out)).toBe(true);
     expectAllStopped(2);
+  });
+
+  it.each([
+    [
+      "describeLog",
+      () => describeLog(mkDir(), { skip: 0, limit: 10 }, undefined, CLOCK),
+    ],
+    ["describeBranches", () => describeBranches(mkDir(), undefined, CLOCK)],
+    [
+      "describeCommit",
+      () => describeCommit(mkDir(), "a".repeat(40), undefined, CLOCK),
+    ],
+    [
+      "describeWorkingDiff",
+      () => {
+        const dir = mkDir();
+        writeFileSync(join(dir, "a.ts"), "one\n");
+        return describeWorkingDiff(dir, "a.ts", undefined, CLOCK);
+      },
+    ],
+  ] as const)("%s: settings that never come are a timeout too, and nothing else is asked", async (_name, read) => {
+    settings.hang = true;
+    expect(isGitReadTimeout(await read())).toBe(true);
+    expect(spawned.map((s) => s.args[0])).toEqual(["config"]);
+    expectAllStopped(1);
   });
 
   it("a git that DOES finish inside the clock is an answer, not a timeout", async () => {

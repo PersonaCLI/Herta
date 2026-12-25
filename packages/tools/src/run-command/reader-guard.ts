@@ -1,11 +1,24 @@
 import { readdir, realpath } from "node:fs/promises";
-import { join, parse, resolve } from "node:path";
+import { basename, join, parse, relative, resolve } from "node:path";
+import { foldName, isCredentialPath } from "../credential-denylist.js";
+import {
+  isLinkText,
+  linkTextsAmong,
+  listedAs,
+  lookingOnce,
+  openedAs,
+  shellLinkIn,
+  shellLinkOn,
+  UNTOLD_LINK,
+} from "../links.js";
 import {
   globSegmentMatches,
+  openedByWindows,
   resolveSafePath,
   type SafePathDenied,
 } from "../path-safety.js";
 import { readerPathCandidates } from "./classifier.js";
+import { comparedByDiff, gitOpens } from "./known-options.js";
 
 /**
  * The fs-based half of the reader-argv guard (audit T3.4). The synchronous
@@ -80,20 +93,204 @@ function hintFor(candidate: string, code: string): string {
   return " (listing .herta is denied; an attachment under .herta/attachments/<session>/, or a page web_fetch saved under .herta/web/, is readable directly by its full path)";
 }
 
+/** What one pass over a line's reads has seen so far: thousands of its words
+ *  may name one file, or files of one folder (2026-12-25). */
+export class Looks {
+  /** For `lookingOnce`. */
+  readonly places = new Map<string, unknown>();
+  /** Words that were found to be fine. */
+  readonly fine = new Set<string>();
+  private readonly folders = new Map<string, Promise<Entry[] | null>>();
+
+  entriesOf(folder: string): Promise<Entry[] | null> {
+    const known = this.folders.get(folder) ?? entriesOf(folder);
+    this.folders.set(folder, known);
+    return known;
+  }
+}
+
+/** What a shell line knows of its words, and a plain argv does not. */
+export interface LineWords {
+  readonly looks?: Looks;
+  /** The shell's spelling of an absolute path as the native one (Git Bash's
+   *  `/c/Users/…`): read raw, it resolved to `C:\c\Users\…`, which does not
+   *  exist, and was skipped (review 2026-10-30). */
+  native?(path: string): string | null;
+  /** The line asks, and its card shows this path: the owner decides. */
+  shown?(path: string): boolean;
+  /** The shell makes the paths it matches of this word. */
+  expands?(word: string): boolean;
+}
+
+/** More names than are looked at before a line runs. The owner may know the
+ *  folders, so the line asks where one that was looked at is refused. */
+export interface TooMany {
+  readonly ok: false;
+  readonly code: "too_many";
+  readonly message: string;
+}
+
+const tooMany = (message: string): TooMany => ({
+  ok: false,
+  code: "too_many",
+  message,
+});
+
+/** What a permission rule makes of it. */
+export const askAbout = ({ message }: TooMany) =>
+  ({
+    kind: "ask",
+    risk: "workspace_read",
+    code: "command_ask_recursive_read",
+    reason: message,
+  }) as const;
+
 export async function checkReaderArgvPaths(
   workspaceRoot: string,
   effectiveCwd: string,
   argv: readonly string[],
-  native?: (path: string) => string | null,
-): Promise<SafePathDenied | null> {
-  const candidates = readerPathCandidates(argv);
+  line: LineWords = {},
+): Promise<SafePathDenied | TooMany | null> {
+  const { native } = line;
+  const check = (paths: readonly string[]) =>
+    checkReadPaths(workspaceRoot, effectiveCwd, paths, undefined, line);
+  if (argv[0] === "git") {
+    // In a folder that is no repository `git diff a b` opens both, through a
+    // link too. What git keeps track of it may show, whatever its name.
+    for (const path of new Set(gitOpens(argv[1] ?? "", argv.slice(2)))) {
+      const denial = await check([path]);
+      if (denial?.code === "path_outside_workspace") return denial;
+    }
+    return null;
+  }
+  const candidates = readerPathCandidates(argv, line.expands);
   if (candidates === null) return null;
+  const denial = await check(candidates);
+  if (denial !== null || argv[0] !== "diff") return denial;
+  const printed = await printedByDiff(argv.slice(1), (p) =>
+    resolve(effectiveCwd, native?.(p) ?? p),
+  );
+  if (printed === null)
+    return tooMany(
+      `diff prints the files both folders hold, a credential among them too, and they hold more than ${MAX_DIFFED} names, too many to check — compare smaller folders, or leave some out with --exclude=<name>`,
+    );
   return checkReadPaths(
     workspaceRoot,
     effectiveCwd,
-    candidates,
-    undefined,
-    native,
+    printed,
+    (path) =>
+      `diff would print ${relative(effectiveCwd, path)} (leave it out with --exclude=${basename(path)})`,
+  );
+}
+
+/** Past this many names a `diff` of folders is not looked through. */
+const MAX_DIFFED = 20_000;
+
+/**
+ * What `diff` prints and its words do not name (2026-12-24): of two folders the
+ * files of one name, `.env` among them, with `-r` in the folders below as well
+ * and with `-N` those only one side has; of a folder and a file, the folder's
+ * file of that name. A plain file in a folder of the workspace is the
+ * workspace's own, so only links and the names that may be denied come back.
+ * Two folders compared before, by whatever way round, hold nothing new. Null
+ * past {@link MAX_DIFFED}.
+ */
+async function printedByDiff(
+  args: readonly string[],
+  at: (path: string) => string,
+): Promise<string[] | null> {
+  const { paths, below, absentToo, leftOut } = comparedByDiff(args);
+  const sides = await Promise.all(
+    paths.map(at).map(async (path) => {
+      return { path, real: (await realOf(path)) ?? path };
+    }),
+  );
+  const pairs = sides.flatMap((a, i) =>
+    sides.slice(i + 1).map((b) => ({ a, b })),
+  );
+  const named = pairs.length;
+  const compared = new Set<string>();
+  const out: string[] = [];
+  let names = 0;
+  for (let i = 0; i < pairs.length; i += 1) {
+    const pair = pairs[i] as (typeof pairs)[number];
+    const once = `${pair.a.real}\0${pair.b.real}`;
+    if (compared.has(once)) continue;
+    compared.add(once);
+    const { path: a } = pair.a;
+    const { path: b } = pair.b;
+    const inA = await entriesOf(a);
+    const inB = await entriesOf(b);
+    if (i < named && inA !== null && inB === null)
+      out.push(join(a, basename(b)));
+    if (i < named && inB !== null && inA === null)
+      out.push(join(b, basename(a)));
+    for (const [side, inside, opposite, across] of [
+      [pair.a, inA, pair.b, inB],
+      [pair.b, inB, pair.a, inA],
+    ] as const) {
+      const folder = side.path;
+      const known = new Set(across?.map((e) => foldName(e.name)));
+      const plain: string[] = [];
+      for (const entry of inside ?? []) {
+        names += 1;
+        const shared = known.has(foldName(entry.name));
+        if ((!shared && !absentToo) || leftOut(entry.name)) continue;
+        const path = join(folder, entry.name);
+        if (needsLook(entry, path)) out.push(path);
+        else if (entry.kind === "file") plain.push(path);
+        // One pair for the two folders of a name.
+        if (below && entry.kind !== "file" && !(shared && side === pair.b))
+          pairs.push({
+            a: await enter(side, entry),
+            b: await enter(opposite, entry),
+          });
+      }
+      if (names > MAX_DIFFED) return null;
+      out.push(...(await linkTextsAmong(plain)));
+    }
+  }
+  return out;
+}
+
+/** A folder as it is named, and as it is on disk. */
+interface Side {
+  readonly path: string;
+  readonly real: string;
+}
+
+async function enter(side: Side, { name, kind }: Entry): Promise<Side> {
+  const path = join(side.path, name);
+  const real = kind === "link" ? await realOf(path) : join(side.real, name);
+  return { path, real: real ?? path };
+}
+
+interface Entry {
+  readonly name: string;
+  readonly kind: "link" | "folder" | "file";
+}
+
+/** Whether something in a folder of the workspace may lie outside, or be kept
+ *  from readers for its name. */
+const needsLook = ({ name, kind }: Entry, path: string): boolean =>
+  kind === "link" || name.startsWith(".") || isCredentialPath(path);
+
+/** What a folder holds, null when it is none. */
+async function entriesOf(folder: string): Promise<Entry[] | null> {
+  const found = await readdir(folder, { withFileTypes: true }).catch(
+    () => null,
+  );
+  if (found === null) return null;
+  return found.flatMap((e) =>
+    listedAs(e.name).map((name) => ({
+      name,
+      kind:
+        e.isSymbolicLink() || name !== e.name
+          ? "link"
+          : e.isDirectory()
+            ? "folder"
+            : "file",
+    })),
   );
 }
 
@@ -111,68 +308,196 @@ export async function checkReadPaths(
   paths: readonly string[],
   describe: (path: string) => string = (path) =>
     `read-only command targets ${path}`,
-  /** The shell's spelling of an absolute path as the native one (Git
-   *  Bash's `/c/Users/…`): read raw, it resolved to `C:\c\Users\…`, which
-   *  does not exist, and was skipped (review 2026-10-30). */
-  native?: (path: string) => string | null,
+  { native, shown, looks = new Looks() }: LineWords = {},
 ): Promise<SafePathDenied | null> {
+  const seeing = <T>(work: () => T): T => lookingOnce(work, looks.places);
   for (const cand of paths) {
-    // resolve() (not join) so a Windows DRIVE-RELATIVE operand like `E:.env`
-    // canonicalizes the way the OS actually opens it — against drive E's cwd
-    // (the workspace) — instead of the literal `E:\HERTA\E:.env` a naive join
-    // produces (which realpaths to ENOENT and was silently skipped, leaking a
-    // workspace credential; audit T3.4 review). resolve() also subsumes the
-    // genuinely-absolute case.
-    const abs = resolve(effectiveCwd, native?.(cand) ?? cand);
-    let reals: string[];
-    try {
-      reals = [await realpath(abs)];
-    } catch {
-      // No such path. A pattern is read as what bash expands it to: the
-      // literal never exists, and skipping it let `cat l?nked/secret.txt`
-      // read through a link `cat linked/secret.txt` was refused for
-      // (review 2026-10-30). Anything else missing leaks nothing.
-      const matches = /[*?[]/.test(cand) ? await globMatches(abs) : [];
-      if (matches === null)
-        return {
-          ok: false,
-          code: "path_denied",
-          message: `${describe(cand)} → the pattern matches more than ${MAX_GLOB_MATCHES} paths, too many to check; name the files, or search with git grep`,
-        };
-      reals = [];
-      for (const m of matches) {
-        try {
-          reals.push(await realpath(m));
-        } catch {
-          // gone between the listing and now
-        }
+    // A word written twice is looked at once: `cat * * …` took minutes.
+    const word = `${native !== undefined} ${effectiveCwd} ${cand}`;
+    if (looks.fine.has(word) || seeing(() => shown?.(cand))) continue;
+    const refused = (
+      code: SafePathDenied["code"],
+      why: string,
+    ): SafePathDenied => ({
+      ok: false,
+      code,
+      message: `${describe(cand)} → ${why}${hintFor(cand, code)}`,
+    });
+    const untold = (link: string): SafePathDenied =>
+      refused(
+        "path_outside_workspace",
+        `${relative(effectiveCwd, link)} is ${UNTOLD_LINK}`,
+      );
+    const place = placeIn(effectiveCwd, native);
+    const onTheWay = seeing(() => shellLinkIn(cand, place));
+    if (onTheWay !== null) return untold(onTheWay);
+    const named = seeing(() => placesOf(cand, place));
+    // A pattern is read as what bash expands it to: skipping it let `cat
+    // l?nked/secret.txt` read through a link `cat linked/secret.txt` was
+    // refused for (review 2026-10-30). And as it stands, which is what bash
+    // opens when nothing matches: a file called so hid the match (2026-12-24).
+    const matches = /[*?[]/.test(cand) ? await globMatches(named, looks) : [];
+    if (matches === null)
+      return refused(
+        "path_denied",
+        `the pattern matches more than ${MAX_GLOB_MATCHES} paths, too many to check; name the files, or search with git grep`,
+      );
+    for (const path of new Set([...named, ...matches])) {
+      const real = await realOf(path);
+      // Nothing there leaks nothing — unless only the shell can see it.
+      if (real === null) {
+        const link = seeing(() => shellLinkOn(path));
+        if (link !== null) return untold(link);
+        continue;
       }
-    }
-    // Each real path is an existing canonical one; resolveSafePath
-    // re-realpaths it (idempotent) and applies the SAME workspace-prefix +
-    // credential denylist that guards read_file, inheriting its Windows case
-    // handling.
-    for (const real of reals) {
+      if (await isLinkText(real)) return untold(path);
+      // An existing canonical path; resolveSafePath re-realpaths it
+      // (idempotent) and applies the SAME workspace-prefix + credential
+      // denylist that guards read_file, inheriting its Windows case handling.
       const r = await resolveSafePath(workspaceRoot, real, READER_CARVE_OUTS);
-      if (!r.ok) {
-        return {
-          ok: false,
-          code: r.code,
-          message: `${describe(cand)} → ${r.message}${hintFor(cand, r.code)}`,
-        };
-      }
+      if (!r.ok) return refused(r.code, r.message);
+    }
+    looks.fine.add(word);
+  }
+  return null;
+}
+
+/** Where a text that names a path is. */
+function placeIn(
+  cwd: string,
+  native: LineWords["native"],
+): (text: string) => string {
+  // resolve() (not join) so a Windows DRIVE-RELATIVE operand like `E:.env`
+  // canonicalizes the way the OS actually opens it — against drive E's cwd
+  // (the workspace) — instead of the literal `E:\HERTA\E:.env` a naive join
+  // produces (which realpaths to ENOENT and was silently skipped, leaking a
+  // workspace credential; audit T3.4 review). resolve() also subsumes the
+  // genuinely-absolute case.
+  return (text) => resolve(cwd, native?.(text) ?? text);
+}
+
+/** Where a word is as it is spelled, where the kernel finds it when a `..`
+ *  stands behind a link (`ls link/..`), and where a program of Windows does
+ *  (`rg x link.`). */
+function placesOf(word: string, place: (text: string) => string): string[] {
+  const named = [place(word), openedAs(word, place) ?? []].flat();
+  return [...named, ...named.flatMap((path) => openedByWindows(path) ?? [])];
+}
+
+/** The real path of a file as the shell opens it, `tool.exe` for a `tool`
+ *  that is not there; null when nothing is. */
+async function realOf(path: string): Promise<string | null> {
+  const real = (at: string): Promise<string | null> =>
+    realpath(at).catch(() => null);
+  return (
+    (await real(path)) ??
+    (process.platform === "win32" ? await real(`${path}.exe`) : null)
+  );
+}
+
+/**
+ * The folders whose names a line's patterns put on it: bash lists them itself,
+ * whatever the program is, and `echo linked/*` told what lies behind a link
+ * `ls linked` was refused for (2026-12-24). The first that may not be listed,
+ * or null.
+ */
+export async function checkListedFolders(
+  workspaceRoot: string,
+  effectiveCwd: string,
+  patterns: readonly string[],
+  { native, shown, looks = new Looks() }: LineWords = {},
+): Promise<SafePathDenied | TooMany | null> {
+  const seeing = <T>(work: () => T): T => lookingOnce(work, looks.places);
+  for (const pattern of new Set(patterns)) {
+    if (seeing(() => shown?.(pattern))) continue;
+    const place = placeIn(effectiveCwd, native);
+    for (const at of seeing(() => placesOf(pattern, place))) {
+      const listed = await foldersListed(at, looks);
+      if (listed === null)
+        return tooMany(
+          `the pattern ${pattern} goes through more than ${MAX_LISTED} names, too many to check for a link out of the workspace — name the folders`,
+        );
+      const denial = await checkReadPaths(
+        workspaceRoot,
+        effectiveCwd,
+        listed,
+        (folder) =>
+          `the pattern ${pattern} lists ${relative(effectiveCwd, folder) || "."}`,
+        { looks },
+      );
+      if (denial !== null) return denial;
     }
   }
   return null;
 }
 
+/** Past this many names a pattern's folders are not gone through. */
+const MAX_LISTED = 20_000;
+
+/** Of the folders a pattern lists, those that need a look: the ones its own
+ *  words name, and of those it matches what `needsLook`, a file that Git Bash
+ *  takes for a link among them. Null past {@link MAX_LISTED}. */
+async function foldersListed(
+  abs: string,
+  looks: Looks,
+): Promise<string[] | null> {
+  const { root } = parse(abs);
+  const segments = abs.slice(root.length).split(/[\\/]/).filter(Boolean);
+  const last = segments.reduce((at, s, i) => (/[*?[]/.test(s) ? i : at), -1);
+  let folders = [{ path: root, look: true }];
+  const out: string[] = [];
+  let names = 0;
+  for (const [i, segment] of segments.slice(0, last + 1).entries()) {
+    if (!/[*?[]/.test(segment)) {
+      folders = folders.map(({ path }) => ({
+        path: join(path, segment),
+        look: true,
+      }));
+      continue;
+    }
+    out.push(...folders.filter((f) => f.look).map((f) => f.path));
+    if (i === last) break;
+    const below: typeof folders = [];
+    for (const { path } of folders) {
+      const entries = (await looks.entriesOf(path)) ?? [];
+      names += entries.length;
+      if (names > MAX_LISTED) return null;
+      const files: string[] = [];
+      for (const entry of entries) {
+        if (!globSegmentMatches(segment, entry.name)) continue;
+        const at = join(path, entry.name);
+        if (entry.kind === "file") files.push(at);
+        else below.push({ path: at, look: needsLook(entry, at) });
+      }
+      for (const link of await linkTextsAmong(files))
+        below.push({ path: link, look: true });
+    }
+    folders = below;
+  }
+  return out;
+}
+
 /** Past this many matches a read's pattern is refused unread. */
 const MAX_GLOB_MATCHES = 1000;
 
-/** The existing paths a pattern names, segment by segment, as bash expands
- *  it (a leading `.` must be spelled, `globSegmentMatches`); null past
+/** The existing paths some patterns name; null past
  *  {@link MAX_GLOB_MATCHES}. */
-async function globMatches(abs: string): Promise<string[] | null> {
+async function globMatches(
+  patterns: readonly string[],
+  looks: Looks,
+): Promise<string[] | null> {
+  const paths: string[] = [];
+  for (const pattern of patterns) {
+    const found = await matchesOf(pattern, looks);
+    if (found === null) return null;
+    paths.push(...found);
+  }
+  return paths;
+}
+
+/** Of one pattern, segment by segment, as bash expands it (a leading `.` must
+ *  be spelled, `globSegmentMatches`). */
+async function matchesOf(abs: string, looks: Looks): Promise<string[] | null> {
   const { root } = parse(abs);
   let paths = [root];
   for (const segment of abs
@@ -185,8 +510,7 @@ async function globMatches(abs: string): Promise<string[] | null> {
         next.push(join(dir, segment));
         continue;
       }
-      const names = await readdir(dir).catch(() => [] as string[]);
-      for (const name of names)
+      for (const { name } of (await looks.entriesOf(dir)) ?? [])
         if (globSegmentMatches(segment, name)) next.push(join(dir, name));
     }
     if (next.length > MAX_GLOB_MATCHES) return null;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { stripDisplayUnsafe } from "./text-sanitize.js";
+import { showHidden, stripDisplayUnsafe } from "./text-sanitize.js";
 
 // Hostile inputs are built with String.fromCharCode so this FILE stays
 // printable text (raw C0 bytes would make git treat it as binary).
@@ -108,5 +108,64 @@ describe("stripDisplayUnsafe", () => {
     const hostile = `${ESC}[2J${RLO}@${ZWSP}板砖${CR}\n${NUL} done`;
     const once = stripDisplayUnsafe(hostile);
     expect(stripDisplayUnsafe(once)).toBe(once);
+  });
+});
+
+describe("showHidden — a text to approve (ADR 0026 amendment 2026-12-24)", () => {
+  it("writes out what the eye does not see, or what moves the rest around", () => {
+    expect(showHidden(`rm -rf ./build/${RLO}txt.sgol`)).toBe(
+      "rm -rf ./build/⟨U+202E⟩txt.sgol",
+    );
+    expect(showHidden(`git status ${LRI}&& rm -rf src${PDI}`)).toBe(
+      "git status ⟨U+2066⟩&& rm -rf src⟨U+2069⟩",
+    );
+    // What a terminal would obey.
+    expect(showHidden(`ls ${ESC}[8m; cmd${ESC}[0m${CR}ls`)).toBe(
+      "ls ⟨U+001B⟩[8m; cmd⟨U+001B⟩[0m⟨U+000D⟩ls",
+    );
+    const code = (n: number): string => String.fromCodePoint(n);
+    for (const [n, shown] of [
+      [0x200b, "⟨U+200B⟩"],
+      [0x200d, "⟨U+200D⟩"],
+      [0xad, "⟨U+00AD⟩"], // soft hyphen
+      [0x61c, "⟨U+061C⟩"], // Arabic letter mark
+      [0xa0, "⟨U+00A0⟩"], // a blank the shell takes for a letter
+      [0x2800, "⟨U+2800⟩"], // Braille, no dots
+      [0x3164, "⟨U+3164⟩"], // Hangul filler
+      [0xfe0f, "⟨U+FE0F⟩"],
+      [0xe0041, "⟨U+E0041⟩"],
+      [0xd83d, "⟨U+D83D⟩"],
+      [0x2028, "⟨U+2028⟩"],
+    ] as const)
+      expect(showHidden(`a${code(n)}b`), shown).toBe(`a${shown}b`);
+    // Accents piled on one letter draw over the line above it.
+    const bar = code(0x33f);
+    expect(showHidden(`g${bar.repeat(6)}o`)).toBe(
+      `g${bar.repeat(4)}⟨U+033F ×2⟩o`,
+    );
+  });
+
+  it("a row of the same one is told once, and past a number only the place is marked", () => {
+    // 300 000 of them written out held the window for minutes.
+    expect(showHidden(`a${ZWSP.repeat(300_000)}b`)).toBe("a⟨U+200B ×300000⟩b");
+    expect(showHidden(`a${CR}${CR}\nb`)).toBe(`a⟨U+000D⟩${CR}\nb`);
+    const woven = showHidden(`a${ZWSP}`.repeat(2002));
+    expect(woven.endsWith("a⟨U+200B⟩a«?»a«?»")).toBe(true);
+    // One mark for all that stands together.
+    const mixed = showHidden(`${ZWSP}${ZWNJ}`.repeat(5000));
+    expect(mixed.endsWith("⟨U+200C⟩«?»")).toBe(true);
+  });
+
+  it("leaves ordinary text as it is: line breaks, Chinese blanks, emoji", () => {
+    const family = ["👨", "👩", "👧"].join(ZWJ);
+    for (const text of [
+      `git add -A\n\tgit commit -m "修复　解析器：游标（已测）"`,
+      `a${CR}\nb${CR}\n`,
+      `git commit -m "✨ ❤️ ${family} 👍🏽 1️⃣ 🇨🇳 café"`,
+      "echo 'שלום' > a.txt",
+      // Marks as languages use them, decomposed.
+      "Tiếng Việt שָׁלוֹם ที่ क्षत्रिय".normalize("NFD"),
+    ])
+      expect(showHidden(text)).toBe(text);
   });
 });

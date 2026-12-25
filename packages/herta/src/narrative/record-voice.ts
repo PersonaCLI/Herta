@@ -835,6 +835,7 @@ const FAIL_REASON: Record<PromptLang, Record<string, string>> = {
     bash_noexec: "set -n 会让这个 shell 什么都不再执行，没发出去",
     bash_exec: "exec 会接管这个 shell，没发出去",
     bash_unfinished: "命令没写完（引号或 heredoc 没收尾），没发出去",
+    bash_syntax: "命令有语法错误，没发出去",
   },
   en: {
     invalid_input: "bad arguments",
@@ -905,6 +906,7 @@ const FAIL_REASON: Record<PromptLang, Record<string, string>> = {
     bash_exec: "exec would take the shell over, so it was not sent",
     bash_unfinished:
       "the command was unfinished (an open quote or heredoc), so it was not sent",
+    bash_syntax: "the command had a syntax error, so it was not sent",
   },
 };
 

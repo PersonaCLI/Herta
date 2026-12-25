@@ -1,71 +1,104 @@
 import { describe, expect, it } from "vitest";
 import { findBash } from "./find-bash.js";
+import { readShell } from "./read-line.js";
 import {
   type AskBash,
   bashParse,
-  mayBeUnfinished,
-  unfinishedInput,
+  refusalOf,
+  refusedByBash,
 } from "./unfinished.js";
 
 // 2026-11-19: an open quote or a heredoc with no terminator held a bash call
-// until its timeout and lost the shell. bash's own parser decides; the cheap
-// look only says when to ask it.
+// until its timeout and lost the shell. bash's own parser decides; the
+// harness's reading only says when to ask it.
 
-const BS = "\\";
 const BASH = findBash();
+/** bash gives the descriptor's number to an element of a list; the harness's
+ *  reader does not follow that. */
+const UNREAD_BUT_WHOLE = "true {a['$(x)']}>f";
+const refused = (
+  line: string,
+  bashPath = BASH as string,
+  timeoutMs?: number,
+  ask?: AskBash,
+) => refusedByBash(readShell(line), bashPath, timeoutMs, ask);
 
-describe("mayBeUnfinished — when bash is worth asking", () => {
-  it("an open quote or a heredoc with no terminator", () => {
-    for (const line of [
-      'echo "unterminated',
-      "echo 'unterminated",
-      "echo $'unterminated",
-      "cat <<EOF\nbody",
-      "cat <<-'EOF'\n\tbody\n",
-    ]) {
-      expect(mayBeUnfinished(line), line).toBe(true);
-    }
-  });
-
-  it("closed quotes, closed heredocs whose bodies hold quotes, comments, escapes", () => {
-    for (const line of [
-      `echo "it's fine"`,
-      `cat > f <<'EOF'\nit's a body with a " quote\nEOF`,
-      "cat <<-EOF\n\tbody\n\tEOF",
-      "# don't worry\necho ok",
-      `echo don${BS}'t`,
-      `echo "a ${BS}" b"`,
-      "echo $'a\\'b'",
-      "cat <<<'here-string'",
-    ]) {
-      expect(mayBeUnfinished(line), line).toBe(false);
-    }
+describe("refusalOf — how a refusal is told", () => {
+  it("names bash's own words and the way out", () => {
+    expect(refusalOf({ unfinished: true, said: "open quote" })).toMatchObject({
+      code: "bash_unfinished",
+      message: expect.stringContaining("open quote"),
+    });
+    expect(refusalOf({ unfinished: false, said: "near `)'" })).toMatchObject({
+      code: "bash_syntax",
+      message: expect.stringContaining("near `)'"),
+    });
+    for (const unfinished of [true, false])
+      expect(refusalOf({ unfinished, said: "x" }).suggestion).not.toBe("");
   });
 });
 
 describe.skipIf(BASH === null)(
-  "unfinishedInput — bash's own parser decides",
+  "refusedByBash — bash's own parser decides",
   () => {
-    it("an open quote and a heredoc with no terminator are unfinished", async () => {
-      for (const line of ['echo "x', "echo 'x", "cat <<EOF\nbody"]) {
-        expect(
-          await unfinishedInput(line, BASH as string),
-          line,
-        ).not.toBeNull();
+    it("an open quote, an open block and a heredoc with no terminator are unfinished", async () => {
+      for (const line of [
+        'echo "x',
+        "echo 'x",
+        "echo $'x",
+        "cat <<EOF\nbody",
+        "cat <<-'EOF'\n\tbody\n",
+        "if true; then echo x",
+        "echo $(ls",
+      ]) {
+        expect(await refused(line), line).toMatchObject({ unfinished: true });
       }
     });
 
-    it("text the cheap look doubted but bash reads as whole is not", async () => {
-      // `<<` inside quotes looks like a heredoc to the cheap look.
-      expect(
-        await unfinishedInput('echo "a <<EOF"', BASH as string),
-      ).toBeNull();
+    it("a mistake in the syntax is one, and would end the shell", async () => {
+      for (const line of [
+        "echo a )",
+        "if true; fi",
+        "echo a &&& echo b",
+        "for do done",
+        "{echo a;}",
+      ]) {
+        expect(await refused(line), line).toMatchObject({ unfinished: false });
+      }
+    });
+
+    it("bash is not asked about text the harness read to its end", async () => {
+      const asked: string[] = [];
+      const counting: AskBash = async (text) => {
+        asked.push(text);
+        return "";
+      };
+      for (const line of [
+        `echo "it's fine"`,
+        `cat > f <<'EOF'\nit's a body with a " quote\nEOF`,
+        "cat <<-EOF\n\tbody\n\tEOF",
+        "# don't worry\necho ok",
+        "echo don\\'t",
+        'echo "a \\" b"',
+        "echo $'a\\'b'",
+        "cat <<<'here-string'",
+        'echo "a <<EOF"',
+      ]) {
+        expect(
+          await refused(line, undefined, 5_000, counting),
+          line,
+        ).toBeNull();
+      }
+      expect(asked).toEqual([]);
+    });
+
+    it("text the harness gave up on and bash reads as whole is not refused", async () => {
+      expect(readShell(UNREAD_BUT_WHOLE).unread).not.toBeNull();
+      expect(await refused(UNREAD_BUT_WHOLE)).toBeNull();
     });
 
     it("when bash cannot be asked, nothing is refused", async () => {
-      expect(
-        await unfinishedInput('echo "x', "/no/such/bash-program"),
-      ).toBeNull();
+      expect(await refused('echo "x', "/no/such/bash-program")).toBeNull();
     });
 
     // 2026-12-19, 0.2.0's first mac-build. The warning for a heredoc that
@@ -88,31 +121,25 @@ describe.skipIf(BASH === null)(
         "cat <<-'EOF'\n\tbody\n",
         "cat > f <<EOF",
       ]) {
-        expect(
-          await unfinishedInput(line, BASH as string, 5_000, olderBash),
-          line,
-        ).toBe("here-document delimited by end-of-file");
+        expect(await refused(line, undefined, 5_000, olderBash), line).toEqual({
+          unfinished: true,
+          said: "here-document delimited by end-of-file",
+        });
       }
       // The stand-in is what makes the difference: asked plainly, this
       // bash names the heredoc itself.
-      expect(await unfinishedInput("cat <<EOF\nbody", BASH as string)).toMatch(
+      expect((await refused("cat <<EOF\nbody"))?.said).toMatch(
         /delimited by end-of-file/,
       );
     });
 
     it("under that bash too, an open quote is unfinished and whole text is not", async () => {
       expect(
-        await unfinishedInput('echo "x', BASH as string, 5_000, olderBash),
+        (await refused('echo "x', undefined, 5_000, olderBash))?.said,
       ).toMatch(/unexpected EOF/);
-      for (const line of [
-        'echo "a <<EOF"',
-        `echo "$(echo 'a "b')" # the cheap look loses count of these quotes`,
-      ]) {
-        expect(
-          await unfinishedInput(line, BASH as string, 5_000, olderBash),
-          line,
-        ).toBeNull();
-      }
+      expect(
+        await refused(UNREAD_BUT_WHOLE, undefined, 5_000, olderBash),
+      ).toBeNull();
     });
 
     it("asks bash a second time only when it had nothing to say", async () => {
@@ -124,22 +151,12 @@ describe.skipIf(BASH === null)(
           return inner(text, bashPath, timeoutMs);
         };
       // A bash that warns: one question.
-      await unfinishedInput(
-        "cat <<EOF\nbody",
-        BASH as string,
-        5_000,
-        counting(bashParse),
-      );
+      await refused("cat <<EOF\nbody", undefined, 5_000, counting(bashParse));
       expect(asked).toEqual(["cat <<EOF\nbody"]);
       // Silence: the same text again, with the line after it.
       asked.length = 0;
-      await unfinishedInput(
-        'echo "a <<EOF"',
-        BASH as string,
-        5_000,
-        counting(bashParse),
-      );
-      expect(asked).toEqual(['echo "a <<EOF"', 'echo "a <<EOF"\n)']);
+      await refused(UNREAD_BUT_WHOLE, undefined, 5_000, counting(bashParse));
+      expect(asked).toEqual([UNREAD_BUT_WHOLE, `${UNREAD_BUT_WHOLE}\n)`]);
       // A second question that cannot be asked refuses nothing.
       let n = 0;
       const once: AskBash = async () => {
@@ -147,7 +164,7 @@ describe.skipIf(BASH === null)(
         return n === 1 ? "" : null;
       };
       expect(
-        await unfinishedInput("cat <<EOF\nbody", BASH as string, 5_000, once),
+        await refused("cat <<EOF\nbody", undefined, 5_000, once),
       ).toBeNull();
     });
   },

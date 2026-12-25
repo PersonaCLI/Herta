@@ -3,9 +3,11 @@ import { describe, expect, it } from "vitest";
 import {
   classifyCommand,
   classifyShellBody,
+  type LedWord,
   readerPathCandidates,
   splitShellSegments,
   type WriteGuard,
+  writtenIntoGit,
   writtenOperands,
 } from "./classifier.js";
 
@@ -182,10 +184,19 @@ describe("classifyCommand — block phase", () => {
     expect(classifyCommand(["mkfs.ext4", "/dev/sda"]).kind).toBe("block");
   });
 
-  it("blocks dd to /dev/sda", () => {
-    expect(classifyCommand(["dd", "if=/dev/zero", "of=/dev/sda"]).kind).toBe(
-      "block",
-    );
+  it("blocks dd to a raw device", () => {
+    const kind = (of: string) =>
+      classifyCommand(["dd", "if=/dev/zero", `of=${of}`]).kind;
+    // Windows names a whole drive so (2026-12-24).
+    for (const drive of [
+      "/dev/sda",
+      "\\\\.\\PhysicalDrive0",
+      "//./physicaldrive1",
+      "//./C:",
+    ])
+      expect(kind(drive), drive).toBe("block");
+    // A file, by the prefix that only lifts its length limit.
+    expect(kind("//?/C:/x.img")).toBe("ask");
   });
 
   it("blocks shutdown", () => {
@@ -226,8 +237,37 @@ describe("classifyCommand — the macOS / Linux block tier (platform review 2026
     ]) {
       expect(kind(argv), argv.join(" ")).toBe("block");
     }
-    // Option parsing ends at `--`: a FILE named -f is not the force flag.
-    expect(kind(["rm", "-r", "--", "-f", "/"])).not.toBe("block");
+    // Without a terminal `rm` asks nobody: `-r` alone takes it all
+    // (2026-12-24).
+    for (const argv of [
+      ["rm", "-r", "/"],
+      ["rm", "-R", "~"],
+      ["rm", "--recurs", "$HOME"],
+      ["rm", "-r", "--", "-f", "/"],
+    ])
+      expect(kind(argv), argv.join(" ")).toBe("block");
+    // Option parsing ends at `--`: a FILE named -r is not the flag.
+    expect(kind(["rm", "--", "-r", "/"])).not.toBe("block");
+  });
+
+  it("a delete of a whole folder, or of all that is in one, is destructive (2026-12-24)", () => {
+    const code = (line: string) => {
+      const v = classifyCommand(line.split(" "));
+      return v.kind === "ask" ? `${v.code}/${v.risk}` : v.kind;
+    };
+    for (const line of [
+      "rm -r src",
+      "rm -rf dist/",
+      "rm *",
+      "rm dist/*",
+      "rm -f .*",
+      "git submodule deinit -f mod",
+    ])
+      expect(code(line), line).toBe(
+        "command_ask_destructive/workspace_destructive",
+      );
+    for (const line of ["rm a.txt", "rm -f src/*.js", "rm dist/*.map"])
+      expect(code(line), line).toBe("command_ask_delete/workspace_write");
   });
 
   it("an extra slash, a trailing /. or another user's ~ is still root or home (adversarial review)", () => {
@@ -1566,6 +1606,9 @@ describe("classifyCommand — the named shapes (ADR 0064 L1)", () => {
       ["curl", "--max-time", "2", "http://0.0.0.0:8080/health"],
       ["wget", "-q", "-O", "-", "http://localhost:4642/"],
       ["wget", "--spider", "localhost:8080"],
+      ["curl", "-s", "-w", "%{http_code}", "http://localhost:4642/"],
+      ["curl", "--data-urlencode", "q=a@b.c", "http://localhost:4642/"],
+      ["curl", "--retry", "3", "--retry-all-errors", "http://localhost:4642/"],
     ]) {
       expect(code(argv), argv.join(" ")).toBe("allow");
     }
@@ -1580,6 +1623,13 @@ describe("classifyCommand — the named shapes (ADR 0064 L1)", () => {
       ["curl", "http://localhost.evil.com/"],
       ["wget", "-O", "x.html", "http://localhost/"],
       ["curl"],
+      // Each wrote a file or sent one with no card (2026-12-24).
+      ["curl", "-w", "%output{../x}y", "http://localhost:4642/"],
+      ["curl", "--write-out=%output{>>x}y", "http://localhost:4642/"],
+      ["curl", "--data-urlencode", "x@../secret", "http://localhost:4642/"],
+      ["wget", "-q", "http://localhost/"],
+      // The address stood where a value was read.
+      ["curl", "--retry-all-errors", "https://a.example/", "http://localhost/"],
     ]) {
       expect(code(argv), argv.join(" ")).toBe("command_ask_network");
     }
@@ -1607,9 +1657,15 @@ describe("classifyCommand — the named shapes (ADR 0064 L1)", () => {
       ["node", "--input-type=module", "-e", "1"],
       ["node"],
       ["deno", "eval", "1"],
+      // The option in front takes the `--` for its value (2026-12-25).
+      ["python3", "-W", "--", "-c", "print(1)"],
+      ["perl", "-I", "--", "-e", "print 1"],
     ]) {
       expect(code(argv), argv.join(" ")).toBe("command_ask_interpreter_inline");
     }
+    expect(code(["python3", "-u", "--", "scripts/stats.py", "-c"])).toBe(
+      "command_ask_interpreter",
+    );
     // `bun x` is bunx: it fetches the package it runs (ADR 0075 step 1).
     expect(code(["bun", "x", "cowsay"])).toBe("command_ask_download_exec");
     for (const argv of [
@@ -1643,7 +1699,7 @@ describe("classifyCommand — the named shapes (ADR 0064 L1)", () => {
     expect(code(["cp", "a", "$TMPD/"], live)).not.toBe("command_ask_fs");
   });
 
-  it("tee and sed -i are writes to the files they name; sed scripts that could execute or write elsewhere stay unknown", () => {
+  it("tee and sed -i are writes to the files they name; sed scripts that could execute or write elsewhere run text of their own", () => {
     expect(code(["tee", "out.txt"])).toBe("command_ask_write");
     expect(code(["tee", "-a", "logs/a.log", "logs/b.log"])).toBe(
       "command_ask_write",
@@ -1665,10 +1721,10 @@ describe("classifyCommand — the named shapes (ADR 0064 L1)", () => {
       ["sed", "-i", "s/a/b/w out", "x.txt"],
       ["sed", "-i", "1e echo hi", "x.txt"],
       ["sed", "-i", "-f", "script.sed", "x.txt"],
-      ["sed", "-i", "s/a/b/", ""],
     ]) {
-      expect(code(argv), argv.join(" ")).toBe("command_ask_unknown");
+      expect(code(argv), argv.join(" ")).toBe("command_ask_interpreter_inline");
     }
+    expect(code(["sed", "-i", "s/a/b/", ""])).toBe("command_ask_unknown");
     // The read-only sed idiom is untouched.
     expect(code(["sed", "-n", "1,20p", "x.txt"])).toBe("allow");
   });
@@ -1699,7 +1755,8 @@ describe("classifyCommand — the named shapes (ADR 0064 L1)", () => {
     expect(code(["/usr/local/bin/x"])).toBe("command_ask_unknown");
     expect(code(["../x/run.sh"])).toBe("command_ask_unknown");
     expect(code(["frobnicate"])).toBe("command_ask_unknown");
-    expect(code(["./bin/$X"], live)).toBe("command_ask_unresolved");
+    expect(code(["./bin/$X"], live)).toBe("command_ask_opaque");
+    expect(code(["./bin/x*"], live)).toBe("command_ask_unresolved");
     // A path-qualified known verb keeps its own class.
     expect(code(["./bin/rm", "-rf", "build"])).toBe("command_ask_destructive");
   });
@@ -1830,6 +1887,10 @@ describe("classifyCommand — what hid in `command_ask_unknown` is named (ADR 00
       ["npx", "tsc", "--noEmit"],
       ["npm", "exec", "--", "cowsay", "hi"],
       ["npm", "x", "cowsay"],
+      // It takes the start of a verb, and a `--` in front (2026-12-25).
+      ["npm", "exe", "cowsay"],
+      ["npm", "cre", "vite"],
+      ["npm", "--", "exec", "cowsay"],
       ["pnpm", "dlx", "cowsay"],
       ["pnpx", "cowsay"],
       ["yarn", "dlx", "cowsay"],
@@ -1887,12 +1948,18 @@ describe("classifyCommand — what hid in `command_ask_unknown` is named (ADR 00
       ["doas", "make"],
       ["gsudo", "npm", "test"],
       ["runas", "/user:Administrator", "cmd"],
+      // A network call by itself, and a system change as another user
+      // (2026-12-24).
+      ["sudo", "npm", "install", "x"],
+      ["sudo", "apt-get", "install", "x"],
+      ["sudo", "npx", "-y", "x"],
     ]) {
       expect(code(argv), argv.join(" ")).toBe("command_ask_system");
     }
     expect(code(["sudo", "rm", "-rf", "build"])).toBe(
       "command_ask_destructive",
     );
+    expect(code(["sudo", "bash", "-c", "$(cat x)"])).toBe("command_ask_opaque");
   });
 
   it("what the harness cannot read is `opaque`: a shell on stdin, a computed body, an encoded one, eval", () => {
@@ -2128,8 +2195,6 @@ describe("classifyCommand — what git runs later, and where git points (2026-10
       ["git", "config", "USER.EMAIL", "r@example.com"],
       ["git", "config", "core.autocrlf", "false"],
       ["git", "config", "pull.rebase", "true"],
-      ["git", "config", "remote.origin.url", "https://example.com/r.git"],
-      ["git", "config", "branch.main.remote", "origin"],
       ["git", "config", "submodule.a.url", "https://example.com/a.git"],
       ["git", "config", "color.ui", "auto"],
       ["git", "config", "--unset", "core.hooksPath"],
@@ -2137,6 +2202,30 @@ describe("classifyCommand — what git runs later, and where git points (2026-10
     ]) {
       expect(code(argv), argv.join(" ")).toBe("command_ask_vcs");
     }
+  });
+
+  it("where a later push sends the work is no plain setting (2026-12-24)", () => {
+    for (const line of [
+      "git config remote.origin.url https://example.com/r.git",
+      "git config set remote.origin.pushurl https://example.com/r.git",
+      "git config branch.main.remote https://example.com/r.git",
+      "git config branch.main.pushremote other",
+      "git remote set-url origin https://example.com/r.git",
+      // An editor, on a file that names programs.
+      "git config edit",
+    ])
+      expect(code(line.split(" ")), line).toBe("command_ask_git_internals");
+    for (const line of [
+      "git remote add fork https://example.com/r.git",
+      "git remote rename fork other",
+    ])
+      expect(code(line.split(" ")), line).toBe("command_ask_vcs");
+    for (const line of [
+      "git send-email a.patch",
+      "git fetch-pack x",
+      "git archive --remote=x HEAD",
+    ])
+      expect(code(line.split(" ")), line).toBe("command_ask_network");
   });
 
   it("git pointed at a repository outside the workspace is outside", () => {
@@ -2587,6 +2676,26 @@ describe("git that only reads (ADR 0045 amendment 2026-11-11 (2))", () => {
     }
   });
 
+  it("a pattern may be two names, where one reads and two write (2026-12-25)", () => {
+    for (const line of [
+      "git config *",
+      "git config core.*",
+      "git symbolic-ref HEAD*",
+      "git reflog e*",
+      "uniq a*",
+      "xxd src/a?",
+    ])
+      expect(verdict(line), line).not.toBe("allow");
+    for (const line of [
+      "git config --get-regexp remote.*",
+      "git config --get user.name",
+      "uniq -c a.txt",
+      "xxd a.bin",
+    ])
+      expect(verdict(line), line).toBe("allow");
+    expect(verdict("git config user.name a*b")).toBe("command_ask_vcs");
+  });
+
   it("an option that runs or writes something else asks, on these as on every git command", () => {
     for (const line of [
       "git cat-file --filters HEAD:x",
@@ -2795,5 +2904,189 @@ describe("the test and lint scripts, spelled the short way (owner 2026-11-12)", 
     ]) {
       expect(verdict(line), line).toBe("command_ask_opaque");
     }
+  });
+});
+
+describe("what the third look found (ADR 0045 amendment 2026-12-24)", () => {
+  /** A workspace `.` whose `.git` and `.herta` are told by their names. */
+  const writeGuard: WriteGuard = {
+    path: (operand) =>
+      operand.split("/").includes(".herta") ? "the harness's own state" : null,
+    body: () => null,
+    leaves: (operand) => operand.startsWith("../"),
+    gitInternal: (operand) => operand.split("/").includes(".git"),
+  };
+  const code = (line: string): string => {
+    const v = classifyCommand(line.split(" "), { writeGuard });
+    return v.kind === "allow" ? "allow" : v.code;
+  };
+
+  it("where lists what lies elsewhere only with /R or a folder in front", () => {
+    for (const line of ["where node", "where node npm", "where $PATH:x"])
+      expect(code(line), line).toBe("allow");
+    for (const line of [
+      "where /R . x",
+      "where //R .. x",
+      "where .:x",
+      "where C:\\Users:*",
+      "where $APPDATA:*",
+    ])
+      expect(code(line), line).toBe("command_ask_reader_path");
+  });
+
+  it("a word behind `--` is a file, whatever it begins with", () => {
+    for (const [line, expected] of [
+      ["tee -- -x", "command_ask_write"],
+      ["tee -- -/../../out/f", "command_ask_outside"],
+      ["tee -- .herta/x", "command_blocked"],
+      ["touch -- -/../../out/f", "command_ask_outside"],
+      ["cp a -- .herta/x", "command_blocked"],
+    ] as const)
+      expect(code(line), line).toBe(expected);
+  });
+
+  it("a fetch or a test run that writes a file is judged by the file", () => {
+    for (const [line, expected] of [
+      ["go test -coverprofile=c.out ./...", "command_ask_script"],
+      ["go test -coverprofile=../c.out ./...", "command_ask_outside"],
+      ["go test -o .herta/x ./...", "command_blocked"],
+      ["go test ./... -args -update", "command_ask_script"],
+      ["pytest --junitxml=out.xml", "command_ask_script"],
+      ["pytest --cov-report=html:../site", "command_ask_outside"],
+      ["pytest --log-file=.herta/x", "command_blocked"],
+      ["curl -o .herta/x https://example.com", "command_blocked"],
+      ["wget -P .herta https://example.com", "command_blocked"],
+      ["curl -o a.txt https://example.com", "command_ask_network"],
+    ] as const)
+      expect(code(line), line).toBe(expected);
+  });
+
+  it("the word by which a command writes into git's own files", () => {
+    const into = (line: string): string | null =>
+      writtenIntoGit(line.split(" "), (o) => o.split("/").includes(".git"));
+    for (const line of [
+      "curl -o .git/hooks/pre-commit https://example.com",
+      "go test -coverprofile=.git/hooks/x ./...",
+      "pytest --junitxml=.git/x",
+      "cp a .git/hooks/x",
+      "tee -- .git/x",
+    ])
+      expect(into(line), line).toMatch(/^\.git\//);
+    for (const line of ["cat .git/config", "tar -czf a.tgz .git", "npm test"])
+      expect(into(line), line).toBeNull();
+  });
+
+  it("a delete by nothing but wildcards takes a whole folder", () => {
+    for (const line of [
+      "rm *",
+      "rm src/?*",
+      "rm src/[a-z]*",
+      "rm *.*",
+      "rm -f -- *",
+      "robocopy a b /MIR",
+      "robocopy a b /purge",
+      "rsync -a --delete a b",
+      "rsync -a --del a b",
+      "rsync -a --delete-after a b",
+    ])
+      expect(code(line), line).toBe("command_ask_destructive");
+    for (const line of ["rm a.txt", "rm *.ts", "rm src/[ab]", "rm a?"])
+      expect(code(line), line).toBe("command_ask_delete");
+    expect(code("robocopy a b")).toBe("command_ask_unknown");
+    expect(code("rsync -a a b")).toBe("command_ask_fs");
+  });
+
+  it("dotnet with a file, gradle with an address, a kill of the last job", () => {
+    for (const [line, expected] of [
+      ["dotnet out/x.dll", "command_ask_interpreter"],
+      ["dotnet fsi x.fsx", "command_ask_interpreter"],
+      ["dotnet build", "command_ask_unknown"],
+      [
+        "gradle wrapper --gradle-distribution-url https://example.com/x.zip",
+        "command_ask_download_exec",
+      ],
+      [
+        "gradle wrapper --gradle-distribution-url=https://example.com/x.zip",
+        "command_ask_download_exec",
+      ],
+      ["gradle build", "command_ask_unknown"],
+      ["kill $!", "command_ask_process"],
+    ] as const)
+      expect(code(line), line).toBe(expected);
+  });
+
+  it("what is shared with other projects has a name of its own (2026-12-25)", () => {
+    for (const line of [
+      "docker compose up -d",
+      "npm config set registry https://example.com",
+      "mvn dependency:purge-local-repository",
+    ])
+      expect(code(line), line).toBe("command_ask_shared");
+    expect(code("npm config get registry")).toBe("command_ask_unknown");
+  });
+});
+
+describe("a word a link takes out of the workspace (ADR 0064 amendment 2026-12-24)", () => {
+  /** `lnk` leads to `../other`; under `many` lie more names than a line may
+   *  look up. */
+  const throughLinks = (word: string, itself: boolean): LedWord | null => {
+    if (word === "lnk" && itself) return null;
+    if (/^lnk(?:\/|$)/.test(word)) return { word: `../other${word.slice(3)}` };
+    return word.startsWith("many/") ? { word: null } : null;
+  };
+  const writeGuard: WriteGuard = {
+    path: () => null,
+    body: () => null,
+    leaves: (operand) => operand.startsWith("../"),
+  };
+  const told = (line: string): string => {
+    const v = classifyCommand(line.split(" "), { throughLinks, writeGuard });
+    return v.kind === "allow" ? "allow" : `${v.code}: ${v.reason}`;
+  };
+
+  it("is judged, and shown, as the place it leads to", () => {
+    for (const line of [
+      "cp a.txt lnk/",
+      "cp a.txt lnk/b.txt",
+      "mv a.txt lnk/b.txt",
+      "mv -t lnk a.txt",
+      "mv -vt lnk a.txt",
+      "mv --t lnk a.txt",
+      "mv a.txt lnk -v",
+      "mv a.txt lnk -S .old",
+      "touch lnk/new.txt",
+      "rm lnk/a.txt",
+      "env cp a.txt lnk/b.txt",
+      "truncate -s 0 lnk/a.txt",
+    ])
+      expect(told(line), line).toMatch(/^command_ask_outside: .*\.\.\/other/);
+    expect(told("node lnk/build.mjs")).toContain("../other/build.mjs");
+    expect(told("node --test lnk/a.test.mjs")).toMatch(/^command_ask_/);
+  });
+
+  it("leaves a link that is itself removed or renamed where it is", () => {
+    expect(told("rm lnk")).toMatch(/^command_ask_delete/);
+    expect(told("mv lnk old")).toMatch(/^command_ask_fs/);
+    expect(told("mv -t src lnk")).toMatch(/^command_ask_fs/);
+  });
+
+  it("takes nothing from a graver class", () => {
+    expect(told("git reset --hard lnk")).toMatch(/^command_ask_destructive/);
+    expect(told("sudo cp a.txt lnk/b.txt")).toMatch(/^command_ask_system/);
+    expect(told("curl -o lnk/x https://example.invalid/x")).toMatch(
+      /^command_ask_network/,
+    );
+  });
+
+  it("asks for an allowed command when the names are too many to look at", () => {
+    expect(told("node --test many/*")).toMatch(
+      /^command_ask_unresolved: many\/\* names more files/,
+    );
+    expect(told("touch many/*")).toMatch(/^command_ask_fs/);
+  });
+
+  it("does not ask about a read: what it finds there is refused", () => {
+    expect(told("cat lnk/a.txt")).toBe("allow");
+    expect(told("git diff lnk/a.txt")).toBe("allow");
   });
 });

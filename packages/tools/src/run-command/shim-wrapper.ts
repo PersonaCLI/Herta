@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
-import { delimiter, join } from "node:path";
+import { join } from "node:path";
+import { wholePathEntries } from "../child-env.js";
 
 /**
  * Windows .cmd shim wrapper (ADR 0025 slice 4). npm/pnpm/npx/yarn/
@@ -35,9 +36,7 @@ export type ShimResolution =
   | { kind: "unsafe_args"; offending: string };
 
 function resolveShimPath(name: string): string | null {
-  const pathVar = process.env.PATH ?? process.env.Path ?? "";
-  for (const dir of pathVar.split(delimiter)) {
-    if (dir.length === 0) continue;
+  for (const dir of wholePathEntries(process.env.PATH ?? process.env.Path)) {
     for (const ext of [".cmd", ".bat"]) {
       const candidate = join(dir, `${name}${ext}`);
       try {

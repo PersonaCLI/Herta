@@ -5,10 +5,15 @@ import type { ToolCallUndo } from "@herta/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { mkTmpWorkspace, type TmpWorkspace } from "../testing/tmp-workspace.js";
 import {
-  readRedirectTargets,
+  writesAccounted as accountedIn,
+  type RedirectTarget,
+  readRedirectTargets as readIn,
   settleRedirectTargets,
-  writesAccounted,
 } from "./redirect-writes.js";
+import {
+  classifyShellCommandDetailed,
+  type ShellClassifyOpts,
+} from "./shell-classifier.js";
 import {
   makeMsysPaths,
   type ShellPaths,
@@ -29,6 +34,17 @@ const opts = (root: string) => ({
   paths: PATHS,
   cwd: root,
 });
+
+/** Both read the commands the classifier made of the line. */
+const readRedirectTargets = (
+  cmd: string,
+  o: ShellClassifyOpts,
+): Promise<RedirectTarget[]> => readIn(classifyShellCommandDetailed(cmd, o), o);
+const writesAccounted = (
+  cmd: string,
+  o: ShellClassifyOpts,
+  targets: readonly RedirectTarget[],
+): boolean => accountedIn(classifyShellCommandDetailed(cmd, o), o, targets);
 
 /** An undo store that keeps what it was handed. */
 function recordingUndo(): ToolCallUndo & {
@@ -135,19 +151,24 @@ describe("a line's redirected writes are captured for undo (ADR 0074 amendment, 
   it("no target where the editors could not write either, nor one the text does not name", async () => {
     ws = await mkTmpWorkspace({});
     await writeFile(join(ws.root, "blob.bin"), Buffer.from([0, 1, 2, 0, 3]));
-    expect(
-      await readRedirectTargets(
-        [
-          "cat > .herta/notes <<'EOF'\nx\nEOF",
-          "echo x > blob.bin",
-          "echo x > $OUT",
-          "echo x > *.txt",
-          "echo x > /dev/null",
-          "echo x 2>&1",
-        ].join("\n"),
-        opts(ws.root),
-      ),
-    ).toEqual([]);
+    for (const line of [
+      "cat > .herta/notes <<'EOF'\nx\nEOF",
+      "echo x > blob.bin",
+      "echo x > $OUT",
+      "echo x > *.txt",
+      "echo x > /dev/null",
+      "echo x 2>&1",
+    ])
+      expect(await readRedirectTargets(line, opts(ws.root)), line).toEqual([]);
+  });
+
+  it("tee writes a file called `-`, and every word behind `--` (2026-12-25)", async () => {
+    ws = await mkTmpWorkspace({});
+    const names = async (line: string): Promise<string[]> =>
+      (await readRedirectTargets(line, opts(ws.root))).map((t) => t.relative);
+    expect(await names("echo x | tee -- -x -a")).toEqual(["-x", "-a"]);
+    expect(await names("echo x | tee -a a.txt -")).toEqual(["a.txt", "-"]);
+    expect(await names("echo x | tee -a a.txt")).toEqual(["a.txt"]);
   });
 
   it("without an undo store the writes are still reported", async () => {

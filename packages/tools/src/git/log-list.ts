@@ -1,10 +1,9 @@
 import type { GitReadOptions } from "./commit-show.js";
+import { type GitRead, repoReader } from "./repo-reader.js";
 import {
   anyTimedOut,
   GIT_READ_TIMEOUT,
   type GitReadTimeout,
-  hardenedGitArgs,
-  spawnGit,
 } from "./spawn-git.js";
 
 /**
@@ -120,9 +119,7 @@ export async function describeLog(
  *  nothing on the branch is published and the set cannot be measured (ADR
  *  0058 §7). Exported for the probe, which marks the card's own ten with it. */
 export async function unpushedShas(
-  workspaceRoot: string,
-  signal: AbortSignal,
-  timeoutMs: number,
+  git: GitRead,
   ref = "HEAD",
 ): Promise<{
   readonly shas: ReadonlySet<string>;
@@ -132,41 +129,29 @@ export async function unpushedShas(
   // `@{upstream}` on a branch without one — or with a gone one — exits 128:
   // an answer (nothing to measure against), not a failure.
   const [list, full, refs] = await Promise.all([
-    spawnGit(
-      workspaceRoot,
-      hardenedGitArgs([
+    git(
+      [
         "rev-list",
         "--max-count",
         String(MAX_UNPUSHED),
         "--end-of-options",
         `${ref}@{upstream}..${ref}`,
-      ]),
-      signal,
-      { timeoutMs, allowExitCodes: [128] },
+      ],
+      { allowExitCodes: [128] },
     ),
     // The ref's full name (`refs/heads/main`; `HEAD` when detached; 128 on
     // an unborn HEAD). No `--end-of-options` here: rev-parse ECHOES it as a
     // revision instead of honouring it (git 2.51, seen in the tests). The
     // ref's shape is the guard for this spawn — `isSafeRefName` refuses a
     // leading `-`.
-    spawnGit(
-      workspaceRoot,
-      hardenedGitArgs(["rev-parse", "--symbolic-full-name", ref]),
-      signal,
-      { timeoutMs, allowExitCodes: [128] },
-    ),
+    git(["rev-parse", "--symbolic-full-name", ref], { allowExitCodes: [128] }),
     // Every local branch's upstream and tracking state in one read; the
     // tracking column is where git says `[gone]`.
-    spawnGit(
-      workspaceRoot,
-      hardenedGitArgs([
-        "for-each-ref",
-        `--format=%(refname)${FIELD}%(upstream:short)${FIELD}%(upstream:track)`,
-        "refs/heads",
-      ]),
-      signal,
-      { timeoutMs },
-    ),
+    git([
+      "for-each-ref",
+      `--format=%(refname)${FIELD}%(upstream:short)${FIELD}%(upstream:track)`,
+      "refs/heads",
+    ]),
   ]);
   let upstream: string | null = null;
   let gone = false;
@@ -209,22 +194,20 @@ async function describe(
   const query = opts.query?.trim() ?? "";
   if (query.length > MAX_LOG_QUERY_CHARS) return null;
   const sig = signal ?? new AbortController().signal;
-  const timeoutMs = readOpts?.timeoutMs ?? 5_000;
+  const git = await repoReader(workspaceRoot, sig, {
+    timeoutMs: readOpts?.timeoutMs ?? 5_000,
+  });
 
   // `log` exits 128 both outside a repository and on an unborn HEAD; the
   // `--verify --quiet` probe tells them apart (128 = no repository, which
   // stays a failure; 1 = no commits / no such ref, which is an empty
   // history).
   const [head, log, marks] = await Promise.all([
-    spawnGit(
-      workspaceRoot,
-      hardenedGitArgs(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]),
-      sig,
-      { timeoutMs, allowExitCodes: [1] },
-    ),
-    spawnGit(
-      workspaceRoot,
-      hardenedGitArgs([
+    git(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`], {
+      allowExitCodes: [1],
+    }),
+    git(
+      [
         "log",
         "-z",
         `--format=%H${FIELD}%h${FIELD}%an${FIELD}%aI${FIELD}%s`,
@@ -240,11 +223,10 @@ async function describe(
         "--end-of-options",
         ref,
         "--",
-      ]),
-      sig,
-      { timeoutMs, allowExitCodes: [128] },
+      ],
+      { allowExitCodes: [128] },
     ),
-    unpushedShas(workspaceRoot, sig, timeoutMs, ref),
+    unpushedShas(git, ref),
   ]);
   if (!head.ok || !log.ok) {
     return anyTimedOut([head, log]) ? GIT_READ_TIMEOUT : null;
@@ -300,21 +282,18 @@ async function branches(
   readOpts?: GitReadOptions,
 ): Promise<BranchList | null | GitReadTimeout> {
   const sig = signal ?? new AbortController().signal;
-  const timeoutMs = readOpts?.timeoutMs ?? 5_000;
-  const refs = await spawnGit(
-    workspaceRoot,
-    hardenedGitArgs([
-      "for-each-ref",
-      `--format=%(refname)${FIELD}%(refname:short)${FIELD}%(upstream:short)${FIELD}%(HEAD)`,
-      "--sort=-committerdate",
-      "--count",
-      String(MAX_BRANCHES),
-      "refs/heads",
-      "refs/remotes",
-    ]),
-    sig,
-    { timeoutMs },
-  );
+  const git = await repoReader(workspaceRoot, sig, {
+    timeoutMs: readOpts?.timeoutMs ?? 5_000,
+  });
+  const refs = await git([
+    "for-each-ref",
+    `--format=%(refname)${FIELD}%(refname:short)${FIELD}%(upstream:short)${FIELD}%(HEAD)`,
+    "--sort=-committerdate",
+    "--count",
+    String(MAX_BRANCHES),
+    "refs/heads",
+    "refs/remotes",
+  ]);
   if (!refs.ok) return anyTimedOut([refs]) ? GIT_READ_TIMEOUT : null;
   const locals: BranchEntry[] = [];
   const remotes: BranchEntry[] = [];

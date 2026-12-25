@@ -182,6 +182,8 @@ export type {
   AskAnswer,
   AskResolver,
   CommandConsequence,
+  LineSpan,
+  LinkLead,
   PermissionDecision,
   PermissionEngine,
   PermissionRule,
@@ -196,9 +198,13 @@ export {
 export {
   binaryBasename,
   EXEC_WRAPPER_PROGRAMS,
+  isInterpreted,
+  isProjectTest,
   packageExecCommand,
   pinnedScript,
+  programScope,
   RUNS_ITS_ARGUMENTS,
+  runnerSubcommand,
   SCRIPT_INTERPRETERS,
 } from "./program-identity.js";
 export { ReadLedger, type ReadLedgerEntry } from "./read-ledger.js";
@@ -218,8 +224,10 @@ export {
   serverOpVerb,
 } from "./server-host.js";
 export {
-  isCacheableProgram,
   permissionCacheScope,
+  permissionRemembers,
+  type RememberReach,
+  type Remembers,
   SessionApprovalCache,
   wireTaskScopedApprovalCache,
 } from "./session-approval-cache.js";
@@ -309,7 +317,7 @@ export {
   repoPathInsideWorkspace,
   workspaceRelativeRepoPath,
 } from "./text/repo-path.js";
-export { stripDisplayUnsafe } from "./text-sanitize.js";
+export { showHidden, stripDisplayUnsafe } from "./text-sanitize.js";
 export type { ToolRegistry } from "./tool-registry.js";
 export { InMemoryToolRegistry } from "./tool-registry.js";
 export { TranscriptStore } from "./transcript-store.js";

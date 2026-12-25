@@ -1,12 +1,6 @@
 import type { EventBus } from "./event-bus.js";
 import type { RiskLevel } from "./permission-engine.js";
-import {
-  binaryBasename,
-  packageExecCommand,
-  pinnedScript,
-  RUNS_ITS_ARGUMENTS,
-  SCRIPT_INTERPRETERS,
-} from "./program-identity.js";
+import { programScope } from "./program-identity.js";
 import { WRITING_TOOLS } from "./tool-kinds.js";
 import type { AgentEvent, PermissionRequest } from "./types/events.js";
 
@@ -19,7 +13,8 @@ import type { AgentEvent, PermissionRequest } from "./types/events.js";
  *     file of a multi-file commission).
  *   - bash → the program its rule derived, argv[0] (the binary) — a
  *     remembered `npm test` must not cover `python attacker.py`, so commands
- *     keep the discriminator.
+ *     keep the discriminator. The files a line writes with `>` are file
+ *     writes, whichever program printed them (2026-12-24).
  *
  * The cache's LIFETIME is what bounds the file-write grant: it is cleared
  * when the backend brief ends (`wireTaskScopedApprovalCache` below), so no
@@ -30,14 +25,13 @@ import type { AgentEvent, PermissionRequest } from "./types/events.js";
 const SCOPED_CACHEABLE_TOOLS: ReadonlySet<string> = new Set([
   // The editor's writes share the file-write identity; `bash` is scoped by
   // the program its RULE derived (or not at all).
-  "str_replace_editor",
+  "file_write",
   "bash",
 ]);
 
 /** A file write has one cache identity whichever tool made it: approving
  *  "writes for this task" must cover creating a file AND the follow-up edits
- *  to it. There is one writing tool now (ADR 0086); the identity stays, so a
- *  second one would share it. */
+ *  to it, by the editor or by a shell line's `>`. */
 function normalizeTool(tool: string): string {
   return WRITING_TOOLS.has(tool) ? "file_write" : tool;
 }
@@ -64,7 +58,7 @@ export class SessionApprovalCache {
     // back to the path-free `tool:risk` key, which would re-open the
     // auto-approve-every-path escalation (audit T3.4).
     return (
-      SCOPED_CACHEABLE_TOOLS.has(tool) &&
+      SCOPED_CACHEABLE_TOOLS.has(normalizeTool(tool)) &&
       scope !== undefined &&
       risk === "workspace_write"
     );
@@ -119,115 +113,111 @@ export function wireTaskScopedApprovalCache(
   });
 }
 
-/**
- * Commands whose argv[0] is a WEAK cache scope: remembering `python build.py`
- * under scope `python` would auto-approve `python -c '<arbitrary code>'` — the
- * classifier does not inspect interpreter `-c`/`-e` bodies, so an
- * argv[0]-scoped remember is an arbitrary-code-execution grant (audit T3.4
- * review). These are excluded from caching entirely (scope → undefined → not
- * cacheable → every invocation re-prompts). Compared by argv[0] BASENAME
- * (dir + `.exe` stripped, lowercased).
- *
- * UNIONED with the shared program sets (audit 2026-08-05, S5) rather than
- * hand-listed. This set and `RUNS_ITS_ARGUMENTS` (then ADR 0030's
- * `NEVER_RULABLE`) were maintained separately under identical reasoning
- * and drifted: the WRAPPERS — `timeout`, `time`, `sudo`, `doas`,
- * `pkexec`, `nice`, `nohup`, `xargs`, `stdbuf` — were there but not here, so approving a benign `timeout 600 npm run
- * build` silently covered `timeout 5 node -e '<payload>'` with no overlay for
- * the remainder of the task. Neither set is a superset of the other, so the
- * union is taken and the drift cannot recur.
- *
- * Deliberately NOT scoped as `argv[0]+argv[1]` for wrappers: `timeout 600 X`
- * and `timeout 5 X` differ at argv[1], which both fails to constrain the real
- * command and re-prompts noisily. */
-const UNCACHEABLE_INTERPRETERS: ReadonlySet<string> = new Set([
-  ...RUNS_ITS_ARGUMENTS,
-  ...SCRIPT_INTERPRETERS,
-  // Extras this set carried that the shared sets do not need: shells and
-  // runtimes that are never a stable identity for what they execute.
-  "zsh",
-  "nodejs",
-]);
+/** What "allow for this task" covers beyond the request it is given to: every
+ *  later file write, every later command of one program, or both. The card
+ *  says it beside the button (ADR 0026 amendment 2026-12-24): a user who
+ *  allowed `npm run build` for the task was not told that it covers the other
+ *  npm commands too. */
+export type RememberReach =
+  | { readonly kind: "files" }
+  | {
+      readonly kind: "program";
+      readonly program: string;
+      readonly files?: true;
+    };
+
+/** One key of the cache. */
+export interface Grant {
+  readonly tool: string;
+  readonly scope: string;
+}
+
+/** What an approval for the task stores, and what covers a later request:
+ *  every one of its `grants`. */
+export interface Remembers {
+  readonly scope: string;
+  readonly grants: readonly Grant[];
+  readonly reach: RememberReach;
+}
+
+const FILE_WRITES: Remembers = {
+  scope: "task",
+  grants: [{ tool: "file_write", scope: "task" }],
+  reach: { kind: "files" },
+};
 
 /**
  * The per-call cache SCOPE for a permission request, computed identically by
- * every AskResolver so the cache key is consistent (audit T3.4). Returns
+ * every AskResolver so the cache key is consistent (audit T3.4), and its
+ * reach in the card's terms. Returns
  * `undefined` when no scope is derivable OR the scope is too weak to be safe —
  * which makes the request non-cacheable (fail-closed), never a broad match.
  *
- * - bash → argv[0] of the one program its rule derived (binary
- *   discriminator; a benign `npm test` remember must not cover `python
- *   attacker.py`), EXCEPT generic interpreters/shells whose argv[0] doesn't
- *   constrain the executed code — those are never cached.
+ * - bash → what `programScope` says of the one program its rule derived: its
+ *   name (a benign `npm test` remember must not cover `python attacker.py`),
+ *   an interpreter with its script, and nothing for a program whose name does
+ *   not constrain the executed code: remembering `python build.py` under
+ *   `python` would cover `python -c '<arbitrary code>'` (audit T3.4 review),
+ *   and `timeout 600 npm run build` under `timeout` covered `timeout 5 node
+ *   -e '<payload>'` (audit 2026-08-05, S5). A line that writes files with `>`
+ *   asks for file writes as well, or for nothing else: under its program's
+ *   name, one `echo a > a.txt` covered every file (2026-12-24).
  * - the editor → the constant "task" scope (ADR 0026): the remember covers
  *   every file write until the brief ends and the cache is cleared. Still
  *   gated on the rule-RESOLVED path being present — a rule that produced no
  *   canonical target stays non-cacheable (fail-closed).
  */
-export function permissionCacheScope(
+export function permissionRemembers(
   request: PermissionRequest,
-): string | undefined {
+): Remembers | undefined {
   const tool = request.call.tool;
   if (WRITING_TOOLS.has(tool)) {
     const first = request.files?.[0];
-    return typeof first === "string" && first.length > 0 ? "task" : undefined;
+    return typeof first === "string" && first.length > 0
+      ? FILE_WRITES
+      : undefined;
   }
   if (tool === "bash") {
     // The bash RULE derives the effective argv (ADR 0040): the single
     // program a command line really runs, after the model's
     // `cd <workspace> &&` prefix, or nothing when the line runs several
     // programs / an interpreter body / a redirect outside the workspace.
-    // From there: argv[0], minus the interpreter/shell/wrapper set.
-    // Before the interpreters: `bun x eslint` pinned `x` as bun's script.
     // A chained line whose every (non-reader, non-builtin) program is the
     // SAME identity scopes by that identity too — `git add && git commit`
     // is a "git" line — because the cache is per program, not per rule.
-    const first =
-      request.argv?.[0] ??
-      (request.programs !== undefined && request.programs.length === 1
-        ? request.programs[0]
-        : undefined);
-    if (typeof first !== "string" || first.length === 0) return undefined;
-    if (request.argv !== undefined && runsAPackageBinary(request.argv))
-      return undefined;
-    if (UNCACHEABLE_INTERPRETERS.has(binaryBasename(first))) {
-      // Only the single-program argv can pin a script; a chained line's
-      // `programs` cannot.
-      return request.argv !== undefined
-        ? pinnedInterpreterScope(request.argv)
-        : undefined;
-    }
-    return first;
+    const [only, ...more] = request.programs ?? [];
+    const files = request.writesFiles === true;
+    if (files && only === undefined && request.argv === undefined)
+      return FILE_WRITES;
+    const program =
+      request.argv !== undefined
+        ? programScope(request.argv)
+        : only === undefined || more.length > 0
+          ? undefined
+          : programScope([only]);
+    if (program === undefined) return undefined;
+    // A path names another file from another folder: `cd sub` in one call,
+    // and `./build.sh` in the next rode the approval of the one above it
+    // (2026-12-24).
+    const scope =
+      request.cwd !== undefined && /[\\/\s]/.test(program)
+        ? `${program} in ${request.cwd}`
+        : program;
+    const grant = { tool, scope };
+    return files
+      ? {
+          scope,
+          grants: [grant, ...FILE_WRITES.grants],
+          reach: { kind: "program", program, files },
+        }
+      : { scope, grants: [grant], reach: { kind: "program", program } };
   }
   return undefined;
 }
 
-/** `pnpm exec …`, `npm x …`: the manager runs what follows, so its name
- *  scopes nothing (`packageExecCommand`). */
-function runsAPackageBinary(argv: readonly unknown[]): boolean {
-  return (
-    argv.every((a): a is string => typeof a === "string") &&
-    packageExecCommand(argv) !== null
-  );
-}
-
-/**
- * The one interpreter shape the task cache MAY scope: the pinned
- * `<interp> <workspace-script>` — `node scripts/stats.mjs` (`pinnedScript`):
- * the script path constrains what runs to a file the record's diffs track,
- * where bare `node` would cover `node -e '<anything>'`. Permission lab 2026-08-17: the
- * model re-ran `node scripts/stats.mjs` three times in one brief and the
- * user was asked three times, with nothing between the asks that changed
- * what would run. Flag operands, out-of-workspace scripts, shells and
- * wrappers still yield no scope (undefined → not cacheable).
- */
-function pinnedInterpreterScope(argv: readonly unknown[]): string | undefined {
-  return pinnedScript(argv)?.join(" ");
-}
-
-/** For rules that derive their own scope: is this program identity a safe
- *  cache discriminator? (Shells, wrappers and script interpreters are not —
- *  see UNCACHEABLE_INTERPRETERS.) */
-export function isCacheableProgram(a0: string): boolean {
-  return !UNCACHEABLE_INTERPRETERS.has(binaryBasename(a0));
+/** The scope alone. */
+export function permissionCacheScope(
+  request: PermissionRequest,
+): string | undefined {
+  return permissionRemembers(request)?.scope;
 }

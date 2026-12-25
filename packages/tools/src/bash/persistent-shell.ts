@@ -2,15 +2,18 @@ import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { dirname, join, resolve } from "node:path";
 import type { BackgroundProcess } from "@herta/core";
-import { childProcessEnv } from "../child-env.js";
+import { childProcessEnv, windowsProgram } from "../child-env.js";
 import { ConsoleDecoder } from "../console-decode.js";
-import { workspaceSpelling } from "../path-safety.js";
+import { shellLinkOn } from "../links.js";
+import { staysInside, workspaceSpelling } from "../path-safety.js";
+import { HEADLESS_ENV } from "../run-command/env-guard.js";
 import { groupAlive } from "../run-command/runner.js";
 import {
   listMsysProcesses,
   type MsysGroup,
   msysGroupWinpids,
 } from "./msys-processes.js";
+import { withPlainLocale } from "./shell-locale.js";
 import { type ShellPaths, shellPathsFor } from "./shell-paths.js";
 
 /**
@@ -26,14 +29,17 @@ import { type ShellPaths, shellPathsFor } from "./shell-paths.js";
  * is everything before the marker. If the shell has `cd`'d out of the
  * workspace, the wrapper puts it back and says so — the permission
  * classifier reasons about relative paths against the workspace, and that
- * invariant must hold when the next command is classified.
+ * invariant must hold when the next command is classified. It looks at the
+ * folder's name; one that is inside by its name and lies elsewhere through a
+ * link is seen here, and the next call starts by going back (2026-12-24).
  *
  * `set -x` and `set -v` last for the call that sets them: the wrapper turns
  * both off, unseen, before its marker line. Left on, either one echoed that
  * line — the marker in it, with no exit code behind it — and the call waited
  * out its whole timeout, then lost its shell (review 2026-11-10). The reader
  * holds its own end as well: a call ends at the marker's LINE, never at the
- * marker's first appearance.
+ * marker's first appearance. `set -k`, `set -H` and `IFS` last for their call
+ * too.
  *
  * Timeout kills the whole process tree and the next call respawns a fresh
  * shell (state lost — the model is told). Registered with the brief's
@@ -230,6 +236,9 @@ export class PersistentShell implements BackgroundProcess {
   private markerSeen = false;
   private waiter: Waiter | null = null;
   private currentCwd: string;
+  /** The shell stands behind a link that leads out: the next call takes it
+   *  back before it runs anything. */
+  private goesBack = false;
   private spawnCount = 0;
   private readonly opts: Required<
     Omit<
@@ -374,16 +383,12 @@ export class PersistentShell implements BackgroundProcess {
     const inheritedPath = process.env.PATH ?? process.env.Path ?? "";
     const env: NodeJS.ProcessEnv = {
       // Minus the AppImage launcher's own entries (child-env.ts, 2026-09-23).
-      ...childProcessEnv(),
+      ...withPlainLocale(withoutShellSettings(childProcessEnv())),
       ...(extraPath.length > 0
         ? { PATH: [...extraPath, inheritedPath].join(isWin ? ";" : ":") }
         : {}),
       TERM: "dumb",
-      PAGER: "cat",
-      GIT_PAGER: "cat",
-      // Never hang on a credential or editor prompt inside a headless shell.
-      GIT_TERMINAL_PROMPT: "0",
-      GIT_EDITOR: "true",
+      ...HEADLESS_ENV,
       NO_COLOR: "1",
       FORCE_COLOR: "0",
       PYTHONUNBUFFERED: "1",
@@ -502,6 +507,7 @@ export class PersistentShell implements BackgroundProcess {
     );
     this.child = child;
     this.currentCwd = this.opts.workspaceRoot;
+    this.goesBack = false;
   }
 
   /** Lift the shell's own `<marker>:<pwd>` line out of the buffer — it is
@@ -642,7 +648,15 @@ export class PersistentShell implements BackgroundProcess {
     const m = w.markerLine.exec(this.buf.slice(idx));
     if (m === null) return; // marker line not complete yet
     const lineAt = idx + m.index;
-    const rawOutput = this.buf.slice(0, lineAt).replace(/\n$/, "");
+    let rawOutput = this.buf.slice(0, lineAt).replace(/\n$/, "");
+    // An echo of the wrapper (`set -v` before a failed expansion) is no
+    // output of the command.
+    if (m.index > 0) {
+      rawOutput = rawOutput
+        .split("\n")
+        .filter((line) => !line.includes(w.marker))
+        .join("\n");
+    }
     this.buf = this.buf.slice(lineAt + m[0].length);
     this.waiter = null;
     this.markerSeen = false;
@@ -661,7 +675,6 @@ export class PersistentShell implements BackgroundProcess {
     if (w.dropped > 0 || keptBytes > this.opts.maxOutputBytes) {
       output = `[earlier output dropped — ${outputBytes} bytes total, showing the last ${Math.min(keptBytes, this.opts.maxOutputBytes)}]\n${output}`;
     }
-    const cwdReset = m[2] === "1";
     const pipeStatus = (m[3] as string)
       .split(",")
       .filter((x) => x.length > 0)
@@ -671,11 +684,11 @@ export class PersistentShell implements BackgroundProcess {
     // Spelled from the root: after `cd …/VERIFY/WS/.herta` the shell IS in
     // `.herta`, and falling back to the root judged what ran next from the
     // wrong directory (Mac findings 2026-10-24, item 3).
-    this.currentCwd =
-      (native === null
-        ? null
-        : workspaceSpelling(this.opts.workspaceRoot, native)) ??
-      this.opts.workspaceRoot;
+    const root = this.opts.workspaceRoot;
+    const at = native === null ? null : workspaceSpelling(root, native);
+    this.goesBack =
+      at !== null && !(staysInside(root, at) && shellLinkOn(at) === null);
+    this.currentCwd = at === null || this.goesBack ? root : at;
     w.resolve({
       output,
       outputBytes,
@@ -685,7 +698,7 @@ export class PersistentShell implements BackgroundProcess {
       timedOut: false,
       shellExited: false,
       cwd: this.currentCwd,
-      cwdReset,
+      cwdReset: m[2] === "1" || this.goesBack,
     });
   }
 
@@ -798,6 +811,19 @@ export class PersistentShell implements BackgroundProcess {
       // `set +e +u` first: a `set -e` the model wrote in an earlier call must
       // not make THIS call's first non-zero status kill the shell (its own
       // `set -e` inside the command still applies within that command).
+      // `set -k`, `IFS` and history expansion go back in front of the group:
+      // how a line is cut into words, and that it is the line itself, is what
+      // the classifier read, and an approval of the line that changed it was
+      // for that line (2026-12-24). On a line of their own, so that a
+      // readonly `IFS` fails there and nowhere else.
+      // The statuses start empty: a failed expansion (`$((1/0))`, `${a!b}`,
+      // a readonly name) makes bash drop the whole group with what stands
+      // behind it on its line, and the marker line then told the LAST call's
+      // status — a 0 for a line that ran nothing — or, in a new shell, none
+      // at all, and the call waited out its timeout. Empty now reads as 1,
+      // bash's own status for it. The marker line turns `set +xv` off once
+      // more for the same case, and `-u` with them: a bash older than 4.4, a
+      // Mac's own, ends at an empty list then.
       // `set +xv` after it, on the group's own closing line: that line was
       // read with the group, before a `set -v` inside it could echo it, and
       // its `2>/dev/null` swallows what `set -x` would trace of it. Neither
@@ -813,12 +839,15 @@ export class PersistentShell implements BackgroundProcess {
       // empty line runs nothing.
       const stages = "PIPESTATUS[@]";
       const script = [
+        ...(this.goesBack ? ['cd "$__herta_ws"'] : []),
+        "__herta_rc= __herta_ps=()",
+        "{ set +kH +o history; IFS=$' \\t\\n'; } 2>/dev/null",
         "{",
         "set +e; set +u",
         command,
         "",
         `} </dev/null; { __herta_ps=("\${${stages}}") __herta_rc=$?; set +xv; } 2>/dev/null`,
-        `__herta_reset=0; case "$PWD/" in "$__herta_ws"/*) ;; *) cd "$__herta_ws" && __herta_reset=1 ;; esac; printf -v __herta_pl '%s,' "\${__herta_ps[@]}"; printf '\\n%s:%s:%s:%s:%s\\n' '${marker}' "$__herta_rc" "$__herta_reset" "$__herta_pl" "$PWD"`,
+        `{ set +xvu; } 2>/dev/null; __herta_reset=0; case "$PWD/" in "$__herta_ws"/*) ;; *) cd "$__herta_ws" && __herta_reset=1 ;; esac; printf -v __herta_pl '%s,' "\${__herta_ps[@]}"; printf '\\n%s:%s:%s:%s:%s\\n' '${marker}' "\${__herta_rc:-1}" "$__herta_reset" "$__herta_pl" "$PWD"`,
         "",
       ].join("\n");
       child.stdin?.write(script);
@@ -832,6 +861,18 @@ export class PersistentShell implements BackgroundProcess {
   }
 }
 
+/** What bash takes from its environment as a setting of its own: options that
+ *  are on from the start, and where a `cd` or a pattern leads. The user's
+ *  terminal may carry them into the CLI; here a line is read without them. */
+const SHELL_SETTINGS =
+  /^(?:SHELLOPTS|BASHOPTS|BASH_COMPAT|POSIXLY_CORRECT|CDPATH|GLOBIGNORE|PS4|TEXTDOMAIN(?:DIR)?)$/;
+
+function withoutShellSettings(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  return Object.fromEntries(
+    Object.entries(env).filter(([name]) => !SHELL_SETTINGS.test(name)),
+  );
+}
+
 /** Whether a POSIX process group still has a member: signal 0 delivers
  *  nothing and only checks. Any error — ESRCH (empty), EPERM (the id now
  *  belongs to someone else's processes) — means there is nothing of ours
@@ -841,7 +882,7 @@ export class PersistentShell implements BackgroundProcess {
 function killWinpids(pids: readonly number[]): Promise<void> {
   return new Promise<void>((settled) => {
     execFile(
-      "taskkill",
+      windowsProgram("taskkill.exe"),
       ["/F", "/T", ...pids.flatMap((p) => ["/PID", String(p)])],
       { windowsHide: true, timeout: TASKKILL_TIMEOUT_MS },
       () => settled(),
@@ -874,7 +915,7 @@ async function killTree(child: ChildProcess): Promise<void> {
       // taskkill settles, then the stdio ends are dropped below.
       await new Promise<void>((settled) => {
         execFile(
-          "taskkill",
+          windowsProgram("taskkill.exe"),
           ["/PID", String(pid), "/T", "/F"],
           { windowsHide: true, timeout: TASKKILL_TIMEOUT_MS },
           (err) => {

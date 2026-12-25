@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
-import { join } from "node:path";
 import { StringDecoder } from "node:string_decoder";
+import { windowsProgram } from "./child-env.js";
 
 /**
  * What a child process wrote, as text (review 2026-11-10).
@@ -78,14 +78,8 @@ export function primeConsoleEncoding(): Promise<void> {
       settled();
     };
     try {
-      // By its full path: a `reg` earlier on PATH is not asked.
-      const reg = join(
-        process.env.SystemRoot ?? process.env.SYSTEMROOT ?? "C:\\Windows",
-        "System32",
-        "reg.exe",
-      );
       execFile(
-        reg,
+        windowsProgram("reg.exe"),
         [
           "query",
           "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Nls\\CodePage",

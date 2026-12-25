@@ -3,12 +3,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  gitInternalsWrite,
   globReachesHertaState,
   hertaStateWriteDenial,
   holdsWorkspace,
   mentionsHertaState,
   namesHertaState,
+  openedByWindows,
   resolveSafePath,
+  staysInside,
   workspaceSpelling,
 } from "./path-safety.js";
 import { mkTmpWorkspace, type TmpWorkspace } from "./testing/tmp-workspace.js";
@@ -721,6 +724,60 @@ describe("workspaceSpelling / holdsWorkspace — the same place, however it is s
       await rm(base, { recursive: true, force: true });
     }
   });
+
+  it("a link whose target is not there yet leads there all the same (2026-12-24)", async () => {
+    const base = await mkdtemp(join(tmpdir(), "herta-spelling-"));
+    const ws = join(base, "ws");
+    const link = (name: string, target: string): Promise<void> =>
+      symlink(
+        target,
+        join(ws, name),
+        process.platform === "win32" ? "junction" : "dir",
+      );
+    try {
+      await mkdir(join(ws, ".git"), { recursive: true });
+      await mkdir(join(ws, ".herta"));
+      await link("hooks", join(ws, ".git", "hooks"));
+      await link("state", join(ws, ".herta", "later"));
+      await link("out", join(base, "nothing"));
+      expect(gitInternalsWrite(ws, join(ws, "hooks", "pre-commit"))).toBe(true);
+      expect(hertaStateWriteDenial(ws, join(ws, "state", "x"))).not.toBeNull();
+      expect(staysInside(ws, join(ws, "out", "x"))).toBe(false);
+      expect(staysInside(ws, join(ws, "hooks", "x"))).toBe(true);
+      expect(staysInside(ws, join(ws, "new", "x"))).toBe(true);
+      expect(await resolveSafePath(ws, join("out", "x"))).toMatchObject({
+        ok: false,
+        code: "path_outside_workspace",
+      });
+    } finally {
+      await rm(base, { recursive: true, force: true });
+    }
+  });
+
+  it.runIf(process.platform === "win32")(
+    "a program of Windows opens a name without its last dots, blanks and stream (2026-12-25)",
+    () => {
+      for (const [path, opened] of [
+        ["C:\\a\\link.\\x", "C:\\a\\link\\x"],
+        ["C:\\a\\key.pem ", "C:\\a\\key.pem"],
+        ["C:\\a\\.env::$DATA", "C:\\a\\.env"],
+        ["C:\\a\\key.pem. .", "C:\\a\\key.pem"],
+        ["C:\\a\\b.\\..\\x", "C:\\a\\x"],
+      ] as const)
+        expect(openedByWindows(path), path).toBe(opened);
+      // The same name to everybody.
+      for (const path of ["C:\\a\\b.txt", "C:\\", "C:\\a\\..\\x"])
+        expect(openedByWindows(path), path).toBeNull();
+    },
+  );
+
+  it.runIf(process.platform !== "win32")(
+    "elsewhere such a name is a name of its own",
+    () => {
+      expect(openedByWindows("/a/key.pem ")).toBeNull();
+      expect(openedByWindows("/a/link./x")).toBeNull();
+    },
+  );
 
   it.runIf(process.platform === "darwin")(
     "another case of the root is the root, and its .herta is refused",

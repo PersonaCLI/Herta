@@ -1,12 +1,11 @@
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import type { GitReadOptions } from "./commit-show.js";
+import { repoReader } from "./repo-reader.js";
 import {
   anyTimedOut,
   GIT_READ_TIMEOUT,
   type GitReadTimeout,
-  hardenedGitArgs,
-  spawnGit,
 } from "./spawn-git.js";
 
 /**
@@ -55,12 +54,6 @@ export async function describeWorkingDiff(
   }
 }
 
-const DIFF_OPTS: readonly string[] = [
-  "--no-color",
-  "--no-ext-diff",
-  "--no-textconv",
-];
-
 async function describe(
   workspaceRoot: string,
   path: string,
@@ -73,23 +66,15 @@ async function describe(
   // argument at all.
   if (path.length === 0 || path.includes("\0")) return null;
   const sig = signal ?? new AbortController().signal;
-  const opts = { timeoutMs: readOpts?.timeoutMs ?? 5_000 } as const;
+  const git = await repoReader(workspaceRoot, sig, {
+    timeoutMs: readOpts?.timeoutMs ?? 5_000,
+  });
 
   // Tracked or not, and whether HEAD exists at all — both decide which
   // diff is the honest one.
   const [listed, head] = await Promise.all([
-    spawnGit(
-      workspaceRoot,
-      hardenedGitArgs(["ls-files", "--", path]),
-      sig,
-      opts,
-    ),
-    spawnGit(
-      workspaceRoot,
-      hardenedGitArgs(["rev-parse", "--verify", "--quiet", "HEAD"]),
-      sig,
-      { ...opts, allowExitCodes: [1] },
-    ),
+    git(["ls-files", "--", path]),
+    git(["rev-parse", "--verify", "--quiet", "HEAD"], { allowExitCodes: [1] }),
   ]);
   if (!listed.ok || !head.ok) {
     return anyTimedOut([listed, head]) ? GIT_READ_TIMEOUT : null;
@@ -106,18 +91,11 @@ async function describe(
   // `--no-index` exits 1 to say "there were differences" — an answer.
   const exits = wholeFile ? { allowExitCodes: [1] } : {};
   const [patch, nums] = await Promise.all([
-    spawnGit(
-      workspaceRoot,
-      hardenedGitArgs(["diff", ...DIFF_OPTS, ...base]),
-      sig,
-      { ...opts, ...exits, maxBufBytes: MAX_WORKING_DIFF_BYTES },
-    ),
-    spawnGit(
-      workspaceRoot,
-      hardenedGitArgs(["diff", "--numstat", ...DIFF_OPTS, ...base]),
-      sig,
-      { ...opts, ...exits },
-    ),
+    git(["diff", "--no-color", ...base], {
+      ...exits,
+      maxBufBytes: MAX_WORKING_DIFF_BYTES,
+    }),
+    git(["diff", "--no-color", "--numstat", ...base], exits),
   ]);
   if (!patch.ok || !nums.ok) {
     return anyTimedOut([patch, nums]) ? GIT_READ_TIMEOUT : null;

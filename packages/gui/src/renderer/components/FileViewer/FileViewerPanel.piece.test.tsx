@@ -161,8 +161,10 @@ describe("FileViewerPanel — piece quoting (ADR 0078)", () => {
     fireEvent.click(screen.getByTestId("open-docx"));
     await waitFor(() =>
       expect(
-        screen.getByTestId("file-viewer").querySelector("section.docx")
-          ?.textContent,
+        screen
+          .getByTestId("file-viewer")
+          .querySelector(".file-viewer__sealed > div")
+          ?.shadowRoot?.querySelector("section.docx")?.textContent,
       ).toContain("Plain, bold and italic."),
     );
     // The text is drawn before docx-preview's render settles; the mask (and

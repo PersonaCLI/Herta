@@ -1,4 +1,5 @@
-import { act, fireEvent, screen } from "@testing-library/react";
+import type { PendingPermissionApproval } from "@herta/core";
+import { act, cleanup, fireEvent, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HertaBridgeProvider } from "../../context/HertaBridgeContext.js";
 import { renderWithLocale } from "../../i18n/test-util.js";
@@ -617,6 +618,117 @@ describe("ApprovalPanel — conversation reserve (2026-07-27)", () => {
     });
   });
 
+  /** The card for one request, over a plain bash one. */
+  async function card(
+    over: Partial<PendingPermissionApproval>,
+  ): Promise<HTMLElement> {
+    const mock = setup();
+    await settle();
+    act(() => {
+      mock.emitOverlay({
+        kind: "pending",
+        overlay: {
+          kind: "pending-permission",
+          requestId: "req-one",
+          risk: "workspace_write",
+          tool: "bash",
+          summary: "s",
+          ...over,
+        },
+      });
+    });
+    return screen.getByTestId("approval-panel");
+  }
+
+  it("says what the task button covers, only where it is offered (ADR 0026 amendment 2026-12-24)", async () => {
+    const npm = { kind: "program", program: "npm" } as const;
+    const line =
+      "“Allow for this task”: later npm commands usually no longer ask in this task. Those of a higher risk still do.";
+    const first = await card({ cacheable: true, remembers: npm });
+    expect(first).toHaveTextContent(line);
+    // Read out with the request, before the buttons.
+    expect(first).toHaveAccessibleDescription(expect.stringContaining(line));
+    cleanup();
+    expect(
+      await card({ cacheable: true, remembers: { kind: "files" } }),
+    ).toHaveTextContent(
+      "“Allow for this task”: later file writes inside the workspace no longer ask in this task.",
+    );
+    cleanup();
+    expect(
+      await card({ cacheable: true, remembers: { ...npm, files: true } }),
+    ).toHaveTextContent(
+      "“Allow for this task”: later npm commands and file writes inside the workspace usually no longer ask in this task. Those of a higher risk still do.",
+    );
+    cleanup();
+    expect(
+      await card({ cacheable: false, remembers: npm }),
+    ).not.toHaveTextContent("no longer ask");
+  });
+
+  it("an unrecognized command is not said to write the workspace", async () => {
+    const unknown = "command_ask_unknown";
+    const chip = (panel: HTMLElement): string | null | undefined =>
+      panel.querySelector(".approval-panel__risk")?.textContent;
+    expect(chip(await card({ code: unknown, command: "jq . a.json" }))).toBe(
+      "Effect unknown",
+    );
+    cleanup();
+    expect(chip(await card({ code: "command_ask_fs" }))).toBe(
+      "Write workspace",
+    );
+    cleanup();
+    // One the harness does rate higher keeps the higher word.
+    expect(
+      chip(await card({ code: unknown, risk: "workspace_destructive" })),
+    ).toBe("Destructive operation");
+  });
+
+  it("says where a path leads that only looks like the workspace's own (2026-12-24)", async () => {
+    const panel = await card({
+      code: "command_ask_outside",
+      command: "cp a.txt lnk/",
+      leads: [{ path: "lnk/", target: "D:\\other\\deep" }],
+    });
+    expect(panel).toHaveTextContent(
+      "lnk/ leads through a link to D:\\other\\deep",
+    );
+    cleanup();
+    expect(await card({ command: "cp a.txt b/" })).not.toHaveTextContent(
+      "leads through a link",
+    );
+  });
+
+  it("writes out hidden characters in what is to be approved, and says so", async () => {
+    const rlo = String.fromCharCode(0x202e);
+    const notice = /characters that are invisible or change the order/;
+    const panel = await card({
+      command: `rm -rf ./build/${rlo}txt.sgol`,
+      files: [`a${rlo}b`],
+      diff: `+c${rlo}d\n`,
+    });
+    const text = panel.textContent ?? "";
+    expect(text).toContain("rm -rf ./build/⟨U+202E⟩txt.sgol");
+    expect(text).toContain("a⟨U+202E⟩b");
+    expect(text).toContain("c⟨U+202E⟩d");
+    expect(text).not.toContain(rlo);
+    expect(panel).toHaveTextContent(notice);
+    cleanup();
+    expect(await card({ command: "rm -rf ./构建 ✨" })).not.toHaveTextContent(
+      notice,
+    );
+  });
+
+  it("a row of hidden characters is told once, with its number (review 2026-12-24)", async () => {
+    // Written out one by one, 300 000 of them in a diff held the window for
+    // two and a half minutes, the card with it.
+    const row = String.fromCharCode(0x200b).repeat(300_000);
+    const panel = await card({ files: ["a.txt"], diff: `+c${row}d\n` });
+    const text = panel.textContent ?? "";
+    expect(text).toContain("c⟨U+200B ×300000⟩d");
+    expect(text.length).toBeLessThan(2000);
+  });
+
   it("a chained line names its other ask classes under the top label (2026-08-17)", async () => {
     // `kill 574; curl localhost` is labelled by its highest-risk segment
     // (network); the kill used to be invisible on the card.
@@ -671,6 +783,7 @@ describe("ApprovalPanel — conversation reserve (2026-07-27)", () => {
             command: CMD,
             diff: DIFF,
             files: ["src/server.mjs"],
+            shownByDiff: [{ start: 1, end: 3 }],
             cacheable: false,
           },
         });
@@ -691,6 +804,33 @@ describe("ApprovalPanel — conversation reserve (2026-07-27)", () => {
         document.getElementById("approval-panel-diff")?.textContent,
       ).toContain("+import http from 'node:http';");
       expect(screen.getByText("src/server.mjs")).toBeInTheDocument();
+    });
+
+    it("a line the diff does not show stays, whatever it looks like", async () => {
+      const mock = setup();
+      await settle();
+      act(() => {
+        mock.emitOverlay({
+          kind: "pending",
+          overlay: {
+            kind: "pending-permission",
+            requestId: "req-heredoc-3",
+            risk: "workspace_write",
+            tool: "bash",
+            code: "command_ask_write",
+            summary: "creates a.txt (1 lines)",
+            command:
+              "cat > a.txt <<'A'\nx\nA\necho '<<true'\nnode -e 'run()'\ntrue",
+            diff: "--- /dev/null\n+++ b/a.txt\n+x\n",
+            files: ["a.txt", "b.txt"],
+            shownByDiff: [{ start: 1, end: 2 }],
+            cacheable: false,
+          },
+        });
+      });
+      const well = document.querySelector(".approval-panel__command");
+      expect(well?.textContent).toContain("1 lines folded");
+      expect(well?.textContent).toContain("node -e 'run()'");
     });
 
     it("without a diff (nothing previewable) the command stays verbatim — the body is the only place to read it", async () => {

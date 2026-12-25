@@ -1,11 +1,10 @@
-import { existsSync, realpathSync, statSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import {
-  basename,
-  dirname,
   isAbsolute,
   join,
+  parse,
   relative as relativePath,
   resolve,
   sep,
@@ -17,6 +16,7 @@ import {
   isCredentialBasename,
   isSensitiveSegment,
 } from "./credential-denylist.js";
+import { landingOf } from "./links.js";
 
 export interface SafePathOk {
   ok: true;
@@ -156,27 +156,6 @@ function isWindows(): boolean {
   return process.platform === "win32";
 }
 
-/** Canonicalize a NONEXISTENT path by realpath-ing its deepest existing
- *  ancestor and re-joining the not-yet-created suffix. Bounded by path depth
- *  (dirname reaches a fixed point at the filesystem root); if no ancestor
- *  resolves (detached drive etc.) the raw candidate returns — the prefix
- *  check then fails closed for anything outside the root. */
-async function realpathViaExistingAncestor(candidate: string): Promise<string> {
-  let dir = dirname(candidate);
-  const suffix: string[] = [basename(candidate)];
-  while (true) {
-    try {
-      const real = await realpath(dir);
-      return join(real, ...suffix.reverse());
-    } catch {
-      const parent = dirname(dir);
-      if (parent === dir) return candidate; // hit the root; nothing resolved
-      suffix.push(basename(dir));
-      dir = parent;
-    }
-  }
-}
-
 /**
  * Fold the case the FILESYSTEM folds. Windows always; macOS too (platform
  * review 2026-09-23): APFS and HFS+ are case-insensitive by default, so there
@@ -203,9 +182,25 @@ function caseNormalize(s: string): string {
  *  the write landed on the denied target after the OS trimmed the suffix.
  *  POSIX keeps trailing dots/spaces significant and allows colons, so this is
  *  a Windows-only normalization. */
-function winCanonicalizeSegment(seg: string): string {
+export function winCanonicalizeSegment(seg: string): string {
   if (!isWindows()) return seg;
   return seg.replace(/:.*$/, "").replace(/[. ]+$/, "");
+}
+
+/**
+ * The path a program of Windows opens for a native one, null when it is the
+ * same (2026-12-25). Win32 takes the dots off the end of a name, blanks too,
+ * and a stream's name: `rg KEY 'link./x'` read through `link` and `rg KEY
+ * 'key.pem '` the key, where Node and Git Bash's own programs find nothing.
+ */
+export function openedByWindows(path: string): string | null {
+  if (!isWindows()) return null;
+  const { root } = parse(path);
+  const names = path.slice(root.length).split(/[\\/]/);
+  const opened = names.map((name) => winCanonicalizeSegment(name) || name);
+  return opened.some((name, i) => name !== names[i])
+    ? join(root, ...opened)
+    : null;
 }
 
 /** git's own `is_git_directory` shape: a HEAD file beside `objects/` and
@@ -266,9 +261,10 @@ export function gitDirShapeWriteDenial(
   }
   const rel = relativePath(workspaceRoot, resolvedAbsolute);
   const raw = rel.split(sep);
-  let dir = workspaceRoot;
   for (let i = 0; i < raw.length; i++) {
     const seg = caseNormalize(winCanonicalizeSegment(raw[i] as string));
+    if (!GIT_DIR_NAMES.has(seg)) continue;
+    const dir = join(workspaceRoot, ...raw.slice(0, i));
     const isLast = i === raw.length - 1;
     // Writing HEAD where objects/ and refs/ already sit completes the triple.
     // POSIX git wants the exact spelling `HEAD`; a case-insensitive
@@ -290,38 +286,22 @@ export function gitDirShapeWriteDenial(
     if (!isLast && seg === "hooks" && isGitDirShaped(dir)) {
       return `writing ${rel} targets the hooks of a bare-repository-shaped directory — git runs these as programs`;
     }
-    dir = join(dir, raw[i] as string);
   }
   return null;
 }
 
-/** The deepest existing ancestor of `candidate`, realpath-ed, with the
- *  not-yet-created suffix re-joined — the sync twin of
- *  {@link realpathViaExistingAncestor}, for the sync shell classifier.
- *  Bounded by path depth; the raw candidate when nothing resolves.
- *
- *  The NATIVE realpath, which returns the name on disk: JS `realpathSync`
- *  keeps the input's spelling, so on a case-insensitive disk `…/VERIFY/WS`
- *  stayed beside `…/verify/ws` and `.herta` writes through it were not
- *  denied (Mac findings 2026-10-24, item 3). The async twin was already
- *  native. On macOS the Data volume's firmlink spelling is folded too, and
- *  the name is taken in NFC — APFS opens either normalization. */
-function realpathSyncViaExistingAncestor(candidate: string): string {
-  let dir = candidate;
-  const suffix: string[] = [];
-  while (true) {
-    try {
-      return darwinCanonical(
-        join(realpathSync.native(dir), ...suffix.reverse()),
-      );
-    } catch {
-      const parent = dirname(dir);
-      if (parent === dir) return candidate;
-      suffix.push(basename(dir));
-      dir = parent;
-    }
-  }
-}
+/** The names {@link gitDirShapeWriteDenial} looks at. */
+const GIT_DIR_NAMES: ReadonlySet<string> = new Set([
+  "objects",
+  "refs",
+  "hooks",
+  caseNormalize("HEAD"),
+]);
+
+/** Where a path leads ({@link landingOf}), as two of them can be compared: on
+ *  macOS the Data volume's firmlink spelling is folded too, and the name is
+ *  taken in NFC — APFS opens either normalization. */
+const canonical = (path: string): string => darwinCanonical(landingOf(path));
 
 /** `/System/Volumes/Data/Users/x` IS `/Users/x` on macOS — the firmlink,
  *  which even the native realpath leaves as spelled — and an NFD name is the
@@ -351,8 +331,8 @@ function mayShareSpelling(root: string, target: string): boolean {
  * asked as "outside" where the root's own spelling blocked, and `find
  * …/VERIFY/WS -name permissions.json -delete` went to the reviewer as a
  * plain write (Mac findings 2026-10-24, item 3). A target inside as written
- * comes back as written: a link from inside to outside keeps the lexical
- * answer it always had.
+ * comes back as written, whatever a link in it does: {@link staysInside}
+ * follows those.
  */
 export function workspaceSpelling(
   workspaceRoot: string,
@@ -361,13 +341,22 @@ export function workspaceSpelling(
   const abs = resolve(target);
   if (isPathInside(workspaceRoot, abs)) return abs;
   if (!mayShareSpelling(workspaceRoot, abs)) return null;
-  const root = realpathSyncViaExistingAncestor(resolve(workspaceRoot));
-  const landed = realpathSyncViaExistingAncestor(abs);
+  const root = canonical(resolve(workspaceRoot));
+  const landed = canonical(abs);
   if (!isPathInside(root, landed)) return null;
   const rel = relativePath(root, landed);
   return rel === ""
     ? resolve(workspaceRoot)
     : join(resolve(workspaceRoot), rel);
+}
+
+/** Whether what a path leads to is in the workspace, through every link on
+ *  the way (2026-12-24). */
+export function staysInside(workspaceRoot: string, path: string): boolean {
+  return (
+    mayShareSpelling(workspaceRoot, path) &&
+    isPathInside(canonical(resolve(workspaceRoot)), canonical(resolve(path)))
+  );
 }
 
 /** `dir` is the workspace root or a directory above it — as written or
@@ -377,8 +366,8 @@ export function holdsWorkspace(dir: string, workspaceRoot: string): boolean {
   if (isPathInside(dir, workspaceRoot)) return true;
   if (!mayShareSpelling(workspaceRoot, dir)) return false;
   return isPathInside(
-    realpathSyncViaExistingAncestor(resolve(dir)),
-    realpathSyncViaExistingAncestor(resolve(workspaceRoot)),
+    canonical(resolve(dir)),
+    canonical(resolve(workspaceRoot)),
   );
 }
 
@@ -423,8 +412,8 @@ export function gitInternalsWrite(
   workspaceRoot: string,
   absolute: string,
 ): boolean {
-  const resolved = realpathSyncViaExistingAncestor(absolute);
-  const rootResolved = realpathSyncViaExistingAncestor(workspaceRoot);
+  const resolved = canonical(absolute);
+  const rootResolved = canonical(workspaceRoot);
   return (
     relativeTouchesSegment(workspaceRoot, absolute, ".git") ||
     relativeTouchesSegment(workspaceRoot, resolved, ".git") ||
@@ -451,9 +440,8 @@ export function gitInternalsWrite(
  *
  * Judged RELATIVE to the workspace — a managed workspace itself lives under
  * `~/.herta/workspaces/`, and its ordinary files must stay writable — both
- * as spelled and through symlinks (the deepest existing ancestor realpath-ed,
- * sync and bounded by depth), so a link planted outside `.herta` that points
- * into it is caught. A path outside the workspace is not this guard's: those
+ * as spelled and where it leads through links (`landingOf`), so a link planted
+ * outside `.herta` that points into it is caught. A path outside the workspace is not this guard's: those
  * already ask as leaving it. What no argv guard can see — a workspace script
  * run by an interpreter — needs an OS sandbox (docs/handoff/
  * 2026-09-30-sandbox-study.md). Exported for both command classifiers.
@@ -462,11 +450,11 @@ export function hertaStateWriteDenial(
   workspaceRoot: string,
   absolute: string,
 ): string | null {
-  const resolved = realpathSyncViaExistingAncestor(absolute);
+  const resolved = canonical(absolute);
   // The root through its own links too (a subst drive, a symlinked checkout,
   // an 8.3 temp spelling), so a resolved target is judged against the
   // resolved root.
-  const rootResolved = realpathSyncViaExistingAncestor(workspaceRoot);
+  const rootResolved = canonical(workspaceRoot);
   if (
     relativeTouchesHerta(workspaceRoot, absolute) ||
     relativeTouchesHerta(workspaceRoot, resolved) ||
@@ -494,8 +482,7 @@ const HARNESS_HOME_DENIAL =
  * that obeys a file the agent can write has handed the agent its own
  * permissions.
  *
- * Judged as spelled and through links (the deepest existing ancestor
- * realpath-ed), like its twin. `<home>/.herta/workspaces/**` is not this
+ * Judged as spelled and where it leads through links, like its twin. `<home>/.herta/workspaces/**` is not this
  * guard's: a session's managed workspace lives there, its ordinary files
  * must stay writable, and its own `.herta` is the twin's. The folder itself
  * counts, so `rm -rf` or `mv` of it is refused.
@@ -509,15 +496,57 @@ export function harnessHomeWriteDenial(
   const spelled = resolve(absolute);
   if (isPathInside(state, spelled) && !isPathInside(managed, spelled))
     return HARNESS_HOME_DENIAL;
-  const resolved = realpathSyncViaExistingAncestor(spelled);
-  const stateResolved = realpathSyncViaExistingAncestor(state);
-  const managedResolved = realpathSyncViaExistingAncestor(managed);
+  const resolved = canonical(spelled);
+  const stateResolved = canonical(state);
+  const managedResolved = canonical(managed);
   if (
     isPathInside(stateResolved, resolved) &&
     !isPathInside(managedResolved, resolved)
   )
     return HARNESS_HOME_DENIAL;
   return null;
+}
+
+/**
+ * Denial message when a COMMAND would write into any other `.herta` — another
+ * workspace's, or the store the desktop keeps its records, memory and dream
+ * pages in (`<userData>/.herta`) — else null (2026-12-24, ADR 0064 amendment).
+ *
+ * For a path outside the workspace: its own `.herta` is
+ * {@link hertaStateWriteDenial}'s. Such a write asked as leaving the
+ * workspace, which showed the owner a card; but spelled by a pattern
+ * (`<userData>/.h?rta/narrative/`) it named no `.herta` and a review could
+ * answer, and a page put there is read into every later session.
+ */
+function otherHertaWriteDenial(absolute: string, home: string): string | null {
+  const managed = workspacesBaseDir(home);
+  const touches = (path: string, workspaces: string): boolean =>
+    relativeTouchesHerta(
+      isPathInside(workspaces, path) ? workspaces : parse(path).root,
+      path,
+    );
+  const spelled = resolve(absolute);
+  return touches(spelled, managed) ||
+    touches(canonical(spelled), canonical(managed))
+    ? "writes into a .herta outside the workspace — the harness's own state too (another workspace's records, the app's own store); no command may change it"
+    : null;
+}
+
+/** Denial message when a COMMAND would write into the harness's own state,
+ *  wherever that is: the workspace's `.herta`, the harness's home, any other
+ *  `.herta`. */
+export function hertaWriteDenial(
+  workspaceRoot: string,
+  absolute: string,
+  home: string = homedir(),
+): string | null {
+  return (
+    harnessHomeWriteDenial(absolute, home) ??
+    hertaStateWriteDenial(workspaceRoot, absolute) ??
+    (workspaceSpelling(workspaceRoot, absolute) === null
+      ? otherHertaWriteDenial(absolute, home)
+      : null)
+  );
 }
 
 /** `dir` is the harness's home or a directory above it — as written or
@@ -528,10 +557,7 @@ export function holdsHarnessHome(
 ): boolean {
   const state = harnessHomeDir(home);
   if (isPathInside(dir, state)) return true;
-  return isPathInside(
-    realpathSyncViaExistingAncestor(resolve(dir)),
-    realpathSyncViaExistingAncestor(state),
-  );
+  return isPathInside(canonical(resolve(dir)), canonical(state));
 }
 
 /**
@@ -572,7 +598,7 @@ export function patternReachesHarnessHome(
     return next === undefined || !sameSegment(next, "workspaces");
   };
   const state = harnessHomeDir(home);
-  return reaches(state) || reaches(realpathSyncViaExistingAncestor(state));
+  return reaches(state) || reaches(canonical(state));
 }
 
 /**
@@ -596,11 +622,15 @@ export function globReachesHertaState(relative: string): boolean {
 export function globSegmentMatches(pattern: string, name: string): boolean {
   if (!/[*?[]/.test(pattern)) return false;
   if (name.startsWith(".") && !pattern.startsWith(".")) return false;
-  let re = "";
+  const parts: WildcardPart[] = [];
+  const one = (source: string): void => {
+    const test = new RegExp(`^${source}$`, "i");
+    parts.push((ch) => test.test(ch));
+  };
   for (let i = 0; i < pattern.length; i += 1) {
     const ch = pattern[i] as string;
-    if (ch === "*") re += ".*";
-    else if (ch === "?") re += ".";
+    if (ch === "*") parts.push("*");
+    else if (ch === "?") parts.push(() => true);
     else if (ch === "[") {
       // A `]` right after the opener (or after a negation) is literal.
       let j = i + 1;
@@ -608,28 +638,62 @@ export function globSegmentMatches(pattern: string, name: string): boolean {
       if (pattern[j] === "]") j += 1;
       const close = pattern.indexOf("]", j);
       if (close === -1) {
-        re += "\\[";
+        one("\\[");
         continue;
       }
       const body = pattern.slice(i + 1, close);
       if (/\[[:=.]/.test(body)) return true;
-      re += `[${body.replace(/^[!^]/, "^").replace(/\\/g, "\\\\")}]`;
+      try {
+        one(`[${body.replace(/^[!^]/, "^").replace(/\\/g, "\\\\")}]`);
+      } catch {
+        return true;
+      }
       i = close;
-    } else re += ch.replace(/[.+^${}()|\\]/g, "\\$&");
+    } else one(ch.replace(/[.+^${}()|\\\]]/g, "\\$&"));
   }
-  try {
-    return new RegExp(`^${re}$`, "i").test(name);
-  } catch {
-    return true;
+  return wildcardMatches(parts, name);
+}
+
+/** `*`, or a test of the one character that may stand there. */
+export type WildcardPart = "*" | ((ch: string) => boolean);
+
+/** Whether a pattern is a whole name. Read in one pass with one place to go
+ *  back to: a regular expression with a `.*` per star takes longer than the
+ *  app lives over `*a*a*a*a*a*a*a*a*b` and a long name of `a`s. */
+export function wildcardMatches(
+  parts: readonly WildcardPart[],
+  name: string,
+): boolean {
+  let part = 0;
+  let at = 0;
+  let star = -1;
+  let from = 0;
+  while (at < name.length) {
+    const test = parts[part];
+    if (test === "*") {
+      star = part;
+      from = at;
+      part += 1;
+    } else if (test?.(name[at] as string) === true) {
+      part += 1;
+      at += 1;
+    } else if (star === -1) return false;
+    else {
+      from += 1;
+      part = star + 1;
+      at = from;
+    }
   }
+  return parts.slice(part).every((rest) => rest === "*");
 }
 
 /** True when shell text names `.herta` as a path component — for a body the
  *  argv hands to another shell (`bash -c "…"`, `cmd /c …`), whose redirects
  *  and operands no argv parse reaches. Case-folded everywhere: a body is
- *  text, and the fail-closed direction is the right one for it. */
+ *  text, and the fail-closed direction is the right one for it. What stands
+ *  glued in front may be nothing: `$x.herta`, `$(true).herta` (2026-12-25). */
 export function mentionsHertaState(text: string): boolean {
-  return /(^|[\s'"=:/\\>|;&(`])\.herta(?=$|[\s'"/\\;&|)`])/i.test(text);
+  return /(^|[\s'"=:/\\>|;&()}`]|\$\w+)\.herta(?=$|[\s'"/\\;&|)`])/i.test(text);
 }
 
 /**
@@ -740,17 +804,16 @@ export async function resolveSafePath(
     ? resolve(inputPath)
     : resolve(workspaceRoot, inputPath);
 
-  // Canonicalize through symlinks. For a NONEXISTENT target (write_new_file
-  // — always, since the file doesn't exist yet) the old fallback used the
-  // UNRESOLVED candidate, so a pre-existing directory symlink inside the
-  // workspace that points OUTSIDE passed the prefix check and the write
-  // landed at the symlink's target outside the repo. Walk up to the deepest
-  // EXISTING ancestor, realpath that, and re-join the nonexistent suffix.
+  // Canonicalize through symlinks. For a NONEXISTENT target (a new file —
+  // always, since it doesn't exist yet) the old fallback used the UNRESOLVED
+  // candidate, so a pre-existing directory symlink inside the workspace that
+  // points OUTSIDE passed the prefix check and the write landed at the
+  // symlink's target outside the repo.
   let resolved: string;
   try {
     resolved = await realpath(candidate);
   } catch {
-    resolved = await realpathViaExistingAncestor(candidate);
+    resolved = landingOf(candidate);
   }
 
   // The ONE containment rule (core): the platform's own case policy, which

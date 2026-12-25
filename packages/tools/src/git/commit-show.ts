@@ -1,9 +1,8 @@
+import { repoReader } from "./repo-reader.js";
 import {
   anyTimedOut,
   GIT_READ_TIMEOUT,
   type GitReadTimeout,
-  hardenedGitArgs,
-  spawnGit,
 } from "./spawn-git.js";
 
 /**
@@ -87,16 +86,12 @@ export async function describeCommit(
 }
 
 /** Diff options shared by the three views of one commit: renames detected,
- *  a merge shown against its FIRST parent (what `git show` would otherwise
- *  print is the dense combined form nobody reviews by), and no external
- *  or textconv program — `-c diff.external=` already neutralises the
- *  config, the flags make the intent explicit. */
+ *  and a merge shown against its FIRST parent (what `git show` would
+ *  otherwise print is the dense combined form nobody reviews by). */
 const DIFF_OPTS: readonly string[] = [
   "--format=",
   "-M",
   "--diff-merges=first-parent",
-  "--no-ext-diff",
-  "--no-textconv",
 ];
 
 async function describe(
@@ -107,46 +102,30 @@ async function describe(
 ): Promise<CommitDescription | null | GitReadTimeout> {
   if (!COMMIT_ID.test(ref)) return null;
   const sig = signal ?? new AbortController().signal;
-  const opts = { timeoutMs: readOpts?.timeoutMs ?? 5_000 } as const;
+  const git = await repoReader(workspaceRoot, sig, {
+    timeoutMs: readOpts?.timeoutMs ?? 5_000,
+  });
 
+  // A partial clone holds no file of an older commit until it is asked for,
+  // and here the user asked.
   const [meta, names, nums, patch] = await Promise.all([
-    spawnGit(
-      workspaceRoot,
-      hardenedGitArgs([
-        "show",
-        "-s",
-        "--format=%H%x00%h%x00%an%x00%aI%x00%P%x00%s%x00%b",
-        ref,
-        "--",
-      ]),
-      sig,
-      opts,
-    ),
-    spawnGit(
-      workspaceRoot,
-      hardenedGitArgs(["show", ...DIFF_OPTS, "--name-status", "-z", ref, "--"]),
-      sig,
-      opts,
-    ),
-    spawnGit(
-      workspaceRoot,
-      hardenedGitArgs(["show", ...DIFF_OPTS, "--numstat", "-z", ref, "--"]),
-      sig,
-      opts,
-    ),
-    spawnGit(
-      workspaceRoot,
-      hardenedGitArgs([
-        "show",
-        ...DIFF_OPTS,
-        "--patch",
-        "--no-color",
-        ref,
-        "--",
-      ]),
-      sig,
-      { ...opts, maxBufBytes: MAX_COMMIT_PATCH_BYTES },
-    ),
+    git([
+      "show",
+      "-s",
+      "--format=%H%x00%h%x00%an%x00%aI%x00%P%x00%s%x00%b",
+      ref,
+      "--",
+    ]),
+    git(["show", ...DIFF_OPTS, "--name-status", "-z", ref, "--"], {
+      mayFetch: true,
+    }),
+    git(["show", ...DIFF_OPTS, "--numstat", "-z", ref, "--"], {
+      mayFetch: true,
+    }),
+    git(["show", ...DIFF_OPTS, "--patch", "--no-color", ref, "--"], {
+      mayFetch: true,
+      maxBufBytes: MAX_COMMIT_PATCH_BYTES,
+    }),
   ]);
   if (!meta.ok || !names.ok || !nums.ok || !patch.ok) {
     return anyTimedOut([meta, names, nums, patch]) ? GIT_READ_TIMEOUT : null;

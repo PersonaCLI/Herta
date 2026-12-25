@@ -1,4 +1,5 @@
 import type { PendingPermissionApproval } from "@herta/core";
+import { showHidden } from "@herta/core/text-sanitize";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useHertaBridge } from "../../context/HertaBridgeContext.js";
 import { useSessionSelector } from "../../hooks/useSessionSelector.js";
@@ -8,12 +9,12 @@ import { DUR } from "../../styles/motion.js";
 import { KeyCaps } from "../common/KeyCaps.js";
 import { Button } from "../ui/index.js";
 import { DiffBody } from "../Workspace/DiffBody.js";
-import { countHeredocs, foldHeredocs } from "./fold-heredocs.js";
+import { foldHeredocs } from "./fold-heredocs.js";
 import {
   CONSEQUENCE_KEY,
   isDangerRisk,
   REASON_KEY,
-  RISK_KEY,
+  riskKey,
 } from "./risk-label.js";
 
 /** Exit-animation duration; must match .approval-panel.is-out in surfaces/approval.css. */
@@ -183,21 +184,31 @@ export function ApprovalPanel(): JSX.Element | null {
     return { n: lines.length, add, del };
   }, [shown?.diff]);
 
-  // The command as the card shows it (2026-08-17): when the ask carries a
-  // diff that covers every heredoc in the command (the rule's heredoc-write
-  // preview), the bodies fold out of the command well — the shell line stays,
-  // the content is in the diff below. Otherwise verbatim: the diff is the
-  // only place a folded body could be seen, so without one nothing folds.
+  // The command as the card shows it (2026-08-17): the body of a heredoc that
+  // the ask's diff shows folds out of the command well — the shell line
+  // stays, the content is in the diff below. Everything else is verbatim.
   const shownCommand = useMemo(() => {
     const command = shown?.command;
     if (command === undefined) return undefined;
-    if (shown?.diff === undefined) return command;
-    const n = countHeredocs(command);
-    if (n === 0 || (shown.files?.length ?? 0) < n) return command;
-    return foldHeredocs(command, (lines) =>
-      t("approval.heredocFolded", { n: lines }),
-    ).text;
-  }, [shown?.command, shown?.diff, shown?.files, t]);
+    const bodies = shown?.diff === undefined ? [] : (shown.shownByDiff ?? []);
+    return showHidden(
+      foldHeredocs(command, bodies, (lines) =>
+        t("approval.heredocFolded", { n: lines }),
+      ),
+    );
+  }, [shown?.command, shown?.diff, shown?.shownByDiff, t]);
+  const shownDiff = useMemo(
+    () => (shown?.diff === undefined ? undefined : showHidden(shown.diff)),
+    [shown?.diff],
+  );
+  /** Something in what is to be approved was written out. */
+  const hides = useMemo(
+    () =>
+      [shown?.command, shown?.diff, ...(shown?.files ?? [])].some(
+        (text) => text !== undefined && showHidden(text) !== text,
+      ),
+    [shown?.command, shown?.diff, shown?.files],
+  );
 
   // Focus the PANEL — never a decision — when a fresh request appears (or
   // when the overlay covering this panel closes). The gate arrives on its
@@ -398,7 +409,9 @@ export function ApprovalPanel(): JSX.Element | null {
   // to the raw (neutral-English) rule reason. See REASON_KEY.
   const reasonKey =
     shown.code === undefined ? undefined : REASON_KEY[shown.code];
-  const summary = reasonKey === undefined ? shown.summary : t(reasonKey);
+  const summary =
+    reasonKey === undefined ? showHidden(shown.summary) : t(reasonKey);
+  const remembers = shown.cacheable === true ? shown.remembers : undefined;
   // A chained shell line carries every ask class it triggered (2026-08-17);
   // the top label says the highest-risk one, this line names the rest — so
   // `kill 574; curl localhost` reads "network" AND "ends processes", not
@@ -438,7 +451,7 @@ export function ApprovalPanel(): JSX.Element | null {
         <span
           className={`approval-panel__risk${isDangerRisk(shown.risk) ? " is-danger" : ""}`}
         >
-          {t(RISK_KEY[shown.risk])}
+          {t(riskKey(shown))}
         </span>
       </div>
       <div id="approval-panel-desc" className="approval-panel__desc">
@@ -455,8 +468,38 @@ export function ApprovalPanel(): JSX.Element | null {
             {t("approval.alsoClasses", { list: alsoLabels.join("；") })}
           </p>
         )}
+        {/* Written out where they stand (⟨U+202E⟩): a command that reads
+            other than it runs must not be approved by its looks. */}
+        {hides && (
+          <p className="approval-panel__consequence">
+            {t("approval.hiddenCharacters")}
+          </p>
+        )}
         {shownCommand !== undefined && (
           <pre className="approval-panel__command">{shownCommand}</pre>
+        )}
+        {/* Such a path reads as one of the workspace's own. */}
+        {shown.leads?.map(({ path, target }) => (
+          <p key={path} className="approval-panel__consequence">
+            {t("approval.linkLeads", {
+              path: showHidden(path),
+              target: showHidden(target),
+            })}
+          </p>
+        ))}
+        {remembers !== undefined && (
+          // What the task button covers besides this request (ADR 0026
+          // amendment 2026-12-24): its label says for how long, this what.
+          <p className="approval-panel__rule">
+            {remembers.kind === "files"
+              ? t("approval.remembersFiles")
+              : t(
+                  remembers.files === true
+                    ? "approval.remembersProgramAndFiles"
+                    : "approval.remembersProgram",
+                  { program: showHidden(remembers.program) },
+                )}
+          </p>
         )}
         {shown.offerAutoReview === true && (
           // What turning automatic review on does, spelled out before the
@@ -467,7 +510,7 @@ export function ApprovalPanel(): JSX.Element | null {
         {shown.files !== undefined && shown.files.length > 0 && (
           <ul className="approval-panel__files">
             {shown.files.map((f) => (
-              <li key={f}>{f}</li>
+              <li key={f}>{showHidden(f)}</li>
             ))}
           </ul>
         )}
@@ -523,7 +566,7 @@ export function ApprovalPanel(): JSX.Element | null {
                 className="approval-panel__diff"
                 tabIndex={diffOpen ? 0 : -1}
               >
-                <DiffBody text={shown.diff} onDark />
+                <DiffBody text={shownDiff ?? ""} onDark />
               </div>
             </div>
           </div>

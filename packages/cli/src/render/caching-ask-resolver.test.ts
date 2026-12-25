@@ -67,7 +67,9 @@ describe("CachingAskResolver", () => {
     const ac = new AbortController();
     const decision = await wrapper.present(mkReq(), ac.signal);
     expect(decision).toBe("allow");
-    expect(inner.optionsLog).toEqual([{ showRemember: true }]);
+    expect(inner.optionsLog).toEqual([
+      { showRemember: true, remembers: { kind: "files" } },
+    ]);
     expect(cache.size()).toBe(0);
   });
 
@@ -233,7 +235,12 @@ describe("CachingAskResolver", () => {
       );
       expect(decision).toBe("allow");
       // gofmt prompt is cacheable (workspace_write + binary)
-      expect(inner.optionsLog).toEqual([{ showRemember: true }]);
+      expect(inner.optionsLog).toEqual([
+        {
+          showRemember: true,
+          remembers: { kind: "program", program: "gofmt" },
+        },
+      ]);
     });
 
     it("inner returns allow_remember: caches under the binary, returns allow", async () => {
@@ -258,16 +265,17 @@ describe("CachingAskResolver", () => {
       // stored under the pinned pair (permission lab 2026-08-17: the same
       // pinned script re-asked three times in one brief).
       await wrapper.present(mkRunReq(["python3", "build.py"]), ac.signal);
-      expect(inner.optionsLog).toEqual([{ showRemember: true }]);
+      const pinned = {
+        showRemember: true,
+        remembers: { kind: "program", program: "python3 build.py" },
+      };
+      expect(inner.optionsLog).toEqual([pinned]);
       expect(cache.size()).toBe(1);
       expect(cache.list()).toEqual(["bash:python3 build.py:workspace_write"]);
       // The arbitrary-code shape is still never offered / never stored: a
       // `python3 -c` after the remember above still prompts.
       await wrapper.present(mkRunReq(["python3", "-c", "print(1)"]), ac.signal);
-      expect(inner.optionsLog).toEqual([
-        { showRemember: true },
-        { showRemember: false },
-      ]);
+      expect(inner.optionsLog).toEqual([pinned, { showRemember: false }]);
       expect(cache.size()).toBe(1);
     });
 

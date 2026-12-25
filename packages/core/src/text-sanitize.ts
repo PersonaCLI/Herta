@@ -60,3 +60,50 @@ const DISPLAY_UNSAFE =
 export function stripDisplayUnsafe(text: string): string {
   return text.replace(DISPLAY_UNSAFE, "");
 }
+
+/** An emoji with the joiners and selectors that belong to it, or one
+ *  character the eye does not see or that moves the ones around it: controls
+ *  (not a tab or a line break), formatting marks, fillers, every blank but
+ *  the plain and the ideographic one, which a shell takes for a letter, and
+ *  the fifth accent on one letter and on, which draw over the line above. */
+const EMOJI_OR_NOT_SEEN =
+  /[0-9#*]\uFE0F\u20E3|\p{Extended_Pictographic}(?:[\uFE0F\p{Emoji_Modifier}]|\u200D(?=\p{Extended_Pictographic}))*|((?!\r\n)(?![\n\t\u0020\u3000])[\p{Cc}\p{Cf}\p{Cs}\p{Z}\p{Default_Ignorable_Code_Point}\u2800]|(?<=\p{Mn}{4})\p{Mn})/gu;
+
+/** Hidden characters told one by one. A diff of a file that holds 300 000 of
+ *  them, each written out, held the window for two and a half minutes
+ *  (measured 2026-12-25). */
+const MAX_TOLD = 2000;
+
+/** A text somebody is to approve, with each such character written out:
+ *  `rm -rf ⟨U+202E⟩…`. For what will run or be written as it stands, where
+ *  taking a character out would show something else (ADR 0026 amendment
+ *  2026-12-24). A row of the same one is told once, with its number; past
+ *  {@link MAX_TOLD} only the place is marked: `«?»`, of Latin-1 characters
+ *  on purpose. With `«…»` between 500 000 letters the window took half a
+ *  minute to lay the line out, with this half a second (measured
+ *  2026-12-25). */
+export function showHidden(text: string): string {
+  let told = 0;
+  let upTo = -1;
+  return text.replace(
+    EMOJI_OR_NOT_SEEN,
+    (all, hidden: string | undefined, at: number) => {
+      if (hidden === undefined) return all;
+      if (at < upTo) return "";
+      const goesOn = at === upTo;
+      let count = 0;
+      upTo = at;
+      do {
+        upTo += hidden.length;
+        count += 1;
+      } while (text.startsWith(hidden, upTo) && !text.startsWith("\r\n", upTo));
+      told += 1;
+      if (told > MAX_TOLD) return goesOn && told > MAX_TOLD + 1 ? "" : "«?»";
+      const code = (hidden.codePointAt(0) as number)
+        .toString(16)
+        .toUpperCase()
+        .padStart(4, "0");
+      return `⟨U+${code}${count > 1 ? ` ×${count}` : ""}⟩`;
+    },
+  );
+}

@@ -1,5 +1,10 @@
 import type { AgentExecutionReport } from "../bridge/types.js";
-import type { CommandConsequence, RiskLevel } from "../permission-engine.js";
+import type {
+  CommandConsequence,
+  LineSpan,
+  LinkLead,
+  RiskLevel,
+} from "../permission-engine.js";
 import type { AgentError } from "./errors.js";
 import type { PickedElement } from "./terminal-record.js";
 import type { ToolCallRequest, ToolResult } from "./tool.js";
@@ -18,6 +23,11 @@ export interface PermissionRequest {
   code?: string;
   diff?: string;
   files?: readonly string[];
+  /** The lines of a shell command that `diff` shows; see RuleVerdict. */
+  shownByDiff?: readonly LineSpan[];
+  /** Where paths lead that a link takes out of the workspace; see
+   *  RuleVerdict. */
+  leads?: readonly LinkLead[];
   /** Rule-derived effective program argv (ADR 0040); see RuleVerdict. */
   argv?: readonly string[];
   /** Rule-derived distinct programs of a shell line (cache scope only). */
@@ -31,6 +41,9 @@ export interface PermissionRequest {
   /** Rule-decided: everything it changes is a workspace file kept for undo;
    *  see `RuleVerdict`. */
   undoable?: true;
+  /** Rule-decided: it writes files of the workspace beside what `programs`
+   *  names; see `RuleVerdict`. */
+  writesFiles?: true;
   /** Rule-derived: the directory the command runs in; see RuleVerdict. */
   cwd?: string;
 }

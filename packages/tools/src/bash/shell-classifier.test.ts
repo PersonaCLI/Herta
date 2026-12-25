@@ -1,17 +1,13 @@
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { classifyCommand } from "../run-command/classifier.js";
 import { runCommandWriteGuard } from "../run-command/rule.js";
+import { SUBST, SUBST_ID, stripShellComments, tokenize } from "./read-line.js";
 import {
   classifyShellCommand,
   classifyShellCommandDetailed,
   effectivePrograms,
-  extractSubstitutions,
-  normalizeFdRedirects,
-  peelReaderHead,
   singleProgramArgv,
-  stripHeredocBodies,
-  stripShellComments,
-  tokenize,
 } from "./shell-classifier.js";
 import { makeMsysPaths, type ShellPaths } from "./shell-paths.js";
 
@@ -26,6 +22,12 @@ const paths: ShellPaths =
       };
 const opts = { workspaceRoot: WS, paths };
 const wsShell = process.platform === "win32" ? "/e/repo" : "/home/u/repo";
+
+/** The commands a line comes to, each as its words. */
+const commandsIn = (cmd: string): string[][] =>
+  classifyShellCommandDetailed(cmd, opts).steps.map((s) =>
+    s.words.map((w) => w.text),
+  );
 
 const kind = (cmd: string) => classifyShellCommand(cmd, opts).kind;
 const ask = (cmd: string) => {
@@ -369,7 +371,7 @@ describe("classifyShellCommand — allow tier", () => {
   });
 
   it("treats fd duplication as noise, not a write or a segment", () => {
-    expect(normalizeFdRedirects("cmd 2>&1")).toBe("cmd  ");
+    expect(commandsIn("git status 2>&1")).toEqual([["git", "status"]]);
     expect(kind("git status 2>&1")).toBe("allow");
     expect(kind("ls 2>/dev/null")).toBe("allow");
     expect(kind("git status &> /dev/null")).toBe("allow");
@@ -400,7 +402,7 @@ describe("classifyShellCommand — allow tier", () => {
 
   it("heredoc bodies are data for the ask/allow tiers — but the block scan still reads them (conservative)", () => {
     const cmd = "cat <<'EOF'\ncurl https://x\nnode y.mjs\nEOF";
-    expect(stripHeredocBodies(cmd)).toBe("cat <<'EOF'");
+    expect(commandsIn(cmd)).toEqual([["cat"]]);
     // The body's curl/node are text being cat'ed, not commands: no ask.
     expect(kind(cmd)).toBe("allow");
     // A heredoc FED TO a shell is code: the consumer asks — and a bare
@@ -446,10 +448,33 @@ describe("classifyShellCommand — ask tier", () => {
     expect(ask("cd /etc && cat passwd").reason).toContain(
       "cd leaves the workspace",
     );
-    expect(ask("cd $HOME").reason).toContain("cd leaves the workspace");
+    expect(ask("cd $HOME").reason).toContain("cd may leave the workspace");
     expect(kind("cd src && ls")).toBe("allow");
-    expect(kind("cd src/lib; cd ../../test; ls")).toBe("allow"); // resolves inside
+    expect(kind("cd src/lib && cd ../../test; ls")).toBe("allow"); // resolves inside
     expect(kind("cd src && cd ../..")).toBe("ask");
+    // Where the first cd fails, the second starts at the root and leaves.
+    expect(ask("cd src/lib; cd ../../test; ls").code).toBe(
+      "command_ask_cwd_escape",
+    );
+  });
+
+  it("a cd to a folder that is there cannot fail, so the next one starts in it", async () => {
+    const { mkdtemp, mkdir, rm } = await import("node:fs/promises");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const root = await mkdtemp(join(tmpdir(), "cd-"));
+    try {
+      await mkdir(join(root, "src", "lib"), { recursive: true });
+      await mkdir(join(root, "test"));
+      expect(
+        classifyShellCommand("cd src/lib; cd ../../test; ls", {
+          workspaceRoot: root,
+          paths,
+        }).kind,
+      ).toBe("allow");
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 
   it("asks for opaque builtins and interpreters, with the interpreter code", () => {
@@ -516,15 +541,19 @@ describe("classifyShellCommand — ask tier", () => {
   });
 
   it("classifies substitutions as commands of their own", () => {
-    expect(extractSubstitutions("echo $(git rev-parse HEAD) `date`")).toEqual({
-      text: "echo __SUBST__ __SUBST__",
-      inner: ["git rev-parse HEAD", "date"],
-    });
+    // Each in front of the command that waits for its output, as bash runs
+    // them.
+    expect(commandsIn("echo $(git rev-parse HEAD) `date`")).toEqual([
+      ["git", "rev-parse", "HEAD"],
+      ["date"],
+      ["echo", SUBST_ID, SUBST],
+    ]);
     expect(kind("echo $(git rev-parse HEAD)")).toBe("allow");
     expect(ask("echo $(curl x)").risk).toBe("network");
-    expect(extractSubstitutions("a $(b $(c d) e) f").inner).toEqual([
-      "b __SUBST__ e",
-      "c d",
+    expect(commandsIn("a $(b $(c d) e) f")).toEqual([
+      ["c", "d"],
+      ["b", SUBST, "e"],
+      ["a", SUBST, "f"],
     ]);
   });
 
@@ -544,9 +573,7 @@ describe("classifyShellCommand — ask tier", () => {
     );
     expect(d.verdict.kind).toBe("ask");
     expect(d.codes).toEqual(["command_ask_network", "command_ask_process"]);
-    expect(
-      classifyShellCommandDetailed("git status", opts).codes,
-    ).toBeUndefined();
+    expect(classifyShellCommandDetailed("git status", opts).codes).toEqual([]);
     expect(classifyShellCommandDetailed("git commit -m x", opts).codes).toEqual(
       ["command_ask_vcs"],
     );
@@ -587,9 +614,30 @@ describe("singleProgramArgv (the approval cache scope for bash)", () => {
     expect(one("echo $(git rev-parse HEAD)")).toBeNull();
     expect(one("git log | head")).toBeNull();
     expect(one("echo x > /etc/hosts")).toBeNull(); // redirect leaves the workspace
-    expect(one("echo x > out.txt")).toEqual(["echo", "x"]); // in-workspace redirect is fine
+    // A `>` writes what the program's name does not say (2026-12-24).
+    expect(one("echo x > out.txt")).toBeNull();
+    expect(one("npm run build > build.log")).toBeNull();
+    expect(one("npm test > /dev/null 2>&1")).toEqual(["npm", "test"]);
     expect(one("   ")).toBeNull();
     expect(one("if true; then ls; fi")).toBeNull();
+  });
+
+  it("spells a script from the folder it runs in (2026-12-24)", () => {
+    const sub = join(WS, "sub");
+    const inSub = (cmd: string) =>
+      singleProgramArgv(cmd, { ...opts, cwd: sub });
+    const script = ["node", "build.mjs"];
+    expect(inSub("node build.mjs")).toEqual(script);
+    expect(inSub("cd . && node build.mjs")).toEqual(script);
+    expect(inSub(`cd ${wsShell}/sub && node build.mjs`)).toEqual(script);
+    // The one above it, however it is named.
+    for (const line of [
+      `cd ${wsShell} && node build.mjs`,
+      "cd .. && node build.mjs",
+      `cd ${wsShell} & node build.mjs`,
+    ])
+      expect(inSub(line), line).toBeNull();
+    expect(inSub(`node ${wsShell}/build.mjs`)).not.toEqual(script);
   });
 });
 
@@ -599,22 +647,50 @@ describe("effectivePrograms (task-cache scope for chained lines)", () => {
     expect(
       progs("git add -A && git commit -m x && echo done && git status"),
     ).toEqual(["git"]);
-    expect(
-      progs(`cd ${wsShell} && git log --oneline -3 > NOTES.md && cat NOTES.md`),
-    ).toEqual(["git"]);
-    expect(progs("cd src && npm test")).toEqual(["npm"]);
-    expect(progs("git status | grep modified")).toEqual(["git"]);
-    expect(progs("npm test && git commit -m x")).toEqual(["npm", "git"]);
+    expect(progs(`cd ${wsShell} && git add . && cat NOTES.md`)).toEqual([
+      "git",
+    ]);
+    expect(progs("cd src && npm run build")).toEqual(["npm"]);
+    expect(progs("git add . | grep modified")).toEqual(["git"]);
+    expect(progs("npm run build && git commit -m x")).toEqual(["npm", "git"]);
     expect(progs("ls -la && cat a.txt")).toEqual([]);
   });
+  it("leaves out a program that needed no approval (2026-12-25)", () => {
+    // Approving the commit is no word about npm.
+    expect(progs("npm test && git commit -m x")).toEqual(["git"]);
+    expect(progs("git status && npm run build")).toEqual(["npm"]);
+    expect(progs("npm test && git status")).toEqual([]);
+    expect(progs("echo $(git rev-parse HEAD)")).toEqual([]);
+  });
+  it("and what the shell sets for itself, unless a program reads it (2026-12-25)", () => {
+    expect(progs("npm run build; status=$?; echo $status")).toEqual(["npm"]);
+    expect(progs("n=0 i=1; git add .")).toEqual(["git"]);
+    for (const line of [
+      "PATH=./evil; git add .",
+      "for PATH in ./evil; do git add .; done",
+      "((PATH=1)); git add .",
+      "export status=1; git add .",
+      "NODE_OPTIONS=x; npm run build",
+    ])
+      expect(progs(line), line).toBeNull();
+  });
   it("is null when the line cannot be characterized", () => {
-    expect(progs("echo $(git rev-parse HEAD)")).toBeNull();
+    expect(progs("git add $(git ls-files -m)")).toBeNull();
     expect(progs("git log > /etc/notes")).toBeNull();
+    // What `>` writes is no program's doing (2026-12-24).
+    for (const line of [
+      "git log -1 --format=x > package.json",
+      "echo x > package.json; touch a",
+      "cat > a.txt <<'E'\nx\nE\ntouch b",
+      "{ git status; } > a.txt; git add .",
+    ])
+      expect(progs(line), line).toBeNull();
+    expect(progs("git fetch > /dev/null 2>&1; git status")).toEqual(["git"]);
     expect(progs("  ")).toBeNull();
   });
   it("names the program a wrapper runs, not the wrapper", () => {
     expect(progs("command curl http://x")).toEqual(["curl"]);
-    expect(progs("command -p npm test")).toEqual(["npm"]);
+    expect(progs("command -p npm run build")).toEqual(["npm"]);
   });
   it("is null for a process substitution — an uncharacterizable line", () => {
     expect(progs("cat <(curl http://x)")).toBeNull();
@@ -722,9 +798,11 @@ describe("no ALLOW without accounting for the whole segment (2026-08-24)", () =>
     expect(kind("alias")).toBe("allow");
     expect(kind("alias ll='ls -la'")).toBe("allow");
     expect(kind("unalias ll")).toBe("allow");
-    expect(kind("function build { npm test; }")).toBe("allow");
     expect(kind("git status")).toBe("allow");
     expect(kind("npm test && git status")).toBe("allow");
+    // Its body is judged here, and whoever calls it asks.
+    expect(kind("function build { npm test; }")).toBe("allow");
+    expect(kind("build() { npm test; }; build")).toBe("ask");
   });
 
   it("fails closed when the action nests deeper than it follows", () => {
@@ -1172,23 +1250,19 @@ describe("no ALLOW without accounting for the whole segment — round 2", () => 
   // its reader table while the classifier peeled prefix words first, so the
   // two layers disagreed about where the command starts — and one harmless
   // extra word switched the guard off entirely.
-  it("peelReaderHead: both layers agree where the command starts", () => {
-    for (const words of [
-      ["time", "cat", "out/win.ini"],
-      ["command", "cat", "out/win.ini"],
-      ["{", "cat", "out/win.ini"],
-      ["if", "cat", "out/win.ini"],
-      ["!", "cat", "out/win.ini"],
-      ["time", "command", "cat", "out/win.ini"],
+  it("both layers read the same words, whatever stands in front of the command", () => {
+    for (const line of [
+      "cat out/win.ini",
+      "time cat out/win.ini",
+      "command cat out/win.ini",
+      "{ cat out/win.ini; }",
+      "if cat out/win.ini; then :; fi",
+      "! cat out/win.ini",
+      "time command cat out/win.ini",
     ]) {
-      expect(peelReaderHead(words), words.join(" ")).toEqual([
-        "cat",
-        "out/win.ini",
-      ]);
+      expect(commandsIn(line)[0], line).toEqual(["cat", "out/win.ini"]);
     }
-    // Already bare, and a non-reader, both pass through untouched.
-    expect(peelReaderHead(["cat", "a.txt"])).toEqual(["cat", "a.txt"]);
-    expect(peelReaderHead(["npm", "test"])).toEqual(["npm", "test"]);
+    expect(commandsIn("npm test")).toEqual([["npm", "test"]]);
   });
 
   it("still allows the benign twins", () => {
@@ -1652,13 +1726,24 @@ describe("classifyShellCommand — a name given a value without `K=V` (review 20
     for (const line of [
       "export NODE_ENV",
       "export -n NODE_OPTIONS",
-      "export -p",
+      "unset NODE_OPTIONS",
+      "unset FOO BAR",
       "declare -p PATH",
-      "declare -r NODE_OPTIONS",
-      "readonly NODE_OPTIONS",
       "local count",
     ])
       expect(kind(line), line).toBe("allow");
+  });
+
+  it("a name made readonly asks: a later line that gives it another value would keep this one (2026-12-24)", () => {
+    for (const line of [
+      "declare -r NODE_OPTIONS",
+      "readonly NODE_OPTIONS",
+      "readonly dir=..",
+    ])
+      expect(kind(line), line).toBe("ask");
+    // A listed name may be: what a line says it holds is never relied on.
+    expect(kind("readonly NODE_ENV=..")).toBe("allow");
+    expect(kind("NODE_ENV=src; cat $NODE_ENV/a.txt")).toBe("ask");
   });
 
   it("`NAME+=value` and `NAME[0]=value` are assignments", () => {
@@ -1681,10 +1766,21 @@ describe("classifyShellCommand — a name given a value without `K=V` (review 20
       "set -o allexport",
       "set -eo allexport",
       "set -eu -o allexport",
-      "set -$flags",
     ])
       expect(envAsks(line), line).toBe(true);
     expect(ask("set -a").reason).toContain("exports every variable");
+    // Options nobody can tell may be any of them.
+    expect(ask("set -$flags").code).toBe("command_ask_opaque");
+  });
+
+  it("a dump of every variable asks, as `env` does", () => {
+    for (const line of ["env", "set", "export", "export -p", "declare -p"])
+      expect(ask(line).code, line).toBe("command_ask_unknown");
+  });
+
+  it("with PATH gone bash runs a program that lies in the current folder", () => {
+    for (const line of ["unset PATH", "unset -v PATH", "export -n PATH"])
+      expect(envAsks(line), line).toBe(true);
   });
 
   it("…and the ordinary `set` lines do not", () => {
@@ -1741,15 +1837,12 @@ describe("classifyShellCommand — a name given a value without `K=V` (review 20
   it("arithmetic that assigns a script's own name, or assigns nothing, allows as before", () => {
     for (const line of [
       "let i=1",
-      'let "n = n + 1"',
-      "let i++",
-      "let x==1",
-      'let "PATH >= 1"',
-      "[[ $x -eq 1 ]]",
+      "echo $((1 + 2))",
+      "for ((i = 0; i < 3; i++)); do echo $i; done",
+      "[[ $? -eq 0 ]]",
       "[[ $a == b ]]",
       "[[ HOME = x ]]",
       "[[ $x != y ]]",
-      `echo ${expand("arr[i+1]")}`,
       `echo ${expand("arr[n=2]")}`,
       `echo ${expand("#arr[@]")}`,
       "wait -p pid",
@@ -1757,6 +1850,24 @@ describe("classifyShellCommand — a name given a value without `K=V` (review 20
     ]) {
       expect(kind(line), line).toBe("allow");
     }
+  });
+
+  it("arithmetic over a value the line does not show asks: bash runs the commands in it (2026-12-24)", () => {
+    // `x='a[$(cmd)]'` in one call is a plain assignment; `[[ $x -eq 1 ]]` in
+    // the next runs cmd. What the line does is shown, so a review may answer.
+    for (const line of [
+      'let "n = n + 1"',
+      "let i++",
+      "let x==1",
+      "((i++))",
+      "[[ $x -eq 1 ]]",
+      "echo $((x + 1))",
+      `echo ${expand("arr[i+1]")}`,
+    ]) {
+      expect(ask(line).code, line).toBe("command_ask_unresolved");
+    }
+    // A number the same line gives is known.
+    expect(ask("i=0; let i++").code).toBe("command_ask_env");
   });
 });
 

@@ -13,7 +13,9 @@
   gap: 8px;
   padding: 16px 20px;
   border-radius: 14px;
-  background: var(--card-solid);
+  /* Wholly opaque, unlike the other cards: a document may lie behind it
+     (viewer.css), and nothing of its text may show on it. */
+  background: var(--surface-card);
   box-shadow: var(--shadow-4);
   border: 1px solid var(--hairline-strong);
   animation: approval-rise var(--dur-slow) var(--ease-out);
@@ -81,6 +83,7 @@
   margin: 0;
   font-size: var(--type-caption);
   color: var(--warning);
+  overflow-wrap: anywhere;
 }
 .approval-panel__command {
   margin: 0;
@@ -255,7 +258,7 @@
   margin: 0;
   font-size: var(--type-caption);
   color: var(--muted-slate);
-  word-break: break-all;
+  overflow-wrap: anywhere;
 }
 .approval-panel__actions {
   display: flex;

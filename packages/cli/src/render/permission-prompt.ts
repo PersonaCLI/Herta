@@ -4,6 +4,8 @@ import {
   abortError,
   type CommandConsequence,
   type PermissionRequest,
+  type RememberReach,
+  showHidden,
 } from "@herta/core";
 import type { Style } from "./style.js";
 
@@ -33,6 +35,8 @@ export type CliPromptOutcome =
 
 export interface PresentDetailedOptions {
   showRemember: boolean;
+  /** What [a] covers besides this request (ADR 0026 amendment 2026-12-24). */
+  remembers?: RememberReach;
   /** Offer [r] — turn automatic review on for this workspace (ADR 0064
    *  amendment 2026-10-10): it is off, and it would answer this request.
    *  Same contract. */
@@ -105,8 +109,8 @@ export class CliAskResolver implements AskResolver {
     }
     // The minimal contract's `bash` (ADR 0040): the record's Running row shows
     // the header form (cd-prefix dropped, first line); the whole command is
-    // what is being approved, so print it here — bounded, like the GUI's
-    // console well.
+    // what is being approved, so print it here, to its end: past a bound the
+    // prompt asked about lines it did not show (2026-12-24).
     if (request.call.tool === "bash") {
       const input = request.call.input;
       const command =
@@ -114,25 +118,25 @@ export class CliAskResolver implements AskResolver {
           ? (input as { command?: unknown }).command
           : undefined;
       if (typeof command === "string" && command.trim().length > 0) {
-        const lines = command.trimEnd().split(/\r?\n/);
-        const shown = lines.slice(0, 12);
         this.stdout.write(this.style.dim("  command:\n"));
-        for (const line of shown) {
-          this.stdout.write(this.style.dim(`    ${line}\n`));
-        }
-        if (lines.length > shown.length) {
-          this.stdout.write(
-            this.style.dim(
-              `    … ${lines.length - shown.length} more line(s)\n`,
-            ),
-          );
+        // Hidden characters written out, an escape sequence for one: a raw
+        // terminal obeys it, and the line would read other than it runs.
+        for (const line of command.trimEnd().split(/\r?\n/)) {
+          this.stdout.write(this.style.dim(`    ${showHidden(line)}\n`));
         }
       }
     }
     if (request.files && request.files.length > 0) {
       this.stdout.write(
-        this.style.dim(`  files: ${request.files.join(", ")}\n`),
+        this.style.dim(`  files: ${showHidden(request.files.join(", "))}\n`),
       );
+    }
+    if (opts.showRemember && opts.remembers !== undefined) {
+      const what =
+        opts.remembers.kind === "files"
+          ? "later file writes inside the workspace no longer ask in this task"
+          : `later ${showHidden(opts.remembers.program)} commands${opts.remembers.files === true ? " and file writes inside the workspace" : ""} usually no longer ask in this task, those of a higher risk still do`;
+      this.stdout.write(this.style.dim(`  [a] ${what}\n`));
     }
     if (opts.showAutoReview === true) {
       this.stdout.write(

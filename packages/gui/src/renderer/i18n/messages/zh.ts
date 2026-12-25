@@ -322,6 +322,7 @@ export const zh = {
   "approval.risk.write": "写入工作区",
   "approval.risk.destructive": "破坏性操作",
   "approval.risk.network": "网络访问",
+  "approval.risk.unknown": "影响未知",
   "approval.reason.commandUnknown": "未识别的命令，请仔细核对",
   "approval.reason.commandInterpreter": "解释器执行脚本，请核对脚本与参数",
   "approval.reason.commandDestructive": "破坏性命令，请确认后放行",
@@ -334,7 +335,7 @@ export const zh = {
   "approval.reason.commandDelete": "该命令会删除文件，请核对路径",
   "approval.reason.commandProcess": "该命令会结束进程，请核对目标",
   "approval.reason.commandCwdEscape":
-    "该命令会切到工作区之外，之后的相对路径不受工作区保护",
+    "该命令可能切到工作区之外，之后的相对路径不受工作区保护，请核对目标目录",
   "approval.reason.commandUnresolved": "这条命令有未解析部分",
   "approval.reason.commandSystem": "会改动系统设置或操控其他应用，每次都需确认",
   "approval.reason.commandHarnessState":
@@ -342,12 +343,14 @@ export const zh = {
   "approval.reason.commandDownloadExec":
     "该命令会下载软件包并运行，每次都需确认",
   "approval.reason.commandOpaque":
-    "命令实际执行的内容无法从文本判定（经编码、运行时生成或由输入提供），每次都需确认",
+    "命令实际执行的内容无法从文本判定（经编码、运行时生成或由输入提供），或会改变 shell 对后续命令的解读方式，每次都需确认",
   "approval.reason.commandGitInternals":
-    "该命令会改动 .git 内部（钩子或配置），git 之后会据此运行命令，每次都需确认",
+    "该命令会改动 git 自身的文件或设置（钩子、配置、远程地址），之后的 git 命令会据此执行，每次都需确认",
   "approval.reason.commandGitOption":
     "该 git 命令只读取；因前面带有选项（-C、--no-pager）才需确认",
   "approval.reason.commandOutside": "该命令会访问工作区之外的路径，请核对路径",
+  "approval.reason.commandShared":
+    "该命令会改动工作区之外的内容（如容器、用户自己的工具或设置），请核对",
   "approval.reason.commandLocalExec": "运行工作区内的程序，请核对程序与参数",
   "approval.reason.commandInterpreterInline":
     "解释器执行未在记录中出现的内联代码，请仔细核对",
@@ -378,6 +381,17 @@ export const zh = {
   // A heredoc body folded out of the command well (the content is in the
   // diff below) — 2026-08-17.
   "approval.heredocFolded": "    ⋯ 已折叠 {n} 行，内容见下方差异 ⋯",
+  "approval.linkLeads": "{path} 经链接指向 {target}",
+  "approval.hiddenCharacters":
+    "此请求含有不可见或会改变文字显示顺序的字符，已以 ⟨U+…⟩ 标出，请核对后再决定是否同意。",
+  // What 「任务内同意」 covers beyond the request (ADR 0026 amendment
+  // 2026-12-24).
+  "approval.remembersFiles":
+    "「任务内同意」：本次任务中后续在工作区内的文件写入不再询问。",
+  "approval.remembersProgram":
+    "「任务内同意」：本次任务中后续的 {program} 命令一般不再询问，风险更高的仍会询问。",
+  "approval.remembersProgramAndFiles":
+    "「任务内同意」：本次任务中后续的 {program} 命令和工作区内的文件写入一般不再询问，风险更高的仍会询问。",
   // Automatic review (ADR 0075, which replaced workspace trust): the button,
   // and the one-line scope above it.
   "approval.autoReviewEnable": "开启自动审核",

@@ -61,9 +61,9 @@ Not listed here, because they travel separately:
 | dayjs | 1.11.23 | MIT | renderer |
 | debug | 4.4.3 | MIT | main process |
 | docx-preview | 0.4.0 | Apache-2.0 | renderer |
-| dompurify | 3.4.18 | (MPL-2.0 OR Apache-2.0) | renderer |
+| dompurify | 3.5.2 | (MPL-2.0 OR Apache-2.0) | renderer |
 | electron-updater | 6.8.9 | MIT | main process |
-| es-toolkit | 1.52.0 | MIT | renderer |
+| es-toolkit | 1.54.0 | MIT | renderer |
 | espeak-ng (linked into the neural-voice runtime) | sherpa-onnx fork, commit ed530aa1 | GPL-3.0-or-later | resources/tts-runtime/ (statically linked into sherpa-onnx-c-api; source at the URL above, built by sherpa-onnx 1.13.6's CMake tree) |
 | fast-sha256 | 1.3.0 | Unlicense | main process |
 | fastdom | 1.0.12 | MIT | renderer |
@@ -97,7 +97,7 @@ Not listed here, because they travel separately:
 | roughjs | 4.6.6 | MIT | renderer |
 | sax | 1.6.0 | BlueOak-1.0.0 | main process |
 | scheduler | 0.23.2 | MIT | renderer |
-| semver | 7.7.4 | ISC | main process |
+| semver | 7.8.6 | ISC | main process |
 | sherpa-onnx (neural-voice runtime) | 1.13.6 | Apache-2.0 | resources/tts-runtime/ (native addon, utility process) |
 | standardwebhooks | 1.3.0 | MIT | main process |
 | stylis | 4.4.0 | MIT | renderer |
@@ -1913,7 +1913,7 @@ Apache License
    limitations under the License.
 ```
 
-### dompurify 3.4.18 — (MPL-2.0 OR Apache-2.0)
+### dompurify 3.5.2 — (MPL-2.0 OR Apache-2.0)
 
 - Author: Dr.-Ing. Mario Heiderich, Cure53 <mario@cure53.de> (https://cure53.de/)
 - Source: https://github.com/cure53/DOMPurify
@@ -2153,7 +2153,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### es-toolkit 1.52.0 — MIT
+### es-toolkit 1.54.0 — MIT
 
 - Source: https://github.com/toss/es-toolkit
 - Bundled into: renderer
@@ -4795,7 +4795,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### semver 7.7.4 — ISC
+### semver 7.8.6 — ISC
 
 - Author: GitHub Inc.
 - Source: https://github.com/npm/node-semver

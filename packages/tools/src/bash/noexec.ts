@@ -1,5 +1,6 @@
-import { basename } from "node:path";
-import { peelReaderHead, tokenize } from "./shell-classifier.js";
+import type { ShellNode } from "./read-line.js";
+import { setSettings, shoptSettings } from "./shell-options.js";
+import { ownCommands, programWords } from "./shell-takeover.js";
 
 /**
  * The first command of a line that turns on bash's `noexec` (`set -n`,
@@ -14,41 +15,14 @@ import { peelReaderHead, tokenize } from "./shell-classifier.js";
  * off again (`set +n` is itself not run), so the line is refused before it
  * reaches the shell. `bash -n file` checks a script's syntax in a child
  * shell, which is what `set -n` is usually reached for.
- *
- * `steps` are the classifier's (`classifyShellCommandDetailed`): every
- * simple command of the line, substitution bodies and loop items included.
- * Each is read as the reader guard reads it (`peelReaderHead`), so `if …;
- * then set -n; fi` and `command set -n` are found as well.
  */
-export function noexecCommand(
-  steps: ReadonlyArray<{ readonly text: string }>,
-): string | null {
-  for (const { text } of steps) {
-    const words = peelReaderHead(tokenize(text).words);
-    if (words.length === 0 || basename(words[0] as string) !== "set") {
-      continue;
-    }
-    if (setTurnsOnNoexec(words.slice(1))) return text.trim();
-  }
-  return null;
-}
-
-/** Whether `set`'s arguments turn `noexec` on: a short cluster with `n`, or
- *  `-o noexec` (the name may follow a cluster that ends in `o`, as in
- *  `-eo noexec`). Reading stops at `--`, a lone `-`, or the first word that
- *  is not an option: the rest are positional parameters. */
-function setTurnsOnNoexec(args: readonly string[]): boolean {
-  for (let i = 0; i < args.length; i += 1) {
-    const a = args[i] as string;
-    if (a === "--" || a === "-" || !/^[-+][A-Za-z]+$/.test(a)) return false;
-    const on = a.startsWith("-");
-    const letters = a.slice(1);
-    if (on && letters.includes("n")) return true;
-    if (letters.endsWith("o")) {
-      const name = args[i + 1];
-      if (on && name === "noexec") return true;
-      i += 1;
-    }
-  }
-  return false;
+export function noexecCommand(root: ShellNode | null): string | null {
+  const found = ownCommands(root).find((c) => {
+    const [head, ...args] = programWords(c);
+    return (
+      (head?.text === "set" && setSettings(args).stops) ||
+      (head?.text === "shopt" && shoptSettings(args).stops)
+    );
+  });
+  return found?.text ?? null;
 }

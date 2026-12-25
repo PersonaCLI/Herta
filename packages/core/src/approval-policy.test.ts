@@ -61,6 +61,53 @@ describe("ApprovalPolicy.preflight", () => {
     expect(pre.showRemember).toBe(true);
   });
 
+  it("says what the remember covers, wherever it offers one (ADR 0026 amendment 2026-12-24)", () => {
+    const policy = new ApprovalPolicy(new SessionApprovalCache());
+    const covers = (request: PermissionRequest): unknown => {
+      const pre = policy.preflight(request);
+      return pre.kind === "ask" ? [pre.showRemember, pre.remembers] : pre;
+    };
+    expect(covers(writeReq())).toEqual([true, { kind: "files" }]);
+    expect(covers(cmdReq(["npm", "run", "build"]))).toEqual([
+      true,
+      { kind: "program", program: "npm" },
+    ]);
+    // A script is remembered with its folder, which the card need not say.
+    expect(covers(cmdReq(["node", "a/gen.mjs", "x"], { cwd: "/ws" }))).toEqual([
+      true,
+      { kind: "program", program: "node a/gen.mjs" },
+    ]);
+    // Nothing is offered, so nothing is said.
+    for (const request of [
+      cmdReq(["node", "-e", "1"]),
+      cmdReq(["npm", "install"], { risk: "network" }),
+    ])
+      expect(covers(request)).toEqual([false, undefined]);
+  });
+
+  it("a line that writes files runs unasked once each thing it asks for was allowed (ADR 0026 amendment 2026-12-24)", () => {
+    const cached = (
+      allowed: readonly PermissionRequest[],
+      later: PermissionRequest,
+    ): boolean => {
+      const policy = new ApprovalPolicy(new SessionApprovalCache());
+      for (const request of allowed) policy.commit(request, "session");
+      return policy.preflight(later).kind === "auto";
+    };
+    const npm = cmdReq(["npm", "run", "build"]);
+    const both = cmdReq(["npm", "run", "build"], { writesFiles: true });
+    const files = cmdReq([], { argv: undefined, writesFiles: true });
+    expect(cached([writeReq()], files)).toBe(true);
+    expect(cached([files], writeReq())).toBe(true);
+    expect(cached([both], npm)).toBe(true);
+    expect(cached([both], writeReq())).toBe(true);
+    expect(cached([npm, files], both)).toBe(true);
+    // One of the two is not enough.
+    expect(cached([npm], both)).toBe(false);
+    expect(cached([writeReq()], both)).toBe(false);
+    expect(cached([npm], files)).toBe(false);
+  });
+
   it("does not offer remember for a destructive risk", () => {
     const policy = new ApprovalPolicy(new SessionApprovalCache());
     const pre = policy.preflight(writeReq({ risk: "workspace_destructive" }));

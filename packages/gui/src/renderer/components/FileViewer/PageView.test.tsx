@@ -354,6 +354,77 @@ describe("the browser page tab (ADR 0083)", () => {
     }
   });
 
+  it("gives way to the approval card where the two meet, and only there (ADR 0050 amendment 2026-12-25)", async () => {
+    const frames = new Map<number, FrameRequestCallback>();
+    let lastFrame = 0;
+    const raf = vi
+      .spyOn(window, "requestAnimationFrame")
+      .mockImplementation((cb) => {
+        lastFrame += 1;
+        frames.set(lastFrame, cb);
+        return lastFrame;
+      });
+    const caf = vi
+      .spyOn(window, "cancelAnimationFrame")
+      .mockImplementation((id) => {
+        frames.delete(id);
+      });
+    const step = (count: number): void => {
+      for (let n = 0; n < count; n += 1) {
+        const due = [...frames.values()];
+        frames.clear();
+        act(() => {
+          for (const cb of due) cb(performance.now());
+        });
+      }
+    };
+    const card = document.createElement("div");
+    card.className = "approval-panel";
+    const lay = (left: number, right: number): void => {
+      card.getBoundingClientRect = () =>
+        ({ left, right, top: 660, bottom: 840 }) as DOMRect;
+    };
+    try {
+      const mock = createMockHertaBridge();
+      const { page, emit } = withPage(mock);
+      const h = renderWithSession(ui(), { mock });
+      h.openSession("s1");
+      act(() => {
+        runShortcut("openBrowser");
+      });
+      await waitFor(() => expect(screen.getByTestId("page-view")).toBeTruthy());
+      const body = document.querySelector(".page-view__body") as HTMLElement;
+      body.getBoundingClientRect = () =>
+        ({ left: 460, top: 140, width: 320, height: 700 }) as DOMRect;
+      emit({});
+      step(12);
+      expect(page.show).toHaveBeenCalledTimes(1);
+      // A card beside the page: the page stays.
+      lay(100, 460);
+      document.body.append(card);
+      act(() => pushOverlay("approval", OVERLAY_Z.approval));
+      step(12);
+      expect(page.freeze).not.toHaveBeenCalled();
+      act(() => popOverlay("approval"));
+      // A card over it: gone in the same turn, and not back while it is up.
+      lay(228, 742);
+      act(() => pushOverlay("approval", OVERLAY_Z.approval));
+      expect(page.freeze).toHaveBeenCalledTimes(1);
+      await act(async () => {});
+      step(20);
+      expect(page.show).toHaveBeenCalledTimes(1);
+      card.remove();
+      act(() => popOverlay("approval"));
+      step(20);
+      expect(page.show).toHaveBeenCalledTimes(2);
+    } finally {
+      card.remove();
+      popOverlay("approval");
+      raf.mockRestore();
+      caf.mockRestore();
+    }
+  });
+
   it("once laid on and still, the watch rests; a resize, or a move nothing announced, wakes it (review 2026-11-10)", async () => {
     const frames = new Map<number, FrameRequestCallback>();
     let lastFrame = 0;

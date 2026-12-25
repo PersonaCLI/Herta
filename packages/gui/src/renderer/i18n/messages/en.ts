@@ -344,6 +344,7 @@ export const en = {
   "approval.risk.write": "Write workspace",
   "approval.risk.destructive": "Destructive operation",
   "approval.risk.network": "Network access",
+  "approval.risk.unknown": "Effect unknown",
   "approval.reason.commandUnknown": "Unrecognized command — review carefully",
   "approval.reason.commandInterpreter":
     "Interpreter runs a script — review the script and arguments",
@@ -364,7 +365,7 @@ export const en = {
   "approval.reason.commandProcess":
     "This command ends processes — check the target",
   "approval.reason.commandCwdEscape":
-    "This command leaves the workspace directory — later relative paths are unguarded",
+    "This command may leave the workspace directory, where later relative paths are unguarded — check the target",
   "approval.reason.commandUnresolved": "This command has unresolved parts",
   "approval.reason.commandSystem":
     "Changes system settings or drives other apps — asked every time",
@@ -373,13 +374,15 @@ export const en = {
   "approval.reason.commandDownloadExec":
     "Downloads a package and runs it — asked every time",
   "approval.reason.commandOpaque":
-    "What this runs cannot be read from the command (encoded, computed, or fed on input) — asked every time",
+    "What this runs cannot be read from the command (encoded, computed, or fed on input), or it changes how later commands are read — asked every time",
   "approval.reason.commandGitInternals":
-    "Changes .git internals (hooks or config) that git later runs as commands — asked every time",
+    "Changes git's own files or settings (hooks, config, remotes), which later git commands act on — asked every time",
   "approval.reason.commandGitOption":
     "This git command only reads; it asks because of the option before it (-C, --no-pager)",
   "approval.reason.commandOutside":
     "Touches a path outside the workspace — check the path",
+  "approval.reason.commandShared":
+    "Changes something outside the project (containers, your own tools or settings) — check it",
   "approval.reason.commandLocalExec":
     "Runs a program from the workspace — review it and its arguments",
   "approval.reason.commandInterpreterInline":
@@ -409,6 +412,15 @@ export const en = {
   "approval.reason.editFile": "Edits an existing file",
   "approval.reason.strReplaceEditor": "Writes a file",
   "approval.heredocFolded": "    ⋯ {n} lines folded — see the diff below ⋯",
+  "approval.linkLeads": "{path} leads through a link to {target}",
+  "approval.hiddenCharacters":
+    "This request holds characters that are invisible or change the order the text is shown in. They are written out as ⟨U+…⟩. Check them before you allow it.",
+  "approval.remembersFiles":
+    "“Allow for this task”: later file writes inside the workspace no longer ask in this task.",
+  "approval.remembersProgram":
+    "“Allow for this task”: later {program} commands usually no longer ask in this task. Those of a higher risk still do.",
+  "approval.remembersProgramAndFiles":
+    "“Allow for this task”: later {program} commands and file writes inside the workspace usually no longer ask in this task. Those of a higher risk still do.",
   "approval.autoReviewEnable": "Turn on auto-review",
   "approval.autoReviewNote":
     "Once on, file writes in this workspace that undo can take back run directly, and a review model allows or denies everything else against what you asked; what it cannot judge still asks you. It can be turned off from the device card's menu.",

@@ -1,14 +1,23 @@
 import { readFile, stat } from "node:fs/promises";
+import type { LineSpan } from "@herta/core";
 import { computeUnifiedDiff } from "../edit-file/engine.js";
 import {
   countDiffLines,
   MAX_FILE_BYTES,
 } from "../str-replace-editor/engine.js";
+import type { Step } from "./command-judge.js";
 import {
+  inputOf,
+  landsAsWritten,
+  type Piece,
+  type ReadCommand,
+  type Redirect,
+} from "./read-line.js";
+import {
+  isDevNull,
   resolveWorkspacePath,
   type ShellClassifyOpts,
-  tokenize,
-} from "./shell-classifier.js";
+} from "./shell-targets.js";
 
 /**
  * The minimal contract's file-write idiom, previewed like a file write.
@@ -47,207 +56,83 @@ export interface HeredocWrite {
   /** Line span of the heredoc BODY inside the command (0-based, inclusive
    *  start, exclusive end) — the lines between the `<<WORD` line and the
    *  terminator line. For folding the command box. */
-  readonly bodyLines: { readonly start: number; readonly end: number };
+  readonly bodyLines: LineSpan;
 }
-
-const HEREDOC_OPEN =
-  /<<(-?)\s*(?:'([^']+)'|"([^"]+)"|\\([A-Za-z_][A-Za-z0-9_]*)|([A-Za-z_][A-Za-z0-9_]*))/;
-
-/** A segment with its heredoc operators (`<<'EOF'`) blanked, so the
- *  tokenizer reads its redirects and words alone. */
-export function withoutHeredocOpeners(segment: string): string {
-  return segment.replace(new RegExp(HEREDOC_OPEN.source, "g"), " ");
-}
-
-/** Every heredoc of the command is closed and lands as written — a quoted
- *  terminator, or a body with nothing for the shell to expand — so no
- *  body runs a command (`<<EOF` … `$(rm x)` … would). */
-export function heredocBodiesInert(
-  command: string,
-  opts: ShellClassifyOpts,
-): boolean {
-  const scanned = scanHeredocs(command, opts);
-  return scanned.complete !== false && scanned.every((h) => h.literal);
-}
-
-/** Text the shell would expand in an UNQUOTED heredoc body. */
-const EXPANDS = /[$`\\]/;
 
 /**
- * Find the heredoc file writes in a command. Pure — no fs. Returns them in
- * order; a heredoc that is not a knowable file write is skipped.
+ * The heredoc file writes of a line, in order. `steps` are the classifier's:
+ * they know the folder each command runs in, so `cd src && cat > a.txt <<EOF`
+ * is shown as the write to `src/a.txt` it is. A heredoc that is not a knowable
+ * file write is skipped, as is one that writes another file each time a loop
+ * comes round. Pure — no fs.
  */
 export function findHeredocWrites(
-  command: string,
+  steps: readonly Step[],
   opts: ShellClassifyOpts,
 ): HeredocWrite[] {
-  return scanHeredocs(command, opts).flatMap((h) =>
-    h.target !== null && h.literal
-      ? [
-          {
-            relative: h.target.relative,
-            native: h.target.native,
-            mode: h.target.mode,
-            body: h.body,
-            bodyLines: h.bodyLines,
-          },
-        ]
-      : [],
-  );
-}
-
-/** One heredoc of a command, as the scan read it. */
-interface ScannedHeredoc {
-  /** The file its segment writes, or null when that is not knowable. */
-  readonly target: {
-    readonly native: string;
-    readonly relative: string;
-    readonly mode: "overwrite" | "append";
-  } | null;
-  /** The body is what lands: a quoted terminator, or nothing to expand. */
-  readonly literal: boolean;
-  readonly body: string;
-  readonly bodyLines: { readonly start: number; readonly end: number };
-}
-
-/** Every heredoc of a command, in order, up to an unterminated one (which
- *  `complete` says). Pure. */
-function scanHeredocs(
-  command: string,
-  opts: ShellClassifyOpts,
-): ScannedHeredoc[] & { complete?: false } {
-  const lines = command.split("\n");
-  const out: ScannedHeredoc[] & { complete?: false } = [];
-  for (let i = 0; i < lines.length; i += 1) {
-    const line = lines[i] as string;
-    const m = HEREDOC_OPEN.exec(line);
-    if (m === null) continue;
-    const stripTabs = m[1] === "-";
-    const quoted =
-      m[2] !== undefined || m[3] !== undefined || m[4] !== undefined;
-    const terminator = (m[2] ?? m[3] ?? m[4] ?? m[5]) as string;
-    // Collect the body up to the terminator line.
-    let j = i + 1;
-    const bodyLines: string[] = [];
-    let closed = false;
-    for (; j < lines.length; j += 1) {
-      const raw = lines[j] as string;
-      const probe = stripTabs ? raw.replace(/^\t+/, "") : raw;
-      if (probe === terminator) {
-        closed = true;
-        break;
-      }
-      bodyLines.push(probe);
-    }
-    if (!closed) {
-      // Unterminated: nothing after it is a command line.
-      out.complete = false;
-      break;
-    }
-    out.push({
-      target: writeTargetOf(line, m.index, opts),
-      literal: quoted || !EXPANDS.test(bodyLines.join("\n")),
-      body: bodyLines.length === 0 ? "" : `${bodyLines.join("\n")}\n`,
-      bodyLines: { start: i + 1, end: j },
-    });
-    i = j; // resume after the terminator
+  const found = new Map<ReadCommand, HeredocWrite | null>();
+  for (const step of steps) {
+    const write = writeOf(step, opts);
+    const same = found.get(step.command);
+    found.set(
+      step.command,
+      same === undefined || same?.native === write?.native ? write : null,
+    );
   }
-  return out;
+  return [...found.values()].filter((w) => w !== null);
+}
+
+function writeOf(step: Step, opts: ShellClassifyOpts): HeredocWrite | null {
+  const doc = inputOf(step.command)?.heredoc;
+  if (!doc || !landsAsWritten(doc)) return null;
+  const target = heredocTarget(step);
+  if (target === null) return null;
+  const at = resolveWorkspacePath(target.file, { ...opts, cwd: step.cwd });
+  return at === null || target.file.glob
+    ? null
+    : { ...at, mode: target.mode, body: doc.body, bodyLines: doc.lines };
 }
 
 /**
- * Where the heredoc's line sends its stdout: the LAST segment of the line
- * (the heredoc feeds the command it is attached to; `a && cat > f <<EOF`
- * → the `cat > f` segment). A `> path` / `>> path` redirect on a bare
- * `cat`, or `tee [-a] path` as its program, names a file; anything else
- * (a heredoc consumed by `python3 -`, `bash`, `psql`, or one whose target
- * carries a variable) is not a knowable file write. The program counts
- * (2026-10-08): `python3 - > out.txt <<'PY'` sends the script's OUTPUT to
- * the file, and was previewed as writing the script there.
+ * Where a command sends what it reads: `cat > path`, `cat >> path`, or `tee
+ * [-a] path`. Any other program does something of its own with it: `python3 -
+ * > out.txt <<'PY'` puts the script's OUTPUT in the file, and was previewed as
+ * writing the script there (2026-10-08).
  */
-function writeTargetOf(
-  line: string,
-  heredocAt: number,
-  opts: ShellClassifyOpts,
-): { native: string; relative: string; mode: "overwrite" | "append" } | null {
-  // The segment containing the heredoc operator: split on && || ; | outside
-  // quotes — the classifier's splitter would strip the heredoc word too, so a
-  // small local scan is used here (segments are simple on a heredoc line).
-  const seg = segmentAround(line, heredocAt);
-  const cleaned = seg.replace(HEREDOC_OPEN, " ").trim();
-  const { words, redirects } = tokenize(cleaned);
+function heredocTarget({ command, words, redirects }: Step): {
+  file: Piece;
+  mode: HeredocWrite["mode"];
+} | null {
+  // `2> log`, `2>&1`, `3> f` are no output of it.
+  const moved = command.redirects.filter(movesOutput);
   const outs = redirects.filter((r) => r.kind === "out");
-  const prog = words[0]?.split(/[\\/]/).pop();
-  if (outs.length === 1) {
-    // `cat` alone (or `cat -`): what it reads is the heredoc.
-    if (prog !== "cat" || words.slice(1).some((w) => w !== "-")) return null;
-    const r = outs[0] as { target: string };
-    const rawOp = appendOperator(seg, r.target);
-    const resolved = resolveWorkspacePath(r.target, opts);
-    if (resolved === null) return null;
-    return { ...resolved, mode: rawOp === ">>" ? "append" : "overwrite" };
+  const [program, ...args] = words;
+  if (command.runs.length > 0 || moved.length > 1) return null;
+  if (program?.text === "cat") {
+    const at = command.redirects
+      .filter((r) => r.kind === "out")
+      .indexOf(moved[0] as Redirect);
+    const out = outs[at];
+    if (out === undefined || args.some((w) => w.text !== "-")) return null;
+    return { file: out.target, mode: out.op === ">>" ? "append" : "overwrite" };
   }
-  if (outs.length > 1) return null;
-  // tee [-a] path
-  if (prog === "tee") {
-    const args = words.slice(1);
-    const append = args.some((a) => a === "-a" || a === "--append");
-    const files = args.filter((a) => !a.startsWith("-"));
-    if (files.length !== 1) return null;
-    const resolved = resolveWorkspacePath(files[0] as string, opts);
-    if (resolved === null) return null;
-    return { ...resolved, mode: append ? "append" : "overwrite" };
+  if (program?.text === "tee") {
+    const flags = args.filter((w) => w.text.startsWith("-"));
+    const [file, ...more] = args.filter((w) => !w.text.startsWith("-"));
+    if (file === undefined || more.length > 0) return null;
+    if (!flags.every((w) => /^(?:-a|--append|-i)$/.test(w.text))) return null;
+    if (moved.some((r) => !isDevNull(r.target?.literal ?? ""))) return null;
+    return {
+      file,
+      mode: flags.some((w) => w.text !== "-i") ? "append" : "overwrite",
+    };
   }
   return null;
 }
 
-/** The `>`/`>>` operator that precedes `target` in the raw segment text. */
-function appendOperator(seg: string, target: string): ">" | ">>" {
-  const idx = seg.indexOf(target);
-  const before = idx === -1 ? "" : seg.slice(0, idx);
-  return /\d?>>\s*$/.test(before) ? ">>" : ">";
-}
-
-/** The `&&`/`||`/`;`/`|`-delimited segment of `line` containing `at`,
- *  quote-aware (single and double). */
-function segmentAround(line: string, at: number): string {
-  let start = 0;
-  let quote: "'" | '"' | null = null;
-  const bounds: number[] = [];
-  for (let i = 0; i < line.length; i += 1) {
-    const ch = line[i] as string;
-    if (quote !== null) {
-      if (ch === quote && line[i - 1] !== "\\") quote = null;
-      continue;
-    }
-    if (ch === "'" || ch === '"') {
-      quote = ch;
-      continue;
-    }
-    if (
-      (ch === "&" && line[i + 1] === "&") ||
-      (ch === "|" && line[i + 1] === "|")
-    ) {
-      bounds.push(i, i + 2);
-      i += 1;
-      continue;
-    }
-    if (ch === ";" || (ch === "|" && line[i + 1] !== "|")) {
-      bounds.push(i, i + 1);
-    }
-  }
-  let end = line.length;
-  for (let k = 0; k < bounds.length; k += 2) {
-    const b0 = bounds[k] as number;
-    const b1 = bounds[k + 1] as number;
-    if (b1 <= at) start = b1;
-    else if (b0 >= at) {
-      end = b0;
-      break;
-    }
-  }
-  return line.slice(start, end);
-}
+/** It says where descriptor 1 goes. */
+const movesOutput = ({ op, fd, name }: Redirect): boolean =>
+  name === null && (fd === "1" || (fd === null && /^[>&]/.test(op)));
 
 export interface HeredocPreview {
   readonly files: string[];
@@ -255,31 +140,28 @@ export interface HeredocPreview {
   readonly diff: string;
   /** Per-write summary for the ask reason. */
   readonly summary: string;
-  /** Body line spans to fold in the command box. */
-  readonly folds: ReadonlyArray<{
-    readonly start: number;
-    readonly end: number;
-  }>;
+  /** The lines of the command that the diff shows. */
+  readonly folds: readonly LineSpan[];
   readonly added: number;
   readonly removed: number;
 }
 
 /**
- * Build the diff preview for the heredoc writes of a command against the
+ * Build the diff preview for the heredoc writes of a line against the
  * files as they are on disk NOW. Async (reads the current contents); never
  * throws — an unreadable/binary/oversized target simply yields no preview
  * for that write. Returns null when nothing is previewable.
  */
 export async function previewHeredocWrites(
-  command: string,
+  steps: readonly Step[],
   opts: ShellClassifyOpts,
 ): Promise<HeredocPreview | null> {
-  const writes = findHeredocWrites(command, opts);
+  const writes = findHeredocWrites(steps, opts);
   if (writes.length === 0) return null;
   const files: string[] = [];
   const diffs: string[] = [];
   const parts: string[] = [];
-  const folds: Array<{ start: number; end: number }> = [];
+  const folds: LineSpan[] = [];
   let added = 0;
   let removed = 0;
   for (const w of writes) {
@@ -303,7 +185,7 @@ export async function previewHeredocWrites(
     removed += minus;
     files.push(w.relative);
     diffs.push(diff);
-    folds.push(w.bodyLines);
+    if (diff.length > 0) folds.push(w.bodyLines);
     parts.push(
       !exists
         ? `creates ${w.relative} (${plus} lines)`

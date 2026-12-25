@@ -31,11 +31,28 @@ const RESTING_CHECK_MS = 1000;
 const MOVE_EVENTS = ["scroll", "transitionrun", "animationstart", "load"];
 
 /** An overlay that draws over the viewer: everything on the stack except the
- *  approval panel, an inline layer that stays out of the page by placement
- *  (ADR 0083 §3). Any of them, not only the topmost: with Flow open and an
- *  approval above it, the page drew over Flow (ADR 0084 §2). */
+ *  approval panel, an inline layer that a docked viewer never meets
+ *  (ADR 0083 §3; `underCard` below for the other case). Any of them, not only
+ *  the topmost: with Flow open and an approval above it, the page drew over
+ *  Flow (ADR 0084 §2). */
 function coveredNow(): boolean {
   return overlayOpenAbove(Number.NEGATIVE_INFINITY, ["approval"]);
+}
+
+/** Whether the approval card lies over the page's place. In a window too
+ *  narrow to dock the viewer it does, and the page, which draws over
+ *  everything, would hide what is being approved (ADR 0050 amendment
+ *  2026-12-25). */
+function underCard(box: PageBounds): boolean {
+  const card = document.querySelector(".approval-panel");
+  if (card === null) return false;
+  const r = card.getBoundingClientRect();
+  return (
+    r.left < box.x + box.width &&
+    r.right > box.x &&
+    r.top < box.y + box.height &&
+    r.bottom > box.y
+  );
 }
 
 /** The page's still frame, and the size it was taken at: it is drawn at that
@@ -117,6 +134,7 @@ function usePageSurface(
         box.width > 0 &&
         box.height > 0 &&
         !blocked() &&
+        !underCard(box) &&
         document.visibilityState === "visible";
       if (shown !== null) {
         if (!wanted || !sameBox(box, shown)) {
@@ -159,7 +177,7 @@ function usePageSurface(
       wake();
     };
     const offOverlay = subscribeOverlayStack(() => {
-      if (blocked()) void freeze();
+      if (blocked() || (shown !== null && underCard(shown))) void freeze();
       wake();
     });
     const offMotion = subscribePageMotion(() => {

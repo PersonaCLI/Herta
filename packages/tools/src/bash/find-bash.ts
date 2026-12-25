@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
-import { delimiter, dirname, join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { wholePathEntries } from "../child-env.js";
 
 /**
  * Locate a POSIX shell for the minimal contract's `bash` tool (ADR 0040).
@@ -13,6 +14,9 @@ import { delimiter, dirname, join, resolve } from "node:path";
  *      filesystem, not a shell over this workspace.
  *   3. On POSIX: `bash` on PATH, then the conventional absolute locations.
  *
+ * Of PATH only the folders named whole count: a relative entry would be a
+ * folder of the project itself.
+ *
  * Returns null when nothing usable exists. The session then has no backend
  * and says so (ADR 0086); nothing is fallen back to and nothing runs
  * half-configured.
@@ -23,9 +27,7 @@ export function findBash(env: NodeJS.ProcessEnv = process.env): string | null {
     return existsSync(override) ? resolve(override) : null;
   }
   const isWin = process.platform === "win32";
-  const pathEntries = (env.PATH ?? env.Path ?? "")
-    .split(delimiter)
-    .filter(Boolean);
+  const pathEntries = wholePathEntries(env.PATH ?? env.Path);
 
   if (isWin) {
     // 2a. bash beside the git on PATH: git.exe lives in <root>\cmd or

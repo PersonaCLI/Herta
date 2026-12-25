@@ -101,8 +101,9 @@ const SHORT_NAMES: Readonly<Record<string, string>> = {
   flash: "deepseek-flash",
 };
 
-/** The env name each provider's key is read from. */
-const KEY_ENV: Readonly<Record<ProviderId, string>> = {
+/** The env name each provider's key is read from. `childProcessEnv` keeps
+ *  every one of them from 板砖's commands. */
+export const KEY_ENV: Readonly<Record<ProviderId, string>> = {
   deepseek: "DEEPSEEK_API_KEY",
   anthropic: "HERTA_ANTHROPIC_API_KEY",
   openai: "HERTA_OPENAI_API_KEY",

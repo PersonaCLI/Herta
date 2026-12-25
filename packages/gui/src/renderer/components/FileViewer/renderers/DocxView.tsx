@@ -5,6 +5,7 @@ import {
   boundQuoteText,
   type ComposerQuote,
 } from "../../../lib/quote-format.js";
+import pageCss from "../../../styles/third-party.css?inline";
 import {
   type DocxStyle,
   docxBlocks,
@@ -13,8 +14,22 @@ import {
 } from "../docx-pieces.js";
 import type { ViewerAnchor } from "../file-viewer-context.js";
 import { type MaskPiece, PieceMask, type PieceQuoting } from "../PieceQuote.js";
+import { adoptEmbeddedFonts } from "./docx-fonts.js";
 
 let docxQuoteSeq = 0;
+
+/** The root a document's page is drawn in. A link in it does nothing: the
+ *  listener is in here because out there a click comes from the host. */
+function pageRoot(host: HTMLElement): ShadowRoot {
+  if (host.shadowRoot !== null) return host.shadowRoot;
+  const root = host.attachShadow({ mode: "open" });
+  const inert = (e: Event): void => {
+    if ((e.target as Element).closest("a") !== null) e.preventDefault();
+  };
+  root.addEventListener("click", inert, true);
+  root.addEventListener("auxclick", inert, true);
+  return root;
+}
 
 /**
  * A Word document in the panel (ADR 0054 §4): docx-preview renders the
@@ -22,10 +37,18 @@ let docxQuoteSeq = 0;
  * tables, embedded pictures (base64 URLs, so nothing leaves the sandbox),
  * headers and footers. `ignoreWidth` because a fixed Letter/A4 page is
  * wider than the panel; the page keeps its margins and flows at the
- * panel's width instead. Links are inert (the scroller swallows clicks on
- * anchors); `will-navigate` remains the backstop. An HTML part the package
- * embeds is not drawn at all — the one piece of a document that would run
- * as a page of its own.
+ * panel's width instead. Links are inert; `will-navigate` remains the
+ * backstop. An HTML part the package embeds is not drawn at all — the one
+ * piece of a document that would run as a page of its own.
+ *
+ * The page is drawn in a shadow root (ADR 0054 amendment 2026-12-25).
+ * docx-preview writes the file's own words into its style sheet, a list's
+ * number format or a style's name, and does not escape them: a crafted file
+ * closed the rule and went on with rules of its own. In the app's page those
+ * reached everything, the approval card's command and its danger label too.
+ * In the root they reach the document alone. The box around it
+ * (`file-viewer__sealed`) keeps what the document draws inside the viewer,
+ * which a root by itself does not.
  *
  * Piece quoting (ADR 0078 amendment 2026-10-29): with the switch on, the
  * mask cuts the page into sections (`docx-pieces.ts`), and a quote counts
@@ -44,8 +67,9 @@ export function DocxView({
   const t = useT();
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const hostRef = useRef<HTMLDivElement | null>(null);
+  const pageRef = useRef<HTMLDivElement | null>(null);
+  /** docx-preview's page, inside the root. */
   const bodyRef = useRef<HTMLDivElement | null>(null);
-  const styleRef = useRef<HTMLDivElement | null>(null);
   const [state, setState] = useState<"rendering" | "done" | "failed">(
     "rendering",
   );
@@ -57,15 +81,19 @@ export function DocxView({
   const [rendered, setRendered] = useState(0);
 
   useEffect(() => {
-    const body = bodyRef.current;
-    const styles = styleRef.current;
-    if (body === null || styles === null) return;
+    if (pageRef.current === null) return;
     let alive = true;
+    let takeFontsBack = (): void => {};
     setState("rendering");
     headings.current = new Set();
     blocks.current = null;
-    body.replaceChildren();
-    styles.replaceChildren();
+    const styles = document.createElement("div");
+    const ours = document.createElement("style");
+    ours.textContent = pageCss;
+    const body = document.createElement("div");
+    // Ours behind the library's: of two rules as heavy the later one wins.
+    pageRoot(pageRef.current).replaceChildren(styles, ours, body);
+    bodyRef.current = body;
     renderAsync(bytes, body, styles, {
       className: "docx",
       inWrapper: true,
@@ -89,6 +117,7 @@ export function DocxView({
     }).then(
       (doc: unknown) => {
         if (!alive) return;
+        takeFontsBack = adoptEmbeddedFonts(styles, body);
         const parsed = (doc as { stylesPart?: { styles?: DocxStyle[] } })
           ?.stylesPart?.styles;
         headings.current = headingStyleClasses(parsed ?? []);
@@ -102,6 +131,7 @@ export function DocxView({
     );
     return () => {
       alive = false;
+      takeFontsBack();
     };
   }, [bytes]);
 
@@ -197,22 +227,17 @@ export function DocxView({
 
   return (
     <div className="file-viewer__body">
-      <div
-        ref={scrollRef}
-        className="file-viewer__scroll file-viewer__docx"
-        onClickCapture={(e) => {
-          if ((e.target as Element).closest("a") !== null) e.preventDefault();
-        }}
-      >
+      <div ref={scrollRef} className="file-viewer__scroll file-viewer__docx">
         {state === "rendering" && (
           <p className="file-viewer__notice">{t("viewer.rendering")}</p>
         )}
         {state === "failed" && (
           <p className="file-viewer__notice">{t("viewer.renderFailed")}</p>
         )}
-        <div ref={styleRef} hidden={state === "failed"} />
         <div ref={hostRef} className="file-viewer__doc-host">
-          <div ref={bodyRef} hidden={state === "failed"} />
+          <div className="file-viewer__sealed" hidden={state === "failed"}>
+            <div ref={pageRef} />
+          </div>
           {piece !== undefined && state === "done" && (
             <PieceMask
               enabled={piece.enabled}

@@ -80,6 +80,7 @@ export class CachingAskResolver implements AskResolver {
 
     const outcome = await this.inner.presentDetailed(request, signal, {
       showRemember: pre.showRemember,
+      ...(pre.remembers !== undefined ? { remembers: pre.remembers } : {}),
       ...(pre.showAutoReview ? { showAutoReview: true } : {}),
     });
     if (outcome === "allow_remember") {

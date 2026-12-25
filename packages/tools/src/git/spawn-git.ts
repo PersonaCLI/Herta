@@ -1,7 +1,13 @@
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
+import { delimiter } from "node:path";
 import { abortError, errorMessage, isAbortError } from "@herta/core";
-import { childProcessEnv } from "../child-env.js";
+import {
+  childProcessEnv,
+  PATH_ONLY,
+  startProgramsFromPathOnly,
+  wholePathEntries,
+} from "../child-env.js";
 import { gitUsable } from "./git-usable.js";
 
 export interface SpawnGitOk {
@@ -50,33 +56,11 @@ export interface SpawnGitOpts {
   /** Capture cap per stream, in bytes. Exists so the truncation behaviour can
    *  be exercised without producing four megabytes of git output. */
   maxBufBytes?: number;
+  /** Variables on top of `gitChildEnv()`. */
+  env?: Readonly<Record<string, string>>;
 }
 
 const DEFAULT_TIMEOUT_MS = 15_000;
-
-/**
- * Config a REPOSITORY can set to make an otherwise read-only git command
- * execute an arbitrary program, neutralised on every invocation.
- *
- * These are `-c` options and must precede the subcommand. Note that git takes
- * the LAST occurrence of a repeated `-c`, so this is defence in depth rather
- * than the primary guard: the primary guard is that no caller and no model
- * input reaches this position at all (a model-supplied `ref` lands in the
- * subcommand's operand position, where `-c` is not a config option).
- */
-const HARDENED_CONFIG: readonly string[] = [
-  "-c",
-  "core.pager=cat",
-  "-c",
-  "diff.external=",
-  "-c",
-  "core.quotePath=false",
-];
-
-/** Prepend the config hardening to a subcommand argv. */
-export function hardenedGitArgs(args: readonly string[]): string[] {
-  return [...HARDENED_CONFIG, ...args];
-}
 
 const MAX_BUF = 4 * 1024 * 1024;
 
@@ -103,6 +87,8 @@ export function anyTimedOut(
   return results.some((r) => !r.ok && r.code === "git_timeout");
 }
 
+/** One git process. The harness reads a repository through `repoReader`
+ *  (repo-reader.ts), which keeps out what the repository would have git run. */
 export async function spawnGit(
   cwd: string,
   args: readonly string[],
@@ -139,12 +125,23 @@ export async function spawnGit(
  * whenever the locale is not C). The character set, and therefore how paths
  * and commit messages decode, stays the user's. `run_command` git is the
  * user's own and keeps their language.
+ *
+ * PATH holds only folders named whole (review 2026-12-24). git runs in the
+ * folder the user opened, so with `./node_modules/.bin` in front, as some
+ * keep it, a cloned project's own `git` was the one started, or its
+ * `git-lfs` by git itself.
  */
 export function gitChildEnv(
   base: NodeJS.ProcessEnv = childProcessEnv(),
 ): NodeJS.ProcessEnv {
+  const paths = Object.entries(base)
+    .filter(([name]) => name.toUpperCase() === "PATH")
+    .map(([name, path]) => [name, wholePathEntries(path).join(delimiter)]);
   return {
     ...base,
+    ...Object.fromEntries(paths),
+    // For what git starts in turn, which reads its own environment.
+    ...(process.platform === "win32" ? { [PATH_ONLY]: "1" } : {}),
     LC_MESSAGES: "C",
     LANGUAGE: "en",
     GIT_OPTIONAL_LOCKS: "0",
@@ -173,13 +170,14 @@ function spawnGitProcess(
       reject(abortError());
       return;
     }
+    startProgramsFromPathOnly();
     let child: ReturnType<typeof spawn>;
     try {
       child = spawn("git", args, {
         cwd,
         signal,
         shell: false,
-        env: gitChildEnv(),
+        env: { ...gitChildEnv(), ...opts.env },
       });
     } catch (err) {
       resolve({

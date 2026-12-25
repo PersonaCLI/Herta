@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { hasOpaqueWord, redactSecrets } from "./redactor.js";
+import {
+  hasOpaqueWord,
+  redactSecrets,
+  TOKEN_SECRET_PATTERNS,
+} from "./redactor.js";
 
 describe("redactSecrets", () => {
   it("redacts AWS access keys", () => {
@@ -398,7 +402,7 @@ describe("a password in a URL (review 2026-11-10)", () => {
       ],
       [
         "https://oauth2:glpat-abcdefghij0123456789@gitlab.com/o/r.git",
-        `https://oauth2:${mask}@gitlab.com/o/r.git`,
+        "https://oauth2:[REDACTED:access_token]@gitlab.com/o/r.git",
       ],
     ] as const) {
       expect(redactSecrets(line), line).toBe(masked);
@@ -553,7 +557,7 @@ describe("a key and its value under a colon (review 2026-11-10)", () => {
       ['"token": "abcDEF123456xyz"', `"token": "${mask}"`],
       [
         '{"access_token":"ya29.a0AfH6SMBx7abcdefghij","expires_in":3599}',
-        `{"access_token":"${mask}","expires_in":3599}`,
+        '{"access_token":"[REDACTED:google_oauth]","expires_in":3599}',
       ],
       [
         '  "apiKey": "9f8e7d6c5b4a39281706f5e4d3c2b1a0",',
@@ -697,6 +701,234 @@ describe("a key and its value under a colon (review 2026-11-10)", () => {
   });
 });
 
+/** A made-up value of `n` letters and digits. */
+const made = (n: number): string =>
+  "a1B2c3D4e5F6g7H8".repeat(Math.ceil(n / 16)).slice(0, n);
+
+describe("tokens that say whose they are (review 2026-12-24)", () => {
+  const hex = (n: number): string => "0a1b2c3d".repeat(n / 8);
+  const TOKENS: ReadonlyArray<readonly [string, string]> = [
+    ["access_token", `hf_${made(34)}`],
+    ["access_token", `gsk_${made(52)}`],
+    ["access_token", `xai-${made(80)}`],
+    ["access_token", `sbp_${hex(40)}`],
+    ["access_token", `sb_secret_${made(22)}_${made(8)}`],
+    ["access_token", `glpat-${made(20)}`],
+    ["access_token", `glpat-${made(27)}.010a1b2c3`],
+    ["access_token", `glrt-t1_${made(27)}`],
+    ["access_token", `shpat_${hex(32)}`],
+    ["access_token", `dop_v1_${hex(64)}`],
+    ["access_token", `dckr_pat_${made(27)}`],
+    ["access_token", `pypi-AgEIcHlwaS5vcmc${made(80)}`],
+    ["access_token", `hvs.${made(95)}`],
+    ["access_token", `SG.${made(22)}.${made(43)}`],
+    ["access_token", `123456789:AA${made(33)}`],
+    ["google_oauth", `GOCSPX-${made(28)}`],
+    ["google_oauth", `ya29.${made(60)}`],
+    // What Google AI Studio gives out for Gemini now.
+    ["google_api_key", `AQ.Ab8${made(47)}`],
+  ];
+
+  it("are masked wherever they stand", () => {
+    for (const [kind, token] of TOKENS)
+      for (const line of [
+        token,
+        `echo ${token}`,
+        `x: "${token}",`,
+        `(${token})`,
+      ])
+        expect(redactSecrets(line), line).toBe(
+          line.replace(token, `[REDACTED:${kind}]`),
+        );
+  });
+
+  it("are refused in a page's address too", () => {
+    for (const [, token] of TOKENS)
+      expect(
+        TOKEN_SECRET_PATTERNS.some(({ re }) =>
+          new RegExp(re.source, re.flags).test(`https://e.example/?q=${token}`),
+        ),
+        token,
+      ).toBe(true);
+  });
+
+  it("a name that starts the same way is not one", () => {
+    for (const line of [
+      "hf_hub_download(repo_id)",
+      "gsk_test_connection",
+      "xai-client-python",
+      "sbp_enabled = true",
+      "glpat-prefix",
+      "AQ.html and AQ.min.js",
+      "hvs.ts, hvb.example.com",
+      "ya29.example",
+      "pypi-publish-action",
+    ])
+      expect(redactSecrets(line), line).toBe(line);
+  });
+});
+
+describe("a login a tool writes down (review 2026-12-24)", () => {
+  const b64 = (text: string): string => Buffer.from(text).toString("base64");
+  const pem = (what: string): string =>
+    b64(`-----BEGIN ${what}-----\n${made(64)}\n-----END ${what}-----\n`);
+
+  it("in base64, told by what it decodes to", () => {
+    for (const kind of ["PRIVATE KEY", "RSA PRIVATE KEY", "EC PRIVATE KEY"])
+      expect(redactSecrets(`    client-key-data: ${pem(kind)}\n`)).toBe(
+        "    client-key-data: [REDACTED:private_key]\n",
+      );
+    expect(redactSecrets(`"auth": "${b64("user:hunter2hunter2")}"`)).toBe(
+      '"auth": "[REDACTED:basic_auth]"',
+    );
+    expect(redactSecrets(`//r.example/:_auth=${b64("user:pw")}`)).toBe(
+      "//r.example/:_auth=[REDACTED:basic_auth]",
+    );
+    for (const line of [
+      `certificate-authority-data: ${pem("CERTIFICATE")}`,
+      '"auth": "required"',
+      `"auth": "${b64("no colon in here")}"`,
+    ])
+      expect(redactSecrets(line), line).toBe(line);
+  });
+
+  it("folded over lines, as `base64` and a manifest write it (2026-12-25)", () => {
+    const fold = (text: string, width: number): string[] =>
+      text.match(new RegExp(`.{1,${width}}`, "g")) ?? [];
+    for (const kind of ["PRIVATE KEY", "RSA PRIVATE KEY"])
+      for (const width of [40, 64, 76, 100, 200])
+        for (const [head, eol, indent] of [
+          ["", "\n", ""],
+          ["", "\r\n", ""],
+          ["client-key-data: ", "\n", ""],
+          ["  key: |\n", "\n", "    "],
+        ] as const) {
+          const lines = fold(pem(kind), width).map((line) => indent + line);
+          expect(
+            redactSecrets(
+              `a${eol}${head}${lines.join(eol)}${eol}kind: x${eol}`,
+            ),
+            `${kind} ${width} ${JSON.stringify(head)}`,
+          ).toBe(
+            `a${eol}${head}${indent}[REDACTED:private_key]${eol}kind: x${eol}`,
+          );
+        }
+    // A certificate and its key in one text, and a public key by itself.
+    const both = b64(
+      `-----BEGIN CERTIFICATE-----\n${made(64)}\n-----END CERTIFICATE-----\n` +
+        `-----BEGIN PRIVATE KEY-----\n${made(64)}\n-----END PRIVATE KEY-----\n`,
+    );
+    expect(redactSecrets(both)).toBe("[REDACTED:private_key]");
+    const shown = fold(pem("PUBLIC KEY"), 76).join("\n");
+    expect(redactSecrets(shown)).toBe(shown);
+  });
+
+  it("behind a certificate, which stays (2026-12-25)", () => {
+    const block = (what: string, chars: number): string =>
+      `-----BEGIN ${what}-----\n${made(chars)}\n-----END ${what}-----\n`;
+    // Whatever part of a line the key starts in, and ends in.
+    for (const width of [40, 63, 64, 70, 76, 100])
+      for (let chars = 64; chars < 64 + width; chars += 1) {
+        const cert = block("CERTIFICATE", chars);
+        const key = block("EC PRIVATE KEY", chars);
+        const lines = b64(cert + key).match(new RegExp(`.{1,${width}}`, "g"));
+        const text = `${lines?.join("\n")}\ndone\n`;
+        const [front = "", ...behind] = redactSecrets(text).split(
+          "[REDACTED:private_key]",
+        );
+        const at = `${width} ${chars}`;
+        // Its padding may stand on a line of its own.
+        expect(behind.join("|"), at).toMatch(/^\n(?:=+\n)?done\n$/);
+        expect(text.startsWith(front), at).toBe(true);
+        const read = Buffer.from(front, "base64").toString("latin1");
+        expect(`${cert}-----BEGIN EC PRIVATE KEY-----\n`, at).toContain(read);
+        // No whole line of the certificate is lost.
+        expect(read.length, at).toBeGreaterThan(cert.length - width);
+        expect(redactSecrets(`${b64(cert)}\n${b64(key)}\n`), at).toBe(
+          `${b64(cert)}\n[REDACTED:private_key]\n`,
+        );
+      }
+  });
+
+  it("in PuTTY's key file, whose lines have no BEGIN", () => {
+    const key = `Public-Lines: 1\nAAAA${made(20)}\nPrivate-Lines: 2\n${made(64)}\n${made(30)}==\nPrivate-MAC: 0a1b\n`;
+    expect(redactSecrets(key)).toBe(
+      `Public-Lines: 1\nAAAA${made(20)}\nPrivate-Lines: 2\n[REDACTED:private_key]\nPrivate-MAC: 0a1b\n`,
+    );
+  });
+
+  it("in words a program takes", () => {
+    const pw = "S3cretPassw0rd";
+    for (const line of [
+      `machine a.example login me password ${pw}`,
+      `curl -s -u admin:${pw} http://localhost:8080/`,
+      `curl --user "admin:${pw}" http://localhost:8080/`,
+      `mysqldump -uroot -p${pw} db`,
+      `Authorization: token ${made(40)}`,
+    ])
+      expect(redactSecrets(line), line).toBe(
+        line
+          .replace(pw, "[REDACTED:password]")
+          .replace(made(40), "[REDACTED:password]"),
+      );
+    for (const line of [
+      "machine a.example login me password $PW_2",
+      "curl -u user:password http://localhost:8080/",
+      'curl -u "$USER:$TOKEN2" http://localhost:8080/',
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: a shell line, not a template
+      "curl -u admin:${PASSWORD_1} http://localhost:8080/",
+      "mysql -uroot -p db1",
+      "mysql --protocol=tcp4all db",
+      "Authorization: token abc",
+    ])
+      expect(redactSecrets(line), line).toBe(line);
+  });
+});
+
+describe("a name that ends in KEY and says no more (review 2026-12-24)", () => {
+  it("is a secret's where the value can be nothing else", () => {
+    const key = "[REDACTED:env_secret]";
+    for (const [line, masked] of [
+      [
+        `declare -x AZURE_OPENAI_KEY="${made(32)}"`,
+        `declare -x AZURE_OPENAI_KEY=${key}`,
+      ],
+      [`SUPABASE_KEY=${made(40)}`, `SUPABASE_KEY=${key}`],
+      ["ARK_KEY=0a1b2c3d-1111-2222-3333-0a1b2c3d4e5f", `ARK_KEY=${key}`],
+      [
+        `AccountName=a;AccountKey=${made(43)}/+${made(41)}==`,
+        `AccountName=a;AccountKey=${key}`,
+      ],
+      [`zhipuKey = "${made(32)}.${made(16)}"`, `zhipuKey = ${key}`],
+      [
+        `"azure_openai_key": "${made(32)}"`,
+        '"azure_openai_key": "[REDACTED:secret_value]"',
+      ],
+      [`storage_key: ${made(44)}`, "storage_key: [REDACTED:secret_value]"],
+    ] as const)
+      expect(redactSecrets(line), line).toBe(masked);
+  });
+
+  it("and is left alone everywhere else", () => {
+    for (const line of [
+      "PRIMARY_KEY=id",
+      "SORT_KEY=created_at_2024",
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: a line of code, not a template
+      "const cacheKey = `user:${id}`",
+      "STORAGE_KEY = 'herta.viewer.pieceQuote.v2'",
+      'queryKey: "userProfileV2Settings"',
+      `CACHE_KEY=${made(40)}`,
+      `"cacheKey": "${made(64)}"`,
+      `VAPID_PUBLIC_KEY=${made(87)}`,
+      `ssh_key = "ssh-ed25519 ${made(60)}"`,
+      'w:fontKey="{0a1b2c3d-1111-2222-3333-0a1b2c3d4e5f}"',
+      "HOT_KEY=ctrl+shift+9",
+      "this.signingKey = await loadKey2024FromVault()",
+    ])
+      expect(redactSecrets(line), line).toBe(line);
+  });
+});
+
 describe("the new shapes, read twice and read at length (review 2026-11-10)", () => {
   it("a masked line is left as it is", () => {
     for (const line of [
@@ -737,6 +969,28 @@ describe("the new shapes, read twice and read at length (review 2026-11-10)", ()
       `Authorization${rep(" ")}`,
       `Authorization: Basic ${rep("a")}(`,
       rep("github_pat_"),
+      rep("glpat-"),
+      `glpat-${rep("-")}`,
+      rep("AQ."),
+      rep("hf_"),
+      rep("A_KEY="),
+      `A_KEY=${rep("a")}`,
+      `A_KEY=${rep("a1")}!`,
+      `${rep("_KEY")}=1`,
+      `"${rep("a_key")}": "1"`,
+      rep("curl "),
+      rep("curl -u a:"),
+      rep("mysql -p"),
+      rep("machine a login b password "),
+      `machine ${rep(" ")}`,
+      rep("LS0tLS1CRUdJTi"),
+      rep(`LS0tLS1CRUdJTi${"A".repeat(20)}\n`),
+      rep(`LS0tLS1CRUdJTi${"A".repeat(20)}/`),
+      rep('"auth": "'),
+      `"auth": "${rep("a1")}"`,
+      rep("Private-Lines: 1\n"),
+      `Private-Lines: 1\n${rep("AAAA\n")}-`,
+      rep("Authorization: token "),
     ]) {
       const started = performance.now();
       redactSecrets(text);

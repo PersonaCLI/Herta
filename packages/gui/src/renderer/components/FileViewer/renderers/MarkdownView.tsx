@@ -36,6 +36,22 @@ function fenceLanguage(code: HTMLElement): string | null {
   return cls === undefined ? null : cls.slice("language-".length);
 }
 
+/** The page's own rules for a diagram, which do not reach into its root. */
+const DIAGRAM_CSS = "*{box-sizing:border-box}svg{max-width:100%;height:auto}";
+
+/** A diagram as a block of the page, in a root of its own: its style sheet is
+ *  the file's to write, and there it reaches the diagram alone. */
+function diagramFigure(svg: SVGElement): HTMLElement {
+  const figure = document.createElement("figure");
+  figure.className = "file-viewer__diagram";
+  const host = document.createElement("div");
+  const fit = document.createElement("style");
+  fit.textContent = DIAGRAM_CSS;
+  host.attachShadow({ mode: "open" }).append(fit, svg);
+  figure.append(host);
+  return figure;
+}
+
 /** How far the cite band reaches past the blocks it covers. */
 const BAND_PAD = 3;
 
@@ -219,11 +235,9 @@ export function MarkdownView({
             try {
               const svg = await renderMermaid(source);
               if (!alive) return;
-              const figure = document.createElement("figure");
-              figure.className = "file-viewer__diagram";
+              const figure = diagramFigure(svg);
               if (pre.dataset.lines !== undefined)
                 figure.dataset.lines = pre.dataset.lines;
-              figure.append(svg);
               pre.replaceWith(figure);
             } catch {
               if (!alive) return;

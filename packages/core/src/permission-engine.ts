@@ -24,6 +24,19 @@ export type CommandConsequence =
   | "rewrites_remote_history"
   | "concludes_in_progress_operation";
 
+/** A path on a command line that a link takes out of the workspace, and the
+ *  place it leads to. */
+export interface LinkLead {
+  readonly path: string;
+  readonly target: string;
+}
+
+/** Lines of a text: 0-based, `end` not among them. */
+export interface LineSpan {
+  readonly start: number;
+  readonly end: number;
+}
+
 export type RuleVerdict =
   | { kind: "allow" }
   | {
@@ -36,6 +49,13 @@ export type RuleVerdict =
       code?: string;
       diff?: string;
       files?: readonly string[];
+      /** The lines of a shell command that `diff` shows, the bodies of its
+       *  heredoc writes: the card folds these out of the command, and no
+       *  others (2026-12-24). */
+      shownByDiff?: readonly LineSpan[];
+      /** Where the paths of a shell command lead that look like the
+       *  workspace's own and are not: the card says it (2026-12-24). */
+      leads?: readonly LinkLead[];
       /** The EFFECTIVE program argv the RULE derived (ADR 0040), for tools
        *  whose input is not argv-shaped: the minimal contract's `bash` hands
        *  over the single program a command line really runs (after the
@@ -67,6 +87,12 @@ export type RuleVerdict =
        *  such a request runs without a review (ADR 0064 amendment
        *  2026-10-10). */
       undoable?: true;
+      /** The line writes files of the workspace by its own redirects, each
+       *  one read for undo before it runs (ADR 0026 amendment 2026-12-24).
+       *  Allowed for the task, that is the approval an editor's write gives
+       *  or needs; `programs` holds what the line runs beside it that asks,
+       *  and is absent when nothing does. */
+      writesFiles?: true;
       /** The directory the command runs in, absolute, where the rule knows
        *  it: the persistent shell's own cwd for `bash`, the resolved `cwd`
        *  for `run_command`. An automatic review reads relative paths against
@@ -206,6 +232,10 @@ export class RulePermissionEngine implements PermissionEngine {
       code: verdict.code,
       diff: verdict.diff,
       files: verdict.files,
+      ...(verdict.shownByDiff !== undefined
+        ? { shownByDiff: verdict.shownByDiff }
+        : {}),
+      ...(verdict.leads !== undefined ? { leads: verdict.leads } : {}),
       ...(verdict.argv !== undefined ? { argv: verdict.argv } : {}),
       ...(verdict.programs !== undefined ? { programs: verdict.programs } : {}),
       ...(verdict.codes !== undefined ? { codes: verdict.codes } : {}),
@@ -213,6 +243,7 @@ export class RulePermissionEngine implements PermissionEngine {
         ? { consequence: verdict.consequence }
         : {}),
       ...(verdict.undoable === true ? { undoable: true as const } : {}),
+      ...(verdict.writesFiles === true ? { writesFiles: true as const } : {}),
       ...(verdict.cwd !== undefined ? { cwd: verdict.cwd } : {}),
     };
     const decision = this.ask.present(request, ctx.signal);

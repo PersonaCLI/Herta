@@ -101,9 +101,11 @@ export function buildCsp(opts: CspOptions): string {
     `script-src ${scriptSrc.filter(Boolean).join(" ")}`,
     // React writes inline style ATTRIBUTES (style={{…}}) all over the
     // renderer, and index.html carries an inline <style> for the boot splash.
-    // 'unsafe-inline' for styles is therefore load-bearing; it is also the
-    // least dangerous of the inline allowances, since style injection here has
-    // no sink to reach.
+    // 'unsafe-inline' for styles is therefore load-bearing. It is not
+    // harmless: rules that a Word file brought along hid the approval card's
+    // command (review 2026-12-24). This line cannot tell a file's rules from
+    // ours, so whatever draws a file keeps the file's styles to itself
+    // (`DocxView.tsx`, ADR 0054 amendment 2026-12-25).
     "style-src 'self' 'unsafe-inline'",
     // Bundled art plus the small assets Vite inlines as data: URIs, the
     // custom scheme attachment images are served over (ADR 0048) — stored

@@ -199,6 +199,10 @@ describe("the shell classifier refuses every spelling of a write into the harnes
       `rm ${h}/.herta/review-choices.json`,
       `mv ${h}/.herta ${h}/elsewhere`,
       "rm -rf ~/.herta",
+      // From the folder a cd before it moved to (2026-12-24).
+      "cd ~/.herta && echo x > review-choices.json",
+      `cd ${h}/.herta && echo x > review-choices.json`,
+      `cd ${h}/.h* && echo x > rev*`,
     ]) {
       expect(blocked(line), line).toBe(true);
     }
@@ -207,10 +211,10 @@ describe("the shell classifier refuses every spelling of a write into the harnes
   it("a cd into it is the owner's alone, never an ordinary leave: literal, through ~, through a pattern", () => {
     const h = homeShell();
     for (const line of [
-      "cd ~/.herta && echo x > review-choices.json",
-      "cd ~/.h* && echo x > rev*",
-      `cd ${h}/.herta && echo x > review-choices.json`,
-      `cd ${h}/.h* && echo x > rev*`,
+      "cd ~/.herta && ls",
+      "cd ~/.h* && ls",
+      `cd ${h}/.herta && ls`,
+      `cd ${h}/.h* && ls`,
       `pushd ${h}/.herta`,
     ]) {
       expect(codesOf(line), line).toContain("command_ask_harness_state");
@@ -268,6 +272,86 @@ describe("the shell classifier refuses every spelling of a write into the harnes
     expect(blocked("cp out.txt ../../review-choices.json", inManaged)).toBe(
       true,
     );
+  });
+});
+
+describe("any other .herta is the harness's own too (ADR 0064 amendment 2026-12-24)", () => {
+  const verdictOf = (line: string, over: Partial<ShellClassifyOpts> = {}) =>
+    classifyShellCommandDetailed(line, {
+      workspaceRoot: ws,
+      paths,
+      cwd: ws,
+      home,
+      ...over,
+    });
+  /** The desktop's store of records and dream pages, and another project. */
+  let store = "";
+  let other = "";
+  beforeEach(async () => {
+    store = join(base, "appdata", "Herta");
+    other = join(base, "other");
+    await mkdir(join(store, ".herta", "narrative"), { recursive: true });
+    await mkdir(join(other, ".herta", "memory"), { recursive: true });
+    await mkdir(join(base, "plain", ".hidden"), { recursive: true });
+  });
+
+  it("a write there is refused: spelled out, by a pattern, after a cd, through a link", async () => {
+    await symlink(
+      join(store, ".herta"),
+      join(base, "way-in"),
+      process.platform === "win32" ? "junction" : "dir",
+    );
+    const s = paths.toShell(store);
+    for (const line of [
+      `cp src/a.md ${s}/.herta/narrative/`,
+      `cp src/a.md ${s}/.h?rta/narrative/`,
+      `cp src/a.md ${s}/.[h]erta/narrative/`,
+      `echo x > ${s}/.herta/narrative/a.md`,
+      `rm -rf ${s}/.herta`,
+      `cd ${s} && echo x > .herta/narrative/a.md`,
+      `cd ${s}/.herta/narrative && echo x > a.md`,
+      "echo x > ../other/.herta/memory/project.jsonl",
+      "cd ../other && echo x > .herta/memory/project.jsonl",
+      "echo x > ../way-in/narrative/a.md",
+      "cp src/a.md ../o*/.h*/memory/",
+    ])
+      expect(verdictOf(line).verdict.kind, line).toBe("block");
+    // One managed workspace beside another.
+    const neighbour = { workspaceRoot: managed, cwd: managed };
+    expect(
+      verdictOf("echo x > ../def/.herta/p.json", neighbour).verdict.kind,
+    ).toBe("block");
+    expect(verdictOf("echo x > ../def/a.txt", neighbour).codes).toEqual([
+      "command_ask_outside",
+    ]);
+  });
+
+  it("a cd into it is the owner's alone", () => {
+    for (const line of ["cd ../other/.herta", "cd ../other/.h* && ls"])
+      expect(verdictOf(line).codes, line).toContain(
+        "command_ask_harness_state",
+      );
+  });
+
+  it("a write beside it, a read of it and a pattern that meets none ask as they did", () => {
+    for (const [line, code] of [
+      ["echo x > ../other/a.txt", "command_ask_outside"],
+      ["cat ../other/.herta/memory/project.jsonl", "command_ask_reader_path"],
+      ["cp src/a.md ../plain/.h*/", "command_ask_outside"],
+    ] as const) {
+      const { verdict, codes } = verdictOf(line);
+      expect(verdict.kind, line).toBe("ask");
+      expect(codes, line).not.toContain("command_ask_harness_state");
+      if (!line.startsWith("cp")) expect(codes, line).toEqual([code]);
+    }
+  });
+
+  it("the argv rule refuses it as well", () => {
+    const guard = runCommandWriteGuard(ws, ws);
+    expect(guard.path(join(store, ".herta", "narrative", "a.md"))).toMatch(
+      /outside the workspace/,
+    );
+    expect(guard.path(join(store, "a.md"))).toBeNull();
   });
 });
 

@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { zh } from "../../i18n/messages/zh.js";
-import { isDangerRisk, REASON_KEY, RISK_KEY } from "./risk-label.js";
+import { isDangerRisk, REASON_KEY, RISK_KEY, riskKey } from "./risk-label.js";
 
 /** Every `command_ask_*` code the classifiers' sources can return. */
 function askCodesInTools(): Set<string> {
@@ -48,6 +48,15 @@ describe("risk-label", () => {
       expect(key, code).toBeDefined();
       expect(zh[key as keyof typeof zh], code).toMatch(/[\u4e00-\u9fff]/);
     }
+  });
+
+  it("claims no write for a command the harness does not know (review 2026-12-24)", () => {
+    const code = "command_ask_unknown";
+    expect(riskKey({ risk: "workspace_write", code })).toBe(
+      "approval.risk.unknown",
+    );
+    expect(riskKey({ risk: "network", code })).toBe("approval.risk.network");
+    expect(riskKey({ risk: "workspace_write" })).toBe("approval.risk.write");
   });
 
   it("flags only destructive risk as danger", () => {

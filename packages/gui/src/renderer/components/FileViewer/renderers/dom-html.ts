@@ -2,9 +2,11 @@ import DOMPurify from "dompurify";
 
 /**
  * The ONE door HTML strings take into the viewer's DOM (ADR 0054 §5).
- * Markdown and highlighted code both arrive as strings from their
- * libraries; both pass through DOMPurify here and are adopted as nodes —
- * the renderer never assigns innerHTML.
+ * Markdown, highlighted code and drawn diagrams arrive as strings from their
+ * libraries; all pass through DOMPurify here and are adopted as nodes — the
+ * renderer never assigns innerHTML. A diagram keeps the style sheet it brings
+ * (`sanitizedDrawing`), so whoever adopts one gives it a shadow root of its
+ * own (review 2026-12-24).
  *
  * Anchors lose their `href` (kept as `data-href` so the text can still show
  * where it pointed): the panel is display chrome inside the privileged
@@ -67,13 +69,14 @@ function ensureHooks(): void {
   if (hooked) return;
   hooked = true;
   DOMPurify.addHook("afterSanitizeAttributes", (node) => {
-    // An image map's <area> links as an anchor does.
-    if (node.tagName === "A" || node.tagName === "AREA") {
+    // An image map's <area> links as an anchor does, and so does SVG's <a>.
+    if (/^(?:a|area)$/iu.test(node.tagName)) {
       const href = node.getAttribute("href");
       if (href !== null) {
         node.setAttribute("data-href", href);
         node.removeAttribute("href");
       }
+      node.removeAttribute("xlink:href");
       node.removeAttribute("target");
     }
     for (const attr of LOADERS[node.tagName] ?? []) {
@@ -93,6 +96,52 @@ const CONFIG: Parameters<typeof DOMPurify.sanitize>[1] = {
   FORBID_ATTR: ["style", "background"],
 };
 
+/** A diagram: SVG whose labels hold HTML (`foreignObject`), with the options
+ *  mermaid sanitizes it with itself, less what answers a click, a hover or a
+ *  key. A button in a label opened a layer over the whole window, the approval
+ *  card with it, and the browser draws such a layer above every box and every
+ *  root the button stands in (review 2026-12-24). */
+const DRAWING: Parameters<typeof DOMPurify.sanitize>[1] = {
+  ADD_TAGS: ["foreignobject"],
+  ADD_ATTR: ["dominant-baseline", "data-href"],
+  HTML_INTEGRATION_POINTS: { foreignobject: true },
+  FORBID_TAGS: [
+    "button",
+    "input",
+    "select",
+    "textarea",
+    "form",
+    "dialog",
+    "details",
+    "video",
+    "audio",
+  ],
+  FORBID_ATTR: [
+    "popover",
+    "popovertarget",
+    "popovertargetaction",
+    "command",
+    "commandfor",
+    "interestfor",
+    "tabindex",
+    "accesskey",
+    "contenteditable",
+  ],
+};
+
+/** What the sanitizer keeps of `html`, as nodes. It answers `null` when no
+ *  document could be made of the text at all: then there is nothing to show. */
+function keptOf(
+  html: string,
+  config: Parameters<typeof DOMPurify.sanitize>[1],
+): DocumentFragment {
+  ensureHooks();
+  return (
+    DOMPurify.sanitize(html, { ...config, RETURN_DOM_FRAGMENT: true }) ??
+    document.createDocumentFragment()
+  );
+}
+
 /**
  * Sanitize `html` and make it the whole content of `el`. With `onlyTags`,
  * those tags and no attribute at all, whatever the profile allows: for
@@ -104,23 +153,24 @@ export function setSanitizedHtml(
   html: string,
   onlyTags?: readonly string[],
 ): void {
-  ensureHooks();
-  const frag = DOMPurify.sanitize(
-    html,
-    onlyTags === undefined
-      ? { ...CONFIG, RETURN_DOM_FRAGMENT: true }
-      : {
-          ALLOWED_TAGS: [...onlyTags],
-          ALLOWED_ATTR: [],
-          RETURN_DOM_FRAGMENT: true,
-        },
+  el.replaceChildren(
+    keptOf(
+      html,
+      onlyTags === undefined
+        ? CONFIG
+        : { ALLOWED_TAGS: [...onlyTags], ALLOWED_ATTR: [] },
+    ),
   );
-  el.replaceChildren(frag);
 }
 
 /** Sanitize `html` into a detached fragment (callers that post-process
  *  before insertion — the Markdown renderer swaps fences for diagrams). */
 export function sanitizedFragment(html: string): DocumentFragment {
-  ensureHooks();
-  return DOMPurify.sanitize(html, { ...CONFIG, RETURN_DOM_FRAGMENT: true });
+  return keptOf(html, CONFIG);
+}
+
+/** Sanitize a diagram's SVG. Its `<style>` stays, so the caller gives it a
+ *  root of its own; null when the text holds no SVG. */
+export function sanitizedDrawing(svg: string): SVGElement | null {
+  return keptOf(svg, DRAWING).querySelector("svg");
 }

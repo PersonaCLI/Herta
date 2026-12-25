@@ -68,11 +68,15 @@ describe("MarkdownView (ADR 0054 §4/§5)", () => {
       ui("```mermaid\ngraph TD; A-->B\n```\n\n```mermaid\nbroken\n```\n"),
     );
     const doc = container.querySelector(".file-viewer__doc") as HTMLElement;
+    // In a root of its own, so its style sheet reaches the diagram alone.
     await waitFor(() =>
       expect(
-        doc.querySelector("figure.file-viewer__diagram svg[data-diagram]"),
-      ).not.toBeNull(),
+        doc
+          .querySelector("figure.file-viewer__diagram > div")
+          ?.shadowRoot?.querySelector("svg[data-diagram]"),
+      ).toBeTruthy(),
     );
+    expect(doc.querySelector("svg[data-diagram]")).toBeNull();
     await waitFor(() =>
       expect(doc.querySelector(".file-viewer__diagram-failed")).not.toBeNull(),
     );

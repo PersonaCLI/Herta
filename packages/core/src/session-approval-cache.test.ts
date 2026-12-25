@@ -3,6 +3,7 @@ import { InMemoryEventBus } from "./event-bus.js";
 import { EXEC_WRAPPER_PROGRAMS } from "./program-identity.js";
 import {
   permissionCacheScope,
+  permissionRemembers,
   SessionApprovalCache,
   wireTaskScopedApprovalCache,
 } from "./session-approval-cache.js";
@@ -149,6 +150,54 @@ describe("SessionApprovalCache", () => {
         "file_write:task:workspace_write",
       ]);
     });
+  });
+});
+
+describe("permissionRemembers — the files a shell line writes itself (ADR 0026 amendment 2026-12-24)", () => {
+  const files = { tool: "file_write", scope: "task" };
+  const line = (more: Partial<PermissionRequest>) =>
+    permissionRemembers({
+      id: "r",
+      call: { id: "c", tool: "bash", input: { command: "x" } },
+      reason: "x",
+      risk: "workspace_write",
+      ...more,
+    });
+
+  it("are file writes, as the editor's are", () => {
+    expect(line({ writesFiles: true })).toEqual({
+      scope: "task",
+      grants: [files],
+      reach: { kind: "files" },
+    });
+  });
+
+  it("beside a program: both are asked for, and both are said", () => {
+    expect(line({ argv: ["npm", "run", "build"], writesFiles: true })).toEqual({
+      scope: "npm",
+      grants: [{ tool: "bash", scope: "npm" }, files],
+      reach: { kind: "program", program: "npm", files: true },
+    });
+    expect(line({ programs: ["touch"], writesFiles: true })?.grants).toEqual([
+      { tool: "bash", scope: "touch" },
+      files,
+    ]);
+    // The program alone, as before.
+    expect(line({ argv: ["npm", "run", "build"] })?.grants).toEqual([
+      { tool: "bash", scope: "npm" },
+    ]);
+  });
+
+  it("nothing where the program has no name to remember", () => {
+    for (const more of [
+      { argv: ["node", "-e", "x"] },
+      { programs: ["node", "touch"] },
+      { programs: ["gpg"] },
+    ])
+      expect(
+        line({ ...more, writesFiles: true }),
+        JSON.stringify(more),
+      ).toBeUndefined();
   });
 });
 
@@ -398,6 +447,23 @@ describe("permissionCacheScope", () => {
     ).toBeUndefined();
     expect(c.isCacheable("bash", "workspace_write", "git")).toBe(true);
     expect(c.isCacheable("bash", "workspace_write", undefined)).toBe(false);
+  });
+
+  it("a script is remembered for the folder it was approved in, a program for the task (2026-12-24)", () => {
+    const at = (argv: string[], cwd: string) =>
+      permissionCacheScope(req("bash", { argv, cwd }));
+    // `cd sub` in one call, `./build.sh` in the next: another file.
+    expect(at(["./build.sh"], "/ws/sub")).not.toBe(at(["./build.sh"], "/ws"));
+    expect(at(["node", "x.mjs"], "/ws/sub")).not.toBe(
+      at(["node", "x.mjs"], "/ws"),
+    );
+    expect(at(["node", "x.mjs", "--json"], "/ws")).toBe(
+      at(["node", "x.mjs"], "/ws"),
+    );
+    expect(at(["npm", "test"], "/ws/sub")).toBe(at(["npm", "test"], "/ws"));
+    expect(
+      permissionCacheScope(req("bash", { programs: ["git"], cwd: "/ws/sub" })),
+    ).toBe("git");
   });
 
   it("interpreters never scope by their BARE name (a python remember must not cover python -c, audit T3.4 review) — only by a pinned workspace script", () => {

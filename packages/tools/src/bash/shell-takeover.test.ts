@@ -1,27 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { classifyShellCommandDetailed } from "./shell-classifier.js";
-import { makeMsysPaths, type ShellPaths } from "./shell-paths.js";
+import { readShell } from "./read-line.js";
 import { execTakesOverShell } from "./shell-takeover.js";
 
 // 2026-11-19, measured on the real shell: `exec <program>` replaced it (state
 // lost, or the call held until its timeout) and `exec >file` moved its own
 // output, the end-of-call line with it.
 
-const WIN = process.platform === "win32";
-const WS = WIN ? "E:\\repo" : "/home/u/repo";
-const paths: ShellPaths = WIN
-  ? makeMsysPaths("C:\\Users\\u\\AppData\\Local\\Temp")
-  : {
-      toNative: (p) => (p.startsWith("/") ? p : null),
-      toShell: (p) => p,
-      tmpNative: null,
-    };
-const found = (line: string) =>
-  execTakesOverShell(
-    classifyShellCommandDetailed(line, { workspaceRoot: WS, paths }).steps ??
-      [],
-    line,
-  );
+const found = (line: string) => execTakesOverShell(readShell(line).root);
 
 describe("execTakesOverShell — an exec that would take the persistent shell over", () => {
   it("a program replaces the shell", () => {
@@ -31,6 +16,11 @@ describe("execTakesOverShell — an exec that would take the persistent shell ov
       "exec -a name node server.js",
       "exec -l bash",
       "cd sub && exec npm start",
+      "command exec bash",
+      "if true; then exec bash; fi",
+      "start() { exec npm start; }",
+      // In this shell once `lastpipe` is on.
+      "echo x | exec cat",
     ]) {
       expect(found(line), line).toMatchObject({ replaces: true });
     }
@@ -61,6 +51,12 @@ describe("execTakesOverShell — an exec that would take the persistent shell ov
       // Quoted text is not a command, beside a real exec or not.
       'echo "exec >log"',
       'echo "x; exec >log"; exec 2>err.txt',
+      // In a shell of its own it ends that one.
+      "(cd app && exec npm start)",
+      "exec npm start &",
+      "exec cat f | head",
+      "echo $(exec date)",
+      "command -v exec",
     ]) {
       expect(found(line), line).toBeNull();
     }

@@ -36,6 +36,8 @@ const pass = vi.hoisted(() => ({
   /** The client and the model each pass was handed. */
   clients: [] as unknown[],
   models: [] as (string | undefined)[],
+  /** A line holding a key, as each pass's redactor writes it. */
+  redacted: [] as (string | undefined)[],
   /** Stands in for the provider refusing a call of the pass. */
   refuse: false,
 }));
@@ -49,11 +51,13 @@ vi.mock("@herta/knowledge", async (importOriginal) => {
         sessions: readonly DreamSessionInput[];
         lang?: string;
         shouldYield?: () => boolean;
+        redact?: (text: string) => string;
         client: unknown;
         config?: { model?: string };
       }): Promise<RunDreamPassResult> => {
         pass.clients.push(opts.client);
         pass.models.push(opts.config?.model);
+        pass.redacted.push(opts.redact?.(`key ${"sk-"}abcdefgh12345678ab`));
         if (pass.refuse) {
           // What the client records when a call is refused (it then throws,
           // and the pass aborts on it).
@@ -94,6 +98,7 @@ afterEach(async () => {
   pass.duringPass = undefined;
   pass.clients = [];
   pass.models = [];
+  pass.redacted = [];
   pass.refuse = false;
   for (const d of tmpDirs.splice(0)) await removeTmpDir(d);
 });
@@ -178,6 +183,15 @@ describe("the host's dream pass and the open session (ADR 0069)", () => {
     // session, it dreams as a closed one.
     await host.closeActiveSession();
     expect(await dreamable(open)).toBeUndefined();
+    host.dispose();
+  });
+
+  it("hands the pass the redactor, so no dream is told a key (ADR 0036 amendment 2026-12-25)", async () => {
+    const cfg = mkConfig();
+    writeSession(cfg, "zh-1", "zh");
+    const host = createSessionHost(cfg);
+    await runPass(host);
+    expect(pass.redacted).toEqual(["key [REDACTED:api_key]"]);
     host.dispose();
   });
 

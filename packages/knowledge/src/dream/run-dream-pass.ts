@@ -55,6 +55,7 @@ import {
 } from "./reconsolidation-junction.js";
 import { type DraftAttempt, keepRejectedDrafts } from "./rejected-draft.js";
 import { computeStrength } from "./retention.js";
+import { withoutSecrets } from "./secrets-out.js";
 import { segmentSession } from "./segment-session.js";
 import { selectEpisodes } from "./select-episodes.js";
 import {
@@ -135,6 +136,11 @@ export interface RunDreamPassOptions {
    * manual CLI pass).
    */
   shouldYield?: () => boolean;
+  /** Takes keys and passwords out of a text (the tools' `redactSecrets`,
+   *  which this package does not depend on). Run over what was said before
+   *  any model or gate reads it (`secrets-out.ts`). The hosts pass it;
+   *  absent (the offline command, tests) → the words go as recorded. */
+  redact?: (text: string) => string;
 }
 
 export interface RunDreamPassResult {
@@ -646,11 +652,11 @@ export async function runDreamPass(
         cfg,
       );
 
-      for (const ep of candidates) {
+      for (const recorded of candidates) {
         // Skip if already processed in a prior pass (unless --reconsider
         // bypasses dedup). Done before the try so a pure dedup-skip needs no
         // manifest flush.
-        if (!opts.reconsider && dreamedKeys.has(keyOf(ep))) {
+        if (!opts.reconsider && dreamedKeys.has(keyOf(recorded))) {
           res.skipped++;
           continue;
         }
@@ -673,6 +679,10 @@ export async function runDreamPass(
           res.budgetStopped = true;
           break;
         }
+        const ep =
+          opts.redact === undefined
+            ? recorded
+            : withoutSecrets(recorded, opts.redact, lang);
         dreamedKeys.add(keyOf(ep));
         let echoes: readonly { readonly id: string }[] = [];
         const ledgerBefore = manifest.episodes.length;

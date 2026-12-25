@@ -1,4 +1,10 @@
-import type { CommandConsequence, RiskLevel } from "../permission-engine.js";
+import type {
+  CommandConsequence,
+  LineSpan,
+  LinkLead,
+  RiskLevel,
+} from "../permission-engine.js";
+import type { RememberReach } from "../session-approval-cache.js";
 
 /**
  * Ephemeral user-only UI state for in-flight approval prompts. Per D7,
@@ -43,6 +49,14 @@ export interface PendingPermissionApproval {
   readonly diff?: string;
   /** request.files, when the request names target files. */
   readonly files?: readonly string[];
+  /** request.shownByDiff — the lines of `command` that `diff` shows. The GUI
+   *  folds exactly these out of the command: its own reading of where a
+   *  heredoc starts took a `<<` between quotes for one, and hid a command
+   *  behind it (2026-12-24). */
+  readonly shownByDiff?: readonly LineSpan[];
+  /** request.leads — paths in `command` that a link takes out of the
+   *  workspace, each with the place it leads to. */
+  readonly leads?: readonly LinkLead[];
   /** Whether a "yes-and-remember (session)" choice would actually be cached
    *  for this request — SessionApprovalCache.isCacheable(tool, risk, scope).
    *  The GUI hides its "always allow" button when this is not true, so the
@@ -50,6 +64,10 @@ export interface PendingPermissionApproval {
    *  (audit T3.4 follow-up; mirrors the CLI's showRemember gate). Absent on
    *  hand-built test/legacy overlays → treated as not cacheable. */
   readonly cacheable?: boolean;
+  /** What that choice covers beyond this request: every later file write, or
+   *  every later command of one program (ADR 0026 amendment 2026-12-24). The
+   *  GUI says it above the buttons. */
+  readonly remembers?: RememberReach;
   /** Whether a 「开启自动审核」 choice would take effect for this request
    *  (ADR 0064 amendment 2026-10-10): automatic review is off here and would
    *  answer it. Same never-offer-a-no-op contract as `cacheable`. */

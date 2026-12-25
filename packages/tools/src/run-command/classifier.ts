@@ -1,13 +1,72 @@
 import {
   type CommandConsequence,
+  isInterpreted,
+  isProjectTest,
   packageExecCommand,
   type RepoInProgressState,
   type RiskLevel,
-  SCRIPT_INTERPRETERS,
+  runnerSubcommand,
 } from "@herta/core";
+import {
+  commandsOf,
+  holdsSubstitution,
+  type Pieces,
+  piecesOf,
+  readShell,
+  SUBST_ID,
+  SUBST_NUMBER,
+} from "../bash/read-line.js";
+import { isUnknown } from "../bash/shell-options.js";
 import { isCredentialPath } from "../credential-denylist.js";
+import { npmCommand, reachBeyond } from "./beyond-workspace.js";
+import {
+  hidesOption,
+  isComputed,
+  mayHideOption,
+  usesPrintedText,
+  withoutOwnPaths,
+} from "./computed-words.js";
+import { sedOnlyEdits } from "./filter-scripts.js";
+import {
+  atDashes,
+  besidesTheRun,
+  branchLists,
+  gitOpens,
+  gluedTo,
+  gluedValue,
+  hasHatches,
+  hatchOf,
+  isLong,
+  isPattern,
+  launchesByOption,
+  lettersOf,
+  mayLeave,
+  mayOpen,
+  operandsOf,
+  outputOperand,
+  printsEnvironments,
+  readsUnnamedFiles,
+  savesTo,
+  unaccountedOption,
+  valuesOf,
+  walksThroughLinks,
+} from "./known-options.js";
 import { patchTargetPaths } from "./patch-targets.js";
+import {
+  ASSEMBLED,
+  COMPUTED,
+  FED,
+  HIDDEN,
+  UNREADABLE,
+} from "./review-floor.js";
+import { gitRuns, runsItsText } from "./runs-its-text.js";
+import {
+  handedTooMuch,
+  handedToScript,
+  vitestArgsAreSafe,
+} from "./script-args.js";
 import { type HostIdentity, selfKillDenial } from "./self-kill.js";
+import { interpreterName, isShellProgram, shellCall } from "./shell-names.js";
 
 export type Verdict =
   | { kind: "allow" }
@@ -66,27 +125,28 @@ function isSystemRootPath(a: string): boolean {
 }
 
 /**
- * `rm`'s recursive + force, however the flags are clustered (platform review
- * 2026-09-23): only the exact `-rf` / `-fr` / `-Rf` / `-fR` tokens and the
- * separate `-r -f` used to count, so `rm -rfv /` and `rm -Rfi ~` dropped from
- * the block tier to an ordinary ask (and past the destructive ask, which
- * shares this helper). A short-option cluster carries every letter in it;
- * option parsing ends at `--`.
+ * Whether `rm` deletes whole folders, however the flags are clustered
+ * (platform review 2026-09-23): only the exact `-rf` / `-fr` / `-Rf` / `-fR`
+ * tokens and the separate `-r -f` used to count, so `rm -rfv /` and `rm -Rfi
+ * ~` dropped from the block tier to an ordinary ask. `-f` changes nothing
+ * here: no terminal is there for `rm -r` to ask at (2026-12-24). A
+ * short-option cluster carries every letter in it; option parsing ends at
+ * `--`.
  */
-function hasRecursiveForce(argv: readonly string[]): boolean {
-  let r = false;
-  let f = false;
+function isRecursive(argv: readonly string[]): boolean {
   for (const a of argv.slice(1)) {
-    if (a === "--") break;
-    if (a === "--recursive") r = true;
-    else if (a === "--force") f = true;
-    else if (/^-[A-Za-z]+$/.test(a)) {
-      if (/[rR]/.test(a)) r = true;
-      if (a.includes("f")) f = true;
-    }
+    if (a === "--") return false;
+    if (isLong(a, "--recursive") || lettersOf(a).some((l) => /[rR]/.test(l)))
+      return true;
   }
-  return r && f;
+  return false;
 }
+
+/** Every file of a folder, or as good as: `rm *`, `rm -f dist/*`, and the
+ *  names made of nothing but wildcards, `rm src/?*`, `rm *.*`
+ *  (2026-12-25). */
+const ALL_OF_IT =
+  /^(?:[\s\S]*[\\/])?(?=[^\\/]*[*?])(?:[*?.]|\[[^\]\\/]+\]|[*?+@!]\([^()\\/]*\))+$/;
 
 /**
  * Word-split a shell body for the BLOCK scan — quote-aware.
@@ -170,7 +230,38 @@ const EXEC_WRAPPERS: ReadonlyMap<string, WrapperSpec> = new Map<
   string,
   WrapperSpec
 >([
-  ["sudo", { valueFlags: new Set(["-u", "-g", "-p", "-C", "-U", "-t", "-r"]) }],
+  // An option missing here hid the command behind its value: `sudo -D /tmp rm
+  // -rf /` read `/tmp` as the command and asked (2026-12-24, as for each
+  // option added below on that day).
+  [
+    "sudo",
+    {
+      valueFlags: new Set([
+        "-u",
+        "--user",
+        "-g",
+        "--group",
+        "-p",
+        "--prompt",
+        "-C",
+        "--close-from",
+        "-U",
+        "--other-user",
+        "-t",
+        "--type",
+        "-r",
+        "--role",
+        "-h",
+        "--host",
+        "-D",
+        "--chdir",
+        "-R",
+        "--chroot",
+        "-T",
+        "--command-timeout",
+      ]),
+    },
+  ],
   ["doas", { valueFlags: new Set(["-u", "-C", "-a"]) }],
   ["pkexec", { valueFlags: new Set(["--user"]) }],
   [
@@ -180,15 +271,42 @@ const EXEC_WRAPPERS: ReadonlyMap<string, WrapperSpec> = new Map<
       // unknown, it read `/bin` as the command and `env -P /bin rm -rf /`
       // asked. `-S` is a value here and a body in `extractShellReentry`.
       // `--chdir DIR` is `-C`'s long form (review 2026-10-30).
-      valueFlags: new Set(["-u", "--unset", "-C", "--chdir", "-S", "-P"]),
+      valueFlags: new Set([
+        "-u",
+        "--unset",
+        "-C",
+        "--chdir",
+        "-S",
+        "-P",
+        "-a",
+        "--argv0",
+      ]),
       assignments: true,
     },
   ],
   ["nice", { valueFlags: new Set(["-n", "--adjustment"]) }],
-  ["ionice", { valueFlags: new Set(["-c", "-n", "-p"]) }],
+  [
+    "ionice",
+    {
+      valueFlags: new Set([
+        "-c",
+        "--class",
+        "-n",
+        "--classdata",
+        "-p",
+        "-P",
+        "-u",
+      ]),
+    },
+  ],
   ["nohup", {}],
   ["setsid", {}],
-  ["stdbuf", { valueFlags: new Set(["-i", "-o", "-e"]) }],
+  [
+    "stdbuf",
+    {
+      valueFlags: new Set(["-i", "--input", "-o", "--output", "-e", "--error"]),
+    },
+  ],
   [
     "timeout",
     {
@@ -199,42 +317,123 @@ const EXEC_WRAPPERS: ReadonlyMap<string, WrapperSpec> = new Map<
   [
     "xargs",
     {
+      // `-i` and `--replace` take a value glued on or none: as value flags
+      // they ate the command (`xargs -i rm -rf /`, 2026-12-24). `-J`, `-R`
+      // and `-S` are the Mac's.
       valueFlags: new Set([
         "-n",
         "-P",
         "-I",
-        "-i",
         "-d",
         "-s",
         "-E",
         "-a",
         "-L",
-        "--max-args",
-        "--max-procs",
-        "--replace",
+        "-J",
+        "-R",
+        "-S",
+        "--arg-file",
         "--delimiter",
+        "--max-args",
+        "--max-chars",
+        "--max-procs",
+        "--process-slot-var",
       ]),
     },
   ],
   ["command", { valueFlags: new Set() }],
   ["builtin", {}],
-  ["time", {}],
+  ["time", { valueFlags: new Set(["-f", "--format", "-o", "--output"]) }],
   // Second batch (red team 2026-08-24): every one of these reached ask with a
   // CACHEABLE scope while carrying a catastrophic payload.
   ["su", { valueFlags: new Set(["-c", "-s", "-l", "--command", "--shell"]) }],
-  ["runuser", { valueFlags: new Set(["-u", "-c", "-s"]) }],
+  [
+    "runuser",
+    { valueFlags: new Set(["-u", "--user", "-c", "-s", "-g", "-G", "-w"]) },
+  ],
   ["chroot", { valueFlags: new Set(["--userspec", "--groups"]), operands: 1 }],
-  ["strace", { valueFlags: new Set(["-o", "-e", "-p", "-s"]) }],
-  ["ltrace", { valueFlags: new Set(["-o", "-e", "-p", "-s"]) }],
-  ["watch", { valueFlags: new Set(["-n", "--interval", "-d"]) }],
-  ["flock", { valueFlags: new Set(["-w", "--timeout", "-E"]), operands: 1 }],
+  [
+    "strace",
+    {
+      valueFlags: new Set([
+        "-o",
+        "-e",
+        "-p",
+        "-s",
+        "-u",
+        "-E",
+        "-a",
+        "-b",
+        "-I",
+        "-O",
+        "-P",
+        "-S",
+        "-X",
+      ]),
+    },
+  ],
+  [
+    "ltrace",
+    {
+      valueFlags: new Set([
+        "-o",
+        "-e",
+        "-p",
+        "-s",
+        "-u",
+        "-A",
+        "-a",
+        "-D",
+        "-F",
+        "-l",
+        "-n",
+        "-w",
+        "-x",
+      ]),
+    },
+  ],
+  // `-d` highlights what changed, and takes no word of its own.
+  [
+    "watch",
+    { valueFlags: new Set(["-n", "--interval", "-q", "--equexit", "-s"]) },
+  ],
+  [
+    "flock",
+    {
+      valueFlags: new Set([
+        "-w",
+        "--wait",
+        "--timeout",
+        "-E",
+        "--conflict-exit-code",
+        "-c",
+        "--command",
+      ]),
+      operands: 1,
+    },
+  ],
   // BSD `script [-aeFkqr] [-t time] [file [command …]]` runs the command
   // after its typescript FILE (Mac findings 2026-10-24): modelled on GNU's
   // `-c` alone, `script -q /dev/null rm -rf /` read `/dev/null` as the
   // command. GNU's `-c BODY` is `extractShellReentry`'s.
   [
     "script",
-    { valueFlags: new Set(["-c", "--command", "-f", "-t", "-T"]), operands: 1 },
+    {
+      valueFlags: new Set([
+        "-c",
+        "--command",
+        "-f",
+        "-t",
+        "-T",
+        "-B",
+        "-E",
+        "-I",
+        "-O",
+        "-m",
+        "-o",
+      ]),
+      operands: 1,
+    },
   ],
   // `-c` says the mask is a CPU list, and takes no word of its own: as a
   // value flag it ate the list, and the mask operand then ate the command
@@ -242,7 +441,24 @@ const EXEC_WRAPPERS: ReadonlyMap<string, WrapperSpec> = new Map<
   ["taskset", { operands: 1 }],
   [
     "unshare",
-    { valueFlags: new Set(["--map-user", "--map-group", "-S", "-G"]) },
+    {
+      valueFlags: new Set([
+        "--map-user",
+        "--map-group",
+        "--map-users",
+        "--map-groups",
+        "--propagation",
+        "--setgroups",
+        "-S",
+        "--setuid",
+        "-G",
+        "--setgid",
+        "-R",
+        "--root",
+        "-w",
+        "--wd",
+      ]),
+    },
   ],
   // The applet IS the command: `operands: 1` ate it, so `busybox rm -rf /`
   // peeled to `/` (2026-10-26, found by the every-wrapper test).
@@ -292,6 +508,17 @@ const EXEC_WRAPPERS: ReadonlyMap<string, WrapperSpec> = new Map<
         "--machine",
         "-H",
         "--host",
+        "--nice",
+        "--on-active",
+        "--on-boot",
+        "--on-calendar",
+        "--on-startup",
+        "--on-unit-active",
+        "--on-unit-inactive",
+        "--path-property",
+        "--service-type",
+        "--socket-property",
+        "--timer-property",
       ]),
     },
   ],
@@ -361,14 +588,41 @@ const EXEC_WRAPPERS: ReadonlyMap<string, WrapperSpec> = new Map<
   [
     "wsl",
     {
-      valueFlags: new Set(["-d", "--distribution", "-u", "--user", "--cd"]),
+      valueFlags: new Set([
+        "-d",
+        "--distribution",
+        "-u",
+        "--user",
+        "--cd",
+        "--shell-type",
+      ]),
     },
   ],
 ]);
 
+/** Whether an option word of a wrapper takes the next word as its value: by
+ *  itself, last in a bundle (`sudo -nu root`), or shortened (`--us root`). */
+function waitsForValue(
+  flags: ReadonlySet<string> | undefined,
+  word: string,
+): boolean {
+  if (flags === undefined || flags.has(word)) return flags !== undefined;
+  const all = [...flags];
+  if (word.startsWith("--"))
+    return !word.includes("=") && all.some((f) => isLong(word, f));
+  // Where `-arch` is one name, `-arm64e` is no bundle.
+  if (all.some((f) => /^-[^-]{2}/.test(f))) return false;
+  const valued = all.filter((f) => /^-[^-]$/.test(f)).join("");
+  const letters = lettersOf(word, valued);
+  return (
+    letters.length === word.length - 1 &&
+    valued.includes(letters.at(-1) as string)
+  );
+}
+
 /** Bounded wrapper peel: the command a chain of exec-wrappers ends up running,
  *  or null when the head was not a wrapper. */
-function peelExecWrappers(tokens: readonly string[]): string[] | null {
+export function peelExecWrappers(tokens: readonly string[]): string[] | null {
   let cur: readonly string[] = tokens;
   let peeled = false;
   // Eight deep: at four, `nice timeout 5 nohup sudo stdbuf -oL cp x
@@ -392,7 +646,7 @@ function peelExecWrappers(tokens: readonly string[]): string[] | null {
       }
       if (t.startsWith("-") && t.length > 1) {
         i += 1;
-        if (spec.valueFlags?.has(t) === true && i < cur.length) i += 1;
+        if (waitsForValue(spec.valueFlags, t) && i < cur.length) i += 1;
         else if (spec.pairFlags?.has(t) === true)
           i = Math.min(cur.length, i + 2);
         continue;
@@ -435,30 +689,33 @@ function readerArgvGuard(
   argv: readonly string[],
   live = false,
 ): Verdict | null {
-  for (const raw of argv.slice(1)) {
-    // A path GLUED to an option is still a path. Skipping every `-`-prefixed
-    // token wholesale meant `wc --files0-from=/…/.ssh/id_rsa`,
-    // `grep -f/…/id_rsa .`, `pytest --basetemp=/outside`, `go test -o=/…` and
-    // `node --test --redirect-warnings=/…` all read as inert flags (red team
-    // round 3). Unglue the value and judge THAT; a flag with no path-shaped
-    // value is still skipped.
-    let a = raw;
-    if (raw.startsWith("-")) {
-      const eq = raw.indexOf("=");
-      const value =
-        eq > 0
-          ? raw.slice(eq + 1)
-          : /^-[A-Za-z]/.test(raw) && raw.length > 2
-            ? raw.slice(2)
-            : "";
-      if (value.length === 0 || !/[\\/~]|^\.{1,2}$|^\$/.test(value)) continue;
-      a = value;
-    }
+  // A path GLUED to an option is still a path. Skipping every `-`-prefixed
+  // token wholesale meant `wc --files0-from=/…/.ssh/id_rsa`,
+  // `grep -f/…/id_rsa .`, `pytest --basetemp=/outside`, `go test -o=/…` and
+  // `node --test --redirect-warnings=/…` all read as inert flags (red team
+  // round 3). Unglue the value and judge THAT; a flag with no path-shaped
+  // value is still skipped. A name with no separator counts when it is a
+  // credential's (`diff --from-file=.env x`), unless it only picks files.
+  const [program = "", ...args] = argv;
+  for (const raw of args) {
+    const a = raw.startsWith("-") ? gluedTo(program, raw) : raw;
+    if (a === null) continue;
+    if (
+      a !== raw &&
+      !/[\\/~]|^\.{1,2}$|^\$/.test(a) &&
+      (/^--(?:in|ex)clude/.test(raw) || !isCredentialPath(a))
+    )
+      continue;
     // Windows-style switches (`tasklist //FI …`, `where /R …`) are flags, not
     // absolute paths. UPPERCASE only: the first spelling of this rule accepted
     // any letters and so swallowed `ls //etc`, which is the very thing the
-    // comment claimed it would not do.
-    if (/^\/\/[A-Z]+$|^\/[A-Z]$/.test(a)) continue;
+    // comment claimed it would not do. And only for the two programs that take
+    // them: `ls //SERVER` asked that machine for its shares (2026-12-24).
+    if (
+      (program === "tasklist" || program === "where") &&
+      /^\/\/[A-Z]+$|^\/[A-Z]$/.test(a)
+    )
+      continue;
     // Match a Windows drive prefix WITH OR WITHOUT a separator: `E:.env` is
     // DRIVE-RELATIVE (resolves against drive E's cwd, i.e. the workspace) yet
     // has no separator, so it slipped the old `X:[\/]` form and read a
@@ -476,7 +733,10 @@ function readerArgvGuard(
     // separator or a path-ish name, and a plain glob is left to the credential
     // denylist (which knows `.env*` from `*.ts`) rather than asked about here.
     const unknowable =
-      a.includes("__SUBST__") ||
+      holdsSubstitution(a) ||
+      // `where DIR:PATTERN` lists a folder, by a variable it reads itself
+      // (`$APPDATA:*`) or by its short name (2026-12-25).
+      (program === "where" && a.includes(":") && !/^\$PATH:/i.test(a)) ||
       (live && /[$`]/.test(a) && (/[\\/]/.test(a) || PATHISH_VAR.test(a))) ||
       (/\{[^}]*,[^}]*\}/.test(a) && /[\\/]|\.\./.test(a));
     if (absolute || parentEscape || unknowable || isCredentialPath(a)) {
@@ -492,6 +752,13 @@ function readerArgvGuard(
   }
   return null;
 }
+
+const followsLinks = (program: string): Verdict => ({
+  kind: "ask",
+  risk: "workspace_read",
+  code: "command_ask_reader_path",
+  reason: `${program} follows every link below what it walks, out of the workspace too`,
+});
 
 /** Allow-listed readers that take FILE-PATH operands (content or listing
  *  disclosure). Excludes echo/pwd/date/whoami/true/false, whose args are not
@@ -531,30 +798,21 @@ const PATH_READER_CMDS = new Set([
   "sed",
 ]);
 
-/** The non-flag path operands of a file-reading allow-listed command, or null
- *  when argv[0] is not such a command. The async reader guard realpaths each
+/** The path operands of a file-reading allow-listed command, those glued to
+ *  an option among them (`diff --from-file=linked/x`), or null when argv[0]
+ *  is not such a command. The async reader guard realpaths each
  *  candidate that ACTUALLY EXISTS and denies any whose real target leaves the
- *  workspace or names credential material — so grep/find PATTERN operands
- *  (which don't resolve to files) are skipped and never cause a false deny.
- *  Tokens after `--` are operands even if they start with `-`. */
-export function readerPathCandidates(argv: readonly string[]): string[] | null {
-  const a0 = argv[0];
-  if (typeof a0 !== "string" || !PATH_READER_CMDS.has(a0)) return null;
-  const out: string[] = [];
-  let afterDashDash = false;
-  for (const a of argv.slice(1)) {
-    if (afterDashDash) {
-      out.push(a);
-      continue;
-    }
-    if (a === "--") {
-      afterDashDash = true;
-      continue;
-    }
-    if (a.startsWith("-")) continue; // flags (and unparseable flag-values)
-    out.push(a);
-  }
-  return out;
+ *  workspace or names credential material — so an operand that is no file
+ *  (`10,25p`) is skipped and never causes a false deny. `expands` tells the
+ *  words that a shell makes paths of. */
+export function readerPathCandidates(
+  argv: readonly string[],
+  expands = (word: string): boolean => /[*?[]/.test(word),
+): string[] | null {
+  const [program, ...args] = argv;
+  return program !== undefined && PATH_READER_CMDS.has(program)
+    ? mayOpen(program, args, expands)
+    : null;
 }
 
 /** 2026-07-10 audit (finding 2a): `grep -r PATTERN .` rode the reader
@@ -569,43 +827,7 @@ export function readerPathCandidates(argv: readonly string[]): string[] | null {
  *  and keeps its existing guard. */
 function recursiveContentRead(argv: readonly string[]): Verdict | null {
   const a0 = argv[0] as string;
-  let hit = false;
-  if (a0 === "grep") {
-    let prev = "";
-    for (const a of argv.slice(1)) {
-      if (
-        a === "--recursive" ||
-        a === "--dereference-recursive" ||
-        a === "--directories=recurse" ||
-        (prev === "-d" && a === "recurse") ||
-        /^-[A-Za-z]*[rR][A-Za-z]*$/.test(a)
-      ) {
-        hit = true;
-        break;
-      }
-      prev = a;
-    }
-  } else if (a0 === "rg" || a0 === "ripgrep") {
-    for (const a of argv.slice(1)) {
-      if (
-        a === "--hidden" ||
-        a === "--unrestricted" ||
-        a === "--binary" ||
-        a.startsWith("--no-ignore") ||
-        // `-L`/`--follow` defeat ripgrep's default of NOT following symlinks,
-        // so recursion escapes the repo through an in-workspace directory
-        // symlink — the operand-only reader guard never sees those
-        // transitively-discovered files (audit T3.4 review). `[uL]` also
-        // catches bundled `-Ln`/`-nL`.
-        a === "--follow" ||
-        /^-[a-zA-Z]*[uL][a-zA-Z]*$/.test(a)
-      ) {
-        hit = true;
-        break;
-      }
-    }
-  }
-  if (!hit) return null;
+  if (!readsUnnamedFiles(a0, argv.slice(1))) return null;
   return {
     kind: "ask",
     risk: "workspace_read",
@@ -643,44 +865,31 @@ const SED_READ_FLAGS = new Set([
  * and every `sort` / `sed` segment prompted as "unrecognized command", so
  * the 极简 mode asked several times per brief for reads the standard
  * contract's tools do silently. These read stdin/files and print. The
- * shapes that WRITE or EXECUTE stay on the ask path: `sort -o`/`--output`,
- * `sort --compress-program`, `uniq IN OUT` (a second operand is the
- * output), `sed -i`, `sed -f`, sed scripts other than a line-range print
- * (`w`/`e` commands, `s///w`). Returns null when argv[0] is not one of
- * these, or when the shape is not the read-only one — the caller's later
- * phases (the generic ask) then apply.
+ * shapes that WRITE or EXECUTE stay on the ask path: `sort`'s are among the
+ * options judged before this (`known-options.ts`), a second operand of
+ * `uniq` and `xxd` is their output, and `sed -i`, `sed -f`, and sed scripts
+ * other than a line-range print (`w`/`e` commands, `s///w`) are no read.
+ * Returns null when argv[0] is not one of these, or when the shape is not
+ * the read-only one — the caller's later phases (the generic ask) then apply.
  */
 function textFilterVerdict(
   argv: readonly string[],
   live = false,
 ): Verdict | null {
   const a0 = argv[0] as string;
-  const writeAsk = (reason: string): Verdict => ({
-    kind: "ask",
-    risk: "workspace_write",
-    code: "command_ask_write",
-    reason,
-  });
-  if (a0 === "sort") {
-    for (const a of argv.slice(1)) {
-      if (a === "--output" || a.startsWith("--output=")) {
-        return writeAsk("sort --output writes a file");
-      }
-      if (a.startsWith("--compress-program")) {
-        return writeAsk("sort --compress-program runs a program");
-      }
-      // Bundled short flags: `-o FILE`, `-uo FILE`, `-oFILE`.
-      if (/^-[a-zA-Z]*o/.test(a)) return writeAsk("sort -o writes a file");
-    }
-    return readerArgvGuard(argv, live) ?? { kind: "allow" };
+  if (a0 === "uniq" || a0 === "xxd") {
+    const out = outputOperand(a0, argv.slice(1));
+    if (out !== null)
+      return escapesWorkspaceOperand(out, live)
+        ? outsideAsk(a0, out)
+        : {
+            kind: "ask",
+            risk: "workspace_write",
+            code: "command_ask_write",
+            reason: `${a0} writes its second operand: ${out}`,
+          };
   }
-  if (a0 === "uniq") {
-    let operands = 0;
-    for (const a of argv.slice(1)) if (!a.startsWith("-")) operands += 1;
-    if (operands >= 2) return writeAsk("uniq with an OUTPUT operand");
-    return readerArgvGuard(argv, live) ?? { kind: "allow" };
-  }
-  if (a0 === "cut" || a0 === "tr" || a0 === "nl") {
+  if (["sort", "uniq", "xxd", "cut", "tr", "nl"].includes(a0)) {
     return readerArgvGuard(argv, live) ?? { kind: "allow" };
   }
   if (a0 === "sed") {
@@ -713,23 +922,16 @@ function textFilterVerdict(
   return null;
 }
 
-/** The shells whose `-c` body is read. An unknown one hid a block-tier
- *  body behind an ordinary ask (review 2026-11-05, G12). */
-const SH_FAMILY = new Set([
-  "sh",
-  "bash",
-  "zsh",
-  "dash",
-  "ksh",
-  "mksh",
-  "yash",
-  "ash",
-  "fish",
-  "csh",
-  "tcsh",
+/** Not shells themselves, but they hand the value of `-c` to one; each with
+ *  the letters that take a value. */
+const COMMAND_STRING_WRAPPERS: ReadonlyMap<string, string> = new Map([
+  ["su", "cgGsw"],
+  ["runuser", "cgGsuw"],
+  ["script", "cBEIOTmot"],
+  ["flock", "cEw"],
 ]);
-/** Not shells themselves, but they hand a shell command string to one. */
-const COMMAND_STRING_WRAPPERS = new Set(["su", "runuser", "script"]);
+/** Shells whose own syntax is not the POSIX one. */
+const OTHER_SYNTAX: ReadonlySet<string> = new Set(["fish", "csh", "tcsh"]);
 const POWERSHELL_FAMILY = new Set(["powershell", "pwsh"]);
 
 /** Deletion commands Windows shells reach for; `Remove-Item -Recurse -Force
@@ -743,15 +945,14 @@ const WINDOWS_DELETE_CMDS = new Set([
   "erase",
 ]);
 
-/** Normalize an interpreter argv[0]: basename, lowercase, `.exe` stripped —
- *  `C:\Windows\System32\cmd.exe` and `CMD` both classify as `cmd`. */
-function interpreterName(a0: string): string {
-  const base = a0.split(/[\\/]/).pop() ?? a0;
-  return base.toLowerCase().replace(/\.exe$/, "");
-}
-
 type Reentry =
-  | { kind: "body"; via: string; body: string }
+  | {
+      kind: "body";
+      via: string;
+      body: string;
+      /** A POSIX shell runs it: `commandsInBody` can tell what that is. */
+      posix?: true;
+    }
   | { kind: "refused"; via: string; reason: string };
 
 /** 2026-07-10 audit (finding 3): shell re-entry matched ONLY `sh`/`bash`
@@ -766,52 +967,39 @@ function extractShellReentry(argv: readonly string[]): Reentry | null {
   if (argv.length === 0) return null;
   const name = interpreterName(argv[0] as string);
 
-  if (SH_FAMILY.has(name)) {
-    // POSIX shells bundle short options (`-lc`, `-xec`); the command string
-    // is the first operand after the option group when any bundle had `c`.
-    let sawC = false;
-    for (let i = 1; i < argv.length; i++) {
-      const a = argv[i] as string;
-      if (a === "--") continue;
-      // A shell also takes its script on STDIN, and `<<<` puts a string
-      // there: `bash <<< 'rm -rf /'` runs exactly what `bash -c` would, and
-      // recognising only `-c` let it through as a plain ask (red team round 3).
-      if (a === "<<<") {
-        const body = argv[i + 1];
-        return typeof body === "string" && body.length > 0
-          ? { kind: "body", via: `${name} <<<`, body }
-          : null;
-      }
-      if (/^-[A-Za-z]+$/.test(a)) {
-        if (a.includes("c")) sawC = true;
-        continue;
-      }
-      return sawC ? { kind: "body", via: `${name} -c`, body: a } : null;
-    }
-    return null;
+  if (name === "git") {
+    const at = gitSubcommandIndex(argv);
+    if (at === null) return null;
+    const sub = argv[at] as string;
+    const body = gitRuns(sub, argv.slice(at + 1));
+    return body === null
+      ? null
+      : { kind: "body", via: `git ${sub}`, body, posix: true };
+  }
+
+  const posix = OTHER_SYNTAX.has(name) ? {} : { posix: true as const };
+  if (isShellProgram(name)) {
+    const { command, script, input } = shellCall(argv);
+    const body = command ?? (script === null ? input : null);
+    if (body === null || body === "") return null;
+    const via = `${name} ${command === null ? "<<<" : "-c"}`;
+    return { kind: "body", via, body, ...posix };
   }
 
   // Wrappers that take their payload as the VALUE of `-c` rather than as
   // following operands, so the operand-style peel cannot reach it:
-  // `su -c 'rm -rf /'`, `runuser -u root -c '…'`, `script -qec '…' /dev/null`.
-  if (COMMAND_STRING_WRAPPERS.has(name)) {
-    for (let i = 1; i < argv.length; i++) {
-      const a = argv[i] as string;
-      if (a === "-c" || a === "--command") {
-        const body = argv[i + 1];
-        return typeof body === "string" && body.length > 0
-          ? { kind: "body", via: `${name} -c`, body }
-          : null;
-      }
-      // Bundled short options (`-qec`) and an attached value (`-c'…'`).
-      if (/^-[A-Za-z]+$/.test(a) && a.includes("c")) {
-        const body = argv[i + 1];
-        return typeof body === "string" && body.length > 0
-          ? { kind: "body", via: `${name} -c`, body }
-          : null;
-      }
-    }
-    return null;
+  // `su -c 'rm -rf /'`, `runuser -u root -c '…'`, `script -qec '…' /dev/null`,
+  // `flock x.lock -c '…'`. The last one given counts.
+  const valued = COMMAND_STRING_WRAPPERS.get(name);
+  if (valued !== undefined) {
+    const args = argv.slice(1);
+    const body = [
+      ...valuesOf(args, { long: "--session-command" }),
+      ...valuesOf(args, { long: "--command", letter: "c", valued }),
+    ].at(-1);
+    return body === undefined || body === ""
+      ? null
+      : { kind: "body", via: `${name} -c`, body, ...posix };
   }
 
   // `env -S STRING` splits STRING into a command and runs it, GNU and BSD
@@ -958,6 +1146,18 @@ function extractShellReentry(argv: readonly string[]): Reentry | null {
   return null;
 }
 
+/** What a POSIX shell makes of the body it is handed: each command as its
+ *  words and redirects, those of substitutions too. Null when another program
+ *  runs the body, or nobody can follow it to its end. */
+function commandsInBody(reentry: Reentry | null): Pieces[] | null {
+  if (reentry?.kind !== "body" || reentry.posix !== true) return null;
+  const legacy = process.platform === "darwin";
+  const { root, unread } = readShell(reentry.body, { legacy });
+  return unread === null
+    ? commandsOf(root).map(({ text }) => piecesOf(text))
+    : null;
+}
+
 /** Windows PowerShell's (powershell.exe) parameters that take a value,
  *  matched by prefix as it matches them (`-ex`, `-w`, …). */
 const WINDOWS_POWERSHELL_VALUE_PARAMS: readonly string[] = [
@@ -1023,7 +1223,7 @@ function isCatastrophic(argv: readonly string[]): {
     }
   }
 
-  if (a0 === "rm" && hasRecursiveForce(argv)) {
+  if (a0 === "rm" && isRecursive(argv)) {
     for (const a of argv.slice(1)) {
       if (isSystemRootPath(a)) {
         return { hit: true, reason: `rm -rf on system path: ${a}` };
@@ -1045,7 +1245,13 @@ function isCatastrophic(argv: readonly string[]): {
   }
   if (a0 === "dd") {
     for (const a of argv) {
-      if (typeof a === "string" && a.startsWith("of=/dev/")) {
+      // `\\.\PhysicalDrive0`, `//./C:`: a whole drive, on Windows.
+      if (
+        typeof a === "string" &&
+        /^of=(?:\/dev\/|[\\/]{2}\.[\\/](?:physicaldrive\d+|[a-z]:)[\\/]*$)/i.test(
+          a,
+        )
+      ) {
         return { hit: true, reason: `dd write to raw device: ${a}` };
       }
     }
@@ -1421,11 +1627,17 @@ function gitSubcommandIndex(argv: readonly string[]): number | null {
  * `run_command` there is no shell and no job, and the line fails.
  */
 const JOB_SPEC_RE = /^%(?:\d+|[%+-]|\??[\w./-]+)$/;
+/** Or the last one it started, by its pid: another process may have the
+ *  number once the job is over. */
+const JOB_OR_LAST_RE = /^(?:%(?:\d+|[%+-]|\??[\w./-]+)|\$!)$/;
 
 /** `kill` whose every target is a job of its own shell. A signal may be
  *  named (`-9`, `-TERM`, `-s KILL`); a pid among the targets, no target at
  *  all, and the forms that do not kill (`-l`) are not this. */
-function killsOnlyOwnJobs(argv: readonly string[]): boolean {
+function killsOnlyOwnJobs(
+  argv: readonly string[],
+  job: RegExp = JOB_SPEC_RE,
+): boolean {
   let targets = 0;
   let rest = false;
   for (let i = 1; i < argv.length; i += 1) {
@@ -1443,7 +1655,7 @@ function killsOnlyOwnJobs(argv: readonly string[]): boolean {
       if (!/^-[A-Za-z0-9]+$/.test(a)) return false;
       continue;
     }
-    if (!JOB_SPEC_RE.test(a)) return false;
+    if (!job.test(a)) return false;
     targets += 1;
   }
   return targets > 0;
@@ -1468,7 +1680,7 @@ const CHMOD_ADDS_RE = /^[ugoa]*\+[rwxX]+(?:,[ugoa]*\+[rwxX]+)*$/;
  * already print: the repository's own content. The options that make any
  * git command run or write something else (`--output`, `--ext-diff`,
  * `--textconv`, `--filters`, `-c`) are judged before this, for every
- * subcommand alike (`ESCAPE_HATCH_FLAGS`).
+ * subcommand alike (`known-options.ts`).
  */
 const GIT_READ_ONLY: ReadonlySet<string> = new Set([
   "cat-file",
@@ -1554,13 +1766,20 @@ function gitOnlyReads(sub: string, args: readonly string[]): boolean {
     case "remote":
       return gitRemoteLists(args);
     case "reflog":
-      // Bare, `show`, or a ref: the log. `expire`, `delete` and `drop` cut it.
-      return verb === undefined || !["expire", "delete", "drop"].includes(verb);
+      // Bare, `show`, or a ref: the log. Its verbs cut it or add to it.
+      return (
+        verb === undefined ||
+        !(
+          isPattern(verb) ||
+          ["expire", "delete", "drop", "write"].includes(verb)
+        )
+      );
     case "symbolic-ref":
       // One name reads what it points at; a second name, `-d` or `-m` write.
       return (
-        !args.some((a) => /^(-d|--delete|-m)$/.test(a)) &&
-        args.filter((a) => !a.startsWith("-")).length === 1
+        operandsOf(args).length === 1 &&
+        !args.some(isPattern) &&
+        args.every((a) => !a.startsWith("-") || SYMBOLIC_REF_READS.has(a))
       );
     case "worktree":
       return verb === "list";
@@ -1569,25 +1788,13 @@ function gitOnlyReads(sub: string, args: readonly string[]): boolean {
   }
 }
 
-/**
- * True when a short-option CLUSTER carries `letter` — `-fd`, `-fdx`, `-df` all
- * carry `f`.
- *
- * Exact-token matching is why `git clean -f` was caught and `git clean -fd` was
- * not, which is precisely backwards: bare `-f` will not remove a directory, so
- * the spelling the harness recognised is the one nobody types. Case matters —
- * `git branch -m` renames, `-M` force-renames.
- */
-function hasShortFlag(args: readonly string[], letter: string): boolean {
-  return args.some(
-    (a) =>
-      a.length > 1 &&
-      a.startsWith("-") &&
-      !a.startsWith("--") &&
-      /^-[A-Za-z]+$/.test(a) &&
-      a.includes(letter),
-  );
-}
+const SYMBOLIC_REF_READS: ReadonlySet<string> = new Set([
+  "-q",
+  "--quiet",
+  "--short",
+  "--recurse",
+  "--no-recurse",
+]);
 
 /** `systemctl` verbs that only look. */
 const SYSTEMCTL_READ = new Set([
@@ -1859,6 +2066,7 @@ const ESCALATING_CODES: readonly string[] = [
   "command_ask_download_exec",
   "command_ask_network",
   "command_ask_outside",
+  "command_ask_shared",
   "command_ask_harness_state",
   "command_ask_git_internals",
 ];
@@ -1872,33 +2080,42 @@ function opaqueShape(
   id: string,
   argv: readonly string[],
   reentry: Reentry | null,
+  opts: ClassifyCommandOpts | undefined,
 ): string | null {
-  if (id === "eval") return "eval runs a command assembled when it runs";
+  if (id === "eval") return `eval runs a command ${ASSEMBLED}`;
   if (id === "iex" || id === "invoke-expression") {
-    return "Invoke-Expression runs a command assembled when it runs";
+    return `Invoke-Expression runs a command ${ASSEMBLED}`;
   }
   if (reentry?.kind === "body") {
-    if (reentry.via.endsWith("-EncodedCommand")) {
-      const shown = reentry.body.replace(/\s+/g, " ").trim();
-      return `${reentry.via} hides its command; it decodes to: ${shown.length > 160 ? `${shown.slice(0, 159)}…` : shown}`;
+    const { via, body } = reentry;
+    if (via.endsWith("-EncodedCommand")) {
+      const shown = body.replace(/\s+/g, " ").trim();
+      return `${via} ${HIDDEN}; it decodes to: ${shown.length > 160 ? `${shown.slice(0, 159)}…` : shown}`;
     }
-    // `__SUBST__` is the bash lane's stand-in for a substitution it has
-    // pulled out to classify on its own.
-    if (/\$\(|`|__SUBST__/.test(reentry.body)) {
-      return `${reentry.via} runs a command computed when it runs`;
-    }
+    // The bash lane hands on a stand-in for a substitution it has judged on
+    // its own (`bash/read-line.ts`). A variable the line's own shell puts in
+    // (`bash -c "$cmd"`) shows no more of the command.
+    if (
+      /\$\(|`/.test(body) ||
+      holdsSubstitution(body) ||
+      (opts?.unresolved === true && body.includes("$"))
+    )
+      return `${via} runs a command ${COMPUTED}`;
+    if (reentry.posix === true && commandsInBody(reentry) === null)
+      return `${via} is handed a command that ${UNREADABLE}`;
     return null;
   }
   // A POSIX shell with no `-c` body and no script: it runs its input — a
   // pipe, a heredoc — which the harness never reads.
-  if (SH_FAMILY.has(id)) {
-    const args = argv.slice(1);
-    if (args.length === 1 && /^--?(version|help)$/.test(args[0] as string)) {
+  if (isShellProgram(id)) {
+    if (argv.length === 2 && /^--?(version|help)$/.test(argv[1] as string)) {
       return null;
     }
-    const script = args.find((a) => !a.startsWith("-"));
-    if (script === undefined) {
-      return `${id} runs whatever its input feeds it — the harness does not read it`;
+    const { command, script, input } = shellCall(argv);
+    if ((command ?? script ?? input) === null) {
+      return opts?.fed === true
+        ? `${id} runs the commands of a heredoc`
+        : `${id} ${FED} — the harness does not read it`;
     }
   }
   return null;
@@ -1945,18 +2162,34 @@ function innerEscalation(
     );
   }
   if (reentry?.kind === "body") {
-    for (const segment of splitShellSegments(reentry.body)) {
-      const tokens = shellBodyTokens(segment);
-      if (tokens.length === 0) continue;
+    const { via, body } = reentry;
+    const judge = (words: readonly string[], unresolved: boolean): void => {
+      if (words.length === 0) return;
       take(
         classifyCommandTiers(
-          tokens,
-          { shell: true, unresolved: true },
+          ledOut(words, opts).led,
+          { shell: true, unresolved },
           depth + 1,
         ),
-        reentry.via,
+        via,
       );
+    };
+    const read = commandsInBody(reentry);
+    for (const { words, redirects } of read ?? []) {
+      judge(
+        words.map((w) => w.text),
+        words.some(isUnknown),
+      );
+      for (const { kind, target } of redirects) {
+        if (kind !== "out" || target.text === "/dev/null") continue;
+        const { text, live } = target;
+        const at = opts?.throughLinks?.(text, false)?.word ?? text;
+        if (escapesWorkspaceOperand(at, live)) take(outsideAsk(via, at), via);
+      }
     }
+    if (read === null)
+      for (const segment of splitShellSegments(body))
+        judge(shellBodyTokens(segment), true);
   }
   if (blocked.length > 0) return blocked[0] as Verdict;
   if (found.length === 0) return null;
@@ -1972,11 +2205,19 @@ function innerEscalation(
 /** A program that fetches a package and runs it (ADR 0075 step 1) — the
  *  download is the point, so it is never "unknown". Null otherwise. */
 function downloadExecShape(id: string, argv: readonly string[]): string | null {
-  const args = argv.slice(1);
-  const sub = args[0];
-  if (args.length === 1 && /^(--version|-v|-V)$/.test(sub as string)) {
+  if (argv.length === 2 && /^(--version|-v|-V)$/.test(argv[1] as string)) {
     return null;
   }
+  const manages = ["npm", "pnpm", "yarn"].includes(id);
+  const behind = manages
+    ? (runnerSubcommand(argv)?.words ?? null)
+    : argv.slice(1);
+  // `npm -c 'x' exec` is `npm exec -c 'x'` (2026-12-24).
+  if (behind === null)
+    return `${id} -c runs a command, with a package it may fetch`;
+  const args = behind;
+  const sub =
+    id === "npm" && args[0] !== undefined ? npmCommand(args[0]) : args[0];
   if (id === "npx" || id === "pnpx" || id === "bunx" || id === "uvx") {
     if (
       id === "npx" &&
@@ -1993,10 +2234,33 @@ function downloadExecShape(id: string, argv: readonly string[]): string | null {
     return `${id} dlx fetches a package and runs it`;
   }
   if (id === "bun" && sub === "x") return "bun x fetches a package and runs it";
+  // `npm create vite` and `npm init vite` run `create-vite`.
+  if (
+    ((sub === "create" && ["npm", "pnpm", "yarn", "bun"].includes(id)) ||
+      (id === "npm" && (sub === "init" || sub === "innit"))) &&
+    args.slice(1).some((a) => !a.startsWith("-"))
+  ) {
+    return `${id} ${sub} fetches a package and runs it`;
+  }
   if (id === "pipx" && sub === "run")
     return "pipx run fetches a package and runs it";
+  if (
+    (id === "gradle" || id === "gradlew") &&
+    args.some((a) => isLong(a, "--gradle-distribution-url"))
+  )
+    return `${id} is told where to fetch the build tool that later runs`;
   if (id === "uv" && sub === "tool" && args[1] === "run") {
     return "uv tool run fetches a package and runs it";
+  }
+  if (id === "uv" && sub === "run") {
+    if (args.some((a) => /^https?:/i.test(a)))
+      return "uv run fetches a script and runs it";
+    const end = args.indexOf("--");
+    const added = args.find(
+      (a, i) => (end === -1 || i < end) && /^(?:--with\b|-w$)/.test(a),
+    );
+    if (added !== undefined)
+      return `uv run ${added} fetches a package and runs what follows with it`;
   }
   if (
     id === "go" &&
@@ -2015,6 +2279,16 @@ function downloadExecShape(id: string, argv: readonly string[]): string | null {
 
 /** Programs whose work is talking to another machine. */
 const REMOTE_PROGRAMS: ReadonlySet<string> = new Set([
+  "glab",
+  "stripe",
+  "supabase",
+  "nomad",
+  "consul",
+  "vault",
+  "ngrok",
+  "cloudflared",
+  "tailscale",
+  "devtunnel",
   "ssh",
   "scp",
   "sftp",
@@ -2038,6 +2312,28 @@ const REMOTE_PROGRAMS: ReadonlySet<string> = new Set([
   "invoke-restmethod",
   "irm",
   "start-bitstransfer",
+  "mosh",
+  "lftp",
+  "rclone",
+  "gsutil",
+  "s3cmd",
+  "ansible",
+  "ansible-playbook",
+  // The device on the cable.
+  "adb",
+  "fastboot",
+  // What puts a project online.
+  "vercel",
+  "netlify",
+  "wrangler",
+  "firebase",
+  "heroku",
+  "flyctl",
+  "fly",
+  "railway",
+  "surge",
+  "pulumi",
+  "doctl",
 ]);
 
 /** The network, beyond the fetchers classified above it (ADR 0075 step 1).
@@ -2082,26 +2378,12 @@ function networkShape(id: string, argv: readonly string[]): string | null {
   ) {
     return `${id} ${sub} reaches a registry`;
   }
-  // Publishing to a package registry (2026-10-09): `npm publish` was
-  // `unknown`. `yarn npm publish` is Berry's spelling.
-  if (["npm", "pnpm", "yarn", "bun"].includes(id) && sub !== undefined) {
-    const verb =
-      id === "yarn" && sub === "npm"
-        ? args.filter((a) => !a.startsWith("-"))[1]
-        : sub;
-    if (
-      verb !== undefined &&
-      [
-        "publish",
-        "unpublish",
-        "deprecate",
-        "dist-tag",
-        "owner",
-        "access",
-      ].includes(verb)
-    ) {
-      return `${id} ${verb} changes what the package registry serves`;
-    }
+  // Their `/S host` asks another machine, and signs in to it.
+  if (
+    (id === "tasklist" || id === "taskkill") &&
+    args.some((a) => /^(?:\/\/?|-)s$/i.test(a))
+  ) {
+    return `${id} /S reaches another machine`;
   }
   return null;
 }
@@ -2154,6 +2436,19 @@ function destructiveToolShape(
     }
   }
   if (id === "dropdb") return "dropdb deletes a database";
+  // A copy that also deletes (2026-12-25). To another machine an rsync is the
+  // network.
+  if (
+    id === "robocopy" &&
+    args.some((a) => /^(?:\/\/?|-)(?:mir|purge)$/i.test(a))
+  )
+    return "robocopy deletes from the target what the source does not have";
+  if (
+    id === "rsync" &&
+    args.some((a) => /^--del(?:ete(?:-[a-z]+)*)?$/.test(a)) &&
+    networkShape(id, argv) === null
+  )
+    return "rsync deletes from the target what the source does not have";
   return null;
 }
 
@@ -2226,6 +2521,9 @@ function containerShape(
  * (RESTORES work), `git branch -d` (refuses an unmerged branch), and the
  * everyday `add`/`commit`/`merge`/`fetch`/`pull`/`mv`/`rm`/`checkout -b`
  * — ordinary work the card should not call destructive.
+ *
+ * An option is found however git takes it: shortened (`--har`), in a bundle
+ * (`git push -uf`, `git clean -fd`).
  */
 function destructiveGitShape(
   argv: readonly string[],
@@ -2235,8 +2533,40 @@ function destructiveGitShape(
   const sub = argv[at] as string;
   const rest = argv.slice(at + 1);
   const has = (...flags: string[]) => rest.some((a) => flags.includes(a));
+  const long = (name: string) => rest.some((a) => isLong(a, name));
+  /** `valued`: the letters behind which the word is a value. */
+  const short = (letter: string, valued = "") =>
+    rest.some((a) => lettersOf(a, valued).includes(letter));
 
   // ── discards uncommitted work ──
+  if (sub === "reset" && (long("--hard") || long("--merge"))) {
+    return {
+      reason: `git reset ${long("--hard") ? "--hard" : "--merge"}`,
+      consequence: "discards_uncommitted",
+    };
+  }
+  if (sub === "clean" && (long("--force") || short("f", "e"))) {
+    return {
+      reason: "git clean -f deletes untracked files",
+      consequence: "deletes_untracked",
+    };
+  }
+  const forced = long("--force") || short("f", "bBcCU");
+  if (
+    ((sub === "checkout" || sub === "switch") &&
+      (forced || long("--discard-changes"))) ||
+    (sub === "checkout-index" && forced) ||
+    // With `--cached` the files themselves stay.
+    (sub === "rm" && forced && !long("--cached")) ||
+    (sub === "worktree" && rest[0] === "remove" && forced) ||
+    (sub === "submodule" && rest.includes("deinit") && forced) ||
+    (sub === "read-tree" && short("u") && long("--reset"))
+  ) {
+    return {
+      reason: `git ${[sub, ...rest].join(" ")} discards uncommitted changes`,
+      consequence: "discards_uncommitted",
+    };
+  }
   if (sub === "checkout" || sub === "switch") {
     // Creating or moving to a branch is ordinary; PATH mode overwrites files
     // from the index or a commit. `--` is the unambiguous marker; a bare `.`
@@ -2250,8 +2580,9 @@ function destructiveGitShape(
     const operands = rest.filter((a) => !a.startsWith("-"));
     const pathMode =
       rest.includes("--") ||
+      long("--pathspec-from-file") ||
       (!creating &&
-        (operands.length >= 2 || rest.some((a) => a === "." || a === "*")));
+        (operands.length >= 2 || operands.some((a) => NO_REF_NAME.test(a))));
     if (pathMode) {
       return {
         reason: `git ${sub} in path mode overwrites uncommitted changes in those paths`,
@@ -2269,7 +2600,8 @@ function destructiveGitShape(
   }
   if (sub === "restore") {
     // `--staged` alone only unstages; anything else rewrites the worktree.
-    const stagedOnly = has("--staged", "-S") && !has("--worktree", "-W");
+    const stagedOnly =
+      has("--staged", "-S") && !long("--worktree") && !short("W", "s");
     if (!stagedOnly)
       return {
         reason: "git restore overwrites uncommitted changes",
@@ -2285,7 +2617,7 @@ function destructiveGitShape(
   }
 
   // ── rewrites history or a ref ──
-  if (sub === "commit" && has("--amend")) {
+  if (sub === "commit" && long("--amend")) {
     return {
       reason: "git commit --amend rewrites the last commit",
       consequence: "rewrites_local_history",
@@ -2297,53 +2629,54 @@ function destructiveGitShape(
       consequence: "rewrites_local_history",
     };
   }
-  if (sub === "push" && has("-f", "--force")) {
-    return {
-      reason: "git push --force overwrites the remote branch",
-      consequence: "rewrites_remote_history",
-    };
-  }
-  if (sub === "push" && rest.some((a) => a.startsWith("--force-with-lease"))) {
-    return {
-      reason: "git push --force-with-lease overwrites the remote branch",
-      consequence: "rewrites_remote_history",
-    };
+  if (sub === "push") {
+    const force =
+      long("--force") || short("f", "o")
+        ? "--force"
+        : ["--force-with-lease", "--mirror"].find(long);
+    // `+branch` is `--force` for that one.
+    const forcedRef = rest.find((a) => /^\+./.test(a));
+    if (force !== undefined || forcedRef !== undefined)
+      return {
+        reason: `git push ${force ?? forcedRef} overwrites the remote branch`,
+        consequence: "rewrites_remote_history",
+      };
   }
   if (
     // NOT `--delete`/`-d`: that refuses an unmerged branch, and the 2026-08-25
     // decision pinned it as ordinary. Only the FORCING spellings land here.
     sub === "branch" &&
-    (has("--force") ||
-      hasShortFlag(rest, "D") ||
-      hasShortFlag(rest, "M") ||
-      hasShortFlag(rest, "f"))
+    (long("--force") || ["D", "M", "C", "f"].some((l) => short(l, "u")))
   ) {
     return {
       reason:
-        "git branch -D/-M/-f force-deletes, force-renames or moves a branch",
+        "git branch -D/-M/-C/-f force-deletes, force-renames or moves a branch",
       consequence: "rewrites_local_history",
     };
   }
   if (
     sub === "tag" &&
-    (has("--delete", "--force") ||
-      hasShortFlag(rest, "d") ||
-      hasShortFlag(rest, "f"))
+    (long("--delete") ||
+      long("--force") ||
+      ["d", "f"].some((l) => short(l, "Fmu")))
   ) {
     return {
       reason: "git tag -d/-f deletes or moves a tag",
       consequence: "rewrites_local_history",
     };
   }
-  if (sub === "update-ref" && has("-d", "--delete")) {
+  if (sub === "update-ref" && (long("--delete") || short("d", "m"))) {
     return {
       reason: "git update-ref -d deletes a ref",
       consequence: "rewrites_local_history",
     };
   }
-  if (sub === "reflog" && rest[0] === "expire") {
+  if (
+    sub === "reflog" &&
+    ["expire", "delete", "drop"].includes(rest[0] as string)
+  ) {
     return {
-      reason: "git reflog expire discards the recovery log",
+      reason: `git reflog ${rest[0]} discards the recovery log`,
       consequence: "rewrites_local_history",
     };
   }
@@ -2355,6 +2688,10 @@ function destructiveGitShape(
   }
   return null;
 }
+
+/** An operand of `git checkout` no branch can be called: `.`, `src/`,
+ *  `*.ts`, `:/`. */
+const NO_REF_NAME = /^\.{1,2}(?:\/|$)|\/$|[*?[\\]|^:/;
 
 /**
  * A commit-concluding git shape while a merge/rebase/cherry-pick/revert is
@@ -2490,123 +2827,28 @@ function findReadsInHarnessState(
   return null;
 }
 
-/**
- * Options that turn an allow-listed program into an arbitrary-program
- * launcher, a file writer, or a config-injection vector — keyed by the
- * program the allow tier trusts.
- *
- * Every entry is a knob the harness's mental model of that program did not
- * account for: "git grep searches the tracked set" is true of its READS and
- * silent about the pager it spawns; "npm test runs the workspace's tests" was
- * never enforced by anything; `node --test`'s deny-list enumerated the
- * module-loading flags it knew. Matched as an exact token or as `--flag=value`
- * (both spellings shipped, and for `node --env-file` the space form asked
- * while the `=` form allowed).
- */
-const ESCAPE_HATCH_FLAGS: ReadonlyMap<string, ReadonlySet<string>> = new Map<
-  string,
-  ReadonlySet<string>
->([
-  // ADR 0064 L1 readers with a writing or list-reading knob.
-  [
-    "file",
-    new Set(["-C", "--compile", "-m", "--magic-file", "-f", "--files-from"]),
-  ],
-  ["xxd", new Set(["-r", "-revert"])],
-  ["md5sum", new Set(["-c", "--check"])],
-  ["sha1sum", new Set(["-c", "--check"])],
-  ["sha256sum", new Set(["-c", "--check"])],
-  [
-    "git",
-    new Set([
-      "-O",
-      "--open-files-in-pager", // git grep: runs a command on the matches
-      "--output", // git diff/log/show: writes an arbitrary file
-      "--output-indicator-new",
-      "--contents", // git blame: reads an arbitrary file
-      "--upload-pack",
-      "--receive-pack",
-      "--exec-path",
-      // The external-diff / textconv family: each runs a command named by
-      // repo config, so a line that first appends to `.git/config` and then
-      // reads with one of these is arbitrary execution (red team round 3).
-      "--ext-diff",
-      "--textconv",
-      "--no-textconv",
-      // git cat-file: runs the smudge filter repo config names for the path.
-      "--filters",
-    ]),
-  ],
-  ["rg", new Set(["--pre", "--hostname-bin"])],
-  ["grep", new Set(["--devices"])],
-  [
-    "npm",
-    new Set([
-      "--prefix",
-      "-C",
-      "--script-shell",
-      "--node-options",
-      "--userconfig",
-      "--globalconfig",
-      "--ignore-scripts=false",
-    ]),
-  ],
-  [
-    "pnpm",
-    new Set([
-      "--prefix",
-      "-C",
-      "--dir",
-      "--script-shell",
-      "--use-node-version",
-    ]),
-  ],
-  ["yarn", new Set(["--cwd", "--use-yarnrc"])],
-  ["cargo", new Set(["--config", "--manifest-path", "--target-dir"])],
-  ["go", new Set(["-exec", "-toolexec", "-overlay", "-o"])],
-  [
-    "node",
-    new Set([
-      "--test-reporter",
-      "--env-file",
-      "--env-file-if-exists",
-      "--conditions",
-      "--watch-path",
-    ]),
-  ],
-  [
-    "pytest",
-    new Set(["-p", "--pyargs", "--rootdir", "-c", "--co", "--basetemp"]),
-  ],
-  // Text filters that can be pointed at a file list or an output path.
-  ["sort", new Set(["--files0-from", "--output", "--compress-program", "-o"])],
-  ["wc", new Set(["--files0-from"])],
-  ["du", new Set(["--files0-from"])],
-]);
-
 /** A token carrying a shell expansion the classifier cannot resolve, so any
  *  deny-list decision made by reading argv LITERALLY is unsound. */
 function hasUnresolvedExpansion(argv: readonly string[]): boolean {
-  return argv.slice(1).some(isUnresolvable);
+  const sub = gitSubOf(argv);
+  return mayHideOption(withoutOwnPaths(argv, sub), sub);
 }
 
-function isUnresolvable(a: string): boolean {
-  return (
-    a.includes("${") ||
-    a.includes("$(") ||
-    a.includes("`") ||
-    // `$1`, `$@`, `$*`, `$?`, `$#`, `$!`, `$-` expand to text the harness
-    // never saw, exactly like `$HOME` — but requiring an IDENTIFIER after the
-    // `$` said they were already resolved. `set -- /etc/passwd` then `cat "$1"`
-    // is two allow-tier commands, and a persistent shell carries the
-    // positionals from the first into the second.
-    LIVE_PARAMETER.test(a) ||
-    /\{[^}]*,[^}]*\}/.test(a)
-  );
+export function gitSubOf(argv: readonly string[]): number | null {
+  return commandIdentity(argv[0] ?? "") === "git"
+    ? gitSubcommandIndex(argv)
+    : null;
 }
 
-/** A parameter expansion of ANY kind, not only the `$name` spelling. */
-const LIVE_PARAMETER = /\$[A-Za-z_0-9@*?#!$-]/;
+function unreadOperand(risk: RiskLevel): Verdict {
+  return {
+    kind: "ask",
+    risk,
+    code: "command_ask_unresolved",
+    reason:
+      "an argument expands to something the harness cannot read, so it cannot vouch for what this touches",
+  };
+}
 
 /**
  * What the classifier cannot resolve about the PROGRAM NAME — so it cannot
@@ -2618,8 +2860,9 @@ const LIVE_PARAMETER = /\$[A-Za-z_0-9@*?#!$-]/;
  * that must never be either.
  */
 export function unresolvedProgramName(a0: string): string | null {
-  if (/[$`]/.test(a0)) return "a variable or command substitution";
-  if (/\{[^}]*,[^}]*\}/.test(a0)) return "a brace expansion";
+  if (/[$`]/.test(a0) || holdsSubstitution(a0))
+    return "a variable or command substitution";
+  if (/\{[^}]*(?:,|\.\.)[^}]*\}/.test(a0)) return "a brace expansion";
   if (/[*?]|\[[^\]]*\]/.test(a0)) return "a glob";
   return null;
 }
@@ -2637,7 +2880,6 @@ const ARG_INDEPENDENT_PROGRAMS: ReadonlySet<string> = new Set([
   "false",
   ":",
   "pwd",
-  "date",
   "whoami",
   "hostname",
   "uname",
@@ -2646,6 +2888,21 @@ const ARG_INDEPENDENT_PROGRAMS: ReadonlySet<string> = new Set([
   "id",
   "tty",
 ]);
+
+/** Whether the program does the same whatever its arguments are. */
+export function isArgIndependent(a0: string): boolean {
+  return ARG_INDEPENDENT_PROGRAMS.has(interpreterName(a0));
+}
+
+/** Whether the classifier has a rule for a program of this name, so that a
+ *  shell function called so takes a known program's place: `sed -n 1p x` runs
+ *  what a line before made of `sed` (2026-12-25). */
+export function namesAProgram(name: string): boolean {
+  // Known by their arguments alone.
+  if (hasHatches(name) || name === "vitest" || name === "sed") return true;
+  const verdict = classifyCommand([name]);
+  return verdict.kind !== "ask" || verdict.code !== "command_ask_unknown";
+}
 
 /**
  * git's CONFIG flags, which set arbitrary repo config on the command line and
@@ -2674,36 +2931,16 @@ function gitConfigFlag(argv: readonly string[]): string | null {
 }
 
 /** The escape-hatch flag an argv carries for its own program, or null. */
-function escapeHatchFlag(
-  argv: readonly string[],
-  shell: boolean,
-): string | null {
+function escapeHatchFlag(argv: readonly string[]): string | null {
   const program = interpreterName(argv[0] as string);
-  if (program === "git") {
-    const cfg = gitConfigFlag(argv);
-    if (cfg !== null) return cfg;
-  }
-  const flags = ESCAPE_HATCH_FLAGS.get(program);
-  if (flags === undefined) return null;
-  // A deny-list read against literal tokens cannot survive expansion: bash
-  // turns `${x:--r}` and `{-O./pager.sh,needle}` into the very flags this
-  // list exists to catch, and every literal comparison below misses them
-  // (red team round 3). For a program whose safety rests on such a list, an
-  // unresolvable token is itself the finding — under a shell, at least; an
-  // argv spawned with shell:false expands nothing.
-  if (shell && hasUnresolvedExpansion(argv))
-    return "an unresolved shell expansion";
-  for (const a of argv.slice(1)) {
-    if (flags.has(a)) return a;
-    const eq = a.indexOf("=");
-    if (eq > 0 && flags.has(a.slice(0, eq))) return a.slice(0, eq);
-    // Attached short-option value: `git grep -Ocurl`, `-O'sh -c "…"'`.
-    if (a.length > 2 && a.startsWith("-") && !a.startsWith("--")) {
-      const short = a.slice(0, 2);
-      if (flags.has(short)) return short;
-    }
-  }
-  return null;
+  const cfg = program === "git" ? gitConfigFlag(argv) : null;
+  if (cfg !== null) return cfg;
+  const sub = program === "git" ? gitSubcommandIndex(argv) : null;
+  return hatchOf(
+    program,
+    argv.slice(1),
+    sub === null ? null : (argv[sub] as string),
+  );
 }
 
 /** A package directory spelled so that what the caller resolves is what
@@ -2797,203 +3034,6 @@ function pnpmFilteredTestRun(argv: readonly string[]): boolean {
   return argv[i] === "test" || (argv[i] === "run" && argv[i + 1] === "test");
 }
 
-/** vitest's own reporters that print and write nothing. `html`, `blob`,
- *  and `json` / `junit` with an output file, write; a path loads a module. */
-const VITEST_PRINT_REPORTERS: ReadonlySet<string> = new Set([
-  "default",
-  "basic",
-  "verbose",
-  "dot",
-  "tap",
-  "tap-flat",
-  "tree",
-  "hanging-process",
-  "github-actions",
-]);
-
-/** The scripts whose handed-on arguments are read (owner 2026-11-20): the
- *  test script, for any flag that writes or loads a file; the lint script,
- *  for a fix. `typecheck` is not read. */
-const CHECKED_SCRIPTS: ReadonlySet<string> = new Set(["test", "lint"]);
-
-/**
- * What an npm or pnpm run of the test or lint script hands the script beyond
- * its plain run, and which script (ADR 0045 amendments 2026-11-20); null when
- * the line is not a run of either. npm hands on only what follows `--` (its
- * own flags before that are npm's), pnpm everything after the script's name.
- * A `--filter`, `-C` or `--prefix` in front was read before this.
- */
-function scriptPassedArgs(
-  argv: readonly string[],
-): { readonly script: string; readonly args: readonly string[] } | null {
-  const pm = interpreterName(argv[0] as string);
-  let i = 1;
-  if (pm === "pnpm") {
-    for (;;) {
-      const a = argv[i];
-      if (a === "--filter" || a === "-F") i += 2;
-      else if (a?.startsWith("--filter=") === true) i += 1;
-      else break;
-    }
-  }
-  let name = argv[i];
-  if (name === "run") {
-    i += 1;
-    name = argv[i];
-  } else if (pm === "npm" && name === "t") {
-    name = "test";
-  }
-  if (name === undefined || !CHECKED_SCRIPTS.has(name)) return null;
-  const rest = argv.slice(i + 1);
-  if (pm === "npm") {
-    const dash = rest.indexOf("--");
-    return { script: name, args: dash < 0 ? [] : rest.slice(dash + 1) };
-  }
-  return { script: name, args: rest.filter((a) => a !== "--") };
-}
-
-/** A lint flag that rewrites the files it checks (owner 2026-11-20): the
- *  write goes round the editor's diff and undo. */
-const LINT_FIX_FLAGS: ReadonlySet<string> = new Set(["--fix", "--write"]);
-
-/** What a script is handed that writes or loads a file, as written; null
- *  when nothing is. */
-function scriptFlagThatWrites(passed: {
-  readonly script: string;
-  readonly args: readonly string[];
-}): string | null {
-  if (passed.script === "lint") {
-    return (
-      passed.args.find((a) => LINT_FIX_FLAGS.has(a.split("=")[0] as string)) ??
-      null
-    );
-  }
-  return writingOrLoadingFlag(passed.args);
-}
-
-/** Flags, across the common runners and linters, that write a file the
- *  plain run does not or load one it would not: snapshots, coverage, an
- *  output file, a fix, another config or root, a setup file, a module. */
-const WRITING_OR_LOADING_FLAGS: ReadonlySet<string> = new Set([
-  "-u",
-  "--update",
-  "--updateSnapshot",
-  "--update-snapshots",
-  "--coverage",
-  "--collectCoverage",
-  "--outputFile",
-  "--output-file",
-  "--fix",
-  "--write",
-  "--apply",
-  "--apply-unsafe",
-  "-c",
-  "--config",
-  "--root",
-  "--rootDir",
-  "--roots",
-  "--dir",
-  "--setupFiles",
-  "--setup-files",
-  "--setupFilesAfterEnv",
-  "--globalSetup",
-  "--global-setup",
-  "--globalTeardown",
-  "-r",
-  "--require",
-  "--import",
-  "--loader",
-  "--experimental-loader",
-  "--preload",
-  "--testResultsProcessor",
-  "--testSequencer",
-  "--snapshotResolver",
-  "--resolver",
-]);
-
-/** The first argument that writes or loads a file, as written; null when
- *  none does. A reporter is one unless it is a printing one by name. */
-function writingOrLoadingFlag(args: readonly string[]): string | null {
-  for (let i = 0; i < args.length; i += 1) {
-    const a = args[i] as string;
-    if (!a.startsWith("-")) continue;
-    const eq = a.indexOf("=");
-    const name = eq > 0 ? a.slice(0, eq) : a;
-    if (WRITING_OR_LOADING_FLAGS.has(name) || name.startsWith("--coverage.")) {
-      return a;
-    }
-    if (name === "--reporter" || name === "--reporters") {
-      const value = eq > 0 ? a.slice(eq + 1) : args[i + 1];
-      if (value === undefined || !VITEST_PRINT_REPORTERS.has(value)) return a;
-      if (eq <= 0) i += 1;
-    }
-  }
-  return null;
-}
-
-/** vitest flags that only select tests or shape the run, with no value. */
-const VITEST_PLAIN_FLAGS: ReadonlySet<string> = new Set([
-  "--bail",
-  "--silent",
-  "--no-color",
-  "--passWithNoTests",
-  "--no-file-parallelism",
-  "--allowOnly",
-  "--hideSkippedTests",
-]);
-
-/** vitest flags that take a value naming no file: a test-name pattern, a
- *  project's name, a number, a pool. */
-const VITEST_VALUE_FLAGS: ReadonlySet<string> = new Set([
-  "-t",
-  "--testNamePattern",
-  "--project",
-  "--maxWorkers",
-  "--minWorkers",
-  "--pool",
-  "--testTimeout",
-  "--retry",
-  "--shard",
-  "--bail",
-]);
-
-/**
- * Whether `vitest run`'s arguments only select and report (owner
- * 2026-11-16). Positional arguments are name filters matched inside the
- * project's root, not paths it reads. Everything else asks: `--config`,
- * `--root`, `--dir`, a reporter that is a path or writes, `--outputFile`,
- * `--update`, `--coverage.*`, `--globalSetup`, `--setupFiles` and any flag
- * this list does not name.
- */
-function vitestArgsAreSafe(args: readonly string[]): boolean {
-  for (let i = 0; i < args.length; i += 1) {
-    const a = args[i] as string;
-    if (!a.startsWith("-")) continue;
-    const eq = a.indexOf("=");
-    const name = eq > 0 ? a.slice(0, eq) : a;
-    const attached = eq > 0 ? a.slice(eq + 1) : undefined;
-    if (name === "--reporter") {
-      const value = attached ?? args[i + 1];
-      if (value === undefined || !VITEST_PRINT_REPORTERS.has(value)) {
-        return false;
-      }
-      if (attached === undefined) i += 1;
-      continue;
-    }
-    if (attached === undefined && VITEST_PLAIN_FLAGS.has(name)) continue;
-    if (VITEST_VALUE_FLAGS.has(name)) {
-      if (attached === undefined) {
-        const value = args[i + 1];
-        if (value === undefined || value.startsWith("-")) return false;
-        i += 1;
-      }
-      continue;
-    }
-    return false;
-  }
-  return true;
-}
-
 /** Block-tier scan of a whole shell body — every segment, exec-wrappers
  *  peeled, nested interpreters unwrapped. Shared with the minimal contract's
  *  shell-string classifier (ADR 0040), which layers the ask/allow tiers on
@@ -3066,6 +3106,9 @@ export interface ClassifyCommandOpts {
    *  has the raw text (`sed -n '$p'` expands nothing). Defaults to false, so
    *  `run_command`'s literal argv is never treated as expanding. */
   unresolved?: boolean;
+  /** What a shell in this argv reads from its input stands on the line, and
+   *  the caller has judged it (`bash <<'EOF' … EOF`). */
+  fed?: boolean;
   /** LAZY probe for a repo operation mid-flight at the command's effective
    *  cwd (ADR 0049 §5) — supplied by callers that know the cwd, called only
    *  when the argv is a commit-concluding git shape, so non-git commands pay
@@ -3085,6 +3128,16 @@ export interface ClassifyCommandOpts {
    *  allows only then. Only the caller can resolve it. Absent → a directory
    *  flag keeps asking, as before. */
   insideWorkspace?(dir: string): boolean;
+  /** A word with the place it leads to put in, when a link takes it out of
+   *  the workspace; null when none does (2026-12-24). `itself` when the
+   *  command acts on a link and not on what the link leads to (`rm link`).
+   *  Only the caller can look. */
+  throughLinks?(word: string, itself: boolean): LedWord | null;
+}
+
+export interface LedWord {
+  /** Null when it is a pattern that matches too many names to look at each. */
+  readonly word: string | null;
 }
 
 /** See `ClassifyCommandOpts.writeGuard`. `path` and `body` return a denial
@@ -3106,6 +3159,9 @@ export interface WriteGuard {
    *  beneath the workspace (`gitInternalsWrite`). A caller without it gets
    *  no git-internals ask for written operands. */
   gitInternal?(operand: string): boolean;
+  /** True when the operand names a place outside the workspace; one nobody
+   *  can place is not said to. */
+  leaves?(operand: string): boolean;
 }
 
 /** The ask class of a line whose reach into `.herta` the guard cannot
@@ -3137,7 +3193,15 @@ export function classifyCommand(
   argv: readonly string[],
   opts?: ClassifyCommandOpts,
 ): Verdict {
-  const verdict = classifyCommandTiers(argv, opts);
+  const { tier, led } = tierThroughLinks(argv, opts);
+  // What an allowed command is handed has to be read too, an option or not.
+  const verdict =
+    tier.kind === "allow" &&
+    opts?.unresolved === true &&
+    !isArgIndependent(argv[0] as string) &&
+    usesPrintedText(argv, gitSubOf(argv))
+      ? unreadOperand("workspace_read")
+      : tier;
   if (verdict.kind === "block") return verdict;
   // A kill aimed at the app itself (2026-11-04): blocked whatever tier the
   // kill earned, since an approval of it — the user's or a review's — closes
@@ -3185,9 +3249,116 @@ export function classifyCommand(
         gitInternalsReach(form, verdict, guard, reentries[i] ?? null);
       if (reached !== null) return reached;
     }
+    // `git init ../x`, `truncate -s0 ../x` and `find ../x -delete` had the
+    // class of the program alone, and rode an approval of it (2026-12-24).
+    if (verdict.risk === "workspace_write" && !leads(verdict))
+      for (const form of [led, peelExecWrappers(led) ?? []]) {
+        const away = writtenOperands(form).find((o) => guard.leaves?.(o));
+        if (away !== undefined)
+          return outsideAsk(interpreterName(form[0] ?? ""), away);
+      }
   }
   return verdict;
 }
+
+/** The programs that act on a link and not on what it leads to, when an
+ *  operand is one. */
+const TAKES_LINKS: ReadonlySet<string> = new Set([
+  "rm",
+  "rmdir",
+  "unlink",
+  "rd",
+]);
+
+/**
+ * The argv with each word that a link takes out of the workspace replaced by
+ * the place it leads to (ADR 0064 amendment 2026-12-24): `cp x link/` is
+ * `cp x ../other/`, and is judged, and shown, as that. The same array when
+ * there is none. `untold`: a word nobody could look all the names of up for.
+ */
+function ledOut(
+  argv: readonly string[],
+  opts: ClassifyCommandOpts | undefined,
+): { readonly led: readonly string[]; readonly untold: string | null } {
+  const through = opts?.throughLinks;
+  if (through === undefined || isArgIndependent(argv[0] ?? ""))
+    return { led: argv, untold: null };
+  const run = peelExecWrappers(argv) ?? argv;
+  const program = interpreterName(run[0] ?? "");
+  // All that `mv` moves is moved as it is; only where to is followed.
+  const into = program === "mv" ? movedInto(run.slice(1)) : [];
+  const itself = (word: string): boolean =>
+    !word.startsWith("-") &&
+    (TAKES_LINKS.has(program) || (program === "mv" && !into.includes(word)));
+  const reentry = extractShellReentry(argv);
+  let moved = false;
+  let untold: string | null = null;
+  const led = argv.map((word, i) => {
+    if (i === 0 && !/[\\/]/.test(word)) return word;
+    // What a shell is handed to run is no path.
+    if (reentry?.kind === "body" && reentry.body === word) return word;
+    const to = through(word, itself(word));
+    if (to === null) return word;
+    if (to.word === null) untold ??= word;
+    else moved = true;
+    return to.word ?? word;
+  });
+  return { led: moved ? led : argv, untold };
+}
+
+/** Where `mv` moves to: what `-t` names, else its last operand. */
+function movedInto(args: readonly string[]): string[] {
+  const long = "--target-directory";
+  const named = valuesOf(args, { long, letter: "t", valued: "St" });
+  return named.length > 0
+    ? named
+    : operandsOf(args, "St", [long, "--suffix"]).slice(-1);
+}
+
+/** The verdict of an argv and of the same with its links followed, whichever
+ *  is the more serious: a folder called `reset` that is a link takes nothing
+ *  from `git reset --hard`. */
+function tierThroughLinks(
+  argv: readonly string[],
+  opts: ClassifyCommandOpts | undefined,
+): { readonly tier: Verdict; readonly led: readonly string[] } {
+  const plain = classifyCommandTiers(argv, opts);
+  // What a read finds through a link is refused, not asked about
+  // (`checkLineReads`): the card would show the workspace's own name for it.
+  if (
+    plain.kind === "block" ||
+    (plain.kind === "allow" &&
+      (argv[0] === "git" || readerPathCandidates(argv) !== null))
+  )
+    return { tier: plain, led: argv };
+  const { led, untold } = ledOut(argv, opts);
+  if (plain.kind === "allow" && untold !== null)
+    return {
+      tier: {
+        kind: "ask",
+        risk: "workspace_write",
+        code: "command_ask_unresolved",
+        reason: `${untold} names more files than the harness looks at, and one of them may be a link out of the workspace — name them one by one`,
+      },
+      led,
+    };
+  if (led === argv) return { tier: plain, led };
+  const followed = classifyCommandTiers(led, opts);
+  const stands =
+    plain.kind === "ask" &&
+    (followed.kind === "allow" ||
+      (followed.kind === "ask" && seriousness(followed) > seriousness(plain)));
+  return { tier: stands ? plain : followed, led };
+}
+
+/** Where an ask stands among the classes that outrank its program's. */
+function seriousness({ code }: Extract<Verdict, { kind: "ask" }>): number {
+  const at = ESCALATING_CODES.indexOf(code);
+  return at === -1 ? ESCALATING_CODES.length : at;
+}
+
+const leads = (v: Extract<Verdict, { kind: "ask" }>): boolean =>
+  seriousness(v) < ESCALATING_CODES.length;
 
 /**
  * The block for a line that would end one of the app's own processes: the
@@ -3220,13 +3391,17 @@ function selfKillBlock(
       const inner = selfKillBlock(kill, host, true, depth + 1);
       if (inner !== null) return inner;
     }
-    for (const segment of splitShellSegments(reentry.body)) {
-      for (const piece of blockPieces(segment)) {
-        const tokens = commandWords(shellBodyTokens(piece));
-        if (tokens.length === 0) continue;
-        const inner = selfKillBlock(tokens, host, true, depth + 1);
-        if (inner !== null) return inner;
-      }
+    // As the shell reads the body, and as its bare text goes.
+    const commands = [
+      ...(commandsInBody(reentry) ?? []).map((c) => c.words.map((w) => w.text)),
+      ...splitShellSegments(reentry.body)
+        .flatMap(blockPieces)
+        .map((piece) => commandWords(shellBodyTokens(piece))),
+    ];
+    for (const command of commands) {
+      if (command.length === 0) continue;
+      const inner = selfKillBlock(command, host, true, depth + 1);
+      if (inner !== null) return inner;
     }
   }
   return null;
@@ -3430,12 +3605,11 @@ function gitInternalsReach(
   guard: WriteGuard,
   reentry: ReturnType<typeof extractShellReentry>,
 ): Verdict | null {
-  if (guard.gitInternal === undefined) return null;
+  const { gitInternal } = guard;
+  if (gitInternal === undefined) return null;
   if (verdict.risk !== "workspace_write") return null;
-  const into = writtenOperands(argv).find(
-    (o) => o !== "" && guard.gitInternal?.(o) === true,
-  );
-  if (into !== undefined) {
+  const into = writtenIntoGit(argv, gitInternal);
+  if (into !== null) {
     return gitInternalsAsk(
       `${interpreterName(argv[0] ?? "")} changes ${into}, inside .git — git runs its hooks and reads its config later`,
     );
@@ -3449,6 +3623,15 @@ function gitInternalsReach(
     );
   }
   return null;
+}
+
+/** The operand by which a command writes into a repository's `.git`, null
+ *  when none does. */
+export function writtenIntoGit(
+  argv: readonly string[],
+  inGit: (operand: string) => boolean,
+): string | null {
+  return writtenOperands(argv).find((o) => o !== "" && inGit(o)) ?? null;
 }
 
 /**
@@ -3608,32 +3791,15 @@ const PATH_WRITING_VERBS: ReadonlySet<string> = new Set([
  *   - `sort -o FILE` / `--output[=]FILE`; `uniq IN OUT`: OUT;
  *   - `find` with an action predicate: its start points, and the file a
  *     `-fprint*` / `-fls` writes;
- *   - `dd of=FILE`.
+ *   - `dd of=FILE`;
+ *   - what `curl` and `wget` save to.
  */
 export function writtenOperands(argv: readonly string[]): string[] {
   const id = interpreterName(argv[0] ?? "");
   const args = argv.slice(1);
-  const nonFlag = (a: string): boolean => !(a.startsWith("-") && a.length > 1);
-  if (PATH_WRITING_VERBS.has(id)) {
-    const out: string[] = [];
-    for (const a of args) {
-      if (a === "--") continue;
-      if (a.startsWith("--") && a.includes("=")) {
-        out.push(a.slice(a.indexOf("=") + 1));
-        continue;
-      }
-      if (nonFlag(a)) out.push(a);
-    }
-    return out;
-  }
+  if (PATH_WRITING_VERBS.has(id)) return pathWords(id, args);
   if (id === "sed") {
-    const inPlace = args.some(
-      (a) =>
-        a === "--in-place" ||
-        a.startsWith("--in-place=") ||
-        /^-[a-zA-Z]*i/.test(a),
-    );
-    if (!inPlace) return [];
+    if (!args.some(editsInPlace)) return [];
     let scriptGiven = false;
     const files: string[] = [];
     for (let i = 0; i < args.length; i += 1) {
@@ -3651,7 +3817,7 @@ export function writtenOperands(argv: readonly string[]): string[] {
         files.push(...args.slice(i + 1));
         break;
       }
-      if (!nonFlag(a)) {
+      if (a.startsWith("-") && a.length > 1) {
         if (takesSedBackupSuffix(a, args[i + 1], args.slice(i + 2))) i += 1;
         continue;
       }
@@ -3663,24 +3829,11 @@ export function writtenOperands(argv: readonly string[]): string[] {
     }
     return files;
   }
-  if (id === "sort") {
-    for (let i = 0; i < args.length; i += 1) {
-      const a = args[i] as string;
-      if (a === "--output" || a === "-o") return [args[i + 1] ?? ""];
-      if (a.startsWith("--output=")) return [a.slice("--output=".length)];
-      // Lazy: in `-uoFILE` the FIRST `o` opens the value.
-      const bundled = /^-[a-zA-Z]*?o(.*)$/.exec(a);
-      if (bundled !== null && !a.startsWith("--")) {
-        return [
-          bundled[1] !== "" ? (bundled[1] as string) : (args[i + 1] ?? ""),
-        ];
-      }
-    }
-    return [];
-  }
-  if (id === "uniq") {
-    const operands = args.filter(nonFlag);
-    return operands.length >= 2 ? [operands[1] as string] : [];
+  if (id === "sort")
+    return valuesOf(args, { long: "--output", letter: "o", valued: "STkot" });
+  if (id === "uniq" || id === "xxd") {
+    const out = outputOperand(id, args);
+    return out === null ? [] : [out];
   }
   if (id === "find") {
     if (!args.some((a) => FIND_ACTION_PREDICATES.has(a))) return [];
@@ -3707,7 +3860,7 @@ export function writtenOperands(argv: readonly string[]): string[] {
       .map((a) => a.slice("of=".length));
   }
   if (id === "git") return gitWrittenOperands(argv);
-  return [];
+  return savesTo(id, args);
 }
 
 /**
@@ -3717,27 +3870,46 @@ export function writtenOperands(argv: readonly string[]): string[] {
  * repository, an archive, a bundle, format-patch's output directory, and the
  * `--directory` an apply prepends to every path in the patch (review
  * 2026-09-30: `git checkout-index --prefix=.herta/` planted files with a
- * plain vcs card).
+ * plain vcs card). And where `--work-tree` says that a checkout's files go
+ * (2026-12-24: `git --work-tree=.git/hooks checkout x`), and the file that
+ * whatever prints a diff can write it to (2026-12-25: `git log --format=…
+ * --output=.git/hooks/pre-commit`).
  */
 function gitWrittenOperands(argv: readonly string[]): string[] {
   const sub = gitSubcommandIndex(argv);
   if (sub === null) return [];
   const rest = argv.slice(sub + 1);
-  switch (argv[sub]) {
+  return [
+    ...valuesOf(argv.slice(1, sub), { long: "--work-tree" }),
+    ...valuesOf(rest, { long: "--output" }),
+    ...gitSubWrites(argv[sub] as string, rest),
+  ];
+}
+
+function gitSubWrites(name: string, rest: readonly string[]): string[] {
+  switch (name) {
     case "apply":
-      return optionValues(rest, ["--directory"]);
+      return valuesOf(rest, { long: "--directory" });
     case "checkout-index":
-      return optionValues(rest, ["--prefix"]);
+      return valuesOf(rest, { long: "--prefix" });
     case "worktree":
-      return rest[0] === "add" ? firstPathOperand(rest.slice(1)) : [];
+      return rest[0] === "add"
+        ? operandsOf(rest.slice(1), "bB", ["--reason"]).slice(0, 1)
+        : [];
+    // The value of an option may stand among these: it names no folder there,
+    // and costs nothing.
+    case "clone":
     case "init":
-      return firstPathOperand(rest);
+      return [
+        ...operandsOf(rest),
+        ...valuesOf(rest, { long: "--separate-git-dir" }),
+      ];
     case "archive":
-      return optionValues(rest, ["-o", "--output"]);
+      return valuesOf(rest, { letter: "o" });
     case "bundle":
-      return rest[0] === "create" ? firstPathOperand(rest.slice(1)) : [];
+      return rest[0] === "create" ? operandsOf(rest.slice(1)).slice(0, 1) : [];
     case "format-patch":
-      return optionValues(rest, ["-o", "--output-directory"]);
+      return valuesOf(rest, { long: "--output-directory", letter: "o" });
     case "config": {
       // The file a config WRITE lands in (2026-10-09): `git config --file
       // .herta/permissions.json k v` wrote the harness's rules with a vcs
@@ -3748,38 +3920,6 @@ function gitWrittenOperands(argv: readonly string[]): string[] {
     default:
       return [];
   }
-}
-
-/** The values of `--name=V`, `--name V`, `-oV` and `-o V`. */
-function optionValues(
-  args: readonly string[],
-  names: readonly string[],
-): string[] {
-  const out: string[] = [];
-  for (let i = 0; i < args.length; i += 1) {
-    const a = args[i] as string;
-    for (const n of names) {
-      if (a === n) {
-        const v = args[i + 1];
-        if (v !== undefined) out.push(v);
-        i += 1;
-        break;
-      }
-      if (n.startsWith("--") ? a.startsWith(`${n}=`) : a.startsWith(n)) {
-        const v = a.slice(n.length + (n.startsWith("--") ? 1 : 0));
-        if (v.length > 0) out.push(v);
-        break;
-      }
-    }
-  }
-  return out;
-}
-
-function firstPathOperand(args: readonly string[]): string[] {
-  const first = args.find(
-    (a) => a !== "--" && !(a.startsWith("-") && a.length > 1),
-  );
-  return first === undefined ? [] : [first];
 }
 
 function classifyCommandTiers(
@@ -3847,7 +3987,9 @@ function classifyCommandTiers(
   //   - a wrapper's command and a shell body are classified in their own
   //     right, and a dangerous class found there is the line's class;
   //   - running as another, higher user is a system change.
-  const hidden = opaqueShape(id, argv, reentry);
+  const inner = innerEscalation(argv, reentry, opts, depth);
+  if (inner?.kind === "block") return inner;
+  const hidden = opaqueShape(id, argv, reentry, opts);
   if (hidden !== null) {
     return {
       kind: "ask",
@@ -3856,9 +3998,13 @@ function classifyCommandTiers(
       reason: hidden,
     };
   }
-  const inner = innerEscalation(argv, reentry, opts, depth);
-  if (inner !== null) return inner;
-  if (PRIVILEGE_WRAPPERS.has(id)) {
+  // `sudo npm install x` asked as a network call and no more (2026-12-24):
+  // whatever it runs, it runs as another user. Only what is worse stands.
+  const worse =
+    inner?.kind === "ask" &&
+    (inner.code === "command_ask_destructive" ||
+      inner.code === "command_ask_opaque");
+  if (PRIVILEGE_WRAPPERS.has(id) && !worse) {
     return {
       kind: "ask",
       risk: "workspace_destructive",
@@ -3866,46 +4012,32 @@ function classifyCommandTiers(
       reason: `${id} runs ${argv.slice(1).join(" ")} with elevated privileges`,
     };
   }
+  if (inner !== null) return inner;
 
-  if (id === "rm" && hasRecursiveForce(argv)) {
+  if (id === "rm") {
+    const whole = isRecursive(argv)
+      ? "rm -rf"
+      : argv.slice(1).some((a) => ALL_OF_IT.test(a))
+        ? "rm of every file in a folder"
+        : null;
     // Say where it reaches (2026-10-09): "inside repo" was printed for
     // `rm -rf ../shared-lib/dist` and `rm -rf "$TMPDIR/x"` too, on the card
     // and to the reviewer alike.
-    const away = outsideOperand(argv, live);
-    return {
-      kind: "ask",
-      risk: "workspace_destructive",
-      code: "command_ask_destructive",
-      reason:
-        away === null
-          ? `rm -rf inside the workspace: ${argv.slice(1).join(" ")}`
-          : `rm -rf reaches outside the workspace, or a path the line does not resolve: ${away}`,
-    };
+    const away = whole === null ? null : outsideOperand(argv, live);
+    if (whole !== null)
+      return {
+        kind: "ask",
+        risk: "workspace_destructive",
+        code: "command_ask_destructive",
+        reason:
+          away === null
+            ? `${whole} inside the workspace: ${argv.slice(1).join(" ")}`
+            : `${whole} reaches outside the workspace, or a path the line does not resolve: ${away}`,
+      };
   }
   const gitSub = id === "git" ? gitSubcommandIndex(argv) : null;
   const gitSubName = gitSub === null ? null : (argv[gitSub] as string);
   const gitSubArgs = gitSub === null ? [] : argv.slice(gitSub + 1);
-  if (gitSubName === "reset" && gitSubArgs.includes("--hard")) {
-    return {
-      kind: "ask",
-      risk: "workspace_destructive",
-      code: "command_ask_destructive",
-      reason: "git reset --hard",
-      consequence: "discards_uncommitted",
-    };
-  }
-  if (
-    gitSubName === "clean" &&
-    (gitSubArgs.includes("--force") || hasShortFlag(gitSubArgs, "f"))
-  ) {
-    return {
-      kind: "ask",
-      risk: "workspace_destructive",
-      code: "command_ask_destructive",
-      reason: "git clean -f deletes untracked files",
-      consequence: "deletes_untracked",
-    };
-  }
   if (id === "git") {
     const destructiveGit = destructiveGitShape(argv);
     if (destructiveGit !== null) {
@@ -3990,41 +4122,6 @@ function classifyCommandTiers(
       reason: `${a0} network call`,
     };
   }
-  if (
-    (a0 === "npm" || a0 === "pnpm") &&
-    (argv[1] === "install" || argv[1] === "add" || argv[1] === "i")
-  ) {
-    return {
-      kind: "ask",
-      risk: "network",
-      code: "command_ask_network",
-      reason: `${a0} ${argv[1]}`,
-    };
-  }
-  if (a0 === "pip" && argv[1] === "install") {
-    return {
-      kind: "ask",
-      risk: "network",
-      code: "command_ask_network",
-      reason: "pip install",
-    };
-  }
-  if (a0 === "cargo" && argv[1] === "install") {
-    return {
-      kind: "ask",
-      risk: "network",
-      code: "command_ask_network",
-      reason: "cargo install",
-    };
-  }
-  if (a0 === "go" && argv[1] === "install") {
-    return {
-      kind: "ask",
-      risk: "network",
-      code: "command_ask_network",
-      reason: "go install",
-    };
-  }
   const fetchRun = downloadExecShape(id, argv);
   if (fetchRun !== null) {
     return {
@@ -4034,13 +4131,24 @@ function classifyCommandTiers(
       reason: fetchRun,
     };
   }
-  const remote = networkShape(id, argv);
+  const beyond = reachBeyond(argv);
+  const remote =
+    networkShape(id, argv) ??
+    (beyond?.kind === "registry" ? beyond.reason : null);
   if (remote !== null) {
     return {
       kind: "ask",
       risk: "network",
       code: "command_ask_network",
       reason: remote,
+    };
+  }
+  if (beyond !== null) {
+    return {
+      kind: "ask",
+      risk: "workspace_write",
+      code: "command_ask_shared",
+      reason: beyond.reason,
     };
   }
 
@@ -4107,10 +4215,27 @@ function classifyCommandTiers(
   // command is a test-script run (owner 2026-11-16). The rest of the argv is
   // still read for every other hatch.
   const scopedTest = testRunInWorkspaceDir(argv, opts);
-  const hatch = escapeHatchFlag(
-    scopedTest ?? argv,
-    opts?.shell === true && opts.unresolved === true,
-  );
+  // A deny-list read against literal tokens cannot survive expansion: bash
+  // turns `${x:--r}` and `{-O./pager.sh,needle}` into the very flags this
+  // list exists to catch, and every literal comparison misses them (red team
+  // round 3). For a program whose safety rests on such a list, an
+  // unresolvable token is itself the finding — under a shell, at least; an
+  // argv spawned with shell:false expands nothing. Where no option of the
+  // program starts another (`wc`, `grep`), the check below says as much.
+  if (
+    opts?.shell === true &&
+    opts.unresolved === true &&
+    launchesByOption(interpreterName(a0)) &&
+    hidesOption(argv, gitSubOf(argv)) === "any"
+  ) {
+    return {
+      kind: "ask",
+      risk: "workspace_destructive",
+      code: "command_ask_opaque",
+      reason: `an argument of ${interpreterName(a0)} expands to something the harness cannot read, and an option of ${interpreterName(a0)} can start another program — review it`,
+    };
+  }
+  const hatch = escapeHatchFlag(scopedTest ?? argv);
   if (hatch !== null) {
     return {
       kind: "ask",
@@ -4144,26 +4269,40 @@ function classifyCommandTiers(
   // such a name simply does not exist, so there is no honest command to lose.
   const unresolvedHead = unresolvedProgramName(a0);
   if (unresolvedHead !== null) {
+    // What a substitution prints is no text for a review to read (ADR 0075):
+    // `$(cat f)` is `sh -c "$(cat f)"` (2026-12-24). A pattern names a program
+    // of this folder.
+    const computed = !/^a (?:brace|glob)/.test(unresolvedHead);
     return {
       kind: "ask",
-      risk: "workspace_write",
-      code: "command_ask_unresolved",
-      reason: `the program name is ${unresolvedHead} — the harness cannot tell what would run`,
+      risk: computed ? "workspace_destructive" : "workspace_write",
+      code: computed ? "command_ask_opaque" : "command_ask_unresolved",
+      reason: `the program name is ${unresolvedHead}${computed ? `, ${COMPUTED}` : ""} — the harness cannot tell what would run`,
     };
   }
-  if (opts?.shell === true && opts.unresolved === true) {
-    if (
-      !ARG_INDEPENDENT_PROGRAMS.has(interpreterName(a0)) &&
-      hasUnresolvedExpansion(argv)
-    ) {
-      return {
-        kind: "ask",
-        risk: "workspace_read",
-        code: "command_ask_unresolved",
-        reason:
-          "an argument expands to something the harness cannot read, so it cannot vouch for what this touches",
-      };
-    }
+  // It ends what this shell started last, and says so (2026-12-25).
+  if (live && id === "kill" && killsOnlyOwnJobs(argv, JOB_OR_LAST_RE))
+    return endsProcesses(argv);
+  if (
+    opts?.shell === true &&
+    opts.unresolved === true &&
+    !isArgIndependent(a0) &&
+    hasUnresolvedExpansion(argv)
+  ) {
+    // The risk is the program's own: `rm $(cat list)` said that it reads the
+    // workspace, and refusing it did not count as a refused change
+    // (2026-12-24).
+    const plain = classifyCommandTiers(
+      argv.map((a, i) => (i > 0 && isComputed(a) ? "x" : a)),
+      { ...opts, unresolved: false },
+      depth,
+    );
+    const risk = plain.kind === "ask" ? plain.risk : "workspace_read";
+    return unreadOperand(
+      risk === "workspace_read" && hidesOption(argv, gitSubOf(argv)) === "plain"
+        ? "workspace_write"
+        : risk,
+    );
   }
 
   // PHASE 5 — ALLOW
@@ -4174,16 +4313,29 @@ function classifyCommandTiers(
   // writes or loads a file makes the line ask; a filter (`-- parser`) does
   // not. So does a fix handed to the lint script (`pnpm lint --fix`).
   if (a0 === "npm" || a0 === "pnpm") {
-    const passed = scriptPassedArgs(scopedTest ?? argv);
-    const flag = passed === null ? null : scriptFlagThatWrites(passed);
-    if (flag !== null) {
+    const handed = handedToScript(scopedTest ?? argv);
+    const word =
+      handed === null
+        ? null
+        : handedTooMuch(
+            handed,
+            (path) => opts?.insideWorkspace?.(path) === true,
+          );
+    if (word !== null) {
       return {
         kind: "ask",
         risk: "workspace_write",
         code: "command_ask_script",
-        reason: `${a0} passes ${flag} to the project's script — it writes or loads a file a plain run does not`,
+        reason: `${a0} passes ${word} to the project's script — it writes or loads a file a plain run does not`,
       };
     }
+    // npm's own options in front of a `--`. Any of its hundreds of settings
+    // is one, and a few start a program or move what it reads.
+    const odd =
+      handed !== null && a0 === "npm"
+        ? unaccountedOption("npm", (scopedTest ?? argv).slice(2))
+        : null;
+    if (odd !== null) return unaccountedAsk(a0, odd);
   }
   //
   // Every command this phase allows runs code the workspace holds: a test
@@ -4236,19 +4388,15 @@ function classifyCommandTiers(
   // does (which is allowed); the arbitrary-code shapes (`-e`/`--eval`/`-p`/
   // `--print`, an `--import`/`-r` preload, a script path) stay asks.
   // `node --version` / `npm -v` execute nothing.
-  // The deny regex below is anchored at `^` against LITERAL tokens, so an
-  // expansion that produces `-r` (`${x:--r}`, `{-r,./evil.cjs}`) walks past it
-  // and node preloads the module — arbitrary code, zero cards (red team round
-  // 3). An argv this branch cannot read literally is one it cannot clear.
+  // The options are read as literal tokens, so an expansion that produces
+  // `-r` (`${x:--r}`, `{-r,./evil.cjs}`) walks past them and node preloads the
+  // module — arbitrary code, zero cards (red team round 3). An argv this
+  // branch cannot read literally is one it cannot clear.
   if (
     (a0 === "node" || a0 === "nodejs") &&
     argv[1] === "--test" &&
     !(opts?.unresolved === true && hasUnresolvedExpansion(argv)) &&
-    !argv.some((a) =>
-      /^(-e|--eval|-p|--print|--import|-r|--require|--loader|--experimental-loader)(=|$)/.test(
-        a,
-      ),
-    )
+    unaccountedOption("node --test", argv.slice(1)) === null
   ) {
     return readerArgvGuard(argv, live) ?? { kind: "allow" };
   }
@@ -4260,11 +4408,13 @@ function classifyCommandTiers(
     return { kind: "allow" };
   }
   // `node --check <file>` parses without executing (the model's syntax
-  // check after a write) — a read, guarded like one.
+  // check after a write) — a read, guarded like one. `node --check
+  // --require=./x.cjs` ran that file (2026-12-24).
   if (
     (a0 === "node" || a0 === "nodejs") &&
     (argv[1] === "--check" || argv[1] === "-c") &&
-    argv.length === 3
+    argv.length === 3 &&
+    argv[2]?.startsWith("-") === false
   ) {
     return readerArgvGuard(argv, live) ?? { kind: "allow" };
   }
@@ -4288,6 +4438,16 @@ function classifyCommandTiers(
       "where",
     ].includes(a0)
   ) {
+    if (a0 === "ps" && printsEnvironments(argv.slice(1))) {
+      return {
+        kind: "ask",
+        risk: "workspace_read",
+        code: "command_ask_reader_path",
+        reason:
+          "ps prints the environment of every process, with whatever keys were handed to it",
+      };
+    }
+    if (walksThroughLinks(a0, argv.slice(1))) return followsLinks(a0);
     // The one allow branch written without a reader guard, so `where /R
     // C:\Users\victim *.pem` enumerated a stranger's private keys unprompted
     // (red team 2026-08-24). Name disclosure is the same class find's
@@ -4297,16 +4457,36 @@ function classifyCommandTiers(
   // These three ran the workspace's tests — as long as the operands ARE the
   // workspace. Each was an unconditional allow with no path check at all, so
   // `pytest ../evil` imported and executed arbitrary Python from outside it,
-  // and cargo/go compiled and ran an out-of-tree manifest.
-  if (a0 === "pytest") return readerArgvGuard(argv, live) ?? { kind: "allow" };
-  if (
-    a0 === "cargo" &&
-    (argv[1] === "test" || argv[1] === "build" || argv[1] === "check")
-  ) {
-    return readerArgvGuard(argv, live) ?? { kind: "allow" };
-  }
-  if (a0 === "go" && argv[1] === "test") {
-    return readerArgvGuard(argv, live) ?? { kind: "allow" };
+  // and cargo/go compiled and ran an out-of-tree manifest. And as long as
+  // every option is accounted for: `pytest -o addopts=…` brings any other
+  // back (2026-12-24).
+  const runner =
+    a0 === "pytest"
+      ? ({ name: "pytest", args: argv.slice(1) } as const)
+      : a0 === "cargo" && ["test", "build", "check"].includes(argv[1] ?? "")
+        ? ({ name: "cargo", args: argv.slice(2) } as const)
+        : a0 === "go" && argv[1] === "test"
+          ? ({ name: "go test", args: argv.slice(2) } as const)
+          : null;
+  if (runner !== null) {
+    const odd = unaccountedOption(runner.name, runner.args);
+    const besides = odd === null ? null : besidesTheRun(runner.name, odd);
+    if (odd !== null && besides === null) return unaccountedAsk(a0, odd);
+    const away = savesTo(a0, runner.args).find((file) =>
+      escapesWorkspaceOperand(file, live),
+    );
+    if (away !== undefined) return outsideAsk(a0, away);
+    return (
+      readerArgvGuard(argv, live) ??
+      (besides === null
+        ? { kind: "allow" }
+        : {
+            kind: "ask",
+            risk: "workspace_write",
+            code: "command_ask_script",
+            reason: `${runner.name} ${besides}`,
+          })
+    );
   }
   // git pointed at a repository elsewhere (2026-10-09): `-C ../other`,
   // `--git-dir`, `--work-tree` outside the workspace. Every subcommand below
@@ -4316,6 +4496,15 @@ function classifyCommandTiers(
     const elsewhere = gitRepoElsewhere(argv.slice(1, gitSub), live);
     if (elsewhere !== null) return outsideAsk("git", elsewhere);
   }
+  // `git log --help` is `git help log`: it opens the browser on Windows, and
+  // elsewhere what `help.*` and `man.*` name (2026-12-24).
+  if (a0 === "git" && gitSubName !== null && gitSubArgs[0] === "--help")
+    return {
+      kind: "ask",
+      risk: "workspace_write",
+      code: "command_ask_vcs",
+      reason: `git ${gitSubName} --help opens its manual in another program — git ${gitSubName} -h prints the options`,
+    };
   // `git config` that only READS (ADR 0064 L1): `--get`/`--list` forms, or a
   // bare key. A value operand, an unset/add/edit flag, or a `--file`/`--blob`
   // source is a write or a read of somewhere else, judged next.
@@ -4351,13 +4540,32 @@ function classifyCommandTiers(
     // repo) the reader guard cannot see (git is not a reader). ASK: the
     // displayed paths are visible, so the user can knowingly approve/deny
     // (audit T3.4 review). Regular git diff/show stay repo-confined → allow.
-    if (gitSubName === "diff" && gitSubArgs.includes("--no-index")) {
+    if (
+      gitSubName === "diff" &&
+      gitSubArgs.some((a) => isLong(a, "--no-index"))
+    ) {
       return {
         kind: "ask",
         risk: "workspace_read",
         code: "command_ask_reader_path",
         reason:
           "git diff --no-index reads arbitrary filesystem paths — review the targets",
+      };
+    }
+    // And git takes that compare up by itself when one of the two lies
+    // outside the repository: `git diff a.txt ../other/secret.txt` printed
+    // it with no card (2026-12-24).
+    const opened = gitOpens(gitSubName, gitSubArgs).find(
+      (path) =>
+        (mayLeave(path) && opts?.insideWorkspace?.(path) !== true) ||
+        (gitSubName !== "diff" && isCredentialPath(path)),
+    );
+    if (opened !== undefined) {
+      return {
+        kind: "ask",
+        risk: "workspace_read",
+        code: "command_ask_reader_path",
+        reason: `git ${gitSubName} reads a sensitive or out-of-workspace path: ${opened}`,
       };
     }
     // `git grep` searches TRACKED files (the index / working tree of what is
@@ -4367,11 +4575,10 @@ function classifyCommandTiers(
     // `--untracked` / `--no-exclude-standard` (ignored files back in).
     if (
       gitSubName === "grep" &&
-      gitSubArgs.some(
-        (a) =>
-          a === "--no-index" ||
-          a === "--untracked" ||
-          a === "--no-exclude-standard",
+      gitSubArgs.some((a) =>
+        ["--no-index", "--untracked", "--no-exclude-standard"].some((name) =>
+          isLong(a, name),
+        ),
       )
     ) {
       return {
@@ -4394,29 +4601,15 @@ function classifyCommandTiers(
         reason: `git ${["stash", ...gitSubArgs.slice(0, 1)].join(" ")} changes the working tree`,
       };
     }
-    // `git branch` LISTS (no operand, or the query flags); a name operand
-    // creates, and -d/-D/-m/-M/-c/-C/-u… mutate.
-    if (gitSubName === "branch") {
-      const rest = gitSubArgs;
-      const mutatingFlag = rest.some((a) =>
-        /^-[dDmMcCu]$|^--(delete|move|copy|force|set-upstream-to|unset-upstream|edit-description|track)(=|$)/.test(
-          a,
-        ),
-      );
-      const queryFlag = rest.some((a) =>
-        /^(-a|-r|-v|-vv|--all|--remotes|--list|--show-current|--contains|--no-contains|--merged|--no-merged|--points-at|--sort=.*|--format=.*)$/.test(
-          a,
-        ),
-      );
-      const positional = rest.some((a) => !a.startsWith("-"));
-      if (mutatingFlag || (positional && !queryFlag)) {
-        return {
-          kind: "ask",
-          risk: "workspace_write",
-          code: "command_ask_vcs",
-          reason: `git branch ${rest.join(" ")} changes branches`,
-        };
-      }
+    // `git branch` LISTS with no operand, or where an option says that a name
+    // is a pattern; a name creates, and -d/-D/-m/-M/-c/-C/-u… mutate.
+    if (gitSubName === "branch" && !branchLists(gitSubArgs)) {
+      return {
+        kind: "ask",
+        risk: "workspace_write",
+        code: "command_ask_vcs",
+        reason: `git branch ${gitSubArgs.join(" ")} changes branches`,
+      };
     }
     return { kind: "allow" };
   }
@@ -4432,6 +4625,24 @@ function classifyCommandTiers(
   // 2026-08-17: git lines were 3 of the 14 unknowns). Same tier as
   // unknown, an honest class. Network-touching subcommands are still git (the remote
   // is the repo's own); the destructive shapes were classified above.
+  const command =
+    a0 === "git" && gitSubName !== null
+      ? runsItsText("git", [gitSubName, ...gitSubArgs])
+      : null;
+  // What a template holds goes into .git, hooks among it (2026-12-24).
+  if (
+    a0 === "git" &&
+    gitSubName === "init" &&
+    gitSubArgs.some((a) => isLong(a, "--template"))
+  )
+    return gitInternalsAsk(
+      "git init --template copies hooks and settings into .git — git runs them later",
+    );
+  // The card of a later `git push` does not show where it goes (2026-12-24).
+  if (a0 === "git" && gitSubName === "remote" && gitSubArgs.includes("set-url"))
+    return gitInternalsAsk(
+      "git remote set-url changes where a later push or fetch goes",
+    );
   // The subcommands that reach the REMOTE are the network, not the working
   // tree (ADR 0064 L1): a push that leaves the machine is not a change the
   // working tree keeps, and must not be scored as one. The destructive
@@ -4445,9 +4656,16 @@ function classifyCommandTiers(
       kind: "ask",
       risk: "network",
       code: "command_ask_network",
-      reason: `git ${gitSubName} reaches the remote`,
+      reason: command ?? `git ${gitSubName} reaches the remote`,
     };
   }
+  if (command !== null)
+    return {
+      kind: "ask",
+      risk: "workspace_write",
+      code: "command_ask_interpreter_inline",
+      reason: command,
+    };
   if (a0 === "git" && typeof argv[1] === "string") {
     // A read behind a global option (`git -C sub status`, `git --no-pager
     // log`) still asks (2026-08-25), but as the read it is: it said "git -C
@@ -4522,12 +4740,11 @@ function classifyCommandTiers(
       "date",
       "whoami",
       // Plain readers the lab kept filing as unknown (ADR 0064 L1): dumps,
-      // checksums, metadata, and string filters. `file` and `xxd` carry
-      // escape hatches (`file -C` compiles a magic file, `xxd -r` writes)
-      // that ESCAPE_HATCH_FLAGS turns into asks ahead of this branch.
+      // checksums, metadata, and string filters. `file` carries escape
+      // hatches (`file -C` compiles a magic file) that `known-options.ts`
+      // turns into asks ahead of this branch.
       "od",
       "hexdump",
-      "xxd",
       "file",
       "stat",
       "du",
@@ -4542,6 +4759,7 @@ function classifyCommandTiers(
       "dirname",
     ].includes(a0)
   ) {
+    if (walksThroughLinks(a0, argv.slice(1))) return followsLinks(a0);
     return readerArgvGuard(argv, live) ?? { kind: "allow" };
   }
 
@@ -4551,6 +4769,15 @@ function classifyCommandTiers(
   // are writes to the files they name; `npm run <script>` is a project
   // script; a `./bin/x` is a workspace program. A named class is an honest
   // card today and the unit the trust tier can cover tomorrow.
+  const text = runsItsText(id, argv.slice(1));
+  if (text !== null) {
+    return {
+      kind: "ask",
+      risk: "workspace_write",
+      code: "command_ask_interpreter_inline",
+      reason: text,
+    };
+  }
   const named = namedProgramVerdict(id, argv, live);
   if (named !== null) return named;
 
@@ -4565,7 +4792,17 @@ function classifyCommandTiers(
   // first: a WORKSPACE script (`node src/cli.mjs`), whose code the record's
   // diffs track; INLINE code (`node -e …`, `python -`, `python -m x`), which
   // no diff ever showed; and a script OUTSIDE the workspace.
-  if (SCRIPT_INTERPRETERS.has(interpreterName(a0))) {
+  // `java -version` runs none.
+  const asksVersion =
+    argv.length === 2 && /^--?version$/.test(argv[1] as string);
+  if (isProjectTest(argv))
+    return {
+      kind: "ask",
+      risk: "workspace_write",
+      code: "command_ask_script",
+      reason: `${a0} test runs the project's tests`,
+    };
+  if (isInterpreted([interpreterName(a0), ...argv.slice(1)]) && !asksVersion) {
     const shape = interpreterShape(argv, live);
     if (shape.kind === "inline") {
       // `-m` names a module, not code (2026-10-09): `python -m build` read
@@ -4619,14 +4856,8 @@ function classifyCommandTiers(
   }
   // A job of this shell, by its number: see JOB_SPEC_RE.
   if (id === "kill" && killsOnlyOwnJobs(argv)) return { kind: "allow" };
-  if (["kill", "pkill", "killall", "taskkill"].includes(id)) {
-    return {
-      kind: "ask",
-      risk: "workspace_write",
-      code: "command_ask_process",
-      reason: `${id} ends processes: ${argv.slice(1).join(" ")}`,
-    };
-  }
+  if (["kill", "pkill", "killall", "taskkill"].includes(id))
+    return endsProcesses(argv);
   // `ditto` is macOS's cp, and an rsync that reached no other machine (that
   // is the network class above) is a copy too (2026-10-26).
   if (
@@ -4663,6 +4894,26 @@ function classifyCommandTiers(
   };
 }
 
+function endsProcesses([program = "", ...args]: readonly string[]): Verdict {
+  return {
+    kind: "ask",
+    risk: "workspace_write",
+    code: "command_ask_process",
+    reason: `${interpreterName(program)} ends processes: ${args.join(" ")}`,
+  };
+}
+
+/** The ask for an option nobody has considered: a question for the user, not
+ *  a silent allow (ADR 0045). */
+function unaccountedAsk(program: string, option: string): Verdict {
+  return {
+    kind: "ask",
+    risk: "workspace_write",
+    code: "command_ask_unresolved",
+    reason: `${program} ${option} is an option the harness has not accounted for — review it`,
+  };
+}
+
 // ───────────────────────── ADR 0064 L1 helpers ─────────────────────────
 
 /** A path operand that leaves the workspace: absolute, home, drive, a `..`
@@ -4672,8 +4923,7 @@ function classifyCommandTiers(
  *  there an in-workspace absolute path asks under this class too (an
  *  honest ask, a less precise label). */
 function escapesWorkspaceOperand(a: string, live: boolean): boolean {
-  if (a.includes("__SUBST__")) return true;
-  if (live && /[$`]/.test(a)) return true;
+  if (isUnplaced(a, live)) return true;
   // cmd's own expansion (`%TEMP%\x`, `%USERPROFILE%`, `%ProgramFiles(x86)%`):
   // a place the harness cannot resolve from the line (2026-10-09).
   if (/%[A-Za-z_][\w()]*%/.test(a)) return true;
@@ -4681,15 +4931,43 @@ function escapesWorkspaceOperand(a: string, live: boolean): boolean {
   return a === ".." || a.includes("../") || a.includes("..\\") || a === "...";
 }
 
-/** The first non-flag operand that escapes the workspace, or null. */
-function outsideOperand(argv: readonly string[], live: boolean): string | null {
-  for (const a of argv.slice(1)) {
-    if (a === "--") continue;
-    if (a.startsWith("-") && a.length > 1) continue;
-    if (escapesWorkspaceOperand(a, live)) return a;
-  }
-  return null;
+/** Nobody can tell from the line where it is. A number or a date in a name
+ *  leads nowhere else (`touch f$((i+1))`), unless a `..` follows it. */
+function isUnplaced(a: string, live: boolean): boolean {
+  const named = a.replaceAll(SUBST_NUMBER, "0").replaceAll(SUBST_ID, "0");
+  return holdsSubstitution(named) || (live && /[$`]/.test(a));
 }
+
+/** The first operand that escapes the workspace, or null. */
+function outsideOperand(argv: readonly string[], live: boolean): string | null {
+  const [program = "", ...args] = argv;
+  return (
+    pathWords(program, args).find((a) => escapesWorkspaceOperand(a, live)) ??
+    null
+  );
+}
+
+/** The words a program that changes files takes for paths: its operands,
+ *  every word behind a `--` among them (`tee -- -/../x` had no card,
+ *  2026-12-25), the folder glued to an option (`cp -t../other x`), and one
+ *  that only looks like an option (`cp -t -/../.git/hooks x`). */
+function pathWords(program: string, args: readonly string[]): string[] {
+  const [front, behind] = atDashes(args);
+  const pathsOf = (word: string): string[] =>
+    word.startsWith("-") && word.length > 1
+      ? [intoFolder(program, word) ?? [], /[\\/]/.test(word) ? word : []].flat()
+      : [word];
+  return [...front.flatMap(pathsOf), ...behind];
+}
+
+/** The value glued to an option of a program that changes files: of `-t`, in
+ *  a bundle too (`-rtDIR`), or behind a `=`. */
+function intoFolder(program: string, word: string): string | null {
+  if (!word.startsWith("--") && COPIES_INTO.has(interpreterName(program)))
+    return gluedValue(word, "t", "Stgmo");
+  return word.startsWith("--") ? gluedTo(program, word) : null;
+}
+const COPIES_INTO: ReadonlySet<string> = new Set(["cp", "mv", "ln", "install"]);
 
 /** A cmd switch: `/s`, `/q`, `/a:h`. */
 const CMD_SWITCH = /^\/[A-Za-z?](?::\S*)?$/;
@@ -4739,7 +5017,9 @@ function outsideAsk(program: string, operand: string): Verdict {
     kind: "ask",
     risk: "workspace_write",
     code: "command_ask_outside",
-    reason: `${program} touches a path outside the workspace: ${operand}`,
+    reason: isUnplaced(operand, true)
+      ? `${program} touches a path the line computes, which may be outside the workspace: ${operand}`
+      : `${program} touches a path outside the workspace: ${operand}`,
   };
 }
 
@@ -4782,6 +5062,9 @@ const CURL_INERT_FLAGS: ReadonlySet<string> = new Set([
   "--http1.1",
   "--http2",
   "--no-progress-meter",
+  // Without a value: listed among those with one, it hid the address behind
+  // it (2026-12-24).
+  "--retry-all-errors",
 ]);
 /** curl flags whose VALUE is inline text (never a file). `-d @file`,
  *  `--cookie file`, `-F name=@file` and every output/upload/config flag are
@@ -4804,7 +5087,6 @@ const CURL_INERT_VALUE_FLAGS: ReadonlySet<string> = new Set([
   "--connect-timeout",
   "--retry",
   "--retry-delay",
-  "--retry-all-errors",
   "-A",
   "--user-agent",
   "-e",
@@ -4812,6 +5094,13 @@ const CURL_INERT_VALUE_FLAGS: ReadonlySet<string> = new Set([
   "-u",
   "--user",
 ]);
+/** A value curl takes for a file, though it does not begin with `@`: `-w`
+ *  writes one (`%output{FILE}`), `--data-urlencode` sends one (`name@FILE`)
+ *  (2026-12-24). */
+const curlNamesFile = (flag: string, value: string): boolean =>
+  flag === "-w" || flag === "--write-out"
+    ? value.includes("%output")
+    : flag === "--data-urlencode" && /^[^=]*@/.test(value);
 const WGET_INERT_FLAGS: ReadonlySet<string> = new Set([
   "-q",
   "--quiet",
@@ -4843,7 +5132,8 @@ const LOOPBACK_URL =
  * Every URL the command names is loopback and every flag is one of the
  * inert ones: a local smoke test. A value that could be a FILE (`@…`, a
  * cookie file, `-o`), a URL the harness cannot read (an expansion), or a
- * flag it does not know all fall through to the network ask.
+ * flag it does not know all fall through to the network ask. So does a wget
+ * that is not told to print: it saves what it gets.
  */
 function loopbackFetchOnly(
   a0: string,
@@ -4854,10 +5144,11 @@ function loopbackFetchOnly(
   const inertValue =
     a0 === "curl" ? CURL_INERT_VALUE_FLAGS : WGET_INERT_VALUE_FLAGS;
   let urls = 0;
+  let saves = a0 === "wget" && !argv.includes("--spider");
   for (let i = 1; i < argv.length; i += 1) {
     const a = argv[i] as string;
     if (live && /[$`]/.test(a)) return false;
-    if (a.includes("__SUBST__")) return false;
+    if (holdsSubstitution(a)) return false;
     if (a === "--") continue;
     if (a.startsWith("-") && a.length > 1) {
       // `--flag=value` and `-Xvalue` spellings.
@@ -4875,17 +5166,22 @@ function loopbackFetchOnly(
         const value =
           eq > 0 && a.startsWith("--") ? a.slice(eq + 1) : argv[++i];
         if (value === undefined || value.startsWith("@")) return false;
+        if (a0 === "curl" && curlNamesFile(name, value)) return false;
         continue;
       }
       // wget's `-O -` (stdout) is inert; `-O file` is a write.
       if (a0 === "wget" && (a === "-O" || a === "--output-document")) {
         if (argv[i + 1] === "-") {
           i += 1;
+          saves = false;
           continue;
         }
         return false;
       }
-      if (a0 === "wget" && a === "-O-") continue;
+      if (a0 === "wget" && a === "-O-") {
+        saves = false;
+        continue;
+      }
       // curl's `-o /dev/null` (the status-code idiom, with `-w`) discards the
       // body; any other output target is a file write.
       if (a0 === "curl" && (a === "-o" || a === "--output")) {
@@ -4900,7 +5196,7 @@ function loopbackFetchOnly(
     if (!LOOPBACK_URL.test(a)) return false;
     urls += 1;
   }
-  return urls > 0;
+  return urls > 0 && !saves;
 }
 
 const GIT_CONFIG_READ_FLAGS: ReadonlySet<string> = new Set([
@@ -4925,8 +5221,16 @@ const GIT_CONFIG_READ_FLAGS: ReadonlySet<string> = new Set([
 
 /** `git config` arguments that only read: read flags plus at most one bare
  *  operand (the key). Anything else — a second operand (a value), an
- *  editing flag, another file — is not a read. */
+ *  editing flag, another file — is not a read. Nor is a pattern that may be a
+ *  key and a value: `git config c*` (2026-12-25). */
 function gitConfigReads(subArgs: readonly string[]): boolean {
+  // git 2.46's own words for what changes one: `git config edit` was read as
+  // asking for a key of that name (2026-12-24).
+  const [first = ""] = subArgs.filter((a) => !a.startsWith("-"));
+  if (/^(?:edit|set|unset|rename-section|remove-section)$/.test(first))
+    return false;
+  if (isPattern(first) && !subArgs.some((a) => a.startsWith("--get")))
+    return false;
   let operands = 0;
   let listing = false;
   for (const a of subArgs) {
@@ -4974,7 +5278,7 @@ function gitRepoElsewhere(
  * case-insensitive in git.
  */
 const GIT_CONFIG_INERT_KEY =
-  /^(?:user\.(?:name|email|signingkey)|core\.(?:autocrlf|eol|filemode|ignorecase|quotepath|safecrlf|longpaths|symlinks|precomposeunicode|whitespace|abbrev)|init\.defaultbranch|pull\.(?:rebase|ff)|push\.(?:default|autosetupremote|followtags)|fetch\.(?:prune|prunetags)|merge\.(?:ff|conflictstyle)|rebase\.(?:autosquash|autostash|updaterefs)|commit\.(?:gpgsign|verbose)|tag\.gpgsign|gpg\.format|log\.(?:date|decorate)|diff\.(?:renames|algorithm|colormoved|mnemonicprefix)|status\.(?:short|branch|showuntrackedfiles)|branch\.\S+\.(?:remote|merge|rebase|pushremote|description)|remote\.\S+\.(?:url|pushurl|fetch|push|prune|tagopt)|submodule\.\S+\.(?:url|path|branch)|color\.\S+|advice\.\S+|i18n\.\S+)$/i;
+  /^(?:user\.(?:name|email|signingkey)|core\.(?:autocrlf|eol|filemode|ignorecase|quotepath|safecrlf|longpaths|symlinks|precomposeunicode|whitespace|abbrev)|init\.defaultbranch|pull\.(?:rebase|ff)|push\.(?:default|autosetupremote|followtags)|fetch\.(?:prune|prunetags)|merge\.(?:ff|conflictstyle)|rebase\.(?:autosquash|autostash|updaterefs)|commit\.(?:gpgsign|verbose)|tag\.gpgsign|gpg\.format|log\.(?:date|decorate)|diff\.(?:renames|algorithm|colormoved|mnemonicprefix)|status\.(?:short|branch|showuntrackedfiles)|branch\.\S+\.(?:merge|rebase|description)|remote\.\S+\.(?:fetch|push|prune|tagopt)|submodule\.\S+\.(?:url|path|branch)|color\.\S+|advice\.\S+|i18n\.\S+)$/i;
 
 /** `git config` options that take a value (`--opt V` or `--opt=V`). */
 const GIT_CONFIG_VALUE_OPTS: ReadonlySet<string> = new Set([
@@ -5106,6 +5410,8 @@ function parseGitConfig(subArgs: readonly string[]): GitConfigCall {
     return call;
   }
   call.key = operands[0] ?? null;
+  // Two files may match it, and then the first is set to the second.
+  call.rewrites ||= !readMode && isPattern(call.key ?? "");
   call.read =
     !writeMode && !call.rewrites && (readMode || operands.length <= 1);
   return call;
@@ -5156,10 +5462,24 @@ function gitConfigVerdict(
   );
 }
 
+const REMOTE_SUBCOMMANDS: ReadonlySet<string> = new Set([
+  "push",
+  "fetch",
+  "pull",
+  "clone",
+  "ls-remote",
+  "fetch-pack",
+  "send-pack",
+  "send-email",
+  "imap-send",
+  "svn",
+  "p4",
+]);
+
 /** git subcommands that reach the remote (ADR 0064 L1) — the network tier. */
 function reachesRemote(sub: string, subArgs: readonly string[]): boolean {
-  if (["push", "fetch", "pull", "clone", "ls-remote"].includes(sub))
-    return true;
+  if (REMOTE_SUBCOMMANDS.has(sub)) return true;
+  if (sub === "archive") return subArgs.some((a) => isLong(a, "--remote"));
   if (sub === "remote") {
     return subArgs.some((a) => a === "update" || a === "prune");
   }
@@ -5185,6 +5505,19 @@ const INLINE_CODE_FLAGS: ReadonlySet<string> = new Set([
   "-",
 ]);
 
+/** Their single letters, in the interpreters that take several in a word. */
+const INLINE_CODE_LETTERS: Readonly<Record<string, string>> = {
+  node: "ep",
+  perl: "eE",
+  php: "rBRE",
+  python: "cm",
+  python2: "cm",
+  python3: "cm",
+  pypy: "cm",
+  pypy3: "cm",
+  ruby: "e",
+};
+
 /** How an interpreter invocation names what it runs (ADR 0064 L1). */
 function interpreterShape(
   argv: readonly string[],
@@ -5201,15 +5534,23 @@ function interpreterShape(
     if (["eval", "repl", "x", "exec"].includes(sub)) return { kind: "inline" };
     if (["run", "test"].includes(sub)) i = 2;
   }
+  // `dotnet exec app.dll`, `dotnet fsi build.fsx`; and `dotnet app.dll`.
+  if (name === "dotnet" && !/\./.test(argv[1] ?? "")) i = 2;
+  const letters = INLINE_CODE_LETTERS[name] ?? "";
   for (; i < argv.length; i += 1) {
     const a = argv[i] as string;
     if (a === "--") {
+      // `python3 -W -- -c '…'`: it may be the value of the option in front.
+      if (/^-./.test(argv[i - 1] as string)) continue;
       i += 1;
       break;
     }
     const flag =
       a.startsWith("--") && a.includes("=") ? a.slice(0, a.indexOf("=")) : a;
     if (INLINE_CODE_FLAGS.has(flag)) return { kind: "inline" };
+    // `perl -pe '…'`, `python3 -Bc '…'`: in a bundle, or with its value.
+    if (lettersOf(a, letters).some((letter) => letters.includes(letter)))
+      return { kind: "inline" };
     if (a.startsWith("-") && a.length > 1) continue;
     break;
   }
@@ -5250,19 +5591,10 @@ function takesSedBackupSuffix(
   return scriptFlag || words >= 2;
 }
 
-/** A sed script made only of line-address substitutions, deletes and prints
- *  — the shapes that touch nothing but the addressed file. The `e` flag or
- *  command (runs the pattern space!), `w`/`W`/`r`/`R` file commands, `-f`
- *  script files and any spelling this cannot parse stay unknown. */
-const SED_ADDR = "(?:\\d+|\\$|/(?:\\\\.|[^/])*/)";
-const SED_SAFE_COMMAND = new RegExp(
-  `^\\s*(?:${SED_ADDR}(?:,${SED_ADDR})?\\s*)?(?:s/(?:\\\\.|[^/])*/(?:\\\\.|[^/])*/[gipI0-9]*|y/(?:\\\\.|[^/])*/(?:\\\\.|[^/])*/|d|p)\\s*$`,
-);
-function isSafeSedScript(script: string): boolean {
-  // Split on `;` only where it is not inside an s/// body: a body may hold a
-  // `;`, and then the split produces a piece the regex refuses — which is
-  // the safe direction (the command stays unknown).
-  return script.split(";").every((piece) => SED_SAFE_COMMAND.test(piece));
+/** The option that makes sed write the files it reads, in a bundle, with its
+ *  suffix or shortened. */
+function editsInPlace(word: string): boolean {
+  return isLong(word, "--in-place") || /^-[a-zA-Z]*i/.test(word);
 }
 
 /** The lab's recurring 「未识别的命令」 shapes, named (ADR 0064 L1). Null
@@ -5284,25 +5616,18 @@ function namedProgramVerdict(
     };
   };
   if (id === "diff") {
-    return readerArgvGuard(argv, live) ?? { kind: "allow" };
+    return (
+      recursiveContentRead(argv) ??
+      readerArgvGuard(argv, live) ?? { kind: "allow" }
+    );
   }
   if (id === "tee") {
-    const files = argv
-      .slice(1)
-      .filter((a) => !(a.startsWith("-") && a.length > 1));
+    const files = operandsOf(argv.slice(1));
     if (files.length === 0) return { kind: "allow" }; // stdout only
     return writeAsk(files, "tee writes");
   }
   if (id === "sed") {
-    const inPlace = argv
-      .slice(1)
-      .some(
-        (a) =>
-          a === "--in-place" ||
-          a.startsWith("--in-place=") ||
-          /^-[a-zA-Z]*i/.test(a),
-      );
-    if (!inPlace) return null;
+    if (!argv.slice(1).some(editsInPlace)) return null;
     const scripts: string[] = [];
     const files: string[] = [];
     for (let i = 1; i < argv.length; i += 1) {
@@ -5332,17 +5657,21 @@ function namedProgramVerdict(
     // An empty operand is not a file the harness can name — stay unknown.
     if (scripts.length === 0 || files.length === 0) return null;
     if (files.some((f) => f.trim().length === 0)) return null;
-    if (!scripts.every(isSafeSedScript)) return null;
+    if (!scripts.every(sedOnlyEdits)) return null;
     return writeAsk(files, "sed -i edits");
   }
   if (id === "npm" || id === "pnpm" || id === "yarn") {
     const sub = argv[1];
+    const odd = unaccountedOption("npm", argv.slice(2));
     if (sub === "ls" || sub === "list" || sub === "ll") {
+      if (odd !== null) return unaccountedAsk(id, odd);
       return readerArgvGuard(argv, live) ?? { kind: "allow" };
     }
     if (sub === "run" || sub === "run-script") {
       const script = argv.slice(2).find((a) => !a.startsWith("-"));
-      if (script === undefined) return { kind: "allow" }; // lists the scripts
+      // It lists the scripts.
+      if (script === undefined)
+        return odd === null ? { kind: "allow" } : unaccountedAsk(id, odd);
       return {
         kind: "ask",
         risk: "workspace_write",

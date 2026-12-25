@@ -48,6 +48,10 @@ export const CALL_ERROR_DENY_CODES: ReadonlySet<string> = new Set([
   // step that changes nothing. Undecided, it read a run that finished on
   // localhost as 部分完成 (review 2026-10-30, T2).
   "browser_off_loopback",
+  // Text bash itself would not run: an open quote, a stray `)`. Asked before
+  // a card is shown since 2026-12-24, so it arrives as a rule-deny.
+  "bash_unfinished",
+  "bash_syntax",
 ]);
 
 /** Rule-deny codes that are refusals. Listed so every code a rule returns is

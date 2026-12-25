@@ -573,6 +573,7 @@ d("bash tool (real bash)", () => {
       expect(d.request.diff).toContain("+++ b/src/server.mjs");
       expect(d.request.diff).toContain("+console.log('mini-status');");
       expect(d.request.reason).toContain("creates src/server.mjs (2 lines)");
+      expect(d.request.shownByDiff).toEqual([{ start: 1, end: 3 }]);
     }
     expect(previews).toHaveLength(1);
     expect(previews[0]?.files).toEqual(["src/server.mjs"]);
@@ -586,10 +587,30 @@ d("bash tool (real bash)", () => {
       expect(app.request.diff).toContain(" one");
       expect(app.request.diff).toContain("+two");
     }
+    // The card folds these lines away, so none of them may be a command.
+    const two = await engine.check(
+      call(
+        "cat > a.txt <<'A'; cat > b.txt <<'B'\nx\nA\ny\nB\necho '<<true'\nnode -e 'x()'\ntrue",
+      ),
+      ctx,
+    );
+    // A body that changes nothing is in no diff.
+    const same = await engine.check(
+      call("cat > notes.md <<'A'; cat > b.txt <<'B'\none\nA\ny\nB"),
+      ctx,
+    );
+    expect(two.kind === "ask" && two.request.shownByDiff).toEqual([
+      { start: 1, end: 2 },
+      { start: 3, end: 4 },
+    ]);
+    expect(same.kind === "ask" && same.request.shownByDiff).toEqual([
+      { start: 3, end: 4 },
+    ]);
     const plain = await engine.check(call("echo hi > notes.md"), ctx);
     expect(plain.kind).toBe("ask");
     if (plain.kind === "ask") {
       expect(plain.request.diff).toBeUndefined();
+      expect(plain.request.shownByDiff).toBeUndefined();
       expect(plain.request.code).toBe("command_ask_write");
     }
     await ctx.bg.stopAll();
@@ -848,6 +869,39 @@ describe("testRunnerExit: whose exit status speaks for a test run, if any does",
     expect(testRunnerExit("npm test | tee $(date +%s).log", 0, [1, 0])).toEqual(
       UNREAD,
     );
+    expect(testRunnerExit("(cd a && npm test)", 1, [1])).toEqual(read(1));
+  });
+
+  it("not read: the exit of one test run where the line holds another", () => {
+    // Recorded as `npm test: passed` though the first had failed.
+    for (const line of [
+      "(cd a && npm test); (cd b && npm test)",
+      "{ npm test; }; pytest",
+      "if [ -d a ]; then npm test; fi; pytest",
+      "npm test && npx vitest run | tail -5",
+    ])
+      expect(testRunnerExit(line, 0, [0]), line).toEqual(UNREAD);
+    // Behind `&&` zero is the pass of both.
+    expect(testRunnerExit("npm test && npx vitest run", 0, [0])).toEqual(
+      read(0),
+    );
+  });
+
+  it("not read: a shell of its own with a trap, which may end it with another status (2026-12-25)", () => {
+    // Recorded as `npm test: passed` whatever the tests did.
+    for (const line of [
+      "(trap 'exit 0' EXIT; npm test)",
+      "(trap 'exit 0' ERR; npm test)",
+      "(cd . && trap 'exit 0' EXIT && npm test)",
+      "{ trap 'exit 0' EXIT; npm test; }",
+      "(\\trap 'exit 0' EXIT; npm test)",
+      "(builtin trap 'exit 0' EXIT; npm test)",
+    ])
+      expect(testRunnerExit(line, 0, [0]), line).toEqual(UNREAD);
+    // The line's own shell goes on, so it has the runner's status.
+    expect(testRunnerExit("trap 'echo bye' EXIT; npm test", 1, [1])).toEqual(
+      read(1),
+    );
   });
 
   it("no exit code at all — a timeout, a dead shell — is the runner's failure, as before", () => {
@@ -895,8 +949,8 @@ describe("what an allowed line reads is realpath-ed: input redirects, substituti
     "wc -l 0< escape/secret.txt",
     'echo "$(cat escape/secret.txt)"',
     "echo $(cat < escape/secret.txt)",
-    "cd escape && cat secret.txt",
-    "cd escape; cat < secret.txt",
+    "cd sub && cat out/secret.txt",
+    "cd sub; cat < out/secret.txt",
     "for f in escape/secret.txt; do cat $f; done",
     // A pattern bash expands to the link (review 2026-10-30): the literal
     // never exists, and the check skipped it.
@@ -906,13 +960,14 @@ describe("what an allowed line reads is realpath-ed: input redirects, substituti
   ];
 
   it("the rule refuses each, and still allows the same reads inside", async () => {
-    ws = await mkTmpWorkspace({ "a.txt": "inside\n" });
+    ws = await mkTmpWorkspace({ "a.txt": "inside\n", "sub/b.txt": "b\n" });
     const outside = `${ws.root}-sneak`;
     mkdirSync(outside, { recursive: true });
     writeFileSync(join(outside, "secret.txt"), "OUTSIDE-SECRET\n");
     try {
       try {
         symlinkSync(outside, join(ws.root, "escape"), "junction");
+        symlinkSync(outside, join(ws.root, "sub", "out"), "junction");
       } catch {
         return; // environment cannot create directory links; skip
       }
@@ -944,6 +999,21 @@ describe("what an allowed line reads is realpath-ed: input redirects, substituti
         (await rule(call("cat < $(echo escape/secret.txt)"), ctx)).kind,
       ).toBe("ask");
       expect((await rule(call("cat < `echo a.txt`"), ctx)).kind).toBe("ask");
+      // A cd through the link leaves the workspace, whatever the line does
+      // there; alone it ran with no card (2026-12-24).
+      for (const cmd of [
+        "cd escape",
+        "cd escape && cat secret.txt",
+        "cd escape; cat < secret.txt",
+        "cd sub/../escape && ls",
+      ]) {
+        const v = await rule(call(cmd), ctx);
+        expect(v, cmd).toMatchObject({
+          kind: "ask",
+          code: "command_ask_cwd_escape",
+          reason: expect.stringContaining("through a link"),
+        });
+      }
     } finally {
       rmSync(outside, { recursive: true, force: true });
     }
@@ -953,8 +1023,8 @@ describe("what an allowed line reads is realpath-ed: input redirects, substituti
 d(
   "the run-time read check sees what the rule sees (Mac findings 2026-10-24, item 4)",
   () => {
-    it("`cat < link` and `cd link && cat` are refused at run time too, not run", async () => {
-      ws = await mkTmpWorkspace({ "a.txt": "inside\n" });
+    it("`cat < link` and `cd sub && cat link` are refused at run time too, not run", async () => {
+      ws = await mkTmpWorkspace({ "a.txt": "inside\n", "sub/b.txt": "b\n" });
       const outside = `${ws.root}-sneak`;
       mkdirSync(outside, { recursive: true });
       writeFileSync(join(outside, "secret.txt"), "OUTSIDE-SECRET\n");
@@ -962,13 +1032,14 @@ d(
       try {
         try {
           symlinkSync(outside, join(ws.root, "escape"), "junction");
+          symlinkSync(outside, join(ws.root, "sub", "out"), "junction");
         } catch {
           return;
         }
         const tool = bashTool({ bashPath: BASH as string });
         for (const [i, cmd] of [
           "cat < escape/secret.txt",
-          "cd escape && cat secret.txt",
+          "cd sub && cat out/secret.txt",
           'echo "$(cat escape/secret.txt)"',
         ].entries()) {
           const r = await tool.run(call(cmd, `r${i}`), ctx, noopProgress);

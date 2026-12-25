@@ -44,6 +44,7 @@ import {
   reportProviderUsage,
 } from "@herta/providers";
 import { DEFAULT_DREAM_MODEL, providerOf } from "@herta/providers/catalog";
+import { redactSecrets } from "@herta/tools";
 import {
   reapOrphanedDispatches,
   sealOpenDispatch,
@@ -446,6 +447,7 @@ class SessionHostImpl implements SessionHost {
           // The automatic pass's spend ceiling (finding 3); the rest waits.
           maxEpisodes: dreamCfg.autoPassMaxEpisodes,
           shouldYield,
+          redact: redactSecrets,
         });
         // The corpus may have moved: the open session's next turn re-derives
         // its prefix once (ADR 0069 §1b) — new dreams from any session

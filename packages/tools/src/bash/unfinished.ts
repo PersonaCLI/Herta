@@ -1,25 +1,33 @@
 import { spawn } from "node:child_process";
 import { childProcessEnv } from "../child-env.js";
+import type { Reading } from "./read-line.js";
+
+/** Why bash would run nothing of a command. */
+export interface Refusal {
+  /** The text ends inside something, so the shell would wait for the rest;
+   *  otherwise bash finds a mistake in its syntax. */
+  readonly unfinished: boolean;
+  /** bash's own first words about it. */
+  readonly said: string;
+}
 
 /**
- * Whether a command leaves bash waiting for more input, by bash's own parser
- * (ADR 0040 amendment 2026-11-19). Returns bash's first line about it, or
- * null.
+ * What bash's own parser says against text the harness could not read to its
+ * end (ADR 0040 amendments 2026-11-19 and 2026-12-24); null when bash can run
+ * it.
  *
  * The persistent shell reads its commands from stdin and stdin stays open.
  * A quote that is never closed, or a heredoc whose terminator never comes,
  * swallowed the harness's own closing lines, and the call waited out its
  * timeout and lost the shell with every `cd` and variable the brief had set
- * (measured 2026-11-19: `echo "x`, `echo 'x`, `cat <<EOF` with no `EOF`).
+ * (measured 2026-11-19: `echo "x`, `echo 'x`, `cat <<EOF` with no `EOF`). A
+ * mistake in the syntax loses the shell as well: it stops at once. Neither
+ * runs anything, so neither is worth a card, and neither is sent.
  *
  * `bash -n` decides, never a guess: it reads the text to its end and runs
- * nothing. It costs a process start, so it runs only when the text may be
- * unfinished (`mayBeUnfinished`): a heredoc whose terminator line is not
- * there, or a quote still open at the end once closed heredoc bodies are set
- * aside. That filter may fire on text bash reads as whole (`echo "a <<EOF"`,
- * a quote inside `$(…)` within quotes); bash then says so and nothing is
- * refused. If bash cannot be asked (it fails to start, or takes longer than
- * `timeoutMs`), nothing is refused either: the line runs as it did before.
+ * nothing. It costs a process start, so it runs only for text `readShell`
+ * gave up on. If bash cannot be asked (it fails to start, or takes longer
+ * than `timeoutMs`), nothing is refused.
  *
  * bash's silence is not yet "whole" (2026-12-19). The warning for a heredoc
  * that ends with the input came with bash 4.0; an older bash takes the end of
@@ -31,27 +39,46 @@ import { childProcessEnv } from "../child-env.js";
  * to it. Text that is still open takes the line for its own, as it would take
  * the harness's closing lines, and bash is silent again: unfinished, on every
  * version. A bash that warned the first time is never asked twice.
- *
- * Not covered: an `if` with no `fi`, a `for` with no `done`, a `$(` with no
- * `)`. Those do not hang. The shell reports a syntax error and exits at once
- * (measured the same day), and the next call starts a fresh one.
  */
-export async function unfinishedInput(
-  command: string,
+export async function refusedByBash(
+  { text, unread }: Reading,
   bashPath: string,
   timeoutMs = 5_000,
   ask: AskBash = bashParse,
-): Promise<string | null> {
-  if (!mayBeUnfinished(command)) return null;
-  const said = await ask(command, bashPath, timeoutMs);
+): Promise<Refusal | null> {
+  if (unread === null) return null;
+  const said = await ask(text, bashPath, timeoutMs);
   if (said === null) return null;
-  const line = said.split("\n").find((l) => INCOMPLETE.test(l));
-  if (line !== undefined) return line.replace(/^.*?: line \d+: /, "").trim();
-  // Something else to say (a syntax error of the text's own): the shell
-  // says it too, at once, and nothing waits.
-  if (said.trim() !== "") return null;
-  const probed = await ask(`${command}\n${PROBE}`, bashPath, timeoutMs);
-  return probed !== null && probed.trim() === "" ? SWALLOWED : null;
+  const lines = said.split("\n");
+  const open = lines.find((l) => INCOMPLETE.test(l));
+  if (open !== undefined) return { unfinished: true, said: words(open) };
+  const wrong = lines.find((l) => AT_A_LINE.test(l));
+  if (wrong !== undefined) return { unfinished: false, said: words(wrong) };
+  const probed = await ask(`${text}\n${PROBE}`, bashPath, timeoutMs);
+  return probed !== null && !probed.split("\n").some((l) => AT_A_LINE.test(l))
+    ? { unfinished: true, said: SWALLOWED }
+    : null;
+}
+
+/** How a refusal is told: its code, what happened, and the way out. */
+export function refusalOf({ unfinished, said }: Refusal): {
+  readonly code: "bash_unfinished" | "bash_syntax";
+  readonly message: string;
+  readonly suggestion: string;
+} {
+  return unfinished
+    ? {
+        code: "bash_unfinished",
+        message: `The command is unfinished (bash: ${said}): this shell would wait for the rest and the call could never end.`,
+        suggestion:
+          "Close the quote or the block, or end the heredoc with its terminator alone on its own line.",
+      }
+    : {
+        code: "bash_syntax",
+        message: `bash cannot read the command (${said}): it would run none of it, and this shell would end.`,
+        suggestion:
+          "Correct the syntax and send the command again. `bash -n <file>` checks a script without running it.",
+      };
 }
 
 /** How bash is asked: the text to parse, the program, the time it may take;
@@ -76,79 +103,11 @@ const SWALLOWED = "here-document delimited by end-of-file";
 const INCOMPLETE =
   /unexpected EOF while looking for matching|unexpected end of file|delimited by end-of-file/;
 
-/** A heredoc opener: `<<WORD`, `<<-WORD`, `<<'WORD'`, `<<"WORD"`, `<<\WORD`
- *  (not `<<<`, a here-string). */
-const HEREDOC_OPEN =
-  /(?<!<)<<(?!<)(-?)\s*(?:'([^']*)'|"([^"]*)"|\\?([A-Za-z_][A-Za-z0-9_.-]*))/g;
+/** It names the line of the text it speaks of; what else it may print is its
+ *  own (a locale it does not know). */
+const AT_A_LINE = /^.*?: line \d+: /;
 
-/** The cheap look: is it worth asking bash? */
-export function mayBeUnfinished(command: string): boolean {
-  const lines = command.split("\n");
-  const kept: string[] = [];
-  for (let i = 0; i < lines.length; i += 1) {
-    const line = lines[i] as string;
-    kept.push(line);
-    const openers = [...line.matchAll(HEREDOC_OPEN)];
-    for (const m of openers) {
-      const stripTabs = m[1] === "-";
-      const terminator = (m[2] ?? m[3] ?? m[4]) as string;
-      let j = i + 1;
-      for (; j < lines.length; j += 1) {
-        const raw = lines[j] as string;
-        if ((stripTabs ? raw.replace(/^\t+/, "") : raw) === terminator) break;
-      }
-      if (j >= lines.length) return true;
-      i = j;
-    }
-  }
-  return quoteOpenAtEnd(kept.join("\n"));
-}
-
-/** Whether a quote is still open at the end of `text`: single quotes take
- *  everything literally, double quotes and `$'…'` honour a backslash, a
- *  backslash outside quotes escapes the next character, and a `#` that
- *  starts a word comments out the rest of its line. */
-function quoteOpenAtEnd(text: string): boolean {
-  let quote: "'" | '"' | "$'" | null = null;
-  let wordStart = true;
-  for (let i = 0; i < text.length; i += 1) {
-    const ch = text[i] as string;
-    if (quote === "'") {
-      if (ch === "'") quote = null;
-      continue;
-    }
-    if (quote !== null) {
-      if (ch === "\\") i += 1;
-      else if ((quote === '"' && ch === '"') || (quote === "$'" && ch === "'"))
-        quote = null;
-      continue;
-    }
-    if (ch === "\\") {
-      i += 1;
-      wordStart = false;
-      continue;
-    }
-    if (ch === "#" && wordStart) {
-      const end = text.indexOf("\n", i);
-      if (end < 0) break;
-      i = end;
-      wordStart = true;
-      continue;
-    }
-    if (ch === "'") {
-      quote = text[i - 1] === "$" ? "$'" : "'";
-      wordStart = false;
-      continue;
-    }
-    if (ch === '"') {
-      quote = '"';
-      wordStart = false;
-      continue;
-    }
-    wordStart = /[\s;&|()<>]/.test(ch);
-  }
-  return quote !== null;
-}
+const words = (line: string): string => line.replace(AT_A_LINE, "").trim();
 
 /** `bash -n` over the text: what it wrote to stderr, or null when it could
  *  not be asked. Never rejects. */
@@ -169,7 +128,8 @@ export function bashParse(
     try {
       child = spawn(bashPath, ["-n"], {
         stdio: ["pipe", "ignore", "pipe"],
-        env: childProcessEnv(),
+        // Its words are looked for below: in English, whatever the user's.
+        env: { ...childProcessEnv(), LC_ALL: "C" },
         windowsHide: true,
       });
     } catch {

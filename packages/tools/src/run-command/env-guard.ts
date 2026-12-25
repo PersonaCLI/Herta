@@ -96,6 +96,44 @@ export function findDisallowedEnvKey(
   return null;
 }
 
+/** Names by which another program is told what to run or to load: git's own
+ *  less the ones that hold a name, a date or a yes, a shell's start file, the
+ *  dynamic loader's, the shell npm starts a script with. */
+const STEERS =
+  /^(?:GIT_(?!(?:AUTHOR|COMMITTER)_|TRACE|LFS_|(?:TERMINAL_PROMPT|OPTIONAL_LOCKS|MERGE_AUTOEDIT|ADVICE|PROGRESS_DELAY)$)\w+|BASH_ENV|PROMPT_COMMAND|COMSPEC|PATHEXT|LD_\w+|DYLD_\w+|PYTHONSTARTUP|PERL5DB|RUSTC|RUSTDOC|(?:CARGO_BUILD_)?RUSTC_(?:WORKSPACE_)?WRAPPER|CARGO_(?:BUILD_RUST(?:C|DOC)|TARGET_\w+_(?:LINKER|RUNNER))|npm_config_(?:script_shell|node_options|git|editor|browser|userconfig|globalconfig|init_module|node_gyp|shell))$/i;
+/** Names that say where a program finds the settings that name others: with
+ *  `HOME` or `XDG_CONFIG_HOME` in the project, every `git status` ran what
+ *  the project's own `git/config` said (2026-12-25). */
+const PLACES_SETTINGS =
+  /^(?:HOME|USERPROFILE|HOMEDRIVE|HOMEPATH|APPDATA|LOCALAPPDATA|XDG_CONFIG_(?:HOME|DIRS)|RIPGREP_CONFIG_PATH|CARGO_HOME|GRADLE_USER_HOME|GOENV)$/i;
+/** Options for an interpreter that load a file or run text. */
+const TAKES_OPTIONS =
+  /^(?:NODE_OPTIONS|PERL5OPT|RUBYOPT|(?:_JAVA|JDK_JAVA|JAVA_TOOL|MAVEN|GRADLE|SBT)_OPTIONS|(?:MAVEN|GRADLE|SBT|JAVA)_OPTS|GOFLAGS|(?:CARGO_(?:ENCODED|BUILD|TARGET_\w+)_)?RUSTFLAGS)$/i;
+const LOADS =
+  /(?:^|\s)-(?:r|M|m|javaagent|agentlib|agentpath|toolexec|exec|-(?:require|import|loader|experimental-loader|env-file))|linker=/;
+const PLAIN_VALUE = /^(?:cat|true|:|\/dev\/null)?$/;
+
+/**
+ * Whether a variable set for the rest of the session changes what later
+ * commands run: `export GIT_EXTERNAL_DIFF=./x.sh` was asked about as any
+ * variable is, and every `git diff` after it, which runs with no card, ran
+ * that program (2026-12-24). `value` undefined: nobody can tell it.
+ */
+export function steersLater(name: string, value: string | undefined): boolean {
+  if (PLACES_SETTINGS.test(name)) return true;
+  if (STEERS.test(name)) return value === undefined || !PLAIN_VALUE.test(value);
+  return TAKES_OPTIONS.test(name) && (value === undefined || LOADS.test(value));
+}
+
+/** What the harness gives the shell so that no editor, pager or prompt starts
+ *  in it, where nobody could answer. */
+export const HEADLESS_ENV: Readonly<Record<string, string>> = {
+  PAGER: "cat",
+  GIT_PAGER: "cat",
+  GIT_TERMINAL_PROMPT: "0",
+  GIT_EDITOR: "true",
+};
+
 /** Lower-case names some setups do export: a Cygwin-style shell's own temp
  *  variables, and Windows' spelling of its system directory. */
 const LOWERCASE_ENV_NAMES = new Set(["tmp", "temp", "tmpdir", "windir"]);

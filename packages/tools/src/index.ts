@@ -64,6 +64,8 @@ export {
   pageRoute,
   registerBrowserRules,
 } from "./browser/index.js";
+// Each host says so before it starts anything (review 2026-12-24).
+export { childProcessEnv, startProgramsFromPathOnly } from "./child-env.js";
 // Exported for the attachment ingest (ADR 0033): the denylist must apply to
 // the SOURCE file at the door, because safeStoredName's hash suffix means the
 // stored name (`id_rsa-ab12cd34`) no longer matches the basename rules — a
@@ -167,8 +169,7 @@ export type { MemorySaveInput } from "./memory-save/schema.js";
 // a test rather than a shared assumption.
 export type { ResolveSafePathOpts, SafePathResult } from "./path-safety.js";
 export {
-  harnessHomeWriteDenial,
-  hertaStateWriteDenial,
+  hertaWriteDenial,
   holdsHarnessHome,
   namesHertaState,
   patternReachesHarnessHome,

@@ -22,8 +22,8 @@ import { stat } from "node:fs/promises";
  */
 
 /** Run wherever their runtime is installed: Wine registers the first two off
- *  Windows, a JRE the third. */
-const ANYWHERE = ["exe", "msi", "jar"];
+ *  Windows, a JRE the others. */
+const ANYWHERE = ["exe", "msi", "jar", "jnlp"];
 
 const WINDOWS = [
   // programs, screen savers, installers, control-panel and console snap-ins
@@ -60,6 +60,37 @@ const WINDOWS = [
   "appref-ms",
   "settingcontent-ms",
   "diagcab",
+  // Found in the review of 2026-12-24. These act with no question: a theme
+  // puts itself on, and Explorer goes to the place, a share on the net for
+  // one, that a library or a search names.
+  "theme",
+  "themepack",
+  "deskthemepack",
+  "library-ms",
+  "searchconnector-ms",
+  "search-ms",
+  // More shortcuts to an address, app packages and system packages, and
+  // Excel's add-in, which is a program.
+  "website",
+  "msix",
+  "msixbundle",
+  "appx",
+  "appxbundle",
+  "appinstaller",
+  "msu",
+  "ppkg",
+  "xll",
+  // What the tools of a developer's machine register: Git for Windows, which
+  // Herta asks for, runs a `.sh` in its own shell; the Python launcher runs
+  // compiled files too; Windows Sandbox starts what its file says.
+  "sh",
+  "bash",
+  "pyc",
+  "pyo",
+  "pl",
+  "ahk",
+  "au3",
+  "wsb",
 ];
 
 const MAC = [
@@ -76,6 +107,15 @@ const MAC = [
   "prefpane",
   "inetloc",
   "fileloc",
+  "webloc",
+  "afploc",
+  "ftploc",
+  "vncloc",
+  "mailloc",
+  // python.org's installer opens these in its Python Launcher, which runs them
+  "py",
+  "pyw",
+  "pyc",
 ];
 
 const ELSEWHERE = ["desktop", "appimage", "run"];

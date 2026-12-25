@@ -3,6 +3,7 @@ import { accessSync, constants, existsSync, statSync } from "node:fs";
 // POSIX on purpose: the only platform this answers anything on is macOS, and
 // the host's own `path` would split a Mac PATH on `;` under a Windows test run.
 import { posix } from "node:path";
+import { wholePathEntries } from "../child-env.js";
 
 const { join } = posix;
 
@@ -71,7 +72,7 @@ function defaultDeps(): GitUsableDeps {
     developerDir: () =>
       new Promise((resolve) => {
         const child = execFile(
-          "xcode-select",
+          "/usr/bin/xcode-select",
           ["-p"],
           { timeout: XCODE_SELECT_TIMEOUT_MS },
           (err, stdout) => {
@@ -91,8 +92,7 @@ export function resolveGitOnPath(
   pathEnv: string | undefined,
   isExecutable: (path: string) => boolean,
 ): string | null {
-  for (const dir of (pathEnv ?? "").split(":")) {
-    if (dir.length === 0) continue;
+  for (const dir of wholePathEntries(pathEnv, "darwin")) {
     const candidate = join(dir, "git");
     if (isExecutable(candidate)) return candidate;
   }

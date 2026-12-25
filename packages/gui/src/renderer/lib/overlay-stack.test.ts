@@ -74,4 +74,24 @@ describe("overlay-stack", () => {
     const rule = /\.room-layer\s*\{[^}]*z-index:\s*(\d+)/.exec(css);
     expect(Number(rule?.[1])).toBe(OVERLAY_Z.room);
   });
+
+  it("the viewer's sheet lies under the approval card, over Flow (ADR 0050 amendment 2026-12-25)", () => {
+    const sheetOf = (sheet: string): string =>
+      readFileSync(join(__dirname, "../styles/surfaces", sheet), "utf8");
+    const level = (sheet: string, selector: RegExp): number => {
+      const rule = new RegExp(
+        `${selector.source}\\s*\\{[^}]*?z-index:\\s*(\\d+)`,
+      );
+      return Number(rule.exec(sheetOf(sheet))?.[1]);
+    };
+    const card = level("approval.css", /\.approval-panel/);
+    const viewer = level("viewer.css", /\.viewer-overlay \.file-viewer/);
+    expect(card).toBe(OVERLAY_Z.approval);
+    expect(viewer).toBeLessThan(card);
+    expect(viewer).toBeGreaterThan(OVERLAY_Z.flow);
+    // A document lies behind the card there: no see-through surface.
+    expect(sheetOf("approval.css")).toMatch(
+      /\.approval-panel\s*\{[^}]*?background:\s*var\(--surface-card\);/,
+    );
+  });
 });

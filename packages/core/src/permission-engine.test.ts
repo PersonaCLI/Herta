@@ -156,6 +156,23 @@ describe("RulePermissionEngine — registration + non-ask paths", () => {
     if (d.kind === "ask") expect(d.request.code).toBe("command_ask_unknown");
   });
 
+  it("threads what the card says beside the command: where a path leads, what the diff shows (2026-12-24)", async () => {
+    const eng = new RulePermissionEngine({ ask: new FakeAskResolver() });
+    const said = {
+      leads: [{ path: "lnk/a.txt", target: "/other/a.txt" }],
+      shownByDiff: [{ start: 0, end: 12 }],
+    };
+    eng.registerRule("bash", () => ({
+      kind: "ask",
+      reason: "cp writes outside the workspace",
+      risk: "workspace_write",
+      ...said,
+    }));
+    const d = await eng.check(makeCall("bash"), makeCtx());
+    expect(d.kind).toBe("ask");
+    if (d.kind === "ask") expect(d.request).toMatchObject(said);
+  });
+
   it("awaits async rules", async () => {
     const eng = new RulePermissionEngine({ ask: new FakeAskResolver() });
     eng.registerRule("slow", async () => {

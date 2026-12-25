@@ -10,7 +10,6 @@ import {
   type ToolSchema,
 } from "@herta/core";
 import { formatInputIssues } from "../input-issues.js";
-import { splitShellSegments } from "../run-command/classifier.js";
 import { failingLines } from "../run-command/failing-lines.js";
 import { LiveOutput } from "../run-command/live-output.js";
 import { writeRunLog } from "../run-command/logger.js";
@@ -20,16 +19,24 @@ import { type Pipeline, pipelinesOf } from "./last-pipeline.js";
 import { noexecCommand } from "./noexec.js";
 import { PersistentShell, SHELL_BG_ID } from "./persistent-shell.js";
 import {
+  commandsOf,
+  type ReadCommand,
+  readShell,
+  type ShellNode,
+  shellText,
+  visitShell,
+} from "./read-line.js";
+import {
   readRedirectTargets,
   settleRedirectTargets,
   writesAccounted,
 } from "./redirect-writes.js";
 import { checkLineReads } from "./rule.js";
 import { bashInputSchema, bashJsonSchema } from "./schema.js";
-import { classifyShellCommandDetailed, tokenize } from "./shell-classifier.js";
+import { classifyShellCommandDetailed } from "./shell-classifier.js";
 import { shellPathsFor } from "./shell-paths.js";
-import { execTakesOverShell } from "./shell-takeover.js";
-import { unfinishedInput } from "./unfinished.js";
+import { execTakesOverShell, programWords } from "./shell-takeover.js";
+import { refusalOf, refusedByBash } from "./unfinished.js";
 
 export { findBash } from "./find-bash.js";
 export {
@@ -44,12 +51,12 @@ export {
   SHELL_BG_ID,
   type ShellRunResult,
 } from "./persistent-shell.js";
+export { stripShellComments } from "./read-line.js";
 export { makeBashRule, registerBashRule } from "./rule.js";
 export type { BashInput } from "./schema.js";
 export {
   classifyShellCommand,
   classifyShellCommandDetailed,
-  stripShellComments,
 } from "./shell-classifier.js";
 export {
   makeMsysPaths,
@@ -131,11 +138,48 @@ export function shellWorkspaceHint(
  *  test` → `npm test`), or null. One walk for both readers — the result's
  *  test row and `runsTests` at dispatch — so the two cannot disagree. */
 function testSegment(command: string): string[] | null {
-  for (const segment of splitShellSegments(command)) {
-    const { words } = tokenize(segment);
-    if (words.length > 0 && isTestCommand(words)) return words;
+  const [first] = testRuns(readShell(command).root);
+  return first === undefined ? null : wordsOf(first);
+}
+
+/** The test runs of a line. What a substitution prints is a word of its
+ *  command, not a run's output. */
+function testRuns(root: ShellNode | null): ReadCommand[] {
+  const out: ReadCommand[] = [];
+  visitShell(root, {
+    command: (c) => {
+      const words = wordsOf(c);
+      if (words.length > 0 && isTestCommand(words)) out.push(c);
+    },
+    run: () => false,
+  });
+  return out;
+}
+
+const wordsOf = (command: ReadCommand): string[] =>
+  programWords(command).map((w) => w.text);
+
+/** The command whose exit status is the line's own: the last of a list, what
+ *  stands behind the last `&&`, the last stage of a pipe. Null where it may
+ *  not have run (`if`, `||`, a loop), or runs in the background. */
+function decidingCommand(
+  node: ShellNode | null | undefined,
+): ReadCommand | null {
+  switch (node?.kind) {
+    case "command":
+      return node.command;
+    case "seq":
+      return decidingCommand(node.items.at(-1));
+    case "and":
+      return decidingCommand(node.right);
+    case "pipe":
+      return decidingCommand(node.stages.at(-1));
+    case "group":
+    case "subshell":
+      return decidingCommand(node.body);
+    default:
+      return null;
   }
-  return null;
 }
 
 /** The exit status that speaks for a line's test run, when one does. */
@@ -168,11 +212,16 @@ const UNREAD: RunnerExit = { read: false };
  *   it always did: it claims no pass.
  *
  * Not read: anything else after the runner (`;`, a new line, `||`), a pipe
- * after the runner with more commands behind it, and a `||` before the
- * runner (it may not have run at all).
+ * after the runner with more commands behind it, a `||` before the runner (it
+ * may not have run at all), and one run whose status is in hand beside another
+ * whose is not (`npm test && npx vitest run | tail`).
  *
  * A line `pipelinesOf` does not read (a subshell, a heredoc, a comment, a
- * keyword…) is read only when the test run is its last segment.
+ * keyword…) is read only when it holds one test run and that run's exit is
+ * the line's own (`decidingCommand`): `(cd a && npm test); (cd b && npm
+ * test)` says nothing of the first. Nor when it sets a trap, which may end
+ * that shell with another status: `(trap 'exit 0' EXIT; npm test)` passed
+ * whatever the tests did (2026-12-25).
  *
  * A line with no exit code (a timeout, a dead shell) is the runner's
  * failure, as before.
@@ -185,36 +234,38 @@ export function testRunnerExit(
   if (lineExit === null) return { read: true, exit: null };
   const line = pipelinesOf(command);
   if (line === null) {
-    const segments = splitShellSegments(command);
-    const at = segments.findIndex((seg) => testSegment(seg) !== null);
-    return at !== -1 && at === segments.length - 1
+    const { root } = readShell(command);
+    const [run, ...others] = testRuns(root);
+    return run !== undefined &&
+      others.length === 0 &&
+      run === decidingCommand(root) &&
+      !commandsOf(root).some((c) => wordsOf(c)[0] === "trap")
       ? { read: true, exit: lineExit }
       : UNREAD;
   }
-  let at = -1;
-  let stage = -1;
-  for (let k = 0; k < line.length && at === -1; k += 1) {
-    const i = (line[k] as Pipeline).stages.findIndex(
-      (text) => testSegment(text) !== null,
-    );
-    if (i !== -1) {
-      at = k;
-      stage = i;
-    }
-  }
-  if (at === -1) return UNREAD;
+  const runs = line.flatMap(({ stages }, at) =>
+    stages.flatMap((text, stage) =>
+      testSegment(text) === null
+        ? []
+        : [{ at, stage, last: stage === stages.length - 1 }],
+    ),
+  );
+  const [first, ...others] = runs;
+  if (first === undefined) return UNREAD;
+  const { at, stage, last } = first;
   const mine = line[at] as Pipeline;
   // A `||` in front: the runner ran only if what stands before it failed.
   if (line.slice(0, at).some((p) => p.join === "||")) return UNREAD;
-  const lastStage = stage === mine.stages.length - 1;
-  if (at === line.length - 1) {
-    if (lastStage) return { read: true, exit: lineExit };
+  if (at === line.length - 1 && others.length === 0) {
+    if (last) return { read: true, exit: lineExit };
     return pipeStatus !== undefined && pipeStatus.length === mine.stages.length
       ? { read: true, exit: pipeStatus[stage] ?? lineExit }
       : UNREAD;
   }
   const onlyAnds = line.slice(at, -1).every((p) => p.join === "&&");
-  return lastStage && onlyAnds ? { read: true, exit: lineExit } : UNREAD;
+  return runs.every((r) => r.last) && onlyAnds
+    ? { read: true, exit: lineExit }
+    : UNREAD;
 }
 
 export function bashTool(opts: BashToolOpts): HertaTool {
@@ -264,7 +315,8 @@ export function bashTool(opts: BashToolOpts): HertaTool {
           modelText: `Parameter \`command\` is required for the bash tool: ${message}`,
         };
       }
-      const command = parsed.data.command;
+      // The very text the rule read.
+      const command = shellText(parsed.data.command);
 
       let shell = ctx.bg.get(SHELL_BG_ID);
       if (!(shell instanceof PersistentShell)) {
@@ -324,7 +376,8 @@ export function bashTool(opts: BashToolOpts): HertaTool {
       });
       // `set -n` makes this shell read every later line and run none, its
       // own closing lines included (review 2026-11-10).
-      const noexec = noexecCommand(classified.steps ?? []);
+      const { root } = classified.reading;
+      const noexec = noexecCommand(root);
       if (noexec !== null) {
         return refuse(
           "bash_noexec",
@@ -334,7 +387,7 @@ export function bashTool(opts: BashToolOpts): HertaTool {
       }
       // `exec <program>` replaces this shell; `exec >file` moves its own
       // output, the end-of-call line with it (ADR 0040 amendment 2026-11-19).
-      const takeover = execTakesOverShell(classified.steps ?? [], command);
+      const takeover = execTakesOverShell(root);
       if (takeover !== null) {
         return takeover.replaces
           ? refuse(
@@ -349,14 +402,13 @@ export function bashTool(opts: BashToolOpts): HertaTool {
             );
       }
       // A quote or heredoc left open makes this shell wait for the rest,
-      // reading the end-of-call lines as part of it. bash's own parser says.
-      const unfinished = await unfinishedInput(command, opts.bashPath);
-      if (unfinished !== null) {
-        return refuse(
-          "bash_unfinished",
-          `The command is unfinished (bash: ${unfinished}): this shell would wait for the rest and the call could never end.`,
-          "Close the quote, or end the heredoc with its terminator alone on its own line.",
-        );
+      // reading the end-of-call lines as part of it; a mistake in the syntax
+      // ends it. The rule has asked bash already; a caller without one has
+      // not.
+      const refused = await refusedByBash(classified.reading, opts.bashPath);
+      if (refused !== null) {
+        const { code, message, suggestion } = refusalOf(refused);
+        return refuse(code, message, suggestion);
       }
       const readOnly = classified.verdict.kind === "allow";
       // What the line's redirections are about to overwrite, read while it
@@ -365,24 +417,19 @@ export function bashTool(opts: BashToolOpts): HertaTool {
       // saw none of them.
       const redirectTargets = readOnly
         ? []
-        : await readRedirectTargets(command, classifyOpts);
+        : await readRedirectTargets(classified, classifyOpts);
 
       // Execution-time reader realpath backstop (TOCTOU, mirrors run_command).
       // The RULE's own check (`checkLineReads`): this second look once kept
       // an older peel, so behind one harmless word it re-checked nothing
-      // (perf audit 2026-09-20, found in passing). Only for a line the rule
-      // ALLOWED, as the rule checks only those: a line the owner approved
-      // on its card was refused here for reading what the card showed —
-      // `psql db < C:/Windows/win.ini`, an approved `npm test < /dev/null`
-      // (review 2026-10-30).
-      const denial = readOnly
-        ? await checkLineReads(
-            ctx.workspaceRoot,
-            classified.steps ?? [],
-            classifyOpts.paths,
-          )
-        : null;
-      if (denial !== null) {
+      // (perf audit 2026-09-20, found in passing). What the card of an
+      // approved line showed passes here as it does there: such a line was
+      // refused for reading it — `psql db < C:/Windows/win.ini`, an approved
+      // `npm test < /dev/null` (review 2026-10-30).
+      const { steps, kept } = classified;
+      const denial = await checkLineReads([...steps, ...kept], classifyOpts);
+      // Too many names to look at made the line ask, and it was allowed.
+      if (denial !== null && denial.code !== "too_many") {
         return {
           ok: false,
           error: {
@@ -439,9 +486,9 @@ export function bashTool(opts: BashToolOpts): HertaTool {
       } else if (r.exitCode !== 0 && r.exitCode !== null) {
         notes.push(`[exit code: ${r.exitCode}]`);
       }
-      const testWords = testSegment(command);
+      const testRun = testSegment(command);
       const runner =
-        testWords === null
+        testRun === null
           ? null
           : testRunnerExit(command, r.exitCode, r.pipeStatus);
       if (runner !== null && !r.timedOut && !r.shellExited) {
@@ -516,7 +563,7 @@ export function bashTool(opts: BashToolOpts): HertaTool {
           ? {
               redirectWrites,
               writesAccounted: writesAccounted(
-                command,
+                classified,
                 classifyOpts,
                 redirectTargets,
               ),
@@ -527,18 +574,18 @@ export function bashTool(opts: BashToolOpts): HertaTool {
       // (`cd x && npm test` → npm test), and its verdict is the runner's own
       // exit status. A run whose own status is not in hand is no evidence:
       // the line keeps its ordinary exit row (`testRunnerExit`).
-      if (testWords !== null && runner?.read === true) {
-        const testRun = detectTestRun({
-          argv: testWords,
+      if (testRun !== null && runner?.read === true) {
+        const evidence = detectTestRun({
+          argv: testRun,
           exitCode: runner.exit,
           durationMs: r.durationMs,
           timedOut: r.timedOut,
         });
-        if (testRun !== null) {
+        if (evidence !== null) {
           // Read here, where the whole output is: `data.stdout` is a tail.
           const failing =
-            testRun.status === "failed" ? failingLines(redacted) : null;
-          data.testRun = failing !== null ? { ...testRun, failing } : testRun;
+            evidence.status === "failed" ? failingLines(redacted) : null;
+          data.testRun = failing !== null ? { ...evidence, failing } : evidence;
         }
       }
 

@@ -1,23 +1,20 @@
 import { createHash } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
-import { relative as relativePath } from "node:path";
+import { basename } from "node:path";
 import type { RedirectWriteSummary, ToolCallUndo } from "@herta/core";
 import { computeUnifiedDiff } from "../edit-file/engine.js";
 import { resolveSafePath } from "../path-safety.js";
-import { splitShellSegments } from "../run-command/classifier.js";
 import {
   countDiffLines,
   MAX_FILE_BYTES,
 } from "../str-replace-editor/engine.js";
-import { heredocBodiesInert, withoutHeredocOpeners } from "./heredoc-write.js";
+import type { Step } from "./command-judge.js";
+import { landsAsWritten, type ShellNode, visitShell } from "./read-line.js";
+import type { ShellVerdictDetail } from "./shell-classifier.js";
 import {
-  classifyShellCommandDetailed,
-  normalizeFdRedirects,
   resolveWorkspacePath,
   type ShellClassifyOpts,
-  stripHeredocBodies,
-  tokenize,
-} from "./shell-classifier.js";
+} from "./shell-targets.js";
 
 /**
  * The files a shell line writes through its own redirections, kept for undo
@@ -46,20 +43,13 @@ export interface RedirectTarget {
   readonly before: Buffer | null;
 }
 
-/** One simple command of the line, read for what it writes. */
-interface WriteSegment {
-  /** Its text, heredoc operators blanked. */
-  readonly text: string;
-  /** The program, by its file name (`/usr/bin/tee` → `tee`). */
-  readonly program: string;
-  readonly words: readonly string[];
+/** What one command writes. */
+interface Written {
   /** The workspace files it writes, by redirection or as `tee`'s operands. */
   readonly targets: readonly { native: string; relative: string }[];
   /** Every file it writes is among `targets` (or is `/dev/null`): none is
    *  a variable, a pattern, or somewhere outside the workspace. */
   readonly complete: boolean;
-  /** It writes at all. */
-  readonly writes: boolean;
 }
 
 /** Where output goes to be dropped or shown, not kept. */
@@ -69,45 +59,37 @@ const DISCARD: ReadonlySet<string> = new Set([
   "/dev/stderr",
 ]);
 
-/** The line's simple commands, heredoc bodies left out. Pure. */
-function segmentsOf(command: string, opts: ShellClassifyOpts): WriteSegment[] {
-  const out: WriteSegment[] = [];
-  for (const raw of splitShellSegments(
-    normalizeFdRedirects(stripHeredocBodies(command)),
-  )) {
-    const text = withoutHeredocOpeners(raw).trim();
-    if (text.length === 0) continue;
-    const { words, redirects } = tokenize(text);
-    const program = words[0]?.split(/[\\/]/).pop() ?? "";
-    const named: string[] = [];
-    let complete = true;
-    for (const r of redirects) {
-      if (r.kind !== "out") continue;
-      if (r.glob === true) complete = false;
-      else named.push(r.target);
-    }
-    if (program === "tee") {
-      named.push(...words.slice(1).filter((w) => !w.startsWith("-")));
-    }
-    const targets: { native: string; relative: string }[] = [];
-    for (const name of named) {
-      if (DISCARD.has(name)) continue;
-      const at = resolveWorkspacePath(name, opts);
-      // A variable, a substitution, `~`, a path outside the workspace: a
-      // write this scan does not hold.
-      if (at === null) complete = false;
-      else targets.push(at);
-    }
-    out.push({
-      text,
-      program,
-      words,
-      targets,
-      complete,
-      writes: named.length > 0,
-    });
+/** What a command of the line writes, seen from the folder it runs in. */
+function writtenBy(step: Step, opts: ShellClassifyOpts): Written {
+  const named = step.redirects
+    .filter((r) => r.kind === "out")
+    .map((r) => r.target);
+  const [program, ...args] = step.words;
+  if (basename(program?.text ?? "") === "tee") {
+    // A lone `-` is a file of that name, and so is any word behind a `--`.
+    const dashes = args.findIndex((w) => w.text === "--");
+    named.push(
+      ...args.filter(
+        (w, i) => (dashes !== -1 && i > dashes) || !/^-./.test(w.text),
+      ),
+    );
   }
-  return out;
+  const targets: { native: string; relative: string }[] = [];
+  let complete = true;
+  for (const w of named) {
+    if (DISCARD.has(w.text)) continue;
+    const at = w.glob
+      ? null
+      : resolveWorkspacePath(w, { ...opts, cwd: step.cwd });
+    // A variable, a substitution, `~`, a path outside the workspace: a
+    // write this scan does not hold. On Windows bash makes a file of its own
+    // of `a.txt:x`, by a name Node does not find it under.
+    const stream =
+      process.platform === "win32" && at?.native.includes(":", 2) === true;
+    if (at === null || stream) complete = false;
+    else targets.push(at);
+  }
+  return { targets, complete };
 }
 
 const sha256 = (b: Buffer): string =>
@@ -123,13 +105,13 @@ const looksBinary = (b: Buffer): boolean =>
  * throws.
  */
 export async function readRedirectTargets(
-  command: string,
+  { steps }: Pick<ShellVerdictDetail, "steps">,
   opts: ShellClassifyOpts,
 ): Promise<RedirectTarget[]> {
   const out: RedirectTarget[] = [];
   const seen = new Set<string>();
-  for (const seg of segmentsOf(command, opts)) {
-    for (const t of seg.targets) {
+  for (const step of steps) {
+    for (const t of writtenBy(step, opts).targets) {
       const safe = await resolveSafePath(opts.workspaceRoot, t.native, {
         mutation: true,
       }).catch(() => null);
@@ -205,8 +187,24 @@ export async function settleRedirectTargets(
 }
 
 /** Programs that only print: with their output sent to a captured file,
- *  that file is all they change. */
+ *  that file is all they change. By their bare name: `./cat` is a file of the
+ *  workspace. */
 const PRINTERS: ReadonlySet<string> = new Set(["cat", "printf", "echo", "tee"]);
+
+/** The forms whose commands run once each, one after the other. */
+const PLAIN: ReadonlySet<ShellNode["kind"]> = new Set([
+  "command",
+  "seq",
+  "and",
+  "or",
+  "pipe",
+]);
+
+/** The classes of what is held: a file written, a folder made. */
+const HELD: ReadonlySet<string> = new Set([
+  "command_ask_write",
+  "command_ask_fs",
+]);
 
 /**
  * Whether the files the line's redirections write are ALL it can change:
@@ -218,11 +216,11 @@ const PRINTERS: ReadonlySet<string> = new Set(["cat", "printf", "echo", "tee"]);
  * part it cannot follow says no.
  */
 export function writesAccounted(
-  command: string,
+  line: ShellVerdictDetail,
   opts: ShellClassifyOpts,
   targets: readonly RedirectTarget[],
 ): boolean {
-  return targets.length > 0 && heldParts(command, opts, targets) !== null;
+  return targets.length > 0 && heldParts(line, opts, targets) !== null;
 }
 
 /**
@@ -234,68 +232,110 @@ export function writesAccounted(
  * touches, and a new folder loses nothing.
  */
 export function writesUndoable(
-  command: string,
+  line: ShellVerdictDetail,
   opts: ShellClassifyOpts,
   targets: readonly RedirectTarget[],
 ): boolean {
-  const held = heldParts(command, opts, targets);
+  const held = heldParts(line, opts, targets);
   return held !== null && held > 0;
+}
+
+/** Whether a command asks for its file writes alone, or for what its program
+ *  does as well. */
+export type Held = "only" | "beside";
+
+/**
+ * The commands of a line that write files the harness holds as it holds an
+ * editor's (ADR 0026 amendment 2026-12-24): the approval of file writes for
+ * the task covers that part of them. `only`: `cat > f <<'EOF'`, `npm test >
+ * out.log`, and beside such a write `mkdir -p`. `beside`: `npm run build >
+ * out.log`. Null when one writes a file that is not held.
+ */
+export function heldWrites(
+  { steps }: Pick<ShellVerdictDetail, "steps">,
+  opts: ShellClassifyOpts,
+  targets: readonly RedirectTarget[],
+): ReadonlyMap<Step, Held> | null {
+  const read = new Set(targets.map((t) => t.native));
+  const held = new Map<Step, Held>();
+  for (const step of steps) {
+    const { targets: files, complete } = writtenBy(step, opts);
+    if (complete && files.length === 0) continue;
+    // `{fd}> file` leaves the file open for later lines.
+    const open = step.command.redirects.some((r) => r.name);
+    if (!complete || open || !files.every((t) => read.has(t.native)))
+      return null;
+    const sent = step.redirects.filter(
+      (r) => r.kind === "out" && !DISCARD.has(r.target.text),
+    ).length;
+    // Each `>` asks, and `tee` once for the files it is given.
+    const asks = sent + (files.length > sent ? 1 : 0);
+    held.set(step, step.codes.length > asks ? "beside" : "only");
+  }
+  if (held.size === 0) return held;
+  for (const step of steps)
+    if (
+      step.codes.join() === "command_ask_fs" &&
+      step.command.runs.length === 0 &&
+      makesFolders(step, { ...opts, cwd: step.cwd })
+    )
+      held.set(step, "only");
+  return held;
 }
 
 /** The number of parts that write or make a folder when every part of the
  *  line is held (see `writesAccounted`), else null. */
 function heldParts(
-  command: string,
+  { steps, codes, reading }: ShellVerdictDetail,
   opts: ShellClassifyOpts,
   targets: readonly RedirectTarget[],
 ): number | null {
-  if (!heredocBodiesInert(command, opts)) return null;
+  if (!codes.every((c) => HELD.has(c))) return null;
+  let plain = true;
+  visitShell(reading.root, { node: (n) => (plain &&= PLAIN.has(n.kind)) });
+  // Only the habit `cd <where the shell is> &&`: a write from anywhere else
+  // is one a reader of the card would place in another folder.
+  const here = steps[0]?.cwd;
+  if (!plain || steps.some((s) => s.cwd !== here)) return null;
   const read = new Set(targets.map((t) => t.native));
-  const cwd = opts.cwd ?? opts.workspaceRoot;
-  const rest: string[] = [];
   let changes = 0;
-  for (const seg of segmentsOf(command, opts)) {
-    const { program, words } = seg;
-    if (seg.writes) {
-      if (!PRINTERS.has(program) || !seg.complete) return null;
-      if (/\$\(|`/.test(seg.text)) return null;
-      if (!seg.targets.every((t) => read.has(t.native))) return null;
-      // Output only dropped (`> /dev/null`) changes nothing.
-      if (seg.targets.length > 0) changes += 1;
-      continue;
-    }
-    if (program === "cd" || program === "pushd") {
-      // Only the habit `cd <where the shell is> &&`: anywhere else, the
-      // scan resolved the targets against the wrong folder.
-      const to =
-        words.length === 2
-          ? resolveWorkspacePath(words[1] as string, opts)
-          : null;
-      if (to === null || relativePath(cwd, to.native) !== "") return null;
-      continue;
-    }
-    if (program === "mkdir") {
-      const args = words.slice(1);
-      const dirs = args.filter((a) => !a.startsWith("-"));
-      const flagsOk = args
-        .filter((a) => a.startsWith("-"))
-        .every((a) => a === "-p" || a === "--parents");
-      if (!flagsOk || dirs.length === 0) return null;
-      for (const d of dirs) {
-        const at = resolveWorkspacePath(d, opts);
-        if (at === null) return null;
-        // Any repository's `.git`, nested ones included, and Herta's state.
-        const parts = at.relative.toLowerCase().split("/");
-        if (parts.includes(".git") || parts.includes(".herta")) return null;
-      }
-      changes += 1;
-      continue;
-    }
-    rest.push(seg.text);
+  for (const step of steps) {
+    const { command, words } = step;
+    if (command.redirects.some((r) => r.heredoc && !landsAsWritten(r.heredoc)))
+      return null;
+    // What asks for nothing changes nothing.
+    if (step.codes.length === 0) continue;
+    // `{fd}> file` leaves the file open for later lines.
+    if (command.runs.length > 0 || command.redirects.some((r) => r.name))
+      return null;
+    if (step.codes.every((c) => c === "command_ask_write")) {
+      const { targets: files, complete } = writtenBy(step, opts);
+      if (!PRINTERS.has(words[0]?.text ?? "") || !complete) return null;
+      if (!files.every((t) => read.has(t.native))) return null;
+    } else if (
+      step.codes.length > 1 ||
+      !makesFolders(step, { ...opts, cwd: step.cwd })
+    )
+      return null;
+    changes += 1;
   }
-  const restAllowed =
-    rest.length === 0 ||
-    classifyShellCommandDetailed(rest.join("\n"), opts).verdict.kind ===
-      "allow";
-  return restAllowed ? changes : null;
+  return changes;
+}
+
+/** `mkdir -p` inside the workspace. */
+function makesFolders({ words }: Step, opts: ShellClassifyOpts): boolean {
+  const [program, ...args] = words;
+  const flags = args.filter((w) => w.text.startsWith("-"));
+  const dirs = args.filter((w) => !w.text.startsWith("-"));
+  return (
+    program?.text === "mkdir" &&
+    dirs.length > 0 &&
+    flags.every((w) => w.text === "-p" || w.text === "--parents") &&
+    dirs.every((w) => {
+      const at = w.glob ? null : resolveWorkspacePath(w, opts);
+      // Any repository's `.git`, nested ones included, and Herta's state.
+      const parts = at?.relative.toLowerCase().split("/") ?? [".git"];
+      return !parts.includes(".git") && !parts.includes(".herta");
+    })
+  );
 }

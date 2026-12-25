@@ -24,6 +24,14 @@ export const PIECE_REST_MS = 1_200;
  *  after it. */
 export const MASK_FADE_MS = 280;
 
+/** Whether some of the page's text is selected. Not `isCollapsed`: a Word
+ *  document's page is in a shadow root, and out here Chromium puts both ends
+ *  of a selection made in it at one spot, beside the root's host. */
+function hasSelection(host: Node): boolean {
+  const sel = window.getSelection();
+  return sel?.type === "Range" && host.contains(sel.anchorNode);
+}
+
 const STORE_KEY = "herta.viewer.pieceQuote";
 
 function readEnabled(): boolean {
@@ -195,9 +203,7 @@ export function PieceMask({
       if (timer.current !== null) clearTimeout(timer.current);
       timer.current = null;
       if (shownRef.current || (e.buttons ?? 0) !== 0) return;
-      const sel = window.getSelection();
-      if (sel !== null && !sel.isCollapsed && host.contains(sel.anchorNode))
-        return;
+      if (hasSelection(host)) return;
       timer.current = setTimeout(() => {
         timer.current = null;
         if (release.current !== null) clearTimeout(release.current);

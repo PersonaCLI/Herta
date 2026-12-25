@@ -4,7 +4,50 @@ import {
   isCredentialBasename,
   isCredentialPath,
   isSensitiveSegment,
+  mayBeShortCredential,
+  mayMatchCredential,
 } from "./credential-denylist.js";
+import { globSegmentMatches } from "./path-safety.js";
+
+describe("mayMatchCredential — a pattern that may stand for one (2026-12-25)", () => {
+  const may = (path: string) => mayMatchCredential(path, globSegmentMatches);
+
+  it("in any part of a path, but for what matches everything", () => {
+    for (const path of [
+      "~/.ss?/config",
+      "~/.[s]sh",
+      "/home/me/.aw*/x",
+      "~/.k*/config",
+      "~/.kube/*",
+      "~/.config/g?/hosts.yml",
+      "~/Library/Key*/a",
+      "Lib*/Keychains/a",
+      "*_rsa",
+      "certs/server.k?y",
+      "*.pe?",
+    ])
+      expect(may(path), path).toBe(true);
+    for (const path of [
+      "~/.ssh",
+      "src/*",
+      "*.*",
+      "*.p??",
+      "*.txt",
+      "test-*",
+      ".*/x",
+      ".*/\\1/p",
+      "~/.config/app/*",
+      "src/Library/Key*/a",
+      // `npm run build -- --header='Accept: */*'`, `wc -l */*`
+      "*/*",
+      "a\\*b",
+      "*b",
+      "[test-bio]",
+      "",
+    ])
+      expect(may(path), path).toBe(false);
+  });
+});
 
 describe("isCredentialBasename", () => {
   it("matches the unified credential basenames (case-insensitive)", () => {
@@ -105,6 +148,36 @@ describe("isCredentialPath", () => {
     ]) {
       expect(isCredentialPath(p), p).toBe(false);
     }
+  });
+
+  it("the name a program of Windows opens it by (2026-12-25)", () => {
+    // Win32 takes the dots and the blanks off the end of a name.
+    for (const p of [
+      "a/id_rsa.",
+      "a/key.pem ",
+      ".env..",
+      "a/.env . ",
+      "x/.ssh./config",
+    ])
+      expect(isCredentialPath(p), JSON.stringify(p)).toBe(true);
+    for (const p of ["a/env.", "a/server.pem.txt", "a/.env .example"])
+      expect(isCredentialPath(p), JSON.stringify(p)).toBe(false);
+  });
+
+  it("the short name Windows gives one, in text that nobody looks up (2026-12-25)", () => {
+    for (const name of [
+      "ENV~1",
+      "env~1",
+      "ID_ED2~1",
+      "ID_RSA~1",
+      "SSH~1",
+      "NPMRC~1",
+      "AWS~2",
+      "ENV~1.LOC",
+    ])
+      expect(mayBeShortCredential(name), name).toBe(true);
+    for (const name of ["README~1.MD", "PROGRA~1", "env~x", "~1", ".env"])
+      expect(mayBeShortCredential(name), name).toBe(false);
   });
 
   it("does not flag ordinary paths", () => {

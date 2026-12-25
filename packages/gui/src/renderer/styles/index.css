@@ -10,8 +10,8 @@
                  surfaces place and do not restyle
      surfaces    one file a surface; within the layer, the later file wins a
                  tie
-   third-party.css stays outside the layers: it restyles what a library
-   injects unlayered, and only an unlayered rule can win against that.
+   third-party.css is not here: it restyles a Word document's page, which is
+   drawn in a shadow root of its own (DocxView).
    Everything that loads the interface — the app and the website's demo —
    imports this file. */
 @layer tokens, base, components, surfaces;
@@ -32,4 +32,3 @@
 @import "./surfaces/flow.css" layer(surfaces);
 @import "./surfaces/room.css" layer(surfaces);
 @import "./surfaces/opening.css" layer(surfaces);
-@import "./third-party.css";

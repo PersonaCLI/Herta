@@ -160,6 +160,29 @@ describe("piece quoting — the mask over the code view (ADR 0078 §3)", () => {
     expect(pieces()).toHaveLength(2);
   });
 
+  it("no mask while some of the page's text is selected, in a shadow root too (review 2026-12-24)", () => {
+    const { container, host } = render(true);
+    const rest = (): boolean => {
+      fireEvent.pointerMove(host);
+      act(() => vi.advanceTimersByTime(PIECE_REST_MS));
+      return container.querySelector(".piece-mask.is-shown") !== null;
+    };
+    const selection = window.getSelection() as Selection;
+    selection.selectAllChildren(host);
+    expect(rest()).toBe(false);
+    selection.removeAllRanges();
+    // What Chromium says out here of text selected in a Word document's page
+    // (measured in the app): a range, with both ends at one spot.
+    const seen = vi.spyOn(window, "getSelection").mockReturnValue({
+      type: "Range",
+      isCollapsed: true,
+      anchorNode: host,
+    } as unknown as Selection);
+    expect(rest()).toBe(false);
+    seen.mockRestore();
+    expect(rest()).toBe(true);
+  });
+
   it("with the switch off, resting does nothing", () => {
     const { container, host } = render(false);
     fireEvent.pointerMove(host);

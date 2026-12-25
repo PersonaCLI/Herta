@@ -97,6 +97,21 @@ describe("OverlayAskResolver — a remember never covers a reach into .herta (re
 });
 
 describe("OverlayAskResolver.present — payload enrichment", () => {
+  it("carries the diff, which lines of the command it shows, and where its links lead", () => {
+    const { resolver, pending } = makeResolver();
+    const said = {
+      diff: "+++ b/a.txt\n+x\n",
+      files: ["a.txt"],
+      shownByDiff: [{ start: 1, end: 2 }],
+      leads: [{ path: "lnk/a.txt", target: "/other/a.txt" }],
+    };
+    void resolver.present(makeRequest(said), new AbortController().signal);
+    void resolver.present(makeRequest(), new AbortController().signal);
+    expect(pending[0]).toMatchObject(said);
+    expect(pending[1]).not.toHaveProperty("shownByDiff");
+    expect(pending[1]).not.toHaveProperty("leads");
+  });
+
   it("carries tool + summary, and no command for a tool that runs none", () => {
     const { resolver, pending } = makeResolver();
     void resolver.present(makeRequest(), new AbortController().signal);
@@ -240,12 +255,56 @@ describe("OverlayAskResolver.present — payload enrichment", () => {
     // so the GUI never offers a "session" choice that would silently no-op
     // (audit T3.4 follow-up).
     const yes = makeResolver({ cacheable: true });
-    void yes.resolver.present(makeRequest(), new AbortController().signal);
+    void yes.resolver.present(
+      makeRequest({ files: ["a.ts"] }),
+      new AbortController().signal,
+    );
     expect(yes.pending[0]?.cacheable).toBe(true);
+    // A write whose file its rule did not name is not remembered, whatever
+    // the cache would say.
+    void yes.resolver.present(makeRequest(), new AbortController().signal);
+    expect(yes.pending[1]?.cacheable).toBe(false);
 
     const no = makeResolver({ cacheable: false });
-    void no.resolver.present(makeRequest(), new AbortController().signal);
+    void no.resolver.present(
+      makeRequest({ files: ["a.ts"] }),
+      new AbortController().signal,
+    );
     expect(no.pending[0]?.cacheable).toBe(false);
+  });
+
+  it("carries what the task button covers, beside the flag that shows it", () => {
+    const { resolver, pending } = makeResolver({ cacheable: true });
+    const signal = new AbortController().signal;
+    void resolver.present(
+      makeRequest({
+        call: { id: "c", tool: "bash", input: { command: "npm run build" } },
+        argv: ["npm", "run", "build"],
+      }),
+      signal,
+    );
+    expect(pending[0]?.remembers).toEqual({ kind: "program", program: "npm" });
+    // A line that also writes a file with `>`: both.
+    void resolver.present(
+      makeRequest({
+        call: {
+          id: "c",
+          tool: "bash",
+          input: { command: "npm run b > b.log" },
+        },
+        programs: ["npm"],
+        writesFiles: true,
+      }),
+      signal,
+    );
+    expect(pending[1]?.remembers).toEqual({
+      kind: "program",
+      program: "npm",
+      files: true,
+    });
+    const no = makeResolver({ cacheable: false });
+    void no.resolver.present(makeRequest(), signal);
+    expect(no.pending[0]).not.toHaveProperty("remembers");
   });
 });
 

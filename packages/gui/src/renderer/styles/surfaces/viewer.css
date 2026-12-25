@@ -72,7 +72,9 @@
   }
 }
 /* Threshold fallback (ADR 0050): the sheet floats over the right side —
-   nothing reflows, the rail stays live. */
+   nothing reflows, the rail stays live. One level under the approval card
+   (40): under about 900px the two meet, and the sheet hid the end of the
+   command, its danger label and the deny button (amendment 2026-12-25). */
 .workspace-body.viewer-overlay .file-viewer {
   position: absolute;
   grid-column: auto;
@@ -80,7 +82,7 @@
   bottom: var(--body-pad-bottom);
   right: var(--body-pad-right);
   width: min(var(--viewer-w, 420px), calc(100% - 160px));
-  z-index: 40;
+  z-index: 39;
   opacity: 1;
   box-shadow: var(--shadow-4);
   animation: fileViewerSheetIn var(--dur-slow) var(--ease-out) both;
@@ -850,10 +852,21 @@ button.commit-view__path:hover {
   box-shadow: inset 0 0 0 1px var(--hairline);
   overflow: auto;
   text-align: center;
+  /* A label may bring a style of its own: what it draws stays in the figure.
+     What the diagram's style sheet says stays in the figure's own root. */
+  contain: paint;
 }
-.file-viewer__diagram svg {
-  max-width: 100%;
-  height: auto;
+/* Where a diagram is laid out before it is drawn: past the window's edge. A
+   grid, as the page's body is, so the diagram takes its own width: a Gantt
+   chart draws itself as wide as the box it is given. */
+.file-viewer__diagram-bench {
+  position: fixed;
+  top: 0;
+  right: 100%;
+  width: 100%;
+  display: grid;
+  place-items: center;
+  contain: paint;
 }
 .file-viewer__diagram-failed {
   margin: 0 0 0.4em;
@@ -944,9 +957,18 @@ button.commit-view__path:hover {
   display: block;
 }
 /* Word: docx-preview's page wrapper, restyled to the glass. The renderer
-   sets widths/fonts inline; only the frame is ours. */
+   sets widths/fonts inline; only the frame is ours, and its rules are in
+   third-party.css, inside the root the page is drawn in. */
 .file-viewer__docx {
   padding: 12px 16px 24px;
+}
+/* What a document draws stays in here, a `position: fixed` box too (ADR 0054
+   amendment 2026-12-25). It is the box AROUND the shadow host: a document's
+   own `:host { … !important }` wins over any rule of ours on the host. The
+   margin is for the page's shadow. */
+.file-viewer__sealed {
+  contain: paint;
+  overflow-clip-margin: 24px;
 }
 /* The grid (spreadsheets, CSV): sticky letters and numbers, virtualized
    rows on a fixed height (GridView.ROW_H). */

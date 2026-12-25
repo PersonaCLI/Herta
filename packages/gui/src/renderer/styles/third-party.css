@@ -1,15 +1,18 @@
-/* What restyles a library's own output, outside the layers on purpose.
-   docx-preview injects its <style> unlayered, and an unlayered rule wins over
-   every layered one whatever its selector, so a layered rule here would lose
-   to the library's grey page wrapper. Unlayered, these win by their selectors
-   as they always did. */
+/* What restyles a library's own page: docx-preview's. Not part of the
+   interface's sheet: the page is drawn in a shadow root (ADR 0054 amendment
+   2026-12-25), where none of the app's rules reach, and `DocxView` puts this
+   file in there, behind the library's <style>. A colour's name is still
+   known: custom properties are inherited into the root. */
 
-.file-viewer__docx .docx-wrapper {
+* {
+  box-sizing: border-box;
+}
+.docx-wrapper {
   background: transparent;
   padding: 0;
   display: block;
 }
-.file-viewer__docx .docx-wrapper > section.docx {
+.docx-wrapper > section.docx {
   /* biome-ignore lint/complexity/noImportantStyles: docx-preview writes the page's width inline */
   width: auto !important;
   /* biome-ignore lint/complexity/noImportantStyles: docx-preview writes the page's height inline */
@@ -23,16 +26,15 @@
   border-radius: 4px;
   background: var(--paper);
   color: var(--paper-ink);
-  box-sizing: border-box;
   overflow-wrap: anywhere;
 }
-.file-viewer__docx .docx-wrapper > section.docx img {
+.docx-wrapper > section.docx img {
   max-width: 100%;
   height: auto;
 }
-.file-viewer__docx .docx-wrapper > section.docx table {
+.docx-wrapper > section.docx table {
   max-width: 100%;
 }
-.file-viewer__docx a {
+a {
   pointer-events: none;
 }

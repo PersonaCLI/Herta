@@ -9,7 +9,8 @@ import type {
 } from "@herta/core";
 import { unpushedShas } from "./log-list.js";
 import { parseStatusPorcelainZ } from "./parse-status.js";
-import { hardenedGitArgs, type SpawnGitErr, spawnGit } from "./spawn-git.js";
+import { repoReader } from "./repo-reader.js";
+import type { SpawnGitErr } from "./spawn-git.js";
 
 /**
  * The workspace's VCS state at one instant — HEAD plus every path that differs
@@ -86,31 +87,24 @@ async function rangeDiff(
 ): Promise<readonly RangeChangedFile[] | null> {
   if (!COMMIT_ID.test(fromHead) || !COMMIT_ID.test(toHead)) return null;
   const sig = signal ?? new AbortController().signal;
-  const opts = { timeoutMs: 5_000 } as const;
+  const git = await repoReader(workspaceRoot, sig, { timeoutMs: 5_000 });
 
   // Exit 1 is an ANSWER (not an ancestor → not attributable), not a failure.
-  const ancestor = await spawnGit(
-    workspaceRoot,
-    hardenedGitArgs(["merge-base", "--is-ancestor", fromHead, toHead]),
-    sig,
-    { ...opts, allowExitCodes: [1] },
+  const ancestor = await git(
+    ["merge-base", "--is-ancestor", fromHead, toHead],
+    { allowExitCodes: [1] },
   );
   if (!ancestor.ok || ancestor.exitCode !== 0) return null;
 
-  const diff = await spawnGit(
-    workspaceRoot,
-    hardenedGitArgs([
-      "diff",
-      "--name-status",
-      "-z",
-      "--no-renames",
-      fromHead,
-      toHead,
-      "--",
-    ]),
-    sig,
-    opts,
-  );
+  const diff = await git([
+    "diff",
+    "--name-status",
+    "-z",
+    "--no-renames",
+    fromHead,
+    toHead,
+    "--",
+  ]);
   if (!diff.ok) return null;
 
   const fields = diff.stdout.split("\0");
@@ -283,37 +277,26 @@ async function describe(
   signal?: AbortSignal,
 ): Promise<RepoContextOutcome> {
   const sig = signal ?? new AbortController().signal;
-  const opts = { timeoutMs: 5_000 } as const;
+  const git = await repoReader(workspaceRoot, sig, { timeoutMs: 5_000 });
 
   // All six queries are independent; `log` on an unborn HEAD exits 128,
   // which is an answer (no commits → no subjects), not a failure — so the
   // whole set can run concurrently.
   const [head, status, log, originHead, layout, marks] = await Promise.all([
-    spawnGit(
-      workspaceRoot,
-      hardenedGitArgs(["rev-parse", "--short", "HEAD"]),
-      sig,
-      { ...opts, allowExitCodes: [128] },
-    ),
-    spawnGit(
-      workspaceRoot,
-      hardenedGitArgs([
-        "status",
-        "--porcelain=v1",
-        "-z",
-        "--branch",
-        "--untracked-files=all",
-      ]),
-      sig,
-      opts,
-    ),
+    git(["rev-parse", "--short", "HEAD"], { allowExitCodes: [128] }),
+    git([
+      "status",
+      "--porcelain=v1",
+      "-z",
+      "--branch",
+      "--untracked-files=all",
+    ]),
     // Structured, NUL-terminated records rather than `--oneline`: the card
     // draws id, subject and an unpushed mark apart (ADR 0058 §5.4/§5.6),
     // and the frame's text form is derived from the same fields — one
     // spawn, no decoration to strip.
-    spawnGit(
-      workspaceRoot,
-      hardenedGitArgs([
+    git(
+      [
         "log",
         "-z",
         `--format=%H${LOG_FIELD}%h${LOG_FIELD}%s`,
@@ -321,34 +304,20 @@ async function describe(
         String(MAX_RECENT_SUBJECTS),
         "HEAD",
         "--",
-      ]),
-      sig,
-      { ...opts, allowExitCodes: [128] },
+      ],
+      { allowExitCodes: [128] },
     ),
     // Exit 1 = origin/HEAD is simply unset (fresh remote, no clone default).
-    spawnGit(
-      workspaceRoot,
-      hardenedGitArgs([
-        "symbolic-ref",
-        "--quiet",
-        "--short",
-        "refs/remotes/origin/HEAD",
-      ]),
-      sig,
-      { ...opts, allowExitCodes: [1] },
-    ),
+    git(["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"], {
+      allowExitCodes: [1],
+    }),
     // Where the workspace sits in its repository (ADR 0058 amendment,
     // 2026-09-07): the top level, and the workspace's path inside it —
     // "" at the root, `packages/gui/` (trailing slash) below it.
-    spawnGit(
-      workspaceRoot,
-      hardenedGitArgs(["rev-parse", "--show-toplevel", "--show-prefix"]),
-      sig,
-      opts,
-    ),
+    git(["rev-parse", "--show-toplevel", "--show-prefix"]),
     // Which of the recent commits are not on the upstream yet (ADR 0058
     // §5.6) — the rev-list set, so a merge cannot mislabel the list.
-    unpushedShas(workspaceRoot, sig, opts.timeoutMs),
+    unpushedShas(git),
   ]);
   // A definite "not a repository" from any of the three wins over a passing
   // failure in another: `rm -rf .git` is an answer even while a lock stalls.
@@ -447,7 +416,7 @@ async function probe(
   const sig = signal ?? new AbortController().signal;
   // A short budget on purpose: this runs twice per dispatch, and a slow answer
   // is worth less than a fast brief.
-  const opts = { timeoutMs: 5_000 } as const;
+  const git = await repoReader(workspaceRoot, sig, { timeoutMs: 5_000 });
 
   // Together, not one after the other (perf audit 2026-09-20): neither read
   // needs the other's answer, this runs at the start AND the end of every
@@ -455,25 +424,10 @@ async function probe(
   // puts the two observations closer to the same instant. Outside a
   // repository both fail and the answer is `null`, exactly as before.
   const [head, status] = await Promise.all([
-    spawnGit(
-      workspaceRoot,
-      hardenedGitArgs(["rev-parse", "HEAD"]),
-      sig,
-      // An unborn branch exits 128 with "unknown revision"; that is an ANSWER
-      // (no commits yet), not a failure.
-      { ...opts, allowExitCodes: [128] },
-    ),
-    spawnGit(
-      workspaceRoot,
-      hardenedGitArgs([
-        "status",
-        "--porcelain=v1",
-        "-z",
-        "--untracked-files=all",
-      ]),
-      sig,
-      opts,
-    ),
+    // An unborn branch exits 128 with "unknown revision"; that is an ANSWER
+    // (no commits yet), not a failure.
+    git(["rev-parse", "HEAD"], { allowExitCodes: [128] }),
+    git(["status", "--porcelain=v1", "-z", "--untracked-files=all"]),
   ]);
   if (!head.ok || !status.ok) return null;
 

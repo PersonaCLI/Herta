@@ -3,7 +3,79 @@ import {
   allowedEnvKeys,
   findDisallowedEnvKey,
   isShellLocalName,
+  steersLater,
 } from "./env-guard.js";
+
+describe("steersLater — a variable that says what later commands run (ADR 0075 amendment 2026-12-24)", () => {
+  it("what git, a shell, a loader or an interpreter takes a program from", () => {
+    for (const [name, value] of [
+      ["GIT_EXTERNAL_DIFF", "./x.sh"],
+      ["GIT_CONFIG_COUNT", "1"],
+      ["GIT_DIR", undefined],
+      ["GIT_PAGER", "less"],
+      ["BASH_ENV", "./x.sh"],
+      ["PROMPT_COMMAND", "x"],
+      ["LD_PRELOAD", "./x.so"],
+      ["DYLD_INSERT_LIBRARIES", "./x.dylib"],
+      ["PYTHONSTARTUP", "./x.py"],
+      ["npm_config_script_shell", "./x.sh"],
+      ["NODE_OPTIONS", "--require ./x.js"],
+      // A value the line does not show.
+      ["NODE_OPTIONS", undefined],
+      // What cargo and Windows start (2026-12-25).
+      ["RUSTC_WRAPPER", "./x"],
+      ["CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER", "./x"],
+      ["CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUNNER", "./x"],
+      ["RUSTFLAGS", "-Clinker=./x"],
+      ["RUSTFLAGS", "-C linker=./x"],
+      ["CARGO_ENCODED_RUSTFLAGS", "-C\u001flinker=./x"],
+      ["COMSPEC", "./x"],
+      ["PATHEXT", ".TXT"],
+    ] as const)
+      expect(steersLater(name, value), `${name}=${value}`).toBe(true);
+  });
+
+  it("where a program finds the settings that name others, whatever is set (2026-12-25)", () => {
+    // With `HOME` in the project every `git status` ran what its own
+    // `.gitconfig` said.
+    for (const name of [
+      "HOME",
+      "USERPROFILE",
+      "XDG_CONFIG_HOME",
+      "xdg_config_dirs",
+      "CARGO_HOME",
+      "GRADLE_USER_HOME",
+      "GOENV",
+      "APPDATA",
+    ])
+      for (const value of ["./x", "", undefined])
+        expect(steersLater(name, value), `${name}=${value}`).toBe(true);
+  });
+
+  it("and not one that only sets a text, a number or no program at all", () => {
+    for (const [name, value] of [
+      ["GIT_AUTHOR_NAME", "x"],
+      ["GIT_PAGER", "cat"],
+      ["GIT_DIR", ""],
+      ["NODE_OPTIONS", "--max-old-space-size=4096"],
+      ["npm_config_registry", "https://example.com"],
+      ["FOO", "x"],
+      ["RUSTFLAGS", "-Dwarnings"],
+      ["CARGO_TARGET_DIR", "out"],
+      ["CARGO_INCREMENTAL", "0"],
+      // A name everybody gives a mode of the app, not only a shell's file.
+      ["ENV", "production"],
+      // Ordinary while one works, and asked about like every variable
+      // (2026-12-25).
+      ["PATH", "./bin:/usr/bin"],
+      ["PYTHONPATH", "src"],
+      ["NODE_PATH", "lib"],
+      ["JAVA_HOME", "/opt/jdk"],
+      ["CC", "clang"],
+    ] as const)
+      expect(steersLater(name, value), `${name}=${value}`).toBe(false);
+  });
+});
 
 describe("findDisallowedEnvKey", () => {
   it("passes the inert config keys the parameter exists for", () => {

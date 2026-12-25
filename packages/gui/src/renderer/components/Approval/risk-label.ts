@@ -10,6 +10,21 @@ export const RISK_KEY: Record<RiskLevel, MessageKey> = {
   network: "approval.risk.network",
 };
 
+/** The chip's words. An unrecognized command is asked about at the level of a
+ *  write, so that it can be remembered (ADR 0026), but nothing says it writes
+ *  or that it does no more: `jq` read "Write workspace", and so did the
+ *  publishing command of a tool the harness does not know (review
+ *  2026-12-24). */
+export function riskKey(request: {
+  readonly risk: RiskLevel;
+  readonly code?: string;
+}): MessageKey {
+  return request.code === "command_ask_unknown" &&
+    request.risk === "workspace_write"
+    ? "approval.risk.unknown"
+    : RISK_KEY[request.risk];
+}
+
 /** True for the one risk level that warrants danger styling. */
 export function isDangerRisk(risk: RiskLevel): boolean {
   return risk === "workspace_destructive";
@@ -55,6 +70,9 @@ export const REASON_KEY: Record<string, MessageKey> = {
   // Classes named earlier that never got copy, so their raw English reason
   // showed on zh cards (found 2026-10-09 by the source scan in the test).
   command_ask_outside: "approval.reason.commandOutside",
+  // What all projects share: this machine's containers, the user's own tools
+  // and settings (2026-12-25). Outside, and no path of the line says so.
+  command_ask_shared: "approval.reason.commandShared",
   command_ask_local_exec: "approval.reason.commandLocalExec",
   command_ask_interpreter_inline: "approval.reason.commandInterpreterInline",
   command_ask_script: "approval.reason.commandScript",

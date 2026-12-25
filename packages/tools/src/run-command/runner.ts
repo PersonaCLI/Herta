@@ -1,5 +1,5 @@
 import { type ChildProcess, spawn } from "node:child_process";
-import { childProcessEnv } from "../child-env.js";
+import { childProcessEnv, windowsProgram } from "../child-env.js";
 
 export interface RunOptions {
   cwd: string;
@@ -107,10 +107,11 @@ export function killProcessTree(child: ChildProcess): void {
   }
   if (pid === undefined) return;
   try {
-    const killer = spawn("taskkill", ["/pid", String(pid), "/t", "/f"], {
-      stdio: "ignore",
-      windowsHide: true,
-    });
+    const killer = spawn(
+      windowsProgram("taskkill.exe"),
+      ["/pid", String(pid), "/t", "/f"],
+      { stdio: "ignore", windowsHide: true },
+    );
     killer.on("error", () => child.kill());
     killer.on("close", (code) => {
       if (code !== 0) child.kill();

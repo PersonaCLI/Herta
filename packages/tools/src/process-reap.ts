@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { wholePathEntries, windowsProgram } from "./child-env.js";
 
 /**
  * Finding and ending the processes a run left behind when the app exited
@@ -58,7 +59,7 @@ async function windowsProcesses(timeoutMs: number): Promise<ProcessRow[]> {
     "Get-CimInstance Win32_Process | Where-Object { $_.CreationDate } | ForEach-Object " +
     "{ '{0} {1} {2}' -f $_.ProcessId, $_.ParentProcessId, ([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds() }";
   const out = await run(
-    "powershell.exe",
+    windowsProgram("WindowsPowerShell\\v1.0\\powershell.exe"),
     ["-NoProfile", "-NonInteractive", "-Command", script],
     undefined,
     timeoutMs,
@@ -101,7 +102,13 @@ async function posixProcesses(timeoutMs: number): Promise<ProcessRow[]> {
   const out = await run(
     "ps",
     ["-A", "-o", "pid=,ppid=,pgid=,lstart="],
-    { ...process.env, LC_ALL: "C" },
+    {
+      ...process.env,
+      PATH: [...wholePathEntries(process.env.PATH), "/usr/bin", "/bin"].join(
+        ":",
+      ),
+      LC_ALL: "C",
+    },
     timeoutMs,
   );
   if (out.code !== 0) {
@@ -229,7 +236,7 @@ export function processTree(
 export async function killProcesses(pids: readonly number[]): Promise<void> {
   if (pids.length === 0) return;
   if (process.platform === "win32") {
-    const out = await run("taskkill", [
+    const out = await run(windowsProgram("taskkill.exe"), [
       "/F",
       ...pids.flatMap((p) => ["/PID", String(p)]),
     ]);

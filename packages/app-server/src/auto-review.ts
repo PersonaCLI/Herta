@@ -40,8 +40,7 @@ import {
 import { type ApiKey, deepseekProvider } from "@herta/providers";
 import {
   bodyUnreadable,
-  harnessHomeWriteDenial,
-  hertaStateWriteDenial,
+  hertaWriteDenial,
   maxReviewRisk,
   namesHertaState,
   type ReviewRisk,
@@ -402,7 +401,12 @@ export class AutoReviewer {
     const parsed = parseReview(text);
     if (parsed === null) return { kind: "card", why: "malformed" };
     if (parsed.disagrees) return { kind: "card", why: "disagrees" };
-    const floor = reviewRiskFloor(command, codes, input.userMessages);
+    const floor = reviewRiskFloor(
+      command,
+      codes,
+      input.userMessages,
+      request.reason,
+    );
     const risk = maxReviewRisk(parsed.risk, floor.risk);
     const kind = reviewOutcome(risk, parsed.auth);
     const braked = this.record(kind);
@@ -488,7 +492,7 @@ function ownerOnly(
     codes.includes("command_ask_harness_state") ||
     namesHertaState(withoutHertaExclusions(command), workspace) ||
     runsInHertaState(request, workspace) ||
-    bodyUnreadable(codes, request.reason, command)
+    bodyUnreadable(codes, request.reason)
   );
 }
 
@@ -505,10 +509,8 @@ function runsInHertaState(
   if (cwd === undefined) return false;
   return (
     namesHertaState(cwd, workspace) ||
-    (workspace !== "" && hertaStateWriteDenial(workspace, cwd) !== null) ||
-    // The harness's home, by a spelling that names no `.herta` (a link, an
-    // 8.3 name): the automatic-review choices are kept there.
-    harnessHomeWriteDenial(cwd) !== null
+    // By a spelling that names no `.herta` (a link, an 8.3 name).
+    hertaWriteDenial(workspace === "" ? cwd : workspace, cwd) !== null
   );
 }
 

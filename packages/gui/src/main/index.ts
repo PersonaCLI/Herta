@@ -4,7 +4,10 @@ import {
   setDocumentExtractor,
   workerDocumentExtractor,
 } from "@herta/app-server/document-worker";
-import { registerHostHelperPids } from "@herta/tools";
+import {
+  registerHostHelperPids,
+  startProgramsFromPathOnly,
+} from "@herta/tools";
 import {
   app,
   BrowserWindow,
@@ -97,6 +100,11 @@ import { resolveVoiceRoot } from "./voice-path.js";
 import { registerVoiceProtocol } from "./voice-protocol.js";
 import { applyWindowsPath } from "./win-path.js";
 import { captureWindowState, restoreWindowBounds } from "./window-state.js";
+
+// Before anything is started (review 2026-12-24): on Windows a program named
+// without a folder was looked for in the working folder first, and `git` runs
+// in the folder the user opened.
+startProgramsFromPathOnly();
 
 // Privileged-scheme registration MUST happen before app ready (Electron
 // requirement), and in ONE call (`schemes.ts`): the interface's own scheme,

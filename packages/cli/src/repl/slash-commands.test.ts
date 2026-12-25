@@ -9,10 +9,11 @@ import {
   WorkspacePermissions,
 } from "@herta/core";
 import type { V2ActorDriver } from "@herta/herta";
+import { childProcessEnv } from "@herta/tools";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { makeStyle } from "../render/style.js";
 import { MockWritable } from "../testing/mock-streams.js";
-import { handleSlashCommand } from "./slash-commands.js";
+import { handleSlashCommand, KEY_ENV } from "./slash-commands.js";
 
 const style = makeStyle({ enabled: false });
 
@@ -803,6 +804,11 @@ describe("/model and /effort (ADR 0081)", () => {
       .split("\n")
       .filter((l) => l.trimStart().startsWith("backend:"));
     expect(listing.join("\n")).not.toContain("gpt-6.2-sol");
+  });
+
+  it("no key it reads from the environment reaches a command", () => {
+    const env = Object.fromEntries(Object.values(KEY_ENV).map((n) => [n, "k"]));
+    expect(childProcessEnv({ ...env, HOME: "/h" })).toEqual({ HOME: "/h" });
   });
 
   it("/effort shows the default, and switches it for the next dispatch", async () => {

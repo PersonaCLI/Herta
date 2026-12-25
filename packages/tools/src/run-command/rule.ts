@@ -9,8 +9,7 @@ import { detectInProgressState, resolveGitDir } from "../git/repo-probe.js";
 import { formatInputIssues } from "../input-issues.js";
 import {
   gitInternalsWrite,
-  harnessHomeWriteDenial,
-  hertaStateWriteDenial,
+  hertaWriteDenial,
   holdsHarnessHome,
   holdsWorkspace,
   namesHertaState,
@@ -18,7 +17,7 @@ import {
 } from "../path-safety.js";
 import { classifyCommand, type WriteGuard } from "./classifier.js";
 import { readPatchTargets } from "./patch-targets.js";
-import { checkReaderArgvPaths } from "./reader-guard.js";
+import { askAbout, checkReaderArgvPaths } from "./reader-guard.js";
 import { runCommandInputSchema } from "./schema.js";
 import { hostIdentity } from "./self-kill.js";
 
@@ -38,13 +37,9 @@ export function runCommandWriteGuard(
   const at = (operand: string): string =>
     isAbsolute(operand) ? resolve(operand) : resolve(cwd, operand);
   return {
-    // The workspace's own `.herta`, and the harness's home wherever the
-    // workspace is (the automatic-review choices, 2026-11-12).
+    // The harness's own state, wherever it lies.
     path: (operand) =>
-      operand === ""
-        ? null
-        : (hertaStateWriteDenial(workspaceRoot, at(operand)) ??
-          harnessHomeWriteDenial(at(operand))),
+      operand === "" ? null : hertaWriteDenial(workspaceRoot, at(operand)),
     // The workspace's own root does not count: a managed sandbox lives
     // under `~/.herta/workspaces`, and `cmd /c "cd <workspace> && …"` named
     // `.herta` and was refused (release review 2026-10-13).
@@ -116,6 +111,8 @@ export function makeRunCommandRule(): PermissionRule {
         safe.resolved,
         argv,
       );
+      if (readerDenial?.code === "too_many")
+        return { ...askAbout(readerDenial), cwd: safe.resolved };
       if (readerDenial !== null) {
         // A refused READ (2026-08-26, same as the bash rule's reader guard):
         // withheld information, not a refused mutation — must not cap the

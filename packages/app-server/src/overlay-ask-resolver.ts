@@ -226,6 +226,10 @@ export class OverlayAskResolver implements AskResolver {
         command: requestCommand(request),
         diff: request.diff,
         files: request.files,
+        ...(request.shownByDiff !== undefined
+          ? { shownByDiff: request.shownByDiff }
+          : {}),
+        ...(request.leads !== undefined ? { leads: request.leads } : {}),
         // Gate the GUI "always allow (session)" button: only offer it when a
         // remembered choice would actually be cached for this request (the
         // policy uses the SAME (tool, risk, scope) the eventual cache.add()
@@ -233,6 +237,7 @@ export class OverlayAskResolver implements AskResolver {
         // silently no-op and re-prompt (audit T3.4 follow-up; mirrors the
         // CLI showRemember gate).
         cacheable: pre.showRemember,
+        ...(pre.remembers !== undefined ? { remembers: pre.remembers } : {}),
         // Same contract for 「开启自动审核」: only when automatic review is
         // off and would answer this request.
         ...(pre.showAutoReview ? { offerAutoReview: true } : {}),

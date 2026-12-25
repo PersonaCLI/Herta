@@ -136,6 +136,57 @@ describe("CliAskResolver.presentDetailed", () => {
     expect(stdout.full()).toContain("[y/a/N]");
   });
 
+  it("says what [a] covers, and writes out what the terminal would obey (ADR 0026 amendment 2026-12-24)", async () => {
+    const esc = String.fromCharCode(0x1b);
+    const stdin = new MockReadable();
+    const stdout = new MockWritable();
+    const resolver = new CliAskResolver(stdin, stdout, style);
+    const promise = resolver.presentDetailed(
+      mkReq({
+        call: {
+          id: "c",
+          tool: "bash",
+          input: { command: `npm run a${esc}[8m; cmd${esc}[0m` },
+        },
+      }),
+      new AbortController().signal,
+      { showRemember: true, remembers: { kind: "program", program: "npm" } },
+    );
+    stdin.feed("y");
+    await promise;
+    expect(stdout.full()).toContain("npm run a⟨U+001B⟩[8m; cmd⟨U+001B⟩[0m");
+    expect(stdout.full()).toContain(
+      "[a] later npm commands usually no longer ask in this task, those of a higher risk still do",
+    );
+  });
+
+  it("prints the whole command, and says so where [a] covers file writes too (2026-12-24)", async () => {
+    const stdin = new MockReadable();
+    const stdout = new MockWritable();
+    const resolver = new CliAskResolver(stdin, stdout, style);
+    const lines = Array.from({ length: 40 }, (_, i) => `echo line-${i}`);
+    const promise = resolver.presentDetailed(
+      mkReq({
+        call: {
+          id: "c",
+          tool: "bash",
+          input: { command: lines.join("\n") },
+        },
+      }),
+      new AbortController().signal,
+      {
+        showRemember: true,
+        remembers: { kind: "program", program: "npm", files: true },
+      },
+    );
+    stdin.feed("y");
+    await promise;
+    for (const line of lines) expect(stdout.full()).toContain(`${line}\n`);
+    expect(stdout.full()).toContain(
+      "[a] later npm commands and file writes inside the workspace usually no longer ask in this task, those of a higher risk still do",
+    );
+  });
+
   it("'a' resolves allow_remember when showRemember is true", async () => {
     const stdin = new MockReadable();
     const stdout = new MockWritable();

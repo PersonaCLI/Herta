@@ -1010,12 +1010,14 @@ describe("a folded failure says why (release review 2026-10-22)", () => {
     expect(codes.has("view_required")).toBe(true);
     expect(codes.has("stale_view")).toBe(true);
     // Asks and denials never fold as failures (a denial is not projected);
-    // the ws_ codes are the workspace check's, never a tool result.
+    // the ws_ codes are the workspace check's, never a tool result; and
+    // `too_many` is a look that the rule turns into a card.
     const failures = [...codes].filter(
       (c) =>
         !c.startsWith("command_ask_") &&
         !c.endsWith("_ask") &&
         !c.startsWith("ws_") &&
+        c !== "too_many" &&
         c !== "permission_denied",
     );
     expect(failures.length).toBeGreaterThan(20);

@@ -1,4 +1,11 @@
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -6,7 +13,7 @@ import { listProcesses, processTree } from "../process-reap.js";
 import { removeTmpDir } from "../testing/tmp-workspace.js";
 import { findBash } from "./find-bash.js";
 import { PersistentShell } from "./persistent-shell.js";
-import { makeMsysPaths, shellPathsFor } from "./shell-paths.js";
+import { makeMsysPaths, pathsFromProbe, shellPathsFor } from "./shell-paths.js";
 
 // Real bash processes: comfortably over the 5 s default under suite load; the
 // hook budget covers removeTmpDir's patient teardown on Windows. A test that
@@ -310,6 +317,63 @@ d("PersistentShell (real bash)", () => {
     expect(afterV.freshShell).toBe(false);
   });
 
+  it("a line that fails to expand is reported as failed, and leaves the shell as it was (2026-12-24)", async () => {
+    // bash drops the group with all that stands behind it on its line, and
+    // the marker told the LAST call's status: 0 for a line that ran nothing.
+    await shell.run("true", { timeoutMs: 10_000 });
+    for (const line of [
+      "echo $((1/0)); echo after",
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: bash's own ${…}
+      "echo ${a!b}",
+      "readonly R=1; R=2",
+      "set -v; set -x; echo $((1/0))",
+    ]) {
+      const r = await shell.run(line, { timeoutMs: 10_000 });
+      expect(r.timedOut, line).toBe(false);
+      expect(r.exitCode, line).toBe(1);
+      expect(r.output, line).not.toContain("after\n");
+      expect(r.output.toLowerCase(), line).not.toContain("herta_");
+      const next = await shell.run("echo again", { timeoutMs: 10_000 });
+      expect(next.output, line).toBe("again\n");
+      expect(next.exitCode, line).toBe(0);
+      expect(next.freshShell, line).toBe(false);
+    }
+  });
+
+  it("`set -k`, history expansion and `IFS` last for their own call (2026-12-24)", async () => {
+    // Each changes how a later line is cut into words, or puts another line
+    // in its place, after that line was read without it.
+    const after = async (setting: string, line: string) => {
+      await shell.run(setting, { timeoutMs: 10_000 });
+      const r = await shell.run(line, { timeoutMs: 10_000 });
+      expect(r.freshShell, setting).toBe(false);
+      return r.output;
+    };
+    expect(await after("set -k", "printf '%s\\n' A=1")).toBe("A=1\n");
+    expect(await after("IFS=,", "v='a b,c'; printf '[%s]' $v; echo")).toBe(
+      "[a][b,c]\n",
+    );
+    expect(
+      await after("set -o history; set -H; echo x", "echo a!echo !!"),
+    ).toBe("a!echo !!\n");
+    // One nobody can set again breaks nothing.
+    expect(await after("readonly IFS", "echo ok")).toBe("ok\n");
+  });
+
+  it("a line is cut as the harness reads it, whatever the user's locale (2026-12-24)", async () => {
+    // In Shift-JIS the second byte of this letter and the backslash behind it
+    // are one letter, and the line is two commands.
+    const line = "echo \u0103\\; echo two";
+    for (const name of ["LC_ALL", "LC_CTYPE", "LANG"]) vi.stubEnv(name, "");
+    vi.stubEnv("LANG", "ja_JP.SJIS");
+    try {
+      const r = await shell.run(line, { timeoutMs: 10_000 });
+      expect(r.output).toBe("\u0103; echo two\n");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("a last line ending in a backslash ends the call instead of swallowing the wrapper (review 2026-11-10)", async () => {
     // The continuation took the group's closing line as its own: the group
     // never closed, the call waited out its timeout and lost the shell.
@@ -349,6 +413,27 @@ d("PersistentShell (real bash)", () => {
     expect(
       shellPathsFor(BASH).toNative(r2.output.trim()) ?? r2.output.trim(),
     ).toBe(ws);
+  });
+
+  it("takes it back too from behind a link, where the folder's name still looks like the workspace's own (2026-12-24)", async () => {
+    const outside = realpathSync(mkdtempSync(join(tmpdir(), "psh-out-")));
+    try {
+      symlinkSync(outside, join(ws, "lnk"), "junction");
+      const r = await shell.run("cd lnk && echo x > here.txt", {
+        timeoutMs: 10_000,
+      });
+      expect(r.cwdReset).toBe(true);
+      expect(r.cwd).toBe(ws);
+      expect(existsSync(join(outside, "here.txt"))).toBe(true);
+      const again = await shell.run("echo x > here.txt; cd sub", {
+        timeoutMs: 10_000,
+      });
+      expect(again.exitCode).not.toBe(0);
+      expect(again.cwdReset).toBe(false);
+      expect(existsSync(join(ws, "here.txt"))).toBe(true);
+    } finally {
+      await removeTmpDir(outside);
+    }
   });
 
   it("times out a hung command, kills the tree, and the next call gets a fresh shell", async () => {
@@ -457,6 +542,18 @@ d("PersistentShell (real bash)", () => {
     }
   }, 90_000);
 
+  it("a setting the line leaves on, and a word that fails, end the line and not the shell (2026-12-24)", async () => {
+    const failed = await shell.run("set -u; echo $((1/0))", {
+      timeoutMs: 10_000,
+    });
+    expect(failed.exitCode).toBe(1);
+    const next = await shell.run('echo "still $nobody here"', {
+      timeoutMs: 10_000,
+    });
+    expect(next).toMatchObject({ exitCode: 0, freshShell: false });
+    expect(next.output).toContain("still  here");
+  });
+
   it("registers under its fixed id and kill() is idempotent", async () => {
     expect(shell.id).toBe("shell");
     await shell.run("true", { timeoutMs: 10_000 });
@@ -493,10 +590,45 @@ describe.skipIf(process.platform !== "win32")(
       expect(p.toNative("E:/repo/a.ts")).toBe("E:\\repo\\a.ts");
       expect(p.toNative("src/a.ts")).toBeNull();
       expect(p.toNative("/usr/bin")).toBeNull();
+      // Every one of these opened the same file in Git Bash 5.3 (2026-12-24).
+      for (const spelled of [
+        "/./e/repo",
+        "///e/repo",
+        "/x/../e/repo",
+        "/proc/cygdrive/e/repo",
+        "//?/E:/repo",
+        "//./E:/repo",
+        "\\\\?\\E:\\repo",
+        "//localhost/e$/repo",
+        "//127.0.0.1/e$/repo",
+        "//?/UNC/localhost/e$/repo",
+      ])
+        expect(p.toNative(spelled), spelled).toBe("E:\\repo");
+      expect(p.toNative("//elsewhere/e$/repo")).not.toBe("E:\\repo");
       expect(p.toShell("E:\\repo\\src")).toBe("/e/repo/src");
       expect(p.toShell("C:\\Users\\u\\AppData\\Local\\Temp\\lab")).toBe(
         "/tmp/lab",
       );
+    });
+
+    it("learns from one probe where /tmp lies, and whether `.?` can be `..` (2026-12-25)", () => {
+      const at = "C:\\Users\\u\\AppData\\Local\\Temp";
+      for (const [version, skips] of [
+        ["5.3.9(1)-release", true],
+        ["5.2.0(1)-release", true],
+        ["5.1.16(1)-release", false],
+        ["4.4.23(1)-release", false],
+        ["10.0.1(1)-release", true],
+        ["", false],
+      ] as const) {
+        const paths = pathsFromProbe(`${at}\r\n${version}\n`);
+        expect(paths.toNative("/tmp/x"), version).toBe(`${at}\\x`);
+        expect(paths.skipsDots, version).toBe(skips);
+      }
+      // A probe that failed: nothing is known, and the careful reading holds.
+      const none = pathsFromProbe("");
+      expect(none.toNative("/tmp/x")).toBeNull();
+      expect(none.skipsDots).toBe(false);
     });
   },
 );

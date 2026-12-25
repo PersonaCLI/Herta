@@ -1,5 +1,7 @@
 import {
-  permissionCacheScope,
+  type Grant,
+  permissionRemembers,
+  type RememberReach,
   type SessionApprovalCache,
 } from "./session-approval-cache.js";
 import type { PermissionRequest } from "./types/events.js";
@@ -66,14 +68,17 @@ export class ApprovalPolicy {
    * only the persistence choices that would actually take effect.
    */
   preflight(request: PermissionRequest): ApprovalPreflight {
-    const tool = request.call.tool;
     const risk = request.risk;
     // The per-call scope: argv[0] for commands, the constant task scope for
     // file writes (audit T3.4 / ADR 0026). A remember covers only that
     // binary / that task's writes, never the whole risk class.
-    const scope = permissionCacheScope(request);
+    const remembers = permissionRemembers(request);
+    const scope = remembers?.scope;
     const ownerOnly = this.opts.ownerOnly?.(request) === true;
-    if (!ownerOnly && this.cache.has(tool, risk, scope)) {
+    // Every one of them: a line of `npm` that also writes a file needs both.
+    const each = (test: (grant: Grant) => boolean): boolean =>
+      !ownerOnly && remembers !== undefined && remembers.grants.every(test);
+    if (each((g) => this.cache.has(g.tool, risk, g.scope))) {
       return { kind: "auto", via: "cache", scope };
     }
 
@@ -88,10 +93,16 @@ export class ApprovalPolicy {
     // Offer "remember" only when the eventual cache.add() would actually
     // store this tuple (same key) — a button/option that would silently
     // no-op and re-prompt must not appear (audit T3.4 follow-up).
+    const showRemember = each((g) =>
+      this.cache.isCacheable(g.tool, risk, g.scope),
+    );
     return {
       kind: "ask",
       scope,
-      showRemember: !ownerOnly && this.cache.isCacheable(tool, risk, scope),
+      showRemember,
+      ...(showRemember && remembers !== undefined
+        ? { remembers: remembers.reach }
+        : {}),
       // Offer turning automatic review on only where it would take effect:
       // it is off, there is a store to record the choice in, and the
       // request is one it would let through or hand to the reviewer.
@@ -117,11 +128,8 @@ export class ApprovalPolicy {
       return;
     }
     if (this.opts.ownerOnly?.(request) === true) return;
-    this.cache.add(
-      request.call.tool,
-      request.risk,
-      permissionCacheScope(request),
-    );
+    for (const { tool, scope } of permissionRemembers(request)?.grants ?? [])
+      this.cache.add(tool, request.risk, scope);
   }
 
   /** Automatic review would answer this request: an undoable write, or a
@@ -147,6 +155,8 @@ export type ApprovalPreflight =
       readonly scope: string | undefined;
       /** Offer the task-scoped remember choice. */
       readonly showRemember: boolean;
+      /** What that choice covers; there whenever it is offered. */
+      readonly remembers?: RememberReach;
       /** Offer turning automatic review on: it is off here, and it would
        *  answer this request. */
       readonly showAutoReview: boolean;

@@ -131,6 +131,64 @@ describe("runDreamPass", () => {
     expect(promoted?.occasion).toBe(FAKE_OCCASION);
   });
 
+  it("a key pasted in the chat reaches no model and no page (ADR 0036 amendment 2026-12-25)", async () => {
+    const KEY = "sk-abcdefgh12345678";
+    const told: TerminalRecord = [
+      { kind: "user", text: `我的 key 是 ${KEY}，帮我配一下` },
+      { kind: "herta", surface: "speech", text: `${KEY} 就这么贴出来？` },
+      { kind: "herta", surface: "speech", text: "换掉它，再来找我。" },
+      { kind: "user", text: "（新话题）帮我看个 bug" },
+    ];
+    const client = fakeClient();
+    const answer = client.chatJson;
+    const prompts: string[] = [];
+    const page = (line: string): string =>
+      `### 废案_00：贴出来的钥匙\n又是这样。\n\n---\n\n（开拓者 说）\n${line}\n（/开拓者 说）\n\n（我 说）\n换掉它。\n（/我 说）`;
+    client.chatJson = vi.fn(async (req) => {
+      prompts.push(JSON.stringify(req));
+      const reply = await answer(req);
+      const parsed = JSON.parse(reply.rawJsonText) as { feian?: string };
+      return parsed.feian === undefined
+        ? reply
+        : {
+            ...reply,
+            rawJsonText: JSON.stringify({
+              ...parsed,
+              // The model quotes the line it was shown, word for word.
+              feian: page("我的 key 是 ……，帮我配一下"),
+            }),
+          };
+    }) as DeepSeekClient["chatJson"];
+    const run = (over: Partial<Parameters<typeof runDreamPass>[0]> = {}) =>
+      runDreamPass({
+        workspaceRoot: ws,
+        sessions: [{ sessionId: "s1", record: told }],
+        client,
+        runId: "r1",
+        config: testConfig,
+        now: () => new Date("2026-06-18T09:30:00Z"),
+        ...over,
+      });
+    const res = await run({
+      redact: (t) => t.replaceAll(KEY, "[REDACTED:api_key]"),
+    });
+    expect(res.promoted).toBe(1);
+    expect(prompts.length).toBeGreaterThan(2);
+    expect(prompts.join("\n")).not.toContain(KEY);
+    expect(prompts.join("\n")).not.toContain("REDACTED");
+    const dir = join(ws, ".herta", "narrative");
+    const [file] = readdirSync(dir).filter((f) => f.startsWith("### 废案_"));
+    expect(readFileSync(join(dir, file as string), "utf8")).toContain(
+      "我的 key 是 ……，帮我配一下",
+    );
+    // The episode is ledgered under the record's own hash: a pass that is
+    // given no redactor finds it dreamed already.
+    expect(await run({ runId: "r2" })).toMatchObject({
+      considered: 0,
+      skipped: 1,
+    });
+  });
+
   it("still promotes when the worthiness reply carries no occasion (never blocks on the new field)", async () => {
     const client = fakeClient();
     (client.chatJson as ReturnType<typeof vi.fn>).mockImplementation(

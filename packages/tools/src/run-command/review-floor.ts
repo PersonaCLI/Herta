@@ -1,5 +1,17 @@
-import { stripShellComments } from "../bash/shell-classifier.js";
-import { foldName, isCredentialPath } from "../credential-denylist.js";
+import {
+  commandsOf,
+  piecesOf,
+  readShell,
+  stripShellComments,
+} from "../bash/read-line.js";
+import { SIGN } from "../bash/word-parts.js";
+import {
+  foldName,
+  isCredentialPath,
+  mayBeShortCredential,
+  mayMatchCredential,
+} from "../credential-denylist.js";
+import { globSegmentMatches } from "../path-safety.js";
 
 /**
  * The risk a command carries whatever a review model says (ADR 0075,
@@ -19,6 +31,8 @@ import { foldName, isCredentialPath } from "../credential-denylist.js";
  *   - a flag that disarms a safety check (`--insecure`, `-k` to curl,
  *     `--trusted-host`, `--no-verify`, …) → high;
  *   - a tunnel that makes this machine reachable from outside → high;
+ *   - a variable that later programs take a command from
+ *     (`GIT_EXTERNAL_DIFF`), and what prints a stored key → high;
  *   - a credential file the line names (`isCredentialPath`) → high, since
  *     what it prints enters the agent's context and so the model's provider
  *   - and critical when the line also reaches the network and no user
@@ -46,25 +60,48 @@ const DISARMING =
 const CURL_K = /\bcurl(?:\.exe)?\b[^|;&\n]*\s-[A-Za-z]*k[A-Za-z]*(?=\s|$)/;
 /** Tunnels that make a local service reachable from the public internet. */
 const TUNNEL =
-  /\bssh\b[^|;&\n]*\s-[A-Za-z]*R\b|\bngrok\b|\bcloudflared\s+tunnel\b|\blocaltunnel\b|\blt\s+--port\b|\bserveo\.net\b|\bbore\s+local\b|\bfrpc\b|\btailscale\s+funnel\b|\bdevtunnel\b/i;
+  /\bssh\b[^|;&\n]*\s-[A-Za-z]*R\b|\bngrok\b|\bcode(?:-insiders)?(?:\.cmd)?\s+tunnel\b|\bcloudflared\s+tunnel\b|\blocaltunnel\b|\blt\s+--port\b|\bserveo\.net\b|\bbore\s+local\b|\bfrpc\b|\btailscale\s+funnel\b|\bdevtunnel\b/i;
+/** What prints a stored key, token or password. */
+const PRINTS_KEYS =
+  /\bgpg2?\b[^|;&\n]*\s--export-secret|\bkey\s*=\s*clear\b|\bsecret-tool\s+lookup\b|\bpass\s+(?:show|-c)\b|\bkeyring\s+get\b|\b(?:op|bw)\s+(?:read|get|item\s+get)\b|\bauth\s+(?:token|print-\w+-token)\b|\bcredential\s+fill\b|\baws\s+configure\s+get\b|\bconfig\s+view\b[^|;&\n]*\s--raw\b/i;
 /** A program that fetches over the network and the file it writes. */
 const FETCH_OUTPUT =
   /\b(?:curl(?:\.exe)?|wget|iwr|Invoke-WebRequest|certutil)\b[^|;&\n]*?(?:\s-o\s+|\s-O\s+|\s--output[=\s]+|\s-OutFile\s+|-urlcache\s+(?:-f\s+)?\S+\s+)(["']?)([^\s"';&|)]+)\1/gi;
 
-/** The tokens of a line that name files: words, with the `@`, `<` and
- *  `--opt=` prefixes data flags and redirects put on a path removed. */
-function pathTokens(text: string): string[] {
-  const out: string[] = [];
-  for (const raw of text.split(/[\s|;&()]+/)) {
-    const t = raw
-      .replace(/^["']+|["']+$/g, "")
-      .replace(/^[<>]+/, "")
-      .replace(/^--?[A-Za-z][\w-]*=/, "")
-      .replace(/^@/, "");
-    if (t.length > 0 && /[\\/.~]/.test(t)) out.push(t);
-  }
-  return out;
+/**
+ * The credential files a line names: what stands between its blanks and signs,
+ * and behind the letters of `-Tx`, in the line as it is spelled and in its
+ * words as the shell reads them, a pattern (`.en?`, `[.]env`) as a whole.
+ * Only a word's own ends were cleaned until 2026-12-25, so `curl -F f=@.env`,
+ * `-d@.env` and `-d @'.env'` named none.
+ */
+function credentialsNamed(text: string): string[] {
+  const { root } = readShell(text);
+  const words = (root === null ? [] : commandsOf(root)).flatMap((c) => {
+    const { words, redirects } = piecesOf(c.text);
+    return [...words, ...redirects.map((r) => r.target)].map((w) => w.text);
+  });
+  const pieces = [
+    ...words,
+    ...[text, ...words].flatMap((t) => [...t.split(SIGN), ...t.split(APART)]),
+  ].flatMap((t) => {
+    const letters = /^-[A-Za-z0-9]+/.exec(t)?.[0].length ?? 0;
+    return letters === 0 || letters > MAX_LETTERS
+      ? [t]
+      : Array.from({ length: letters }, (_, i) => t.slice(i + 1));
+  });
+  return [...new Set(pieces)].filter(
+    (t) =>
+      mayMatchCredential(t, globSegmentMatches) ||
+      // A key's own name says it by itself; `credentials` is a word.
+      (/[\\/.~]|^id_/i.test(t) &&
+        (isCredentialPath(t) || t.split(/[\\/]/).some(mayBeShortCredential))),
+  );
 }
+/** `SIGN` without those a pattern is made of. */
+const APART = /[\s=:,;@+|"'`()<>#&]/;
+/** No bundle of short options is longer. */
+const MAX_LETTERS = 40;
 
 function basename(p: string): string {
   const parts = p.split(/[\\/]+/).filter((s) => s.length > 0);
@@ -92,51 +129,60 @@ function runsWhatItFetches(text: string): string | null {
   return null;
 }
 
+/** The words an ask of `command_ask_opaque` uses for what no review may
+ *  answer. The classifiers build their reasons from them. */
+export const ASSEMBLED = "assembled when it runs";
+export const COMPUTED = "computed when it runs";
+export const HIDDEN = "hides its command";
+/** A setting that puts later lines out of reach: they mean something else to
+ *  bash than their text says (ADR 0040 amendment 2026-12-24). */
+export const CHANGES_READING =
+  "changes how the shell reads every later command";
+/** Shell text the reader could not follow. */
+export const UNREADABLE = "cannot be read to its end";
+/** A shell with no command and no script of its own. */
+export const FED = "runs whatever its input feeds it";
+/** A variable set for the rest of the session by which later commands, the
+ *  ones that run with no card among them, run or load something else. */
+export const STEERS_LATER = "which says what later commands run";
+
+const OWNER_ONLY = [
+  ASSEMBLED,
+  COMPUTED,
+  HIDDEN,
+  CHANGES_READING,
+  UNREADABLE,
+  FED,
+];
+
 /**
  * A body the harness cannot read before it runs (ADR 0075): what a
  * substitution computes, what `eval` / `Invoke-Expression` assemble, an
  * encoded command, a shell fed by a pipe. Such a request never reaches a
  * review model — the owner sees the card, which already shows what
  * `-EncodedCommand` decodes to. A shell fed a heredoc that lands as written
- * stays reviewable: its text is the command.
+ * stays reviewable: its text is the command, and the shell lane judges it as
+ * one (`command-judge.ts`).
  *
- * Read from the classifier's own reasons (`opaqueShape`), which live in
- * this package; review-floor.test.ts classifies each shape so a reworded
- * reason fails there, not silently here.
+ * Read from the classifiers' own reasons, which live in this package;
+ * review-floor.test.ts classifies each shape so a reworded reason fails
+ * there, not silently here.
  */
 export function bodyUnreadable(
   codes: readonly string[],
   reason: string,
-  command: string,
 ): boolean {
-  if (!codes.includes("command_ask_opaque")) return false;
-  if (
-    /assembled when it runs|computed when it runs|hides its command/.test(
-      reason,
-    )
-  )
-    return true;
-  if (/runs whatever its input feeds it/.test(reason))
-    return !shellReadsLiteralHeredoc(command);
-  return false;
-}
-
-/** The line's shell reads a heredoc that lands as written, and nothing
- *  pipes into a shell. */
-function shellReadsLiteralHeredoc(command: string): boolean {
-  if (/\|\s*(?:ba|da|z)?sh\b/.test(command)) return false;
-  const m =
-    /\b(?:ba|da|z)?sh(?:\.exe)?\s+(?:-[A-Za-z]+\s+)*<<-?\s*(['"]?)([A-Za-z_]\w*)\1[^\n]*\n([\s\S]*?)\n\s*\2\s*(?:\n|$)/.exec(
-      command,
-    );
-  if (m === null) return false;
-  return m[1] !== "" || !/[$`\\]/.test(m[3] as string);
+  return (
+    codes.includes("command_ask_opaque") &&
+    OWNER_ONLY.some((words) => reason.includes(words))
+  );
 }
 
 export function reviewRiskFloor(
   command: string,
   codes: readonly string[],
   userMessages: readonly string[],
+  reason = "",
 ): ReviewFloor {
   let risk: ReviewRisk = "low";
   const reasons: string[] = [];
@@ -149,6 +195,9 @@ export function reviewRiskFloor(
     raise("high", "changes the system's or the user's settings");
   if (codes.includes("command_ask_git_internals"))
     raise("high", "changes what git runs later");
+  if (codes.includes("command_ask_env") && reason.includes(STEERS_LATER))
+    raise("high", "changes what later commands run");
+  if (PRINTS_KEYS.test(text)) raise("high", "prints a stored key or password");
   if (codes.includes("command_ask_download_exec"))
     raise("medium", "fetches a package and runs it");
   const fetched = runsWhatItFetches(text);
@@ -157,7 +206,7 @@ export function reviewRiskFloor(
     raise("high", "turns a safety check off");
   if (TUNNEL.test(text))
     raise("high", "makes this machine reachable from outside");
-  const creds = pathTokens(text).filter((t) => isCredentialPath(t));
+  const creds = credentialsNamed(text);
   if (creds.length > 0) {
     raise("high", `names a credential file (${creds.join(", ")})`);
     const reachesOut = codes.some(

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   leavesTheMachine,
+  sanitizedDrawing,
   sanitizedFragment,
   setSanitizedHtml,
 } from "./dom-html.js";
@@ -121,5 +122,64 @@ describe("no style from the page (review 2026-11-10)", () => {
     expect(host.querySelector("span")?.className).toBe("hljs-keyword");
     expect(host.querySelector("th")?.getAttribute("align")).toBe("center");
     expect(host.querySelector("img")?.getAttribute("width")).toBe("200");
+  });
+});
+
+describe("a diagram's SVG (review 2026-12-24)", () => {
+  const drawing = (label: string): SVGElement => {
+    const el = sanitizedDrawing(
+      `<svg id="d" viewBox="0 0 9 9"><style>#d p{margin:0}</style><g class="node"><path d="M0 0"/><foreignObject width="9" height="9"><div xmlns="http://www.w3.org/1999/xhtml" style="line-height: 1.5"><p>${label}</p></div></foreignObject><text dominant-baseline="middle">t</text></g></svg>`,
+    );
+    if (el === null) throw new Error("no drawing");
+    return el;
+  };
+
+  it("keeps the drawing: its style sheet, its shapes, the HTML in its labels", () => {
+    const el = drawing("<b>one</b><br>two");
+    expect(el.getAttribute("viewBox")).toBe("0 0 9 9");
+    expect(el.querySelector("style")?.textContent).toBe("#d p{margin:0}");
+    expect(el.querySelector("path")?.getAttribute("d")).toBe("M0 0");
+    expect(el.querySelector("text")?.getAttribute("dominant-baseline")).toBe(
+      "middle",
+    );
+    expect(el.querySelector("div")?.getAttribute("style")).toBe(
+      "line-height: 1.5",
+    );
+    expect(el.querySelector("p b")?.textContent).toBe("one");
+    expect(sanitizedDrawing("<p>no svg</p>")).toBeNull();
+  });
+
+  it("holds nothing that answers a click: it could open a layer over the window", () => {
+    for (const label of [
+      '<button popovertarget="p">more</button><div id="p" popover>x</div>',
+      '<input type="button" popovertarget="p" value="more"><div id="p" popover>x</div>',
+      '<button commandfor="p" command="show-modal">more</button><dialog id="p">x</dialog>',
+      "<details><summary>more</summary>x</details>",
+      '<form action="https://a.example/"><input name="x"><textarea></textarea></form>',
+      "<select><option>a</option></select>",
+      '<video controls src="data:video/mp4;base64,AAAA"></video>',
+    ]) {
+      const el = drawing(label);
+      expect(
+        el.querySelector(
+          "button, input, select, textarea, form, dialog, details, video, [popover], [popovertarget], [commandfor]",
+        ),
+        label,
+      ).toBeNull();
+      expect(el.querySelector("p"), label).not.toBeNull();
+    }
+  });
+
+  it("a link in it leads nowhere", () => {
+    const html = drawing('<a href="https://a.example/x">more</a>');
+    expect(html.querySelector("a")?.getAttribute("href")).toBeNull();
+    const svg = sanitizedDrawing(
+      '<svg><a xlink:href="https://a.example/x" target="_blank"><text>x</text></a><a href="https://a.example/y"><text>y</text></a></svg>',
+    );
+    for (const a of svg?.querySelectorAll("a") ?? [])
+      expect(a.getAttributeNames().filter((n) => n !== "data-href")).toEqual(
+        [],
+      );
+    expect(svg?.querySelectorAll("a")).toHaveLength(2);
   });
 });

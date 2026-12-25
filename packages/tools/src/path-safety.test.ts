@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   gitInternalsWrite,
   globReachesHertaState,
@@ -640,9 +640,13 @@ describe("resolveSafePath — macOS folds case like the filesystem (platform rev
 
   it("a `Head` file completes the bare-repo shape on macOS", async () => {
     ws = await mkTmpWorkspace({ "objects/.keep": "", "refs/.keep": "" });
-    const mac = await onPlatform("darwin", () =>
-      resolveSafePath(ws.root, "Head", { mutation: true }),
-    );
+    // Which names the guard looks at is settled as its module loads: on a Mac
+    // that is as a Mac, also where this test runs on Linux.
+    const mac = await onPlatform("darwin", async () => {
+      vi.resetModules();
+      const { resolveSafePath } = await import("./path-safety.js");
+      return resolveSafePath(ws.root, "Head", { mutation: true });
+    });
     expect(mac.ok).toBe(false);
     if (!mac.ok) expect(mac.message).toContain("bare-repository");
   });

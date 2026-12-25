@@ -133,24 +133,65 @@ describe("readSessionFile", () => {
     }
   });
 
-  it("throws SessionFileError code=corrupt-line on mid-file invalid JSON", () => {
-    const path = write(
-      [
-        HEADER(),
-        '{"kind":"user","text":"ok"}',
-        "{not-json",
-        '{"kind":"herta","text":"hi"}',
-        "",
-      ].join("\n"),
-    );
-    expect(() => readSessionFile(path)).toThrow(SessionFileError);
-    try {
-      readSessionFile(path);
-    } catch (e) {
-      const err = e as SessionFileError;
-      expect(err.code).toBe("corrupt-line");
-      expect(err.line).toBe(3);
-    }
+  describe("a damaged line (review 2026-12-24)", () => {
+    beforeEach(() => {
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+    const OK = '{"kind":"user","text":"ok"}';
+    const HI = '{"kind":"herta","surface":"speech","text":"hi"}';
+    const read = (lines: readonly string[], header = HEADER()) =>
+      readSessionFile(write([header, ...lines, ""].join("\n")));
+
+    it("does not refuse the rest: a block says so where it was, and keeps the places after it", () => {
+      const { record } = read([OK, "{not-json", HI]);
+      expect(record).toHaveLength(3);
+      expect(record[1]).toEqual({
+        kind: "system",
+        label: "系统",
+        body: "此处有一条会话记录已损坏，无法读取。",
+        notice: "record_damaged",
+      });
+      expect(record[2]).toMatchObject({ text: "hi" });
+      expect(console.warn).toHaveBeenCalledOnce();
+      expect(read(["{x"], HEADER({ lang: "en" })).record[0]).toMatchObject({
+        body: "A line of this session's record is damaged here and cannot be read.",
+      });
+    });
+
+    it.each([
+      ["a block cut short", '{"kind":"system","digest":{"kind":"op","ve'],
+      ["a meta line cut short", '{"_kind":"turn_end","outc'],
+      ["what a power cut leaves", "\u0000\u0000\u0000\u0000"],
+    ])("the entry written after %s, on its line, is read", (_what, fragment) => {
+      expect(read([OK, `${fragment}${HI}`, OK]).record).toMatchObject([
+        { text: "ok" },
+        { text: "hi" },
+        { text: "ok" },
+      ]);
+      // The turn's end after a failed append: a meta line, not a block.
+      const ended = read([
+        OK,
+        `${fragment}{"_kind":"turn_end","outcome":"failed","at":"t"}`,
+      ]);
+      expect(ended.record).toHaveLength(1);
+      expect(ended.lastTurnEnd).toEqual({ outcome: "failed", atBlockCount: 1 });
+    });
+
+    it("a text that quotes an entry is one block, and JSON that is no entry is damage", () => {
+      const quoting = JSON.stringify({
+        kind: "user",
+        text: 'why {"kind":"user","text":"x"} here?',
+      });
+      expect(read([quoting]).record).toHaveLength(1);
+      expect(read(["12", "null", '"x"']).record).toMatchObject([
+        { notice: "record_damaged" },
+        { notice: "record_damaged" },
+        { notice: "record_damaged" },
+      ]);
+    });
   });
 
   it("tolerates a truncated last line (no trailing newline)", () => {

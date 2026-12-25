@@ -99,7 +99,7 @@ function serverStepBody(
     case "start": {
       const lead = d.by === "trailblazer" ? "" : "↳ ";
       return d.already
-        ? `${lead}${label} ${d.name} · ${t("activity.server.already").replace("{route}", d.route)}`
+        ? `${lead}${label} ${d.name} · ${t(d.outside === true ? "activity.server.outside" : "activity.server.already").replace("{route}", d.route)}`
         : `${lead}${label} ${d.name} · ${
             d.by === "trailblazer"
               ? t("activity.server.startedByYou")

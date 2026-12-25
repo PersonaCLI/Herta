@@ -11,8 +11,10 @@ interface FakeLauncher {
   readonly opts: {
     readonly onExit?: (pid: number) => void;
     readonly onChange?: (status: ServerStatus) => void;
+    readonly elsewhere?: (port: number) => unknown;
   };
   stopped: boolean;
+  held: { readonly port: number } | null;
 }
 
 const h = vi.hoisted(() => ({ launchers: [] as FakeLauncher[] }));
@@ -20,6 +22,10 @@ const h = vi.hoisted(() => ({ launchers: [] as FakeLauncher[] }));
 vi.mock("@herta/tools", () => ({
   Launcher: class {
     stopped = false;
+    held: FakeLauncher["held"] = null;
+    holding(port: number): unknown {
+      return this.held?.port === port ? this.held : null;
+    }
     constructor(readonly opts: FakeLauncher["opts"]) {
       h.launchers.push(this);
     }
@@ -61,6 +67,24 @@ describe("the window's dev servers as it closes (ADR 0083 §5)", () => {
     expect(changed).toHaveBeenCalledTimes(1);
     expect(ready).toHaveBeenCalledTimes(1);
     expect(exited).toHaveBeenCalledWith(4242);
+  });
+});
+
+describe("two sessions, one port (review 2026-12-24)", () => {
+  it("a launcher learns what the others run on a port, never what it runs itself", async () => {
+    const registry = new ServerRegistry();
+    registry.forSession("a");
+    const a = h.launchers.at(-1);
+    registry.forSession("b");
+    const b = h.launchers.at(-1);
+    if (a === undefined || b === undefined) throw new Error("no launchers");
+    a.held = { port: 5173 };
+    expect(b.opts.elsewhere?.(5173)).toBe(a.held);
+    expect(b.opts.elsewhere?.(3000)).toBeNull();
+    expect(a.opts.elsewhere?.(5173)).toBeNull();
+    // A deleted session's launcher is out of it.
+    await registry.closeSession("a");
+    expect(b.opts.elsewhere?.(5173)).toBeNull();
   });
 });
 

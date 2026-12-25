@@ -45,7 +45,13 @@ describe("slimAgentEventForRenderer", () => {
         id: "p",
         decision: "allow",
       },
-      { type: "patch.preview", layer: "backend", diff: BIG, files: ["a.ts"] },
+      {
+        type: "patch.preview",
+        layer: "backend",
+        id: "t1",
+        diff: BIG,
+        files: ["a.ts"],
+      },
       { type: "verification.started", layer: "backend", command: "pnpm test" },
       {
         type: "verification.finished",
@@ -62,6 +68,7 @@ describe("slimAgentEventForRenderer", () => {
         argsDelta: BIG,
       },
       { type: "tool.call.output", layer: "backend", id: "c", chunk: BIG },
+      { type: "provider.outage", layer: "backend", phase: "start" },
     ];
     for (const ev of dropped) {
       expect(slimAgentEventForRenderer(wrap(ev)), ev.type).toBeNull();

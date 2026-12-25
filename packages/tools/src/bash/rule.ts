@@ -201,6 +201,7 @@ export function makeBashRule(deps: BashRuleDeps): PermissionRule {
           deps.bus?.publish({
             type: "patch.preview",
             layer: "backend",
+            id: call.id,
             diff: preview.diff,
             files: preview.files,
           });

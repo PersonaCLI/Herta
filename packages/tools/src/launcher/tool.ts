@@ -62,6 +62,9 @@ export interface DevServerData {
   readonly url?: string;
   /** start: its port answered before anything was started. */
   readonly already?: boolean;
+  /** …and nothing the app started answers there: it may not be this
+   *  project's app. */
+  readonly outside?: boolean;
   readonly logPath?: string;
   /** logs and stop: its state now. */
   readonly state?: ServerState;
@@ -86,6 +89,7 @@ const FAILURE: Record<ServerHostError["code"], string> = {
   exited: "server_exited",
   timeout: "server_timeout",
   aborted: "server_aborted",
+  port_held: "server_port_held",
 };
 
 const SUGGESTION: Record<ServerHostError["code"], string> = {
@@ -98,6 +102,8 @@ const SUGGESTION: Record<ServerHostError["code"], string> = {
   timeout:
     "Read its log (dev_server logs): check the entry's port matches the one the server prints, or what it waits for.",
   aborted: "Start it again when it is wanted.",
+  port_held:
+    "What answers on that port is not this entry's app: do not test it. Give this entry a free port in herta.launch.json, and make its command listen there (for Vite: --port 5174 --strictPort), then start it again. Or ask the user to stop the other server.",
 };
 
 const noFile = (code: "no_launch_file" | "bad_launch_file", message: string) =>
@@ -186,7 +192,7 @@ export function createDevServer(opts: { readonly host: ServerHost }): {
       return {
         name: "dev_server",
         description:
-          "The app's dev servers, as herta.launch.json at the workspace root names them: list them, start one (waits until its port answers, up to 60 s; a port that already answers is used as it is), read its logs, stop it. The session owns what it starts: the servers keep running across your runs and stop with the session. Start a server rather than running a dev server through the shell. Open its page with browser_navigate.",
+          "The app's dev servers, as herta.launch.json at the workspace root names them: list them, start one (waits until its port answers, up to 60 s; on a port that already answers nothing is started), read its logs, stop it. The session owns what it starts: the servers keep running across your runs and stop with the session. Start a server rather than running a dev server through the shell. Open its page with browser_navigate.",
         inputSchema: devServerJsonSchema,
       };
     },
@@ -268,6 +274,7 @@ export function createDevServer(opts: { readonly host: ServerHost }): {
               signal: ctx.signal,
             });
             const st = started.status;
+            const outside = started.already && started.from === "outside";
             return {
               ok: true,
               data: {
@@ -276,14 +283,17 @@ export function createDevServer(opts: { readonly host: ServerHost }): {
                 command: st.command,
                 url: st.url,
                 already: started.already,
+                ...(outside ? { outside: true } : {}),
                 ...(st.logPath !== "" ? { logPath: st.logPath } : {}),
               },
               summary: started.already
                 ? `${entry.name} already answers at ${st.url}`
                 : `${entry.name} ready at ${st.url}`,
-              modelText: started.already
-                ? `dev_server start ${entry.name}: port ${entry.port} already answers — a server is running there${st.logPath !== "" ? ` (started this session; log ${st.logPath})` : ", not started by Herta, so there is no log here"}. Nothing was started. Open ${st.url} with browser_navigate.`
-                : `dev_server start ${entry.name}: ready at ${st.url} (log ${st.logPath}). Open it with browser_navigate.`,
+              modelText: outside
+                ? `dev_server start ${entry.name}: something already answers on port ${entry.port}, and Herta did not start it. Nothing was started, and there is no log here. It may be the Trailblazer's own terminal, or another project's app: open ${st.url} with browser_navigate and check that the page is this project's before you test it. If it is not, give this entry a free port in ${LAUNCH_FILE} (and in its command), then start it again.`
+                : started.already
+                  ? `dev_server start ${entry.name}: it already runs on port ${entry.port}, ${started.from === "project" ? "started by another session of this project, so there is no log here" : `started in this session${st.name === entry.name ? "" : ` as ${st.name}`} (log ${st.logPath})`}. Nothing was started. Open ${st.url} with browser_navigate.`
+                  : `dev_server start ${entry.name}: ready at ${st.url} (log ${st.logPath}). Open it with browser_navigate.`,
             };
           } catch (err) {
             if (!(err instanceof ServerHostError)) throw err;

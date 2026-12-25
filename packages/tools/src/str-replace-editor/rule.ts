@@ -106,6 +106,7 @@ export function makeStrReplaceEditorRule(
       deps.bus?.publish({
         type: "patch.preview",
         layer: "backend",
+        id: call.id,
         diff,
         files: [target.relative],
       });
@@ -180,6 +181,7 @@ export function makeStrReplaceEditorRule(
     deps.bus?.publish({
       type: "patch.preview",
       layer: "backend",
+      id: call.id,
       diff: plan.diff,
       files: [target.relative],
     });

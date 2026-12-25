@@ -502,6 +502,19 @@ readFile(path[, options], callback)`,
     const preview = current[1];
     if (preview?.kind !== "system") throw new Error("fixture");
     expect(systemRowForDream(preview, null)).toBe("改动 a.ts（+2 −1）");
+    // Previewed and never made: a dream must not retell it as done
+    // (review 2026-12-24).
+    expect(
+      buildEpisodeDigest([
+        ...current.slice(0, 2),
+        {
+          kind: "system",
+          label: "差分协处理器",
+          body: "部分完成",
+          role: "done-marker",
+        },
+      ]),
+    ).toContain("提出改动 a.ts（+2 −1），没有落盘");
   });
 
   it("drops a legacy pre-digest patch preview by body prefix", () => {

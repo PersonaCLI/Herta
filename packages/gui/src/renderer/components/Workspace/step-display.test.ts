@@ -1053,6 +1053,19 @@ describe("stepDisplayBody — the launcher (ADR 0083 §5)", () => {
     expect(stepDisplayBody(ready, tz)).toBe(
       "↳ 开发服务器 web · 已就绪 · localhost:5173",
     );
+    const outside = sys("↳ dev server web: localhost:5173 already answers", {
+      kind: "server",
+      action: "start",
+      by: "banzhuan",
+      name: "web",
+      command: "npm run dev",
+      route: "localhost:5173",
+      already: true,
+      outside: true,
+    });
+    expect(stepDisplayBody(outside, tz)).toBe(
+      "↳ 开发服务器 web · localhost:5173 已有非 Herta 启动的服务在运行，未启动",
+    );
     const yours = sys("开拓者启动了开发服务器 web", {
       kind: "server",
       action: "start",

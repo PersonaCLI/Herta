@@ -8,11 +8,11 @@ import {
 } from "node:fs";
 import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { type LaunchEntry, ServerHostError } from "@herta/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { entryUrl, readLaunchFile } from "./launch-file.js";
-import { Launcher, portAnswers } from "./launcher.js";
+import { type HeldPort, Launcher, portAnswers } from "./launcher.js";
 
 /** The launcher (ADR 0083 §5), against real processes on loopback. */
 
@@ -212,8 +212,134 @@ describe("Launcher", () => {
       by: "banzhuan",
     });
     expect(started.already).toBe(true);
+    // Nobody here started it: it may not be this project's app.
+    expect(started.from).toBe("outside");
     expect(spawned).toBe(0);
     expect(launcher.list()).toEqual([]);
+  });
+
+  describe("a port one of the app's own servers has (review 2026-12-24)", () => {
+    /** A launcher whose every port answers, and what it spawned. */
+    const beside = (held: HeldPort | null, answers = true) => {
+      const spawned: string[] = [];
+      return {
+        spawned,
+        launcher: new Launcher({
+          elsewhere: () => held,
+          probe: async () => answers,
+          onSpawn: (s) => spawned.push(s.name),
+        }),
+      };
+    };
+
+    it("another project's server is not this entry's: nothing starts, and the holder is named", async () => {
+      const mine = entryFor(workspace(), 5173);
+      const theirs = entryFor(workspace(), 5173, "shop");
+      const { launcher, spawned } = beside({ entry: theirs, state: "ready" });
+      const err = await launcher
+        .start(mine, { by: "banzhuan" })
+        .catch((e: unknown) => e as ServerHostError);
+      const folder = basename(theirs.cwd);
+      expect(err).toMatchObject({
+        code: "port_held",
+        holder: { name: "shop", port: 5173, folder, own: false },
+      });
+      expect((err as ServerHostError).message).toContain(
+        "another session's dev server shop",
+      );
+      expect(spawned).toEqual([]);
+    });
+
+    it("one still starting has the port too; one that ended does not", async () => {
+      const ws = workspace();
+      const theirs = entryFor(workspace(), 5173);
+      await expect(
+        beside({ entry: theirs, state: "starting" }, false).launcher.start(
+          entryFor(ws, 5173),
+          { by: "banzhuan" },
+        ),
+      ).rejects.toMatchObject({ code: "port_held" });
+      plantServer(ws);
+      const port = await freePort();
+      const launcher = new Launcher({
+        elsewhere: () => ({ entry: entryFor(ws, port, "x"), state: "exited" }),
+      });
+      const started = await launcher.start(entryFor(ws, port), {
+        by: "banzhuan",
+      });
+      expect(started.already).toBe(false);
+      expect(launcher.holding(port)?.state).toBe("ready");
+      // This session's own, under another entry's name.
+      await expect(
+        launcher.start(
+          { ...entryFor(ws, port, "docs"), args: ["docs.mjs"] },
+          { by: "banzhuan" },
+        ),
+      ).rejects.toMatchObject({
+        code: "port_held",
+        holder: { name: "web", own: true },
+      });
+      await launcher.stopAll();
+      expect(launcher.holding(port)).toBeNull();
+    }, 30_000);
+
+    it("two starts on a free port at one moment: the second to look is refused", async () => {
+      const port = await freePort();
+      const [a, b] = [workspace(), workspace()];
+      plantServer(a, { delayMs: 200 });
+      plantServer(b, { delayMs: 200 });
+      const one: Launcher = new Launcher({ elsewhere: (p) => two.holding(p) });
+      const two: Launcher = new Launcher({ elsewhere: (p) => one.holding(p) });
+      const starts = await Promise.allSettled([
+        one.start(entryFor(a, port), { by: "banzhuan" }),
+        two.start(entryFor(b, port, "shop"), { by: "trailblazer" }),
+      ]);
+      expect(starts.map((s) => s.status).sort()).toEqual([
+        "fulfilled",
+        "rejected",
+      ]);
+      const refused = starts.find((s) => s.status === "rejected");
+      expect(refused?.reason).toMatchObject({ code: "port_held" });
+      await Promise.all([one.stopAll(), two.stopAll()]);
+      expect([one.holding(port), two.holding(port)]).toEqual([null, null]);
+    }, 30_000);
+
+    it("this session's own under another name is told by its own, with its log", async () => {
+      const ws = workspace();
+      plantServer(ws);
+      const port = await freePort();
+      const launcher = new Launcher();
+      const web = await launcher.start(entryFor(ws, port), { by: "banzhuan" });
+      const again = await launcher.start(
+        {
+          ...entryFor(ws, port, "admin"),
+          url: `http://localhost:${port}/admin`,
+        },
+        { by: "banzhuan" },
+      );
+      expect(again).toMatchObject({
+        already: true,
+        from: "session",
+        status: {
+          name: "web",
+          logPath: web.status.logPath,
+          url: `http://localhost:${port}/admin`,
+        },
+      });
+      await launcher.stopAll();
+    }, 30_000);
+
+    it("the same command in the same folder is this project's, whichever session started it", async () => {
+      const ws = workspace();
+      const { launcher, spawned } = beside({
+        entry: entryFor(ws, 5173, "app"),
+        state: "ready",
+      });
+      expect(
+        await launcher.start(entryFor(ws, 5173), { by: "banzhuan" }),
+      ).toMatchObject({ already: true, from: "project" });
+      expect(spawned).toEqual([]);
+    });
   });
 
   it("one that exits before its port answers fails with the end of its log", async () => {
@@ -242,17 +368,17 @@ describe("Launcher", () => {
 
   it("a program that is not there fails to spawn", async () => {
     const ws = workspace();
+    const port = await freePort();
     const launcher = new Launcher();
     const err = await launcher
       .start(
-        {
-          ...entryFor(ws, await freePort()),
-          command: "herta-no-such-program-xyz",
-        },
+        { ...entryFor(ws, port), command: "herta-no-such-program-xyz" },
         { by: "trailblazer" },
       )
       .catch((e: unknown) => e);
     expect((err as ServerHostError).code).toBe("spawn_failed");
+    // The port is free for the next.
+    expect(launcher.holding(port)).toBeNull();
   });
 });
 

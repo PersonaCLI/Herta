@@ -557,6 +557,44 @@ describe("the browser page tab (ADR 0083)", () => {
       expect(await screen.findByRole("button", { name: "Stop" })).toBeTruthy();
     });
 
+    it("a port another session's server has names that session's server and its folder (review 2026-12-24)", async () => {
+      const mock = createMockHertaBridge();
+      withPage(mock);
+      Object.assign(mock.bridge, {
+        serversList: vi.fn(async () => ({
+          ok: true as const,
+          entries: [
+            {
+              name: "web",
+              command: "npm run dev",
+              port: 5173,
+              url: "http://localhost:5173/",
+              state: "idle" as const,
+            },
+          ],
+        })),
+        serversStart: vi.fn(async () => ({
+          ok: false as const,
+          reason: "failed" as const,
+          code: "port_held",
+          message: "port 5173 is held",
+          holder: { name: "site", port: 5173, folder: "shop", own: false },
+        })),
+        onServersChanged: () => () => undefined,
+      });
+      const h = renderWithSession(ui(), { mock });
+      h.openSession("s1");
+      act(() => {
+        runShortcut("openBrowser");
+      });
+      fireEvent.click(await screen.findByRole("button", { name: "Start" }));
+      expect(
+        await screen.findByText(
+          "Port 5173 is in use by another session's dev server site (folder shop). Stop it in that session first, or use another port.",
+        ),
+      ).toBeTruthy();
+    });
+
     it("a running server's log opens in a viewer tab", async () => {
       const mock = createMockHertaBridge();
       withPage(mock);

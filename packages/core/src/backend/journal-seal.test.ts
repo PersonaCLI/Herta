@@ -479,6 +479,13 @@ describe("continuing a run (ADR 0071 §1.4–§1.5)", () => {
         { kind: "end", status: "interrupted", cause: "step-limit" },
       ]),
     ).toMatchObject({ cause: "step-limit" });
+    // Its model out of reach for longer than the retries last (2026-12-25).
+    expect(
+      resumableRun([
+        start(),
+        { kind: "end", status: "interrupted", cause: "provider-unreachable" },
+      ]),
+    ).toMatchObject({ cause: "provider-unreachable" });
     // Continued, then done: nothing left to continue.
     expect(
       resumableRun([

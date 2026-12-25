@@ -88,5 +88,12 @@ export function composeMarkerSummary(
     crashed: t("record.marker.crashed"),
     // A run that stopped at the step limit (2026-09-29).
     stepLimit: t("record.marker.stepLimit"),
+    // A run whose model could not be reached for longer than the retries
+    // last (ADR 0071 amendment 2026-12-25).
+    unreachable: t("record.marker.unreachable"),
+    // A run that did not start: its project folder is not there (ADR 0094).
+    workspaceMissing: t("record.marker.workspaceMissing"),
+    // Commands that may have changed files nobody counted.
+    commandsUntracked: t("record.marker.commandsUntracked"),
   });
 }

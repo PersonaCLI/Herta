@@ -33,9 +33,15 @@ function droppedCount(transformations: unknown): number {
  * Claude's raw stream events → provider events.
  *
  * Text streams as `text-delta`, thinking as `reasoning-delta`, a tool call's
- * arguments as `tool-call-delta` and, at its block's end, `tool-call-request`.
- * At the message's end: the usage, the reply's reasoning payload (its blocks
- * in order, for the next call to send back), then `finish`.
+ * arguments as `tool-call-delta`. At the message's end: the usage, each call
+ * as `tool-call-request`, the reply's reasoning payload (its blocks in order,
+ * for the next call to send back), then `finish`.
+ *
+ * The calls wait for the end because only the end says whether the output
+ * limit cut the last one off (a long file written in one call, usually). Such
+ * a call goes out marked, as on DeepSeek, and the turn loop answers it: write
+ * it in pieces. Read as a call whose arguments were not JSON, and the reply as
+ * one that ran out of room, it ended the run (review 2026-12-24).
  *
  * A refusal ends the call with a `ProviderError` (`refusal`): it is never
  * read as a reply, and never retried as it was (ADR 0088 §18).
@@ -122,13 +128,6 @@ export async function* mapAnthropicStream(
         }
         break;
       }
-      case "content_block_stop": {
-        const b = blocks[ev.index];
-        if (b?.type === "tool_use") {
-          yield { type: "tool-call-request", call: parseCall(b, false) };
-        }
-        break;
-      }
       case "message_delta": {
         stopReason = ev.delta.stop_reason ?? stopReason;
         const details = (ev.delta as { stop_details?: unknown }).stop_details;
@@ -171,6 +170,16 @@ export async function* mapAnthropicStream(
             message: `the model declined this request${refusalCategory !== null ? ` (${refusalCategory})` : ""}`,
           });
         }
+        const cut = stopReason === "max_tokens";
+        let called = false;
+        for (const [i, b] of blocks.entries()) {
+          if (b?.type !== "tool_use") continue;
+          called = true;
+          yield {
+            type: "tool-call-request",
+            call: parseCall(b, cut && i === blocks.length - 1),
+          };
+        }
         const payload = payloadOf(blocks);
         if (payload.some((b) => b.type !== "text" && b.type !== "tool_use")) {
           yield {
@@ -178,7 +187,10 @@ export async function* mapAnthropicStream(
             payload: { provider: ANTHROPIC, model, data: payload },
           };
         }
-        yield { type: "finish", reason: finishReason(stopReason) };
+        yield {
+          type: "finish",
+          reason: cut && called ? "tool_calls" : finishReason(stopReason),
+        };
         return;
       }
     }
@@ -235,9 +247,14 @@ function payloadOf(blocks: readonly Building[]): AnthropicPayloadBlock[] {
  *  loop to answer (`ToolCallRequest.malformedArgs`), never as a throw. */
 function parseCall(
   b: { id: string; name: string; json: string },
+  /** The reply ended at the output limit inside this call: arguments that do
+   *  not parse were cut off, and none at all is not "no arguments". */
   cutOff: boolean,
 ): ToolCallRequest {
   try {
+    if (cutOff && b.json.trim().length === 0) {
+      throw new Error("no arguments arrived");
+    }
     const input = b.json.trim().length > 0 ? JSON.parse(b.json) : {};
     return { id: b.id, tool: b.name, input };
   } catch (cause) {

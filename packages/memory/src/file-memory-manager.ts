@@ -1,5 +1,5 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import {
   type MemoryItem,
   type MemoryManager,
@@ -16,7 +16,8 @@ const PROJECT_FILE_NAME = "project.jsonl";
 export interface FsShim {
   readFile: (p: string) => Promise<Buffer>;
   writeFile: (p: string, data: string) => Promise<void>;
-  mkdir: (p: string, opts?: { recursive?: boolean }) => Promise<void>;
+  /** Makes one folder in a folder that is there; one that exists is fine. */
+  mkdir: (p: string) => Promise<void>;
   rename: (oldP: string, newP: string) => Promise<void>;
 }
 
@@ -28,8 +29,12 @@ export interface FileMemoryManagerDeps {
 const defaultFs: FsShim = {
   readFile,
   writeFile,
-  mkdir: async (p, opts) => {
-    await mkdir(p, opts);
+  mkdir: async (p) => {
+    try {
+      await mkdir(p);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
+    }
   },
   rename,
 };
@@ -233,7 +238,11 @@ export class FileMemoryManager implements MemoryManager {
         return outcome;
       }
       if (tmp === undefined) {
-        await this.fs.mkdir(this.dir, { recursive: true });
+        // One by one, never `recursive`: that makes the workspace too, and
+        // a project folder moved away during a run came back, empty (ADR
+        // 0094). ENOENT where it is gone.
+        await this.fs.mkdir(dirname(this.dir));
+        await this.fs.mkdir(this.dir);
         tmpCounter += 1;
         tmp = `${this.path}.${process.pid}-${tmpCounter}.tmp`;
       }

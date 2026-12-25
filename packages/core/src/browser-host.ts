@@ -22,6 +22,8 @@
  *  - `timeout` — the page did not finish loading in 15 s;
  *  - `load_failed` — the address could not be reached (refused, DNS);
  *  - `password_refused` — typing into a password field off loopback;
+ *  - `not_shown` — a picture was asked for while the app's window is
+ *    minimized or in the tray: a hidden page draws nothing;
  *  - `unavailable` — the page went away or the debugger failed.
  */
 export type BrowserFailure =
@@ -33,6 +35,7 @@ export type BrowserFailure =
   | "timeout"
   | "load_failed"
   | "password_refused"
+  | "not_shown"
   | "unavailable";
 
 export class BrowserHostError extends Error {

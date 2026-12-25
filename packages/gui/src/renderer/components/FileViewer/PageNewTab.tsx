@@ -91,7 +91,16 @@ export function PageNewTab({
             r.reason === "refused"
               ? `${t("page.servers.refused")}${r.message}`
               : r.reason === "failed"
-                ? `${t("page.servers.failed")}${r.message}`
+                ? r.holder !== undefined
+                  ? t(
+                      r.holder.own
+                        ? "page.servers.heldHere"
+                        : "page.servers.heldElsewhere",
+                    )
+                      .replace("{port}", String(r.holder.port))
+                      .replace("{name}", r.holder.name)
+                      .replace("{folder}", r.holder.folder)
+                  : `${t("page.servers.failed")}${r.message}`
                 : t("page.servers.gone"),
         });
       }

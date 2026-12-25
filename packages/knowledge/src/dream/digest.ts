@@ -3,6 +3,7 @@ import {
   digestSystemBlock,
   foldedRunLine,
   systemRowForHerta,
+  withPatchOutcomes,
 } from "@herta/herta";
 
 /** Language of the rows' notes: the dream pass's own (ADR 0079 §3). */
@@ -33,7 +34,8 @@ type DigestLang = "zh" | "en";
  * Kept, each in her words:
  *  - a patch preview as its folded line, `改动 a.ts（+2 −1）` — the
  *             magnitude without the diff. The write step no longer carries
- *             it (`写 a.ts`), so the preview row is where it comes from.
+ *             it (`写 a.ts`), so the preview row is where it comes from. One
+ *             that was never made says so (`withPatchOutcomes`).
  *  - an attachment as its one-line digest, `附件 spec.md（读过，原文不在
  *             手边）` — its name, never its text (see the evidence rule
  *             below) or where the store keeps it.
@@ -201,12 +203,13 @@ export function outcomeTag(b: SystemBlock): string {
 }
 
 export function buildEpisodeDigest(
-  blocks: readonly TerminalRecordBlock[],
+  episode: readonly TerminalRecordBlock[],
   /** The dream pass's language: 板砖's rows read in it (ADR 0079 §3). The
    *  digest's own notation — `〔…（已核实）：…〕`, `开拓者：` — stays as it
    *  is in both (distill-prompt.ts). */
   lang: DigestLang = "zh",
 ): string {
+  const blocks = withPatchOutcomes(episode);
   // Pass 1 — every system row the dream keeps, with its evidence, in order.
   // The latest `Running …` row named the attachment store: the output row
   // that follows carries that command's output (ADR 0069 §5). A command

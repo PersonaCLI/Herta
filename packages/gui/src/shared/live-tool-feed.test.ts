@@ -424,6 +424,58 @@ describe("createLiveToolFeed (ADR 0073)", () => {
   });
 });
 
+describe("outageSince: 板砖's model not answering (2026-12-25)", () => {
+  const runStarted = ev({
+    type: "turn.started",
+    layer: "backend",
+    userText: "",
+  });
+  const outage = (phase: "start" | "end") =>
+    ev({ type: "provider.outage", layer: "backend", phase });
+
+  it("runs from the first failure until the model answers, and a run's end or lost events end it", () => {
+    let clock = 1_000;
+    const h = harness({ now: () => clock });
+    h.feed.push(runStarted);
+    expect(h.tick()?.outageSince).toBeUndefined();
+    clock = 2_000;
+    h.feed.push(outage("start"));
+    expect(h.tick()).toMatchObject({ quietSince: 1_000, outageSince: 2_000 });
+    // The same outage: its start holds.
+    clock = 9_000;
+    h.feed.push(outage("start"));
+    expect(h.tick()?.outageSince).toBe(2_000);
+    h.feed.push(outage("end"));
+    expect(h.tick()?.outageSince).toBeUndefined();
+
+    for (const over of [
+      ev({
+        type: "turn.failed",
+        layer: "backend",
+        error: { kind: "provider_unreachable", message: "x" },
+      }),
+      runStarted,
+      { kind: "dropped", count: 1 } as SessionAgentEvent,
+    ]) {
+      h.feed.push(outage("start"));
+      expect(h.tick()?.outageSince).toBe(9_000);
+      h.feed.push(over);
+      expect(h.tick()?.outageSince).toBeUndefined();
+    }
+  });
+
+  it("drops the call a broken reply had half written, and keeps the ones that ran", () => {
+    const h = harness();
+    h.feed.push(runStarted);
+    h.feed.push(started("r1", "bash", "ls"));
+    h.feed.push(finished("r1", "bash"));
+    h.feed.push(delta("w1", "bash", '{"command":"cat > a.py'));
+    expect(h.tick()?.views.map((v) => v.id)).toEqual(["r1", "w1"]);
+    h.feed.push(outage("start"));
+    expect(h.tick()?.views.map((v) => v.id)).toEqual(["r1"]);
+  });
+});
+
 describe("quietSince: 板砖 thinking between steps (owner 2026-10-12)", () => {
   const runStarted = ev({
     type: "turn.started",

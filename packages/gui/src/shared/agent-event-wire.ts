@@ -88,6 +88,8 @@ export function slimAgentEventForRenderer(
     // throttled on their own channel (live-tool-feed.ts), never one per event.
     case "tool.call.delta":
     case "tool.call.output":
+    // 板砖's model not answering: folded into the same views (`outageSince`).
+    case "provider.outage":
       return null;
     default: {
       const undecided: never = ev;

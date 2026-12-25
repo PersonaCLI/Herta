@@ -32,6 +32,9 @@ export interface ProviderErrorInit {
    *  status alone does not say what is wrong: each provider spells a bad key
    *  and a spent balance its own way (`providerFaultOf`). */
   apiCode?: string;
+  /** How long the provider asked to be left alone before the next try, when
+   *  its answer said so (`retryAfterMsOf`). */
+  retryAfterMs?: number;
   cause?: unknown;
 }
 
@@ -40,6 +43,7 @@ export class ProviderError extends Error {
   readonly retryable: boolean;
   readonly status?: number;
   readonly apiCode?: string;
+  readonly retryAfterMs?: number;
   /** Whose API failed. Set by the call that threw (`observedCall`), so no
    *  adapter has to remember it at each `throw`. */
   provider?: ProviderId;
@@ -54,6 +58,7 @@ export class ProviderError extends Error {
     this.retryable = init.retryable;
     if (init.status !== undefined) this.status = init.status;
     if (init.apiCode !== undefined) this.apiCode = init.apiCode;
+    if (init.retryAfterMs !== undefined) this.retryAfterMs = init.retryAfterMs;
   }
 }
 
@@ -136,6 +141,58 @@ export function providerFaultOf(err: unknown): ProviderFault | null {
     default:
       return e.status >= 500 ? "server-error" : null;
   }
+}
+
+/** Faults a wait does not mend, whatever status they come with. */
+const LASTING: ReadonlySet<ProviderFault> = new Set([
+  "key-rejected",
+  "no-balance",
+  "limit-reached",
+  "no-access",
+]);
+
+/**
+ * Whether a call that was answered with an error may be answered properly a
+ * moment later: a rate limit or a server's own error — unless the body's code
+ * says what no wait mends (OpenAI answers a spent balance with a 429), or the
+ * server says not to repeat it (`x-should-retry: false`).
+ */
+export function mayPassLater(
+  status: number | undefined,
+  apiCode?: string,
+  headers?: Headers,
+): boolean {
+  if (status === undefined || (status !== 429 && status < 500)) return false;
+  const fault = apiCode === undefined ? undefined : FAULT_OF_CODE.get(apiCode);
+  if (fault !== undefined && LASTING.has(fault)) return false;
+  return headers?.get("x-should-retry") !== "false";
+}
+
+/**
+ * The wait an error answer asks for, in ms: `retry-after-ms`, `retry-after`
+ * (seconds, or a date), or the `retryDelay` in Google's error details
+ * (`"37s"`). Undefined where it asks for none.
+ */
+export function retryAfterMsOf(
+  headers: Headers | undefined,
+  details?: unknown,
+  now: number = Date.now(),
+): number | undefined {
+  const asked: number[] = [];
+  asked.push(Number.parseFloat(headers?.get("retry-after-ms") ?? ""));
+  const after = headers?.get("retry-after")?.trim() ?? "";
+  asked.push(
+    /^\d+(\.\d+)?$/.test(after)
+      ? Number(after) * 1000
+      : Date.parse(after) - now,
+  );
+  for (const d of Array.isArray(details) ? details : []) {
+    const delay = (d as { retryDelay?: unknown } | null)?.retryDelay;
+    const s = /^(\d+(?:\.\d+)?)s$/.exec(typeof delay === "string" ? delay : "");
+    if (s !== null) asked.push(Number(s[1]) * 1000);
+  }
+  const ms = asked.find((n) => Number.isFinite(n) && n > 0);
+  return ms === undefined ? undefined : Math.ceil(ms);
 }
 
 /** What a provider error means for a role's standing (ADR 0088 §18, §19):

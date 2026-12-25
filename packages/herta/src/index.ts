@@ -128,6 +128,7 @@ export {
   parseHertaBlock,
   stripBanzhuanTrigger,
 } from "./narrative/parse.js";
+export { withPatchOutcomes } from "./narrative/patch-outcome.js";
 export {
   PROMPT_ASSETS,
   PROMPT_ASSETS_EN,

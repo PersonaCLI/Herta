@@ -10,6 +10,7 @@ import { chatFrame } from "./actor-chat.js";
 import { STOP_CLOSER_USER, STOP_OPENER_USER } from "./actor-turn-stream.js";
 import { buildCompactionBody } from "./compact-record.js";
 import { parseHertaBlock } from "./parse.js";
+import { withPatchOutcomes } from "./patch-outcome.js";
 import type { PromptLang } from "./prompt-lang.js";
 import { serializeBlock } from "./serialize.js";
 
@@ -328,10 +329,12 @@ export interface PredictionPrompt {
  * when the workspace has one. Pure.
  */
 export function predictionPrompt(
-  record: TerminalRecord,
+  stored: TerminalRecord,
   lang: PromptLang,
   notes?: string,
 ): PredictionPrompt | null {
+  // Which previewed edits were made, before the runs are cut apart.
+  const record = withPatchOutcomes(stored);
   // The window opens at the Trailblazer's RECENT_TURNS-th last message.
   let start = -1;
   let messages = 0;

@@ -283,6 +283,85 @@ describe("a run keeps its journal (ADR 0071 §1.1)", () => {
     // in a loaded suite (2026-11-03).
   }, 30_000);
 
+  it("a run whose model stays out of reach stops like an interruption and is continued with what it had done (ADR 0071 amendment 2026-12-25)", async () => {
+    const path = dispatchJournalPath(join(root, "sessions"), "sess");
+    let continued: ProviderPromptFrame | undefined;
+    // A wait longer than a run can be held for: the retries are over at once.
+    const unreachable = () => {
+      throw Object.assign(new Error("HTTP 503: overloaded"), {
+        name: "ProviderError",
+        code: "http",
+        status: 503,
+        retryable: true,
+        retryAfterMs: 3_600_000,
+      });
+    };
+    const provider = new FakeProvider({
+      turns: [
+        [
+          {
+            type: "tool-call-request",
+            call: { id: "c1", tool: "change", input: {} },
+          },
+          { type: "finish", reason: "tool_calls" },
+        ],
+        unreachable,
+        (frame: ProviderPromptFrame) => {
+          continued = frame;
+          return [{ type: "finish", reason: "stop" }];
+        },
+      ],
+    });
+    const { runtime } = runtimeWith(provider, path);
+    const stopped = await runtime.runBrief(
+      { taskId: "task-1" },
+      { userMessages: [{ text: "change it" }], recordLength: 3 },
+    );
+    expect(stopped.status).toBe("interrupted");
+    expect(stopped.endedBy).toBe("provider_unreachable");
+    expect(stopped.residualRisks[0]).toMatch(
+      /^Turn stopped: HTTP 503: overloaded/,
+    );
+    expect(((await readDispatchJournal(path)) ?? []).at(-1)).toEqual({
+      kind: "end",
+      status: "interrupted",
+      cause: "provider-unreachable",
+    });
+
+    await runtime.resumeBrief({ recordLength: 6 });
+    const sent = JSON.stringify(continued ?? {});
+    expect(sent).toContain("change ok");
+    expect(sent).toContain("模型服务不可用");
+  });
+
+  it("a run the provider refused for good ends as failed, and is not continued", async () => {
+    const path = dispatchJournalPath(join(root, "sessions"), "sess");
+    const { runtime } = runtimeWith(
+      new FakeProvider({
+        turns: [
+          () => {
+            throw Object.assign(new Error("HTTP 401: bad key"), {
+              name: "ProviderError",
+              code: "http",
+              status: 401,
+              retryable: false,
+            });
+          },
+        ],
+      }),
+      path,
+    );
+    const report = await runtime.runBrief(
+      { taskId: "task-1" },
+      { userMessages: [{ text: "go" }], recordLength: 3 },
+    );
+    expect(report.status).toBe("failed");
+    expect(report.endedBy).toBeUndefined();
+    await expect(runtime.resumeBrief({})).rejects.toMatchObject({
+      kind: "resume_unavailable",
+    });
+  });
+
   it("records the provider a run started on, and will not continue it on another (ADR 0088 §6)", async () => {
     const path = dispatchJournalPath(join(root, "sessions"), "sess");
     const claude = Object.assign(

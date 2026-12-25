@@ -74,12 +74,20 @@ export interface RunCommandData {
    */
   testRun?: TestRunSummary;
   /**
-   * The command classified `allow` — a class that changes nothing a user
-   * would take back: a read, a test, a version query, `git status`. Set by
-   * the tool from the same classifier its permission rule ran. Undo (ADR
-   * 0074 §2) leaves such a command out of what it names as not restored.
+   * The command changes nothing a user would take back: a read, a test, a
+   * version query, `git status`; one that asked as a read and no more
+   * (`find … -exec grep`, `git --no-pager log`) as well. Set by the tool from
+   * the same classifier its permission rule ran. Undo (ADR 0074 §2) leaves
+   * such a command out of what it names as not restored, and it argues for
+   * no completion: it proves only that it ran.
    */
   readOnly?: boolean;
+  /** The project's own lint or typecheck script ran and passed, by its own
+   *  exit status. A result, as a passed test run is, though `readOnly`. */
+  checkPassed?: true;
+  /** The line exited 0 and an earlier stage of its last pipe failed: `npm run
+   *  build | tail` ends in `tail`. */
+  stageFailed?: true;
   /**
    * The files the command wrote through its own redirections — `cat > f
    * <<'EOF' … EOF`, `printf … > f`, `tee f`: the `bash` contract's way of
@@ -191,8 +199,15 @@ export interface AgentExecutionReport {
   tests: readonly TestRunSummary[];
   permissions: readonly PermissionEventSummary[];
   residualRisks: readonly string[];
-  /** Set when the run ended at the harness's step limit rather than at the
-   *  model's own finish (2026-09-29): status `interrupted`, and continuable
-   *  like one. Absent on every other ending. */
-  endedBy?: "step_limit";
+  /** Set when the run stopped where it stood for a reason that is neither
+   *  the model's own finish nor the user's Stop: the harness's step limit
+   *  (2026-09-29), or a model that could not be reached for longer than the
+   *  retries last (ADR 0071 amendment 2026-12-25). Status `interrupted`, and
+   *  continuable like one. Absent on every other ending. */
+  endedBy?: "step_limit" | "provider_unreachable";
+  /** Set when commands ran that could change files and nothing could tell
+   *  which they changed: the folder is not a git repository, or its history
+   *  was rewritten meanwhile. `changedFiles` is then the files 板砖 wrote
+   *  itself, not all there may be (review 2026-12-24). */
+  commandsUntracked?: true;
 }

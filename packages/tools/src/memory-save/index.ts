@@ -11,6 +11,10 @@ import {
 } from "@herta/core";
 import { formatInputIssues } from "../input-issues.js";
 import { redactSecrets } from "../run-command/redactor.js";
+import {
+  WORKSPACE_GONE_SUGGESTION,
+  workspaceGoneMessage,
+} from "../workspace-dir.js";
 import { memorySaveInputSchema, memorySaveJsonSchema } from "./schema.js";
 
 export type { MemorySaveInput } from "./schema.js";
@@ -79,7 +83,22 @@ export function memorySaveTool(): HertaTool {
         confidence: 1.0,
       };
       if (input.replaces === undefined) {
-        await ctx.memory.save(item);
+        try {
+          await ctx.memory.save(item);
+        } catch (err) {
+          // The store lies in the project folder, which is gone.
+          if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+          return {
+            ok: false,
+            error: {
+              code: "workspace_missing",
+              message: workspaceGoneMessage(ctx.workspaceRoot),
+              retryable: false,
+            },
+            suggestion: WORKSPACE_GONE_SUGGESTION,
+            summary: "failed: workspace_missing",
+          };
+        }
         return {
           ok: true,
           data: {

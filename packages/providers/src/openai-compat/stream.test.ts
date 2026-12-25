@@ -106,12 +106,30 @@ describe("mapStream", () => {
     ]);
   });
 
-  it("content-filter.sse → finish{error}, no throw", async () => {
-    const events = await eventsFromFixture("content-filter.sse");
-    expect(events).toEqual([
-      { type: "text-delta", text: "This" },
-      { type: "finish", reason: "error" },
-    ]);
+  it("a reply the server gave up, or its filter cut, is thrown: part of a reply is never a finished one (review 2026-12-24)", async () => {
+    // Was finish{error}, which the run took as its end and Herta as hers.
+    await expect(eventsFromFixture("content-filter.sse")).rejects.toMatchObject(
+      { name: "ProviderError", code: "refusal", retryable: false },
+    );
+    for (const reason of ["insufficient_system_resource", "aborted"]) {
+      await expect(
+        mapChunks([
+          { choices: [{ delta: { content: "half a " } }] },
+          { choices: [{ delta: {}, finish_reason: reason }] },
+        ]),
+      ).rejects.toMatchObject({
+        name: "ProviderError",
+        code: "http",
+        status: 503,
+        retryable: true,
+      });
+    }
+    // One nobody has named stays as it was.
+    expect(
+      (
+        await mapChunks([{ choices: [{ delta: {}, finish_reason: "other" }] }])
+      ).at(-1),
+    ).toEqual({ type: "finish", reason: "error" });
   });
 
   it("reasoning-content.sse emits reasoning-delta events alongside text", async () => {
@@ -212,6 +230,31 @@ describe("mapStream truncation (audit BL4)", () => {
       mapChunks([textChunk("I edited "), textChunk("the parser")]),
     ).rejects.toMatchObject({
       name: "ProviderError",
+      code: "sse",
+      retryable: true,
+    });
+  });
+
+  it("a reply cut off while it thought is cut off (review 2026-12-24)", async () => {
+    // Its reasoning alone had arrived; it read as a reply with nothing to say.
+    await expect(
+      mapChunks([{ choices: [{ delta: { reasoning_content: "let me" } }] }]),
+    ).rejects.toMatchObject({ code: "sse", retryable: true });
+  });
+
+  it("a stream with nothing in it is a dropped call where the caller says so", async () => {
+    async function* nothing() {}
+    const drain = async () => {
+      for await (const _ of mapStream(
+        nothing(),
+        new AbortController().signal,
+        undefined,
+        { emptyIsDropped: true },
+      )) {
+        // drained
+      }
+    };
+    await expect(drain()).rejects.toMatchObject({
       code: "sse",
       retryable: true,
     });

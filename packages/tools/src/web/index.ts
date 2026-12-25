@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
+import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   type HertaTool,
@@ -16,6 +16,7 @@ import {
 import { errResult } from "../errors.js";
 import { formatInputIssues } from "../input-issues.js";
 import { redactSecrets } from "../run-command/redactor.js";
+import { makeDirInWorkspace } from "../workspace-dir.js";
 import {
   webFetchInputSchema,
   webFetchJsonSchema,
@@ -324,7 +325,10 @@ export function webFetchTool(opts: { readonly client: WebClient }): HertaTool {
         "",
       ].join("\n\n");
       try {
-        await mkdir(join(ctx.workspaceRoot, WEB_PAGE_DIR), { recursive: true });
+        await makeDirInWorkspace(
+          ctx.workspaceRoot,
+          join(ctx.workspaceRoot, WEB_PAGE_DIR),
+        );
         await writeFile(
           join(ctx.workspaceRoot, rel),
           header + markdown,

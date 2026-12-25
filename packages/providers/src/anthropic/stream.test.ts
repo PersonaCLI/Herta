@@ -138,6 +138,75 @@ describe("mapAnthropicStream", () => {
     ]);
   });
 
+  it("a call cut off at the output limit goes out marked, after the whole ones, and the reply finishes on tool_calls (review 2026-12-24)", async () => {
+    const toolUse = (index: number, id: string, json: string) => [
+      {
+        type: "content_block_start",
+        index,
+        content_block: { type: "tool_use", id, name: "bash", input: {} },
+      },
+      {
+        type: "content_block_delta",
+        index,
+        delta: { type: "input_json_delta", partial_json: json },
+      },
+      { type: "content_block_stop", index },
+    ];
+    const half = '{"command":"cat > a.py <<';
+    const { out } = await run([
+      start(),
+      ...toolUse(0, "c1", '{"command":"ls"}'),
+      ...toolUse(1, "c2", half),
+      delta("max_tokens"),
+      { type: "message_stop" },
+    ]);
+    expect(out.filter((e) => e.type === "tool-call-request")).toEqual([
+      {
+        type: "tool-call-request",
+        call: { id: "c1", tool: "bash", input: { command: "ls" } },
+      },
+      {
+        type: "tool-call-request",
+        call: {
+          id: "c2",
+          tool: "bash",
+          input: {},
+          malformedArgs: {
+            raw: half,
+            parseError: expect.any(String),
+            truncated: true,
+          },
+        },
+      },
+    ]);
+    expect(out.at(-1)).toEqual({ type: "finish", reason: "tool_calls" });
+
+    // Cut before its first argument: that is not a call without arguments.
+    const bare = await run([
+      start(),
+      ...toolUse(0, "c1", ""),
+      delta("max_tokens"),
+      { type: "message_stop" },
+    ]);
+    expect(bare.out.at(-2)).toMatchObject({
+      call: { id: "c1", malformedArgs: { raw: "", truncated: true } },
+    });
+
+    // Cut in its text: nothing to answer, the reply ran out of room.
+    const text = await run([
+      start(),
+      {
+        type: "content_block_start",
+        index: 0,
+        content_block: { type: "text", text: "and then" },
+      },
+      { type: "content_block_stop", index: 0 },
+      delta("max_tokens"),
+      { type: "message_stop" },
+    ]);
+    expect(text.out.at(-1)).toEqual({ type: "finish", reason: "length" });
+  });
+
   it("a reply with no thinking hands back no payload; end_turn finishes on stop", async () => {
     const { out } = await run([
       start(),

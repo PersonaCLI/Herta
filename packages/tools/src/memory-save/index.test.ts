@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import type {
   MemoryItem,
   MemoryManager,
@@ -64,6 +66,27 @@ describe("memory_save tool", () => {
     expect(memory.saved[0]?.why).toBe(
       "the user said the build runs through pnpm",
     );
+  });
+
+  it("a project folder that is gone is not made again (ADR 0094)", async () => {
+    const ws = await mkTmpWorkspace({});
+    onTestFinished(() => ws.cleanup());
+    const root = join(ws.root, "moved-away");
+    const r = await memorySaveTool().run(
+      {
+        id: "c1",
+        tool: "memory_save",
+        input: { kind: "build_command", text: "pnpm build", why: "said so" },
+      },
+      mkToolContext({
+        workspaceRoot: root,
+        memory: new FileMemoryManager({ workspaceRoot: root }),
+      }),
+      () => {},
+    );
+    expect(r.error?.code).toBe("workspace_missing");
+    expect(r.suggestion).toContain("do not create the folder");
+    expect(existsSync(root)).toBe(false);
   });
 
   it("rejects invalid kind with invalid_input", async () => {

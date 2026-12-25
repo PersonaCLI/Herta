@@ -8,8 +8,9 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TerminalRecordBlock } from "../types/terminal-record.js";
+import { readSessionFile } from "./read-session-file.js";
 import { V2RecordPersister } from "./v2-record-persister.js";
 
 /**
@@ -157,6 +158,52 @@ function body(next: () => number): { text: string; blocks: number } {
  * gives.
  */
 const GENERATED_FILES_MS = 60_000;
+
+describe("past a damaged line (review 2026-12-24)", () => {
+  beforeEach(() => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+  const user = (text: string) => JSON.stringify({ kind: "user", text });
+  const END = '{"_kind":"turn_end","outcome":"failed","at":"t"}';
+  /** Every kind of damage, each between whole blocks. */
+  const LINES = [
+    user("a"),
+    `{"kind":"user","te${user("b")}`,
+    user("c"),
+    `{"kind":"user","te${END}`,
+    user("d"),
+    `{"_kind":"turn_end","ou${user("e")}`,
+    "{nothing here can be read",
+    user("f"),
+    '{"_kind":"turn_end","ou',
+    user("g"),
+  ];
+
+  it("a rewind and a replacement count the blocks the reader gives", () => {
+    const all = readSessionFile(fileWith(`${LINES.join("\n")}\n`).sessionFile);
+    expect(all.record.map((b) => (b as { text?: string }).text ?? "—")).toEqual(
+      ["a", "b", "c", "d", "e", "—", "f", "—", "g"],
+    );
+    for (let i = 0; i < all.record.length; i++) {
+      const cut = fileWith(`${LINES.join("\n")}\n`);
+      cut.truncateToBlockCount(i);
+      expect(readSessionFile(cut.sessionFile).record, `keep ${i}`).toEqual(
+        all.record.slice(0, i),
+      );
+      const p = fileWith(`${LINES.join("\n")}\n`);
+      p.replaceBlockAt(i, { kind: "user", text: "new" });
+      const replaced = readSessionFile(p.sessionFile).record;
+      expect(replaced, `replace ${i}`).toEqual(
+        all.record.map((b, at) =>
+          at === i && b.kind === "user" ? { kind: "user", text: "new" } : b,
+        ),
+      );
+    }
+  });
+});
 
 describe("truncateToBlockCount — by bytes", () => {
   it(

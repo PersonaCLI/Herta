@@ -158,6 +158,14 @@ d("bash tool (real bash)", () => {
     expect(await readOnly("cat a.txt", "c1")).toBe(true);
     expect(await readOnly("git status", "c2")).toBe(true);
     expect(await readOnly("mkdir made-here", "c3")).toBe(false);
+    // They ask, and as reads (review 2026-12-24).
+    expect(
+      await readOnly("find . -name '*.txt' -exec grep -l x {} \\;", "c4"),
+    ).toBe(true);
+    expect(await readOnly("git --no-pager status", "c5")).toBe(true);
+    expect(await readOnly("git --no-pager status; mkdir two", "c6")).toBe(
+      false,
+    );
     await ctx.bg.stopAll();
   });
 
@@ -268,6 +276,38 @@ d("bash tool (real bash)", () => {
     const data = r.data as RunCommandData;
     expect(data.testRun?.status).toBe("passed");
     expect(data.testRun?.command).toBe("node --test t.test.mjs");
+    await ctx.bg.stopAll();
+  });
+
+  it("a lint or typecheck that passed says so by its own exit, and a stage that failed ahead of a pipe is named (review 2026-12-24)", async () => {
+    ws = await mkTmpWorkspace({
+      "package.json": JSON.stringify({
+        name: "x",
+        scripts: { lint: "node ok.js", typecheck: "node red.js" },
+      }),
+      "ok.js": "process.exit(0);\n",
+      "red.js": "process.exit(2);\n",
+    });
+    const ctx = ctxFor(ws.root);
+    const tool = bashTool({ bashPath: BASH as string });
+    const data = async (command: string, id: string) =>
+      (await tool.run(call(command, id), ctx, noopProgress))
+        .data as RunCommandData;
+    const green = await data("npm run lint 2>&1 | tail -3", "c1");
+    expect(green).toMatchObject({
+      exitCode: 0,
+      readOnly: true,
+      checkPassed: true,
+    });
+    expect(green).not.toHaveProperty("stageFailed");
+    const red = await data("npm run typecheck 2>&1 | tail -3", "c2");
+    expect(red).toMatchObject({ exitCode: 0, stageFailed: true });
+    expect(red).not.toHaveProperty("checkPassed");
+    // A reader that had enough closes the pipe: nothing failed.
+    const enough = await data("seq 1 200000 | head -1", "c3");
+    expect(enough).toMatchObject({ exitCode: 0 });
+    expect(enough).not.toHaveProperty("stageFailed");
+    expect(enough).not.toHaveProperty("checkPassed");
     await ctx.bg.stopAll();
   });
 
@@ -769,6 +809,24 @@ d("bash tool (real bash)", () => {
     } finally {
       await ctx.bg.stopAll();
     }
+  });
+
+  it("a workspace that is not there is named, where the shell only said it had exited (review 2026-12-24)", async () => {
+    ws = await mkTmpWorkspace({});
+    const moved = join(ws.root, "project");
+    const ctx = ctxFor(moved);
+    const r = await bashTool({ bashPath: BASH as string }).run(
+      call("echo hi"),
+      ctx,
+      noopProgress,
+    );
+    expect(r).toMatchObject({
+      ok: false,
+      error: { code: "workspace_missing", retryable: false },
+    });
+    expect(r.modelText).toContain("The user has to set the workspace again");
+    expect(existsSync(moved)).toBe(false);
+    await ctx.bg.stopAll();
   });
 
   it("refuses an empty command with a model-facing message and no shell spawn", async () => {

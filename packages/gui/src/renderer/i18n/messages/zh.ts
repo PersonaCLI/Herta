@@ -111,7 +111,9 @@ export const zh = {
   "bin.mac": "废纸篓",
   "bin.linux": "回收站",
   "session.deleteAria": "删除会话",
-  "session.openFailed": "存档损坏",
+  "session.openFailed": "打开失败",
+  "session.damaged": "存档损坏",
+  "session.newerVersion": "需更新应用",
   "session.switchInterrupts": "将中断当前回复，再次点击确认",
   "session.menuAria": "会话操作",
   "session.rename": "重命名",
@@ -461,6 +463,8 @@ export const zh = {
   "composer.attach.busy": "当前回合尚未结束，无法添加文件",
   "composer.attach.tooMany": "最多十个文件",
   "composer.attach.failed": "文件加载失败",
+  // The workspace was moved or its drive is not connected (2026-12-25).
+  "composer.attach.noWorkspace": "工作区不存在或无法打开，请重新设置工作区",
   // While a document is read (2026-09-30): the read itself shows as the
   // file's row with a hairline (2026-10-01); these answer the user's acts.
   "composer.attach.stillReading": "上一个文件还在读取",
@@ -642,6 +646,7 @@ export const zh = {
   "activity.server.label": "开发服务器",
   "activity.server.ready": "已就绪",
   "activity.server.already": "{route} 已有服务在运行，未重复启动",
+  "activity.server.outside": "{route} 已有非 Herta 启动的服务在运行，未启动",
   "activity.server.startedByYou": "由你启动",
   "activity.server.stopped": "已停止",
   "activity.server.stoppedByYou": "由你停止",
@@ -744,6 +749,10 @@ export const zh = {
   "page.servers.cancel": "取消",
   "page.servers.refused": "此命令不允许运行：",
   "page.servers.failed": "启动失败：",
+  "page.servers.heldHere":
+    "端口 {port} 已被本会话的开发服务器 {name} 占用。请先停止该服务器，或更换端口。",
+  "page.servers.heldElsewhere":
+    "端口 {port} 已被另一会话的开发服务器 {name}（文件夹 {folder}）占用。请先在该会话中停止它，或更换端口。",
   "page.servers.gone": "herta.launch.json 中已没有此服务器。",
   "page.servers.badFile": "herta.launch.json 格式有误：",
   "viewer.closeTab": "关闭文件",
@@ -846,6 +855,7 @@ export const zh = {
   "run.state.working": "处理中",
   "run.state.verifying": "验证中",
   "run.state.waiting": "等待批准",
+  "run.state.outage": "模型服务无响应，重试中",
   "run.record": "完整记录",
   "run.record.openAria": "打开这次运行的完整记录",
   "run.tab": "差分协处理器 · 完整记录",
@@ -965,6 +975,9 @@ export const zh = {
   "record.marker.aborted": "运行异常中止",
   "record.marker.crashed": "应用意外退出",
   "record.marker.stepLimit": "步数已达上限",
+  "record.marker.unreachable": "模型服务不可用",
+  "record.marker.workspaceMissing": "工作区不存在或无法打开",
+  "record.marker.commandsUntracked": "未统计命令的文件改动",
   "record.marker.commit": "提交 {sha}",
   "record.marker.pushed": "推送 {ref}",
   "record.marker.noop": "无产出",

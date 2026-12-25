@@ -64,7 +64,13 @@ const TURN: AgentEvent[] = [
     tool: "bash",
     result: { ok: true, summary: "ran", modelText: BIG, data: { out: BIG } },
   },
-  { type: "patch.preview", layer: "backend", diff: BIG, files: ["a.ts"] },
+  {
+    type: "patch.preview",
+    layer: "backend",
+    id: "t1",
+    diff: BIG,
+    files: ["a.ts"],
+  },
   {
     type: "permission.resolved",
     layer: "backend",

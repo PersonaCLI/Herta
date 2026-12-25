@@ -731,8 +731,8 @@ class SessionHostImpl implements SessionHost {
       this.config.transcriptDir,
       `${opts.sessionId}.jsonl`,
     );
-    // Read/validate BEFORE closing the active session: a corrupt or missing
-    // file throws here with the currently-open session fully intact. Closing
+    // Read/validate BEFORE closing the active session: an unreadable or
+    // missing file throws here with the open session fully intact. Closing
     // first left the host with no active session on a failed open — the app
     // looked alive but every submit dead-ended until another session opened.
     //
@@ -742,13 +742,19 @@ class SessionHostImpl implements SessionHost {
     // open. The window the renderer gets is already a tail; the read was not.
     let loaded = await readSessionFileAsync(sessionFile);
     const reopeningActive = this._active?.sessionId === opts.sessionId;
+    // Its end is mended before the close too, for the same reason: a disk
+    // that refused that used to leave nothing open (review 2026-12-24). The
+    // open session's own file is still being written, so it waits.
+    const mended = reopeningActive
+      ? null
+      : V2RecordPersister.forResume({ sessionFile });
     await this.closeActiveInner();
     // Closing can flush an interrupted turn's blocks into this same file, so
     // a self-reopen re-reads to resume from the final on-disk record.
     if (reopeningActive) loaded = await readSessionFileAsync(sessionFile);
     const { meta, latestWorkspaceSet } = loaded;
     let { record, lastTurnEnd } = loaded;
-    const persister = V2RecordPersister.forResume({ sessionFile });
+    const persister = mended ?? V2RecordPersister.forResume({ sessionFile });
     // A 板砖 run the app exited during is sealed first, before anything
     // else reads the record: its open steps decided and closed, a 中断
     // marker and `turn_end interrupted` written (ADR 0071 §1.2). The

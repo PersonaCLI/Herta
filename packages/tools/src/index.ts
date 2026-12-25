@@ -149,6 +149,7 @@ export {
   readLaunchFile,
 } from "./launcher/launch-file.js";
 export {
+  type HeldPort,
   Launcher,
   type LauncherOptions,
   portAnswers,

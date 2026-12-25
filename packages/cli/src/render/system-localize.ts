@@ -69,6 +69,9 @@ function composeMarkerSummaryEN(m: DoneMarkerSummary): string {
     aborted: "run aborted",
     crashed: "the app exited unexpectedly",
     stepLimit: "step limit reached",
+    unreachable: "model service unavailable",
+    workspaceMissing: "workspace missing or cannot be opened",
+    commandsUntracked: "file changes by commands not tracked",
   });
 }
 

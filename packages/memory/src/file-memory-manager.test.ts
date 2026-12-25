@@ -26,7 +26,7 @@ function makeShim(initial?: InMemoryFs): { shim: FsShim; state: InMemoryFs } {
     async writeFile(p, data) {
       state.files.set(p, data);
     },
-    async mkdir(p, _opts) {
+    async mkdir(p) {
       state.dirs.add(p);
     },
     async rename(oldP, newP) {

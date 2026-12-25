@@ -63,6 +63,41 @@ function row(
 }
 
 describe("RunRow — a run of 板砖's in the chat (ADR 0085 §9)", () => {
+  it("live, its model not answering: the row says so once it has lasted (2026-12-25)", () => {
+    const { container, mock } = row(
+      {
+        blocks: [op("Reading", "a.ts")],
+        active: true,
+        backendStartedAt: Date.now() - 60_000,
+      },
+      { lang: "zh" },
+    );
+    act(() => {
+      mock.emitTurn({ kind: "started", turnId: "t1" });
+      mock.emitAgent({
+        kind: "agent",
+        event: { type: "turn.started", layer: "backend", userText: "" },
+      });
+    });
+    const word = () => container.querySelector(".swap-text__in")?.textContent;
+    const live = (outageSince?: number) =>
+      act(() => {
+        mock.emitLive({
+          views: [],
+          startedOps: 1,
+          quietSince: Date.now() - 60_000,
+          ...(outageSince !== undefined ? { outageSince } : {}),
+        });
+      });
+    // The first retry may mend it: nothing is said yet.
+    live(Date.now());
+    expect(word()).toBe("处理中");
+    live(Date.now() - 30_000);
+    expect(word()).toBe("模型服务无响应，重试中");
+    live();
+    expect(word()).toBe("处理中");
+  });
+
   it("live: the device's word and the step count, the LED pulsing, the time counting from the backend's start", () => {
     const { container } = row(
       {

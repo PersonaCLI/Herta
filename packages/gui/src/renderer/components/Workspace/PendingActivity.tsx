@@ -6,6 +6,9 @@ export interface PendingActivityProps {
   /** Actual 板砖 backend start (Date.now at backend-layer turn.started);
    *  preferred over turnStartedAt as the timer anchor. */
   readonly backendStartedAt: number | null;
+  /** 板砖's model does not answer and its call is being retried
+   *  (`useBackendOutage`): the row says so instead of 处理中…. */
+  readonly outage?: boolean;
   /** Active session interaction language: the coprocessor chip + "Working…"
    *  status follow the SESSION, not the UI locale (GUI record-label parity,
    *  ADR 0018 / ADR 0015 §4). */
@@ -52,7 +55,9 @@ export function PendingActivity(props: PendingActivityProps): JSX.Element {
           {t("record.chip.coprocessor")}
         </span>
         <span className="activity-line__summary is-shimmer">
-          {t("workspace.processing")}
+          {t(
+            props.outage === true ? "run.state.outage" : "workspace.processing",
+          )}
         </span>
         {durationText !== null && (
           <span className="activity-line__duration">{durationText}</span>

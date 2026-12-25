@@ -1,12 +1,14 @@
 import {
+  chmodSync,
   closeSync,
   fsyncSync,
   openSync,
   renameSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
-import { open, rename, rm, writeFile } from "node:fs/promises";
+import { chmod, open, rename, rm, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 
 /**
@@ -26,7 +28,8 @@ import { basename, dirname, join } from "node:path";
  * flushes the temp's data before the rename for the two callers that want
  * durability across power loss (the recap cache, the dream manifest); the
  * rename alone is what defends against a process kill, the dominant crash.
- * Callers create the directory; this does not.
+ * A file that is replaced keeps its permissions. Callers create the
+ * directory; this does not.
  */
 export interface AtomicWriteOptions {
   readonly fsync?: boolean;
@@ -98,6 +101,18 @@ function tempPathFor(target: string): string {
   );
 }
 
+/**
+ * The permission bits a replaced file keeps (review 2026-12-24). The temp is
+ * a new file with a new file's mode, so on macOS and Linux every script 板砖
+ * edited, or an undo put back, lost its execute bit, and `./build.sh` failed
+ * with "Permission denied". Set with a chmod, because the umask masks a mode
+ * given at creation; `0o777` only, so setuid and setgid never pass to
+ * content somebody else wrote. Windows files have no such bits. A mode that
+ * cannot be read or set (a new file; a disk without modes) loses no write.
+ */
+const KEPT_MODE = 0o777;
+const KEEPS_MODE = process.platform !== "win32";
+
 export function writeFileAtomicSync(
   target: string,
   data: string | Uint8Array,
@@ -116,6 +131,13 @@ export function writeFileAtomicSync(
         }
       } catch {
         // fsync unsupported or refused — rename-only atomicity remains.
+      }
+    }
+    if (KEEPS_MODE) {
+      try {
+        chmodSync(tmp, statSync(target).mode & KEPT_MODE);
+      } catch {
+        // a new file, or a disk without modes
       }
     }
     renameSync(tmp, target);
@@ -147,6 +169,13 @@ export async function writeFileAtomic(
         }
       } catch {
         // fsync unsupported or refused — rename-only atomicity remains.
+      }
+    }
+    if (KEEPS_MODE) {
+      try {
+        await chmod(tmp, (await stat(target)).mode & KEPT_MODE);
+      } catch {
+        // a new file, or a disk without modes
       }
     }
     await renameWithRetry(tmp, target);

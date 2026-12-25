@@ -95,6 +95,10 @@ describe("liveState: the device's words", () => {
     expect(liveState("verify", false)).toBe("verifying");
     expect(liveState("modify", false)).toBe("working");
     expect(liveState(undefined, false)).toBe("working");
+    // A model that does not answer is neither working nor checking; an
+    // approval still comes first.
+    expect(liveState("verify", false, true)).toBe("outage");
+    expect(liveState("verify", true, true)).toBe("waiting");
   });
 
   it("formats a time as the activity line did", () => {

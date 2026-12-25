@@ -39,6 +39,10 @@ function fakePage(
     answers: {} as Record<string, unknown>,
     /** Chromium's inspect mode: on, a press is a pick, not a click. */
     inspect: "none",
+    /** The app's window can be seen. */
+    drawn: true,
+    /** Chromium waits for a frame that never comes. */
+    captureHangs: false,
   };
   let release: (() => void) | null = null;
   const values = (expr: string): unknown => {
@@ -79,6 +83,7 @@ function fakePage(
           messages.emit("message", {}, "Page.javascriptDialogClosed", {});
           return {};
         case "Page.captureScreenshot":
+          if (state.captureHangs) return new Promise(() => {});
           return { data: "" };
         case "Overlay.setInspectMode":
           if (state.overlayHangs) return new Promise(() => {});
@@ -147,6 +152,7 @@ function fakePage(
     live: () => page,
     existing: () => page,
     opened: () => {},
+    drawn: () => state.drawn,
   });
   const openDialog = (message: string): void => {
     state.dialogOpen = true;
@@ -382,6 +388,45 @@ describe("a screenshot of a scrolled page", () => {
       { x: 0, y: 1500, width: 800, height: 600, scale: 1 },
       { x: 10, y: 1520, width: 100, height: 50, scale: 1 },
     ]);
+  });
+});
+
+describe("a screenshot while the app is not on screen (review 2026-12-24)", () => {
+  it("fails at once and says why, without asking the page", async () => {
+    const { driver, state } = fakePage();
+    state.drawn = false;
+    state.captureHangs = true;
+    expect(
+      await within(driver.screenshot({}, new AbortController().signal)),
+    ).toMatchObject({
+      err: {
+        code: "not_shown",
+        message: expect.stringContaining("minimized or in the tray"),
+      },
+    });
+    expect(state.sent.map((s) => s.method)).not.toContain(
+      "Page.captureScreenshot",
+    );
+  });
+
+  it("a window minimized while the picture is taken is the reason given, not a script on the page", async () => {
+    vi.useFakeTimers();
+    const { driver, state } = fakePage();
+    state.captureHangs = true;
+    const taken = driver
+      .screenshot({}, new AbortController().signal)
+      .catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(100);
+    state.drawn = false;
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(await taken).toMatchObject({ code: "not_shown" });
+    // On screen, a page that does not answer is still the page's.
+    state.drawn = true;
+    const stuck = driver
+      .screenshot({}, new AbortController().signal)
+      .catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(await stuck).toMatchObject({ code: "unavailable" });
   });
 });
 

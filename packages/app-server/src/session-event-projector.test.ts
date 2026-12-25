@@ -232,6 +232,7 @@ describe("SessionEventProjector — bus event classification", () => {
       {
         type: "patch.preview",
         layer: "backend",
+        id: "c1",
         diff: "--- a\n+++ b",
         files: ["a.ts"],
       },

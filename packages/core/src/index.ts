@@ -216,6 +216,7 @@ export {
   ServerHostError,
   type ServerLogs,
   type ServerOpVerb,
+  type ServerPortHolder,
   type ServerStarted,
   type ServerStarter,
   type ServerState,

@@ -131,7 +131,15 @@ export type AgentEvent =
       code?: string;
       risk?: RiskLevel;
     }
-  | { type: "patch.preview"; layer: EventLayer; diff: string; files: string[] }
+  | {
+      type: "patch.preview";
+      layer: EventLayer;
+      /** The call that would make the edit: its step and its failure carry
+       *  the same id. */
+      id: string;
+      diff: string;
+      files: string[];
+    }
   | { type: "verification.started"; layer: EventLayer; command: string }
   | {
       type: "verification.finished";
@@ -153,6 +161,11 @@ export type AgentEvent =
   // a long reveal-hold (the paced stream parks its tail while the verdict is
   // pending) instead of showing a frozen cursor.
   | { type: "supervisor.check"; layer: EventLayer; phase: "start" | "end" }
+  // 板砖's model is not answering and its call is being retried (`start`, at
+  // every failure) / it answers again, or the retries are over (`end`).
+  // Ephemeral UI only, as above: the retries go on for minutes, and a
+  // working row that said "thinking" all the while said what was not so.
+  | { type: "provider.outage"; layer: EventLayer; phase: "start" | "end" }
   // A message the user sent WHILE the backend was working, accepted as a
   // steer (ADR 0063): the session publishes it (layer "actor" — it is the
   // user speaking, not backend plumbing) the moment it accepts the text.

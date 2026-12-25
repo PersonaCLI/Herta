@@ -1063,6 +1063,26 @@ describe("SessionStore", () => {
     expect(store.getSnapshot().backendActive).toBe(false);
   });
 
+  it("nor when it stopped because the model was out of reach: that run can be continued (2026-12-25)", () => {
+    const mock = createMockHertaBridge();
+    const store = new SessionStore();
+    store.connect(mock.bridge);
+    for (const [kind, red] of [
+      ["provider_unreachable", false],
+      ["provider_failed", true],
+    ] as const) {
+      mock.emitAgent({
+        kind: "agent",
+        event: {
+          type: "turn.failed",
+          layer: "backend",
+          error: { kind, message: "x" },
+        } as AgentEvent,
+      });
+      expect(store.getSnapshot().backendError).toBe(red);
+    }
+  });
+
   it("clears the turn-failure notice when a record reset withdraws the turn it describes (audit 2026-07-24, L2)", () => {
     const mock = createMockHertaBridge();
     const store = new SessionStore();

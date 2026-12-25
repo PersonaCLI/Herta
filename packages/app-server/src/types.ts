@@ -5,6 +5,7 @@ import type {
   PickedElement,
   RepoContextSnapshot,
   ServerHost,
+  ServerPortHolder,
   SessionTopic,
   TerminalRecord,
   TerminalRecordBlock,
@@ -410,7 +411,13 @@ export type AttachResult =
   | { readonly ok: true; readonly files: readonly AttachedFile[] }
   | {
       readonly ok: false;
-      readonly reason: "turn_in_progress" | "too_many" | "no_files";
+      /** `workspace_missing`: the folder the copies go into is not there
+       *  (`workspaceReady`); storing them would have made it again. */
+      readonly reason:
+        | "turn_in_progress"
+        | "too_many"
+        | "no_files"
+        | "workspace_missing";
     };
 
 /** One picture waiting in the composer (ADR 0048 §4). Stored and captioning;
@@ -443,7 +450,11 @@ export type StageImagesResult =
     }
   | {
       readonly ok: false;
-      readonly reason: "turn_in_progress" | "too_many_images" | "no_files";
+      readonly reason:
+        | "turn_in_progress"
+        | "too_many_images"
+        | "no_files"
+        | "workspace_missing";
     };
 
 /** Result of `removeAttachment`. `removed` counts the blocks marked, which is
@@ -1141,12 +1152,14 @@ export type StartServerResult =
     }
   /** A block-class command: never runs. */
   | { readonly ok: false; readonly reason: "refused"; readonly message: string }
-  /** It did not come up (exited, timed out, could not spawn). */
+  /** It did not come up (exited, timed out, could not spawn), or another
+   *  server has its port (`holder`) and nothing was started. */
   | {
       readonly ok: false;
       readonly reason: "failed";
       readonly code: string;
       readonly message: string;
+      readonly holder?: ServerPortHolder;
     }
   | {
       readonly ok: false;

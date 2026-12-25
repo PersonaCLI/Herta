@@ -208,6 +208,20 @@ export interface DoneMarkerSummary {
    *  (state `interrupted`, continuable; canonical segment `步数已达上限`,
    *  2026-09-29). */
   readonly stepLimit?: true;
+  /** Set (only ever `true`) when the run stopped because its model could not
+   *  be reached for longer than the retries last (state `interrupted`,
+   *  continuable; canonical segment `模型服务不可用`, ADR 0071 amendment
+   *  2026-12-25). */
+  readonly unreachable?: true;
+  /** Set (only ever `true`) when the run did not start because the project
+   *  folder is not there or cannot be opened (state `failed`; canonical
+   *  segment `工作区不存在或无法打开`, ADR 0094). */
+  readonly workspaceMissing?: true;
+  /** Set (only ever `true`) when commands ran that could change files and
+   *  nothing could tell which: `fileCount` is then not all there may be
+   *  (canonical segment `未统计命令的文件改动`, ADR 0074 amendment
+   *  2026-12-25). */
+  readonly commandsUntracked?: true;
 }
 
 /** How a step the app exited during ended, as far as the harness can tell
@@ -301,6 +315,9 @@ export type SystemBlockDigest =
        *  by the detector that later writes its test row (ADR 0073 amendment
        *  2026-10-08). Absent on rows written before it. */
       readonly runsTests?: true;
+      /** The call's id, as its `patch` preview and its `tool-fail` row carry
+       *  it (ADR 0079 amendment 2026-12-25). Absent on rows written before. */
+      readonly call?: string;
     }
   | {
       /** A `digest_document` result (ADR 0043). The overview rides
@@ -333,6 +350,8 @@ export type SystemBlockDigest =
        *  fall back to the body verbatim). Same trust class as the body
        *  (sanitized at projection). */
       readonly message?: string;
+      /** See the `op` digest's. */
+      readonly call?: string;
     }
   | {
       /** Contributes no digest line. Kept for records persisted before the
@@ -357,6 +376,12 @@ export type SystemBlockDigest =
       readonly files: readonly string[];
       readonly add?: number;
       readonly del?: number;
+      /** See the `op` digest's. */
+      readonly call?: string;
+      /** What came of the edit: made, not made, or nothing yet, its card
+       *  still open. Set on a VIEW of the record only (`withPatchOutcomes`),
+       *  never stored: the row is written before anybody knows. */
+      readonly outcome?: "made" | "unmade" | "open";
     }
   | {
       /** A managed background command's lifecycle row (ADR 0025 slice 4;
@@ -624,7 +649,8 @@ export type SystemBlockDigest =
       /** A dev server started from `herta.launch.json` (ADR 0083 §5) — by
        *  板砖's `dev_server` or the Trailblazer's Run. `route` is where it
        *  answers (`localhost:5173`); `already` says its port answered before
-       *  anything was started, so nothing was. */
+       *  anything was started, so nothing was; `outside`, that the app did
+       *  not start what answers, so it may not be this project's. */
       readonly kind: "server";
       readonly action: "start";
       readonly by: "banzhuan" | "trailblazer";
@@ -633,6 +659,7 @@ export type SystemBlockDigest =
       readonly command: string;
       readonly route: string;
       readonly already: boolean;
+      readonly outside?: boolean;
     }
   | {
       /** A dev server stopped, by 板砖 or the Trailblazer. `wasRunning`
@@ -945,13 +972,19 @@ export interface SystemBlock {
    * must not have to ask for. `backend_unavailable`: the note a new session
    * carries when the machine has no bash and 板砖 cannot run (ADR 0086).
    * `provider_declined`: the model's provider declined a turn, or a role
-   * went to DeepSeek for it (ADR 0088 §18, §19). A fact about the block, like `role`: a renderer that folds
+   * went to DeepSeek for it (ADR 0088 §18, §19). `record_damaged`: a line of
+   * the session's file could not be read, and this block stands where it was
+   * (ADR 0093); it is in no file. A fact about the block, like `role`: a
+   * renderer that folds
    * out-of-turn system notes behind a click shows a notice open (owner
    * 2026-11-12 — the desktop drew this one as a closed `System` row, its
    * sentence one click away, while it said that nothing runs). Invisible to
    * Herta's prompt, which reads the body as before.
    */
-  readonly notice?: "backend_unavailable" | "provider_declined";
+  readonly notice?:
+    | "backend_unavailable"
+    | "provider_declined"
+    | "record_damaged";
   /**
    * Structured roll-up mirroring the done-marker `body` for localizing
    * renderers. See `DoneMarkerSummary`. Set ONLY on done-marker blocks by the

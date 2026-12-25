@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -13,10 +13,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  * and swallows its own failure. That second write lands on the partial tail
  * and FUSES the two into one corrupt line.
  *
- * A fused line is fatal even as the file's last line — it ends with a
- * newline, so `trailingEmpty` is true and read-session-file's tolerant
- * last-line branch never fires. It throws `corrupt-line` and the GUI reports
- * the code with no repair path: the conversation is permanently unopenable.
+ * The reader threw on that line then, and the conversation was permanently
+ * unopenable. It gets past one now (review 2026-12-24); the fragment still
+ * has no place in the file.
  *
  * This lives in its OWN file because reproducing it needs a hoisted
  * `vi.mock("node:fs")` — the persister binds `appendFileSync` as a named
@@ -26,6 +25,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  */
 const state = vi.hoisted(() => ({
   failNext: false,
+  /** The disk is full: nothing new can be written, shortening still can. */
+  full: false,
+  /** Another program holds the file: it cannot be shortened either. */
+  held: false,
   /** Whole-file reads (`readFileSync`) since the last reset, by path. */
   wholeReads: [] as string[],
 }));
@@ -35,6 +38,20 @@ vi.mock("node:fs", async (importOriginal) => {
   return {
     ...real,
     default: real,
+    writeFileSync: ((...args: Parameters<typeof real.writeFileSync>) => {
+      if (state.full || state.held)
+        throw Object.assign(new Error("ENOSPC: no space left on device"), {
+          code: "ENOSPC",
+        });
+      return real.writeFileSync(...args);
+    }) as typeof real.writeFileSync,
+    truncateSync: ((...args: Parameters<typeof real.truncateSync>) => {
+      if (state.held)
+        throw Object.assign(new Error("EBUSY: resource busy or locked"), {
+          code: "EBUSY",
+        });
+      return real.truncateSync(...args);
+    }) as typeof real.truncateSync,
     readFileSync: ((...args: Parameters<typeof real.readFileSync>) => {
       state.wholeReads.push(String(args[0]));
       return real.readFileSync(...args);
@@ -66,6 +83,8 @@ describe("V2RecordPersister — failed append must not fuse (audit S10)", () => 
   beforeEach(() => {
     tmp = mkdtempSync(join(tmpdir(), "v2-fuse-"));
     state.failNext = false;
+    state.full = false;
+    state.held = false;
     vi.spyOn(console, "warn").mockImplementation(() => {});
   });
   afterEach(() => {
@@ -128,6 +147,37 @@ describe("V2RecordPersister — failed append must not fuse (audit S10)", () => 
     expect(texts(p.sessionFile)).toEqual(["u1", "u2"]);
   });
 
+  it("on a disk that is still full the tail is cut in place, not copied (review 2026-12-24)", () => {
+    const p = newPersister("full");
+    p.appendBlock({ kind: "user", text: "u1" });
+    state.failNext = true;
+    expect(() => p.appendBlock({ kind: "user", text: "lost" })).toThrow();
+    state.full = true;
+    p.appendTurnEnd("failed", "2026-06-18T10:00:00.000Z");
+    const lines = readFileSync(p.sessionFile, "utf8").split("\n");
+    expect(lines.map((l) => l.slice(0, 10))).toEqual([
+      '{"_kind":"',
+      '{"kind":"u',
+      '{"_kind":"',
+      "",
+    ]);
+  });
+
+  it("a tail that cannot be cut is not written after: the append fails, and the next one mends it", () => {
+    const p = newPersister("held");
+    p.appendBlock({ kind: "user", text: "u1" });
+    state.failNext = true;
+    expect(() => p.appendBlock({ kind: "user", text: "lost" })).toThrow();
+    const torn = readFileSync(p.sessionFile, "utf8");
+    state.held = true;
+    expect(() => p.appendBlock({ kind: "user", text: "u2" })).toThrow();
+    expect(readFileSync(p.sessionFile, "utf8")).toBe(torn);
+    state.held = false;
+    p.appendBlock({ kind: "user", text: "u3" });
+    expect(readFileSync(p.sessionFile, "utf8")).not.toContain("lost");
+    expect(texts(p.sessionFile)).toEqual(["u1", "u3"]);
+  });
+
   it("does no healing on the happy path", () => {
     const p = newPersister("clean");
     p.appendBlock({ kind: "user", text: "u1" });
@@ -155,7 +205,7 @@ describe("V2RecordPersister — failed append must not fuse (audit S10)", () => 
     expect(texts(p.sessionFile)).toEqual(["结尾是多字节字符：黑塔😀", "u2"]);
   });
 
-  it("…and a resume onto a crashed tail still reads it all and heals it", () => {
+  it("…and a resume onto a crashed tail reads back only as far as that line, and heals it", () => {
     const p = newPersister("resume-crashed");
     p.appendBlock({ kind: "user", text: "u1" });
     state.failNext = true;
@@ -165,7 +215,7 @@ describe("V2RecordPersister — failed append must not fuse (audit S10)", () => 
       sessionFile: p.sessionFile,
       now: () => "2026-06-18T11:00:00.000Z",
     });
-    expect(state.wholeReads.filter((f) => f === p.sessionFile)).toHaveLength(1);
+    expect(state.wholeReads.filter((f) => f === p.sessionFile)).toEqual([]);
     expect(console.warn).toHaveBeenCalledTimes(1);
     resumed.appendBlock({ kind: "user", text: "u2" });
     expect(texts(p.sessionFile)).toEqual(["u1", "u2"]);

@@ -163,14 +163,17 @@ import { undoNoteBody } from "./undo-note.js";
  * changed files — used to warn that those filesystem edits are NOT reverted by a
  * record-only rewind. The done-marker's `body` carries an "N files" segment and
  * its `evidenceDetail` an "改动文件" list only when `changedFiles > 0`
- * (see `buildDoneMarker` in `@herta/herta`'s backend-bridge).
+ * (see `buildDoneMarker` in `@herta/herta`'s backend-bridge). A marker that
+ * says its commands' changes were not tracked counts too: the rewind leaves
+ * whatever they are.
  */
 export function spanEditedFiles(blocks: TerminalRecord): boolean {
   return blocks.some(
     (b) =>
       b.kind === "system" &&
       b.label === "差分协处理器" &&
-      (b.evidenceDetail?.includes("改动文件") === true ||
+      (b.markerSummary?.commandsUntracked === true ||
+        b.evidenceDetail?.includes("改动文件") === true ||
         /\b\d+ files?\b/.test(b.body)),
   );
 }

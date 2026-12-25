@@ -172,8 +172,9 @@ export type DispatchJournalEntry =
       readonly kind: "end";
       readonly status: string;
       /** Why an `interrupted` run stopped, when it was not the user's Stop:
-       *  the app exited (the seal), or it reached the step limit. */
-      readonly cause?: "app-exit" | "step-limit";
+       *  the app exited (the seal), it reached the step limit, or its model
+       *  could not be reached for longer than the retries last. */
+      readonly cause?: "app-exit" | "step-limit" | "provider-unreachable";
     };
 
 const KINDS: ReadonlySet<string> = new Set([

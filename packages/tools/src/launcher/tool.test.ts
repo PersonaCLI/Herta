@@ -5,6 +5,7 @@ import {
   type LaunchEntry,
   type ServerHost,
   ServerHostError,
+  type ServerStarted,
   type ServerStatus,
   type ToolCallRequest,
 } from "@herta/core";
@@ -33,6 +34,8 @@ function workspace(servers: unknown[]): string {
 class FakeHost implements ServerHost {
   started: LaunchEntry[] = [];
   failWith: ServerHostError | null = null;
+  /** Its port answered already, and who started what answers. */
+  already: ServerStarted["from"] | null = null;
   logText = "VITE ready\n";
   private readonly statuses = new Map<string, ServerStatus>();
   list(): readonly ServerStatus[] {
@@ -53,6 +56,19 @@ class FakeHost implements ServerHost {
       by: "banzhuan",
       logPath: `.herta/logs/servers/${entry.name}-1.log`,
     };
+    if (this.already !== null)
+      return {
+        status:
+          this.already === "session"
+            ? {
+                ...status,
+                name: "app",
+                logPath: ".herta/logs/servers/app-1.log",
+              }
+            : { ...status, logPath: "" },
+        already: true,
+        from: this.already,
+      };
     this.statuses.set(entry.name, status);
     return { status, already: false };
   }
@@ -171,6 +187,44 @@ describe("dev_server", () => {
     // The lab's 板砖 asked for `dev`, its entry's npm script: the answer
     // names each entry with what it runs (ADR 0083 step 7).
     expect(missing.suggestion).toContain("web (npm test)");
+  });
+
+  it("a port that answers already is told by who answers (review 2026-12-24)", async () => {
+    const ws = workspace([
+      { name: "web", command: "npm", args: ["test"], port: 5173 },
+    ]);
+    const host = new FakeHost();
+    const { tool, rule } = createDevServer({ host });
+    const ctx = mkToolContext({ workspaceRoot: ws });
+    const start = async (id: string) => {
+      const c = call(id, { action: "start", name: "web" });
+      await rule(c, ctx);
+      return tool.run(c, ctx, () => {});
+    };
+    host.already = "outside";
+    const outside = await start("c1");
+    expect(outside.data).toMatchObject({ already: true, outside: true });
+    expect(outside.modelText).toContain(
+      "check that the page is this project's before you test it",
+    );
+    host.already = "project";
+    const project = await start("c2");
+    expect(project.data).not.toHaveProperty("outside");
+    expect(project.modelText).toContain("another session of this project");
+    // This session's own, started as another entry.
+    host.already = "session";
+    expect((await start("c4")).modelText).toContain(
+      "started in this session as app (log .herta/logs/servers/app-1.log)",
+    );
+
+    host.failWith = new ServerHostError(
+      "port_held",
+      "port 5173 is held by another session's dev server shop (npm run dev, in the folder shop)",
+    );
+    const held = await start("c3");
+    expect(held.error).toMatchObject({ code: "server_port_held" });
+    expect(held.error?.message).toContain("in the folder shop");
+    expect(held.suggestion).toContain("do not test it");
   });
 
   it("a failed start carries the end of its log; list, logs and stop report the state", async () => {

@@ -4,6 +4,19 @@ import { renderWithLocale } from "../../i18n/test-util.js";
 import { PendingActivity } from "./PendingActivity.js";
 
 describe("PendingActivity", () => {
+  it("says the model does not answer while it does not (2026-12-25)", () => {
+    renderWithLocale(
+      <PendingActivity
+        lang="zh"
+        turnStartedAt={null}
+        backendStartedAt={Date.now() - 20_000}
+        outage
+      />,
+    );
+    expect(screen.getByText("模型服务无响应，重试中")).toBeInTheDocument();
+    expect(screen.queryByText("处理中…")).toBeNull();
+  });
+
   it("shows 处理中… and a live duration", () => {
     renderWithLocale(
       <PendingActivity

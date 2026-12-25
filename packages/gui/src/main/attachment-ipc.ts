@@ -64,7 +64,9 @@ export function registerAttachmentHandlers(deps: AttachmentIpcDeps): void {
             ? "a turn is in progress"
             : r.reason === "too_many"
               ? "too many files at once"
-              : "no files",
+              : r.reason === "workspace_missing"
+                ? "workspace missing"
+                : "no files",
       };
     },
   );
@@ -96,7 +98,9 @@ export function registerAttachmentHandlers(deps: AttachmentIpcDeps): void {
             ? "a turn is in progress"
             : r.reason === "too_many_images"
               ? "five images per message"
-              : "no files",
+              : r.reason === "workspace_missing"
+                ? "workspace missing"
+                : "no files",
       };
     },
   );

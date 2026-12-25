@@ -11,6 +11,7 @@ import {
 import { dirname, join } from "node:path";
 import { writeFileAtomicSync } from "../atomic-write.js";
 import type { TerminalRecordBlock } from "../types/terminal-record.js";
+import { entryOf } from "./session-entry.js";
 
 export interface ForNewSessionOpts {
   /** Per-session unique id; becomes the filename stem. */
@@ -55,15 +56,14 @@ const wallClock = (): string => new Date().toISOString();
  * rewritten. A replacement changes one line, so it writes the bytes before
  * it, the new line and the bytes after it.
  *
- * What a line is can be told without parsing it. The persister writes
- * `_kind` FIRST on every meta line, so a line that opens `{"_kind":` is
- * one; and a line in which the key is never spelled cannot carry it, so it
- * is a block. Only a line that spells `"_kind"` somewhere else — a block
- * whose text says it, as a transcript about this file does — is parsed,
- * and classified exactly as before.
+ * What a line is can be told without parsing the long ones. A line in which
+ * the key `_kind` is never spelled cannot carry it, so it is a block, a
+ * damaged one included: the reader has a block in its place. A line that
+ * spells it, a meta line of a hundred bytes or so, is read as the reader
+ * reads it (`entryOf`), so the two count the same blocks past a damaged
+ * line.
  */
 const NEWLINE = 0x0a;
-const META_PREFIX = Buffer.from('{"_kind":');
 const META_KEY = Buffer.from('"_kind"');
 
 interface LineRange {
@@ -89,87 +89,105 @@ function* linesAfterHeader(buf: Buffer): Generator<LineRange> {
   }
 }
 
-/** Whether a line carries a top-level `_kind`; "corrupt" when only parsing
- *  could say and it does not parse. */
-function lineKind(buf: Buffer, line: LineRange): "meta" | "block" | "corrupt" {
+/** What a line counts as; "fragment" for a last line cut off before there
+ *  was an entry on it, which the reader drops. */
+function lineKind(buf: Buffer, line: LineRange): "meta" | "block" | "fragment" {
   const { start, end } = line;
-  if (
-    !line.partial &&
-    end - start >= META_PREFIX.length &&
-    buf.compare(
-      META_PREFIX,
-      0,
-      META_PREFIX.length,
-      start,
-      start + META_PREFIX.length,
-    ) === 0
-  ) {
-    return "meta";
-  }
   // A fragment may be cut anywhere, so it is always parsed.
   if (!line.partial && !buf.subarray(start, end).includes(META_KEY)) {
     return "block";
   }
-  try {
-    const parsed = JSON.parse(buf.toString("utf8", start, end)) as {
-      _kind?: unknown;
-    };
-    return parsed._kind === undefined ? "block" : "meta";
-  } catch {
-    return "corrupt";
-  }
+  const entry = entryOf(buf.toString("utf8", start, end));
+  if (entry === null) return line.partial ? "fragment" : "block";
+  return typeof entry._kind === "string" ? "meta" : "block";
 }
 
 /**
- * Repair the one corruption a crash can leave behind: the process died
- * mid-append, so the file ends in a partial JSON fragment with no trailing
- * newline. `readSessionFile` tolerates that fragment only while it is the
- * LAST line — the next append would fuse new bytes onto it, turning a
- * recoverable truncated tail into a mid-file corrupt line that makes the
- * whole session permanently unreadable. Truncate back to the last complete
- * line before any resume-append instead.
- *
- * The rewrite is atomic (temp + rename, same pattern as
- * `truncateToBlockCount`) so a crash during the heal cannot worsen the file.
- * A file with no newline at all (partial header) is left untouched —
- * `readSessionFile` reports bad-header and the caller surfaces it.
+ * Shorten a file to its first `bytes`: in place, which needs no room on the
+ * disk and no rename. A file system that will not do that gets the kept
+ * bytes written anew, as every cut here once was.
  */
-/** True for an empty file or one whose last byte is `\n`. Throws ENOENT. */
-function endsWithNewlineOrIsEmpty(sessionFile: string): boolean {
-  const fd = openSync(sessionFile, "r");
+function cutFileTo(file: string, bytes: number, contents?: Buffer): void {
+  try {
+    truncateSync(file, bytes);
+  } catch {
+    writeFileAtomicSync(
+      file,
+      (contents ?? readFileSync(file)).subarray(0, bytes),
+    );
+  }
+}
+
+/** How much of a file's end one step back reads. */
+const TAIL_STEP_BYTES = 64 * 1024;
+
+/** The bytes after the file's last newline, and where they start; null when
+ *  there are none, or when the file has no newline at all. */
+function trailingLine(file: string): { start: number; bytes: Buffer } | null {
+  const fd = openSync(file, "r");
   try {
     const size = fstatSync(fd).size;
-    if (size === 0) return true;
-    const last = Buffer.allocUnsafe(1);
-    readSync(fd, last, 0, 1, size - 1);
-    return last[0] === 0x0a;
+    const read = (from: number, length: number): Buffer => {
+      const buf = Buffer.allocUnsafe(length);
+      return buf.subarray(0, readSync(fd, buf, 0, length, from));
+    };
+    // Fast path: a clean shutdown always leaves a trailing newline — ONE
+    // byte answers that. This used to read and decode the whole transcript
+    // (tens of megabytes for a long session) on every resume, right after
+    // `readSessionFile` had read the same file, to look at its last
+    // character (perf audit 2026-09-20). `\n` is 0x0A in UTF-8 and never a
+    // continuation byte, so the last byte decides it.
+    if (size === 0 || read(size - 1, 1)[0] === NEWLINE) return null;
+    for (let end = size; end > 0; ) {
+      const from = Math.max(0, end - TAIL_STEP_BYTES);
+      const nl = read(from, end - from).lastIndexOf(NEWLINE);
+      if (nl !== -1) {
+        const start = from + nl + 1;
+        return { start, bytes: read(start, size - start) };
+      }
+      end = from;
+    }
+    return null;
   } finally {
     closeSync(fd);
   }
 }
 
-function healTrailingPartialLine(sessionFile: string): void {
-  // Fast path: a clean shutdown always leaves a trailing newline — ONE byte
-  // answers that. This used to read and decode the whole transcript (tens of
-  // megabytes for a long session) on every resume, right after
-  // `readSessionFile` had read the same file, to look at its last character
-  // (perf audit 2026-09-20). `\n` is 0x0A in UTF-8 and never a continuation
-  // byte, so the last byte decides it exactly as `endsWith("\n")` did.
+/**
+ * Repair the one corruption a crash or a failed append can leave behind: the
+ * file ends in a partial JSON fragment with no trailing newline. The next
+ * append would join its line, so the file is cut back to its last complete
+ * line before anything is written after it.
+ *
+ * In place (`cutFileTo`): the full disk that cut the append short used to
+ * refuse the copy this wrote as well, and the session was then damaged for
+ * good (review 2026-12-24). A file with no newline at all (partial header)
+ * is left untouched — `readSessionFile` reports bad-header and the caller
+ * surfaces it.
+ *
+ * `keepWhole`: a last line that is whole but for its line break is ended,
+ * not cut. The reader has it in the record.
+ */
+function healTrailingPartialLine(
+  sessionFile: string,
+  opts: { readonly keepWhole: boolean },
+): void {
+  let tail: ReturnType<typeof trailingLine>;
   try {
-    if (endsWithNewlineOrIsEmpty(sessionFile)) return;
+    tail = trailingLine(sessionFile);
   } catch (err) {
     // No file on disk → nothing to heal (a fresh session writes its own header).
     if ((err as { code?: string }).code === "ENOENT") return;
     throw err;
   }
-  // The rare path: a crash left a fragment. Now the whole file is wanted.
-  const raw = readFileSync(sessionFile, "utf8");
-  if (raw.length === 0 || raw.endsWith("\n")) return;
-  const lastNewline = raw.lastIndexOf("\n");
-  if (lastNewline === -1) return; // partial header — leave for readSessionFile
-  writeFileAtomicSync(sessionFile, raw.slice(0, lastNewline + 1));
+  if (tail === null) return;
+  if (opts.keepWhole && entryOf(tail.bytes.toString("utf8")) !== null) {
+    appendFileSync(sessionFile, "\n", "utf8");
+    return;
+  }
+  cutFileTo(sessionFile, tail.start);
   console.warn(
-    `V2RecordPersister: healed truncated trailing line in ${sessionFile} (${raw.length - lastNewline - 1} chars dropped)`,
+    `V2RecordPersister: healed truncated trailing line in ${sessionFile} (${tail.bytes.length} bytes dropped)`,
   );
 }
 
@@ -207,15 +225,11 @@ export class V2RecordPersister {
    * appends a `turn_end` line on the SAME persister and swallows its own
    * failure. That second write is what fuses the line.
    *
-   * A fused line is fatal even as the file's last line: it ends with a
-   * newline, so `trailingEmpty` is true and read-session-file's tolerant
-   * last-line branch does not fire — it throws `corrupt-line` and the GUI
-   * reports the code with no repair path. The session becomes permanently
-   * unopenable.
+   * The reader gets past a fused line now (`session-entry.ts`), but only the
+   * heal keeps it out of the file.
    *
-   * One boolean, checked on the hot path; the heal (a read + rewrite) only
-   * runs after a write actually failed. Deliberately not a stat/read on every
-   * append.
+   * One boolean, checked on the hot path; the heal only runs after a write
+   * actually failed. Deliberately not a stat/read on every append.
    */
   private dirty = false;
 
@@ -227,18 +241,13 @@ export class V2RecordPersister {
   /**
    * The single append path. Heals a partial tail left by a previously failed
    * append BEFORE writing, and marks the persister dirty if this write throws
-   * so the next one repairs it.
+   * so the next one repairs it. A tail that cannot be healed is not written
+   * after: the append fails instead, as one that finds no room does.
    */
   private append(line: string): void {
     if (this.dirty) {
-      // Best-effort: if the heal itself fails there is nothing better to do
-      // than attempt the append and let it surface.
-      try {
-        healTrailingPartialLine(this.sessionFile);
-        this.dirty = false;
-      } catch {
-        /* fall through — the append below reports the real problem */
-      }
+      healTrailingPartialLine(this.sessionFile, { keepWhole: false });
+      this.dirty = false;
     }
     try {
       appendFileSync(this.sessionFile, line, "utf8");
@@ -271,7 +280,7 @@ export class V2RecordPersister {
   static forResume(opts: ForResumeOpts): V2RecordPersister {
     // Restore the append invariant (file ends in exactly one "\n", complete
     // lines only) BEFORE the first append — see healTrailingPartialLine.
-    healTrailingPartialLine(opts.sessionFile);
+    healTrailingPartialLine(opts.sessionFile, { keepWhole: true });
     return new V2RecordPersister(opts.sessionFile, opts.now ?? wallClock);
   }
 
@@ -345,8 +354,8 @@ export class V2RecordPersister {
     let unfinished = false;
     for (const line of linesAfterHeader(buf)) {
       const kind = lineKind(buf, line);
-      // Corrupt/partial trailing line — stop; never keep past a bad line.
-      if (kind === "corrupt") {
+      // A last line cut off part-way is no block: it goes.
+      if (kind === "fragment") {
         cut = line.start;
         break;
       }
@@ -369,14 +378,7 @@ export class V2RecordPersister {
       if (line.partial) unfinished = true;
     }
     if (cut !== undefined) {
-      if (cut >= buf.length) return;
-      try {
-        truncateSync(this.sessionFile, cut);
-      } catch {
-        // A file system that will not shorten a file in place: write the
-        // kept bytes the way this always did.
-        writeFileAtomicSync(this.sessionFile, buf.subarray(0, cut));
-      }
+      if (cut < buf.length) cutFileTo(this.sessionFile, cut, buf);
       return;
     }
     if (unfinished) appendFileSync(this.sessionFile, "\n", "utf8");
@@ -409,20 +411,14 @@ export class V2RecordPersister {
     let blockCount = 0;
     for (const line of linesAfterHeader(buf)) {
       const kind = lineKind(buf, line);
-      if (kind === "corrupt") return; // never rewrite past a bad line
+      if (kind === "fragment") return;
       if (kind === "meta") continue;
       if (blockCount !== blockIndex) {
         blockCount += 1;
         continue;
       }
-      let parsed: { at?: unknown };
-      try {
-        parsed = JSON.parse(buf.toString("utf8", line.start, line.end)) as {
-          at?: unknown;
-        };
-      } catch {
-        return;
-      }
+      const parsed = entryOf(buf.toString("utf8", line.start, line.end));
+      if (parsed === null) return; // a damaged line has nothing to replace
       // Keep the line's original timestamp when the replacement carries
       // none (2026-08-17): the in-memory record never holds `at` (it is
       // stamped here on append), so a replaced block used to lose it and

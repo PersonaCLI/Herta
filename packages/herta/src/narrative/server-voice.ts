@@ -37,8 +37,8 @@ export function serverRowForHerta(
     case "start":
       if (d.already)
         return zh
-          ? `${d.by === "trailblazer" ? "开拓者要启动" : "要启动"}开发服务器 ${d.name}，${d.route} 已经有服务在跑，没再启动`
-          : `${d.by === "trailblazer" ? "The Trailblazer went to start" : "Went to start"} dev server ${d.name}: something already answers at ${d.route}, so nothing was started`;
+          ? `${d.by === "trailblazer" ? "开拓者要启动" : "要启动"}开发服务器 ${d.name}，${d.route} 已经有${d.outside === true ? "别处启动的服务在跑，未必是这个项目的" : "服务在跑"}，没再启动`
+          : `${d.by === "trailblazer" ? "The Trailblazer went to start" : "Went to start"} dev server ${d.name}: something ${d.outside === true ? "started elsewhere, perhaps not this project's, " : ""}already answers at ${d.route}, so nothing was started`;
       return d.by === "trailblazer"
         ? zh
           ? `开拓者启动了开发服务器 ${d.name}（${d.command}），${d.route}`
@@ -105,8 +105,8 @@ export function serverFoldLine(
     case "start":
       if (d.already)
         return zh
-          ? `${d.route} 上已经有服务在跑`
-          : `Something already answered at ${d.route}`;
+          ? `${d.route} 上已经有${d.outside === true ? "别处启动的" : ""}服务在跑`
+          : `Something ${d.outside === true ? "started elsewhere " : ""}already answered at ${d.route}`;
       return zh
         ? `${tb ? "开拓者" : ""}起过开发服务器 ${d.name}（${d.route}）`
         : `${tb ? "The Trailblazer started" : "Started"} dev server ${d.name} (${d.route})`;

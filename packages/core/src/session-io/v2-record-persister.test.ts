@@ -206,8 +206,7 @@ describe("V2RecordPersister.forResume — heal truncated trailing line", () => {
 
   it("crash repro: heal + append + read round-trips the full history", () => {
     // A crash mid-append leaves a partial JSON fragment with NO trailing
-    // newline. Without the heal, the next append fuses onto it — the fused
-    // line is then mid-file and readSessionFile throws corrupt-line forever.
+    // newline. Without the heal, the next append fuses onto it.
     const p = newPersister("crash");
     p.appendBlock({ kind: "user", text: "u1" });
     p.appendBlock({ kind: "herta", surface: "speech", text: "h1" });
@@ -235,6 +234,32 @@ describe("V2RecordPersister.forResume — heal truncated trailing line", () => {
     V2RecordPersister.forResume({ sessionFile: p.sessionFile });
     expect(readFileSync(p.sessionFile, "utf8")).toBe(before);
     expect(console.warn).not.toHaveBeenCalled();
+  });
+
+  it("a last line that lacks only its line break is ended, not dropped: the reader has it", () => {
+    const p = newPersister("unended");
+    p.appendBlock({ kind: "user", text: "u1" });
+    appendFileSync(p.sessionFile, '{"kind":"user","text":"u2"}', "utf8");
+    expect(readSessionFile(p.sessionFile).record).toHaveLength(2);
+    const resumed = V2RecordPersister.forResume({ sessionFile: p.sessionFile });
+    resumed.appendBlock({ kind: "user", text: "u3" });
+    expect(readSessionFile(p.sessionFile).record).toMatchObject([
+      { text: "u1" },
+      { text: "u2" },
+      { text: "u3" },
+    ]);
+  });
+
+  it("finds the last whole line however long the fragment is", () => {
+    const p = newPersister("long");
+    p.appendBlock({ kind: "user", text: "多字节".repeat(50_000) });
+    const whole = readFileSync(p.sessionFile);
+    appendFileSync(
+      p.sessionFile,
+      `{"kind":"user","text":"${"断".repeat(90_000)}`,
+    );
+    V2RecordPersister.forResume({ sessionFile: p.sessionFile });
+    expect(readFileSync(p.sessionFile).equals(whole)).toBe(true);
   });
 
   it("is a no-op when the file does not exist yet", () => {

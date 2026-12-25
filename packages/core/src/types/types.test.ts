@@ -41,6 +41,8 @@ function describeEvent(e: AgentEvent): string {
       return `recap:${e.phase}`;
     case "supervisor.check":
       return `supervisor:${e.phase}`;
+    case "provider.outage":
+      return `outage:${e.phase}`;
     case "user.steer":
       return `steer:${e.id}:${e.text}`;
     case "user.talk":
@@ -53,7 +55,7 @@ function describeEvent(e: AgentEvent): string {
 }
 
 describe("AgentEvent type union", () => {
-  it("compiles with all 21 variants exhaustively handled (each with a layer field)", () => {
+  it("compiles with all 22 variants exhaustively handled (each with a layer field)", () => {
     expect(typeof describeEvent).toBe("function");
   });
 });

@@ -72,6 +72,10 @@ export interface LiveToolSnapshot {
    *  working row says so once the quiet has lasted a few seconds
    *  (`useBackendThinking`). */
   readonly quietSince?: number;
+  /** Since when 板砖's model has not answered and its call is being retried
+   *  (main's `Date.now()`, `provider.outage`). The retries go on for two to
+   *  three minutes: the working row says so (`useBackendOutage`). */
+  readonly outageSince?: number;
 }
 
 export const EMPTY_LIVE: LiveToolSnapshot = { views: [], startedOps: 0 };
@@ -92,6 +96,7 @@ const LINE_CHARS = 400;
 /** A command's output is kept to this much (its newest part) — enough for
  *  any tail; the rest is counted, not held. */
 const OUTPUT_KEEP_CHARS = 32_768;
+const NONE: ReadonlySet<string> = new Set();
 /** Calls kept per run: enough for the record to lag this many steps behind
  *  (it waits on Herta's beats) and still be caught up by the card. */
 const KEEP_CALLS = 32;
@@ -165,6 +170,8 @@ export function createLiveToolFeed(
   const running = new Set<string>();
   /** See `LiveToolSnapshot.quietSince`; null while 板砖 is not quiet. */
   let quietSince: number | null = null;
+  /** See `LiveToolSnapshot.outageSince`; null while the model answers. */
+  let outageSince: number | null = null;
   let seq = 0;
   let order = 0;
   let startedOps = 0;
@@ -187,7 +194,8 @@ export function createLiveToolFeed(
     for (const c of ordered)
       if (focus === undefined || c.seq > focus.seq) focus = c;
     const views = ordered.map((c) => viewOf(c, c === focus));
-    const visible = views.length > 0 || quietSince !== null;
+    const visible =
+      views.length > 0 || quietSince !== null || outageSince !== null;
     if (!visible && !shown) return;
     shown = visible;
     emit({
@@ -195,6 +203,7 @@ export function createLiveToolFeed(
       startedOps,
       ...(focus !== undefined ? { focus: focus.id } : {}),
       ...(quietSince !== null ? { quietSince } : {}),
+      ...(outageSince !== null ? { outageSince } : {}),
     });
   };
   const dirty = (): void => {
@@ -218,6 +227,21 @@ export function createLiveToolFeed(
     if ((at === null) === (quietSince === null)) return;
     quietSince = at;
     dirty();
+  };
+  /** The model stopped answering (`at`), or it answers again (null). */
+  const outage = (at: number | null): void => {
+    if ((at === null) === (outageSince === null)) return;
+    outageSince = at;
+    dirty();
+  };
+  /** Drop the calls half written that will never run: all but `written`. */
+  const dropDrafts = (written: ReadonlySet<string>): void => {
+    for (const c of [...calls.values()]) {
+      if (!c.started && !written.has(c.id)) {
+        calls.delete(c.id);
+        dirty();
+      }
+    }
   };
   /** Quiet from now, unless a call still runs. */
   const quietIfIdle = (): void => {
@@ -246,6 +270,7 @@ export function createLiveToolFeed(
       clearAll();
       numbering = false;
       quiet(null);
+      outage(null);
       return;
     }
     const ev: AgentEvent = e.event;
@@ -253,6 +278,7 @@ export function createLiveToolFeed(
     switch (ev.type) {
       case "turn.started":
         clearAll();
+        outage(null);
         numbering = true;
         // The run opens on its model's first inference.
         quiet(now());
@@ -261,6 +287,13 @@ export function createLiveToolFeed(
       case "turn.failed":
         clearAll();
         quiet(null);
+        outage(null);
+        return;
+      case "provider.outage":
+        // The reply that broke off is written again from its start: what it
+        // had written of a call never runs.
+        if (ev.phase === "start") dropDrafts(NONE);
+        outage(ev.phase === "start" ? now() : null);
         return;
       case "permission.requested":
         // Waiting on the user (or the reviewer), not thinking.
@@ -284,13 +317,7 @@ export function createLiveToolFeed(
       case "assistant.final": {
         // A draft the finished message does not carry (a retried or broken
         // inference) will never run.
-        const ids = new Set(ev.message.toolCalls.map((t) => t.id));
-        for (const c of [...calls.values()]) {
-          if (!c.started && !ids.has(c.id)) {
-            calls.delete(c.id);
-            dirty();
-          }
-        }
+        dropDrafts(new Set(ev.message.toolCalls.map((t) => t.id)));
         return;
       }
       case "tool.call.started": {

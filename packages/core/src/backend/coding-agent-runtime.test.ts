@@ -255,6 +255,35 @@ describe("CodingAgentRuntime.runBrief", () => {
       inputSchema: { type: "object", properties: {} },
     });
 
+    it("only a command that did or proved something argues for completed: not a read, a red test run behind a pipe, or a build that failed there (review 2026-12-24)", async () => {
+      const test = (status: "passed" | "failed") => ({
+        testRun: { command: "npm test", status, summary: "x" },
+      });
+      for (const [data, status] of [
+        // `cat a b`, `git log`: what it read reached no one.
+        [{ exitCode: 0, readOnly: true }, "partial"],
+        // `npm test | tee log`: the exit code is `tee`'s.
+        [{ exitCode: 0, readOnly: false, ...test("failed") }, "partial"],
+        [{ exitCode: 0, readOnly: true, ...test("passed") }, "completed"],
+        // `npm run build | tail`, the build red.
+        [{ exitCode: 0, readOnly: false, stageFailed: true }, "partial"],
+        [{ exitCode: 0, readOnly: false }, "completed"],
+        // `npm run lint`, green.
+        [{ exitCode: 0, readOnly: true, checkPassed: true }, "completed"],
+      ] as const) {
+        const { runtime, tools } = makeRuntime(
+          scripted([{ tool: "bash", input: { command: "x" } }]),
+        );
+        tools.register({
+          name: "bash",
+          schema: schema("bash"),
+          run: async () => ({ ok: true, summary: "ran", data }),
+        });
+        const report = await runtime.runBrief(sampleBrief);
+        expect([data, report.status]).toEqual([data, status]);
+      }
+    });
+
     it("bash at exit 0 argues for completed; a non-zero exit does not, and its testRun lands in report.tests", async () => {
       const okRun = scripted([
         { tool: "bash", input: { command: "npm test" } },
@@ -832,7 +861,7 @@ describe("CodingAgentRuntime.runBrief", () => {
         description: "patch a file",
         inputSchema: { type: "object", properties: {} },
       }),
-      run: async (_call, ctx) => {
+      run: async (call, ctx) => {
         // Real rules publish the preview BEFORE the user decides; the report
         // must NOT harvest changed files from it (a denied edit would count).
         // The harvest source is the SUCCESSFUL result's data (relPath/diff),
@@ -840,6 +869,7 @@ describe("CodingAgentRuntime.runBrief", () => {
         ctx.bus.publish({
           type: "patch.preview",
           layer: "backend",
+          id: call.id,
           diff: "should-not-be-harvested",
           files: ["src/should-not-appear.ts"],
         });

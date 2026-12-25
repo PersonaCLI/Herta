@@ -1,5 +1,6 @@
 import { Fragment, memo, useEffect, useMemo, useRef } from "react";
 import { useHertaBridge } from "../../context/HertaBridgeContext.js";
+import { useBackendOutage } from "../../hooks/useBackendThinking.js";
 import { useReducedMotion } from "../../hooks/useReducedMotion.js";
 import {
   shallowEqualObjects,
@@ -135,6 +136,7 @@ export const Conversation = memo(function Conversation(): JSX.Element {
   } = liveEndView(session, recordLive);
   const { bridge, sessionStore } = useHertaBridge();
   const reduced = useReducedMotion();
+  const outage = useBackendOutage();
   // The render where the chat comes back to the live end of the same session
   // (the chip, or a page of later entries that joins it). Her reply, if one
   // is under way, was streaming all along: it appears where it stands, with
@@ -536,6 +538,7 @@ export const Conversation = memo(function Conversation(): JSX.Element {
                 <PendingActivity
                   turnStartedAt={turnStartedAt}
                   backendStartedAt={backendStartedAt}
+                  outage={outage}
                   lang={lang}
                 />
               )}

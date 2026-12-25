@@ -256,6 +256,101 @@ describe("the 继续 offer (ADR 0071 §1.4)", () => {
   });
 });
 
+describe("继续 after an outage (ADR 0071 amendment 2026-12-25)", () => {
+  /** What a provider that cannot be reached throws. It asks for a wait no
+   *  retry gives it, so the run ends at once instead of after the window. */
+  const unreachable = () =>
+    Object.assign(new Error("HTTP 503: no capacity"), {
+      name: "ProviderError",
+      code: "http",
+      status: 503,
+      retryable: true,
+      retryAfterMs: 3_600_000,
+    });
+
+  it("is offered though Herta's own word on the run failed too, and the run goes on from where it stood", async () => {
+    const cfg = mkConfig();
+    const sessionId = "outage-e2e";
+    let down = true;
+    const frames: unknown[] = [];
+    const answers = stubChatProvider([
+      {
+        events: [
+          { type: "text-delta", text: "back; nothing to redo." },
+          { type: "finish", reason: "stop" },
+        ],
+      },
+    ]);
+    const speeches = stubCompletionProvider([
+      { deltas: ["行，@板砖 跑一下测试。（/我 说）"], stopReason: "stop" },
+      { deltas: ["接着跑完了。（/我 说）"], stopReason: "stop" },
+    ]);
+    const session = await SessionImpl.create({
+      sessionId,
+      workspaceRoot: cfg.workspaceRoot,
+      effectiveWorkspace: cfg.workspaceRoot,
+      isDefaultWorkspace: false,
+      config: cfg,
+      persister: V2RecordPersister.forNewSession({
+        sessionId,
+        workspaceRoot: cfg.workspaceRoot,
+        startedAt: new Date(),
+        transcriptDir: cfg.transcriptDir,
+      }),
+      initialRecord: [],
+      deps: {
+        providerOverrides: {
+          // Her dispatch goes out; then the network is gone for her as for
+          // 板砖, so her word on the run fails.
+          actor: {
+            streamCompletion(req, signal) {
+              if (frames.length > 0 && down) throw unreachable();
+              return speeches.streamCompletion(req, signal);
+            },
+          },
+          backend: {
+            async *streamChat(frame, signal) {
+              frames.push(frame);
+              if (down) throw unreachable();
+              yield* answers.streamChat(frame, signal);
+            },
+          },
+          title: stubChatProvider([]),
+        },
+        staticPrefixOverride: { bio: "[test-bio]", env: "", fewShots: [] },
+        metaThinkOverride: emptyMetaThinkCorpus(),
+        supervisorReferenceOverride: "",
+        openingOverride: null,
+      },
+    });
+    try {
+      await session.submitText("跑一下测试").catch(() => undefined);
+      expect(frames).toHaveLength(1);
+      const marker = session.record.find(
+        (b) => b.kind === "system" && b.role === "done-marker",
+      );
+      expect(marker).toMatchObject({
+        markerSummary: { state: "interrupted", unreachable: true },
+      });
+      expect(session.record.at(-1)).toBe(marker);
+      await session.refreshResumable();
+      expect(session.resumable).toBe(true);
+
+      down = false;
+      expect("turnId" in (await session.continueInterrupted())).toBe(true);
+      expect(frames).toHaveLength(2);
+      expect(JSON.stringify(frames[1])).toContain("模型服务不可用");
+      expect(session.record.at(-1)).toMatchObject({
+        kind: "herta",
+        text: "接着跑完了。",
+      });
+      expect(session.resumable).toBe(false);
+    } finally {
+      await session.close();
+    }
+  });
+});
+
 describe("继续 (ADR 0071 §1.4–§1.5)", () => {
   it("a crashed run is continued from its journal by a resume turn, and the offer ends", async () => {
     const cfg = mkConfig();

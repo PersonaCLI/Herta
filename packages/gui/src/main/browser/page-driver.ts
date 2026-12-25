@@ -899,6 +899,8 @@ export class PageDriver implements BrowserHost {
       } | null;
       /** 板砖 opened a page: show it to the Trailblazer. */
       readonly opened: () => void;
+      /** The window is on screen: a page in a hidden one draws nothing. */
+      readonly drawn: () => boolean;
     },
   ) {}
 
@@ -1247,6 +1249,29 @@ export class PageDriver implements BrowserHost {
     signal: AbortSignal,
   ): Promise<PageShot> {
     const { instrument } = this.here();
-    return instrument.during(signal, () => instrument.capture(req.region));
+    // Chromium waits for a frame to capture, and a minimized window or one
+    // in the tray, which is when the app's notifications find the
+    // Trailblazer elsewhere, draws none: each picture took 10 s to fail,
+    // and then blamed a script on the page (review 2026-12-24).
+    const hidden = (): BrowserHostError =>
+      new BrowserHostError(
+        "not_shown",
+        "the app window is minimized or in the tray, and a page that is not on screen draws no picture",
+      );
+    if (!this.page.drawn()) throw hidden();
+    try {
+      return await instrument.during(signal, () =>
+        instrument.capture(req.region),
+      );
+    } catch (err) {
+      // Hidden while the picture was being taken.
+      if (
+        err instanceof BrowserHostError &&
+        err.code === "unavailable" &&
+        !this.page.drawn()
+      )
+        throw hidden();
+      throw err;
+    }
   }
 }

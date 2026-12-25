@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
@@ -135,6 +136,26 @@ describe("str_replace_editor tool", () => {
     expect(rel.ok).toBe(false);
     expect(rel.modelText).toContain("is not an absolute path");
     expect(rel.modelText).toContain(`Maybe you meant ${ws.root}/src/x.ts?`);
+  });
+
+  it("create: a workspace that was moved away during the run is not made again (ADR 0094)", async () => {
+    ws = await mkTmpWorkspace({});
+    const gone = join(ws.root, "moved");
+    const r = await tool().run(
+      call({
+        command: "create",
+        path: join(gone, "src", "a.ts"),
+        file_text: "x\n",
+      }),
+      ctxFor(gone),
+      noopProgress,
+    );
+    expect(r).toMatchObject({
+      ok: false,
+      error: { code: "workspace_missing" },
+    });
+    expect(r.ok ? "" : r.suggestion).toContain("set the workspace again");
+    expect(existsSync(gone)).toBe(false);
   });
 
   it("create: writes a new file (parents made), refuses to overwrite, reports a diff", async () => {

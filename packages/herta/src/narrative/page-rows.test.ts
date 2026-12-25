@@ -149,6 +149,7 @@ describe("the page steps' op rows", () => {
       kind: "op",
       verb: "Clicking",
       arg: "",
+      call: "p1",
     });
     expect(started("browser_act", "key Enter")?.body).toBe("Pressing Enter");
     expect(started("browser_read", 'find "Sign"')?.body).toBe(

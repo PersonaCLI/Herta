@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdir, readFile, stat } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import {
   errorMessage,
@@ -16,6 +16,7 @@ import { computeUnifiedDiff } from "../edit-file/engine.js";
 import { formatInputIssues } from "../input-issues.js";
 import { journalWrite } from "../journal-write.js";
 import { decodeUtf8, reattachBom } from "../text-sniff.js";
+import { makeDirInWorkspace, workspaceGoneMessage } from "../workspace-dir.js";
 import {
   countDiffLines,
   formatFileView,
@@ -272,7 +273,15 @@ export function strReplaceEditorTool(
         } catch {
           // absent — good
         }
-        await mkdir(dirname(target.resolved), { recursive: true });
+        try {
+          await makeDirInWorkspace(ctx.workspaceRoot, dirname(target.resolved));
+        } catch (err) {
+          if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+          return fail(
+            "workspace_missing",
+            workspaceGoneMessage(ctx.workspaceRoot),
+          );
+        }
         // In the run's journal first (ADR 0071): a new file, no hash before.
         const refusedCreate = await journalWrite<StrReplaceEditorData>(
           ctx,

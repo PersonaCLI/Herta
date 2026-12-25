@@ -301,13 +301,9 @@ describe("openSession — load pre-existing JSONL", () => {
     await host.closeActiveSession();
   });
 
-  it("a corrupt file fails the open but leaves the active session pointed", async () => {
+  it("a damaged line in the middle opens, with a block that says so in its place (review 2026-12-24)", async () => {
     const cfg = mkConfig();
-
-    // A MID-FILE corrupt line (not a tolerated truncated tail): a fused
-    // garbage line followed by a valid block → readSessionFile throws
-    // corrupt-line. The failed open must not tear down the active session.
-    const sessionId = "test-session-corrupt";
+    const sessionId = "test-session-damaged";
     const persister = V2RecordPersister.forNewSession({
       sessionId,
       workspaceRoot: cfg.workspaceRoot,
@@ -320,14 +316,46 @@ describe("openSession — load pre-existing JSONL", () => {
     persister.appendBlock({ kind: "user", text: "u2" });
 
     const host = createSessionHost(cfg);
+    const session = await host.openSession({ sessionId });
+    expect(session.record.slice(0, 3)).toMatchObject([
+      { kind: "user", text: "u1" },
+      { kind: "system", notice: "record_damaged" },
+      { kind: "user", text: "u2" },
+    ]);
+    await host.closeActiveSession();
+  });
+
+  it("an open that fails, reading the file or mending its end, leaves the active session pointed", async () => {
+    const cfg = mkConfig();
+    const host = createSessionHost(cfg);
     const first = await host.createSession({});
 
-    await expect(host.openSession({ sessionId })).rejects.toMatchObject({
-      name: "SessionFileError",
-      code: "corrupt-line",
-    });
+    writeFileSync(join(cfg.transcriptDir, "bad-header.jsonl"), "{x\n");
+    await expect(
+      host.openSession({ sessionId: "bad-header" }),
+    ).rejects.toMatchObject({ name: "SessionFileError", code: "bad-header" });
     expect(host.activeSession).toBe(first);
 
+    // Its end is mended before the open session closes (review 2026-12-24).
+    V2RecordPersister.forNewSession({
+      sessionId: "held",
+      workspaceRoot: cfg.workspaceRoot,
+      startedAt: new Date(),
+      transcriptDir: cfg.transcriptDir,
+    });
+    const spy = vi
+      .spyOn(V2RecordPersister, "forResume")
+      .mockImplementation(() => {
+        throw Object.assign(new Error("EBUSY: held"), { code: "EBUSY" });
+      });
+    try {
+      await expect(host.openSession({ sessionId: "held" })).rejects.toThrow(
+        /EBUSY/,
+      );
+      expect(host.activeSession).toBe(first);
+    } finally {
+      spy.mockRestore();
+    }
     await host.closeActiveSession();
   });
 

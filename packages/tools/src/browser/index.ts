@@ -1,4 +1,4 @@
-import { mkdir, readdir, unlink, writeFile } from "node:fs/promises";
+import { readdir, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   type BrowserHost,
@@ -19,6 +19,7 @@ import {
 import { errResult } from "../errors.js";
 import { formatInputIssues } from "../input-issues.js";
 import { redactSecrets } from "../run-command/redactor.js";
+import { makeDirInWorkspace } from "../workspace-dir.js";
 import {
   browserActInputSchema,
   browserActJsonSchema,
@@ -158,6 +159,11 @@ const FAILURE: Record<
     suggestion:
       "A password is typed only on this machine's pages. Ask the Trailblazer to sign in in the page themselves.",
   },
+  not_shown: {
+    code: "browser_not_shown",
+    suggestion:
+      "The page is open and works; only its picture has to wait. Do not open it again or retry now: check what browser_read shows, and say in your report that no picture was taken and why.",
+  },
   unavailable: {
     code: "browser_unavailable",
     suggestion:
@@ -269,7 +275,7 @@ async function storeDir(
   const key = host.sessionKey.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 64);
   const rel = `${BROWSER_STORE_DIR}/${key}`;
   const abs = join(ctx.workspaceRoot, rel);
-  await mkdir(abs, { recursive: true });
+  await makeDirInWorkspace(ctx.workspaceRoot, abs);
   return { abs, rel };
 }
 

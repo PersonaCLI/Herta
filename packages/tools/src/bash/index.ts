@@ -14,7 +14,15 @@ import { failingLines } from "../run-command/failing-lines.js";
 import { LiveOutput } from "../run-command/live-output.js";
 import { writeRunLog } from "../run-command/logger.js";
 import { redactSecrets } from "../run-command/redactor.js";
-import { detectTestRun, isTestCommand } from "../run-command/test-detector.js";
+import {
+  detectTestRun,
+  isCheckCommand,
+  isTestCommand,
+} from "../run-command/test-detector.js";
+import {
+  WORKSPACE_GONE_SUGGESTION,
+  workspaceGoneMessage,
+} from "../workspace-dir.js";
 import { type Pipeline, pipelinesOf } from "./last-pipeline.js";
 import { noexecCommand } from "./noexec.js";
 import { PersistentShell, SHELL_BG_ID } from "./persistent-shell.js";
@@ -134,22 +142,29 @@ export function shellWorkspaceHint(
  * text (`modelText`) with `[exit code: N]` on non-zero, while the harness
  * gets RunCommandData (exit, duration, tail, testRun) for the record's rows.
  */
+/** Which commands of a line are looked for: its test runs, or its lint and
+ *  typecheck runs (`isCheckCommand`). */
+type RunKind = (words: readonly string[]) => boolean;
+
 /** The first part of a shell line that IS a test runner (`cd x && npm
  *  test` → `npm test`), or null. One walk for both readers — the result's
  *  test row and `runsTests` at dispatch — so the two cannot disagree. */
-function testSegment(command: string): string[] | null {
-  const [first] = testRuns(readShell(command).root);
+function testSegment(
+  command: string,
+  kind: RunKind = isTestCommand,
+): string[] | null {
+  const [first] = testRuns(readShell(command).root, kind);
   return first === undefined ? null : wordsOf(first);
 }
 
 /** The test runs of a line. What a substitution prints is a word of its
  *  command, not a run's output. */
-function testRuns(root: ShellNode | null): ReadCommand[] {
+function testRuns(root: ShellNode | null, kind: RunKind): ReadCommand[] {
   const out: ReadCommand[] = [];
   visitShell(root, {
     command: (c) => {
       const words = wordsOf(c);
-      if (words.length > 0 && isTestCommand(words)) out.push(c);
+      if (words.length > 0 && kind(words)) out.push(c);
     },
     run: () => false,
   });
@@ -230,12 +245,13 @@ export function testRunnerExit(
   command: string,
   lineExit: number | null,
   pipeStatus: readonly number[] | undefined,
+  kind: RunKind = isTestCommand,
 ): RunnerExit {
   if (lineExit === null) return { read: true, exit: null };
   const line = pipelinesOf(command);
   if (line === null) {
     const { root } = readShell(command);
-    const [run, ...others] = testRuns(root);
+    const [run, ...others] = testRuns(root, kind);
     return run !== undefined &&
       others.length === 0 &&
       run === decidingCommand(root) &&
@@ -245,7 +261,7 @@ export function testRunnerExit(
   }
   const runs = line.flatMap(({ stages }, at) =>
     stages.flatMap((text, stage) =>
-      testSegment(text) === null
+      testSegment(text, kind) === null
         ? []
         : [{ at, stage, last: stage === stages.length - 1 }],
     ),
@@ -410,12 +426,19 @@ export function bashTool(opts: BashToolOpts): HertaTool {
         const { code, message, suggestion } = refusalOf(refused);
         return refuse(code, message, suggestion);
       }
-      const readOnly = classified.verdict.kind === "allow";
+      const { verdict } = classified;
+      const allowed = verdict.kind === "allow";
+      // A line that asked and only reads (`find … -exec grep`, `git
+      // --no-pager log`) changes nothing either. Its risk says so: it is the
+      // line's highest.
+      const readOnly =
+        allowed ||
+        (verdict.kind === "ask" && verdict.risk === "workspace_read");
       // What the line's redirections are about to overwrite, read while it
       // is still there (ADR 0074 amendment, 2026-10-08): this contract
       // writes its files with `cat > f <<'EOF'` and `printf … > f`, and undo
       // saw none of them.
-      const redirectTargets = readOnly
+      const redirectTargets = allowed
         ? []
         : await readRedirectTargets(classified, classifyOpts);
 
@@ -491,6 +514,18 @@ export function bashTool(opts: BashToolOpts): HertaTool {
         testRun === null
           ? null
           : testRunnerExit(command, r.exitCode, r.pipeStatus);
+      // What the line proves beside its exit code, for the report's claim
+      // that the work is done: a lint or typecheck that passed, and a stage
+      // that failed ahead of a pipe that did not (141: a reader that had
+      // enough, `… | head`).
+      const checkExit =
+        allowed && testSegment(command, isCheckCommand) !== null
+          ? testRunnerExit(command, r.exitCode, r.pipeStatus, isCheckCommand)
+          : UNREAD;
+      const checkPassed = checkExit.read && checkExit.exit === 0;
+      const stageFailed =
+        r.exitCode === 0 &&
+        r.pipeStatus?.some((s) => s !== 0 && s !== 141) === true;
       if (runner !== null && !r.timedOut && !r.shellExited) {
         if (!runner.read) {
           // The model is told, so that it can run the tests where their
@@ -519,11 +554,9 @@ export function bashTool(opts: BashToolOpts): HertaTool {
       const displayCmd = redactSecrets(
         `${cd}${ran.length > 120 ? `${ran.slice(0, 119)}…` : ran}`,
       );
-      const logPath = await writeRunLog(
-        ctx.workspaceRoot,
-        ctx.sessionId,
-        call.id,
-        {
+      let logPath: string;
+      try {
+        logPath = await writeRunLog(ctx.workspaceRoot, ctx.sessionId, call.id, {
           ts: new Date().toISOString(),
           cwd: sh.cwd,
           argv: ["bash", "-c", redactSecrets(command)],
@@ -537,8 +570,22 @@ export function bashTool(opts: BashToolOpts): HertaTool {
           stderrBytes: 0,
           stdoutCapped: r.capped,
           stderrCapped: false,
-        },
-      );
+        });
+      } catch (err: unknown) {
+        // The folder was there when the run began (`prepareWorkspace`) and
+        // is not now. A shell cannot start in it either, and said only
+        // `[shell exited]`.
+        if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+        const message = workspaceGoneMessage(ctx.workspaceRoot);
+        const suggestion = WORKSPACE_GONE_SUGGESTION;
+        return {
+          ok: false,
+          error: { code: "workspace_missing", message, retryable: false },
+          suggestion,
+          summary: "failed: workspace_missing",
+          modelText: `${modelText}\n[${message}. ${suggestion}]`,
+        };
+      }
 
       const tail =
         redacted.length > RECORD_TAIL_CHARS
@@ -559,6 +606,8 @@ export function bashTool(opts: BashToolOpts): HertaTool {
         logPath,
         timedOut: r.timedOut,
         readOnly,
+        ...(checkPassed ? { checkPassed: true as const } : {}),
+        ...(stageFailed ? { stageFailed: true as const } : {}),
         ...(redirectWrites.length > 0
           ? {
               redirectWrites,

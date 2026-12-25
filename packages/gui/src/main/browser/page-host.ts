@@ -115,8 +115,8 @@ const PICK_FOLLOW_MS = 33;
  *  async readback, ~6–8 ms; nothing is encoded until a freeze asks. */
 const STILL_REFRESH_MS = 1500;
 
-/** Whether a still frame is worth taking: the window is there to be seen.
- *  Exported for its test. */
+/** Whether a picture of a page can be taken: the window is there to be
+ *  seen. Exported for its test. */
 export function stillWorthTaking(
   win: Pick<BrowserWindow, "isDestroyed" | "isVisible" | "isMinimized">,
 ): boolean {
@@ -280,6 +280,7 @@ export class PageHost {
           : { wc: page.view.webContents, instrument: page.instrument };
       },
       opened: () => this.events.opened(sessionId),
+      drawn: () => stillWorthTaking(this.win),
     });
     this.drivers.set(sessionId, driver);
     return driver;

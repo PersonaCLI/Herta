@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ensureHertaGitignore } from "../herta-dir-gitignore.js";
 import type { ToolResult } from "../types/tool.js";
@@ -112,6 +112,9 @@ export function persistOversizedResult(opts: {
   const lines = text.split("\n").length - 1;
   try {
     const absDir = join(opts.workspaceRoot, ...relDir.split("/"));
+    // Throws where the project folder was moved away meanwhile: `recursive`
+    // would make it again, empty (ADR 0094).
+    statSync(opts.workspaceRoot);
     mkdirSync(absDir, { recursive: true });
     // These files are NOT redacted (see path-safety's note) — all the more
     // reason they must not reach the user's git history (audit BL6).

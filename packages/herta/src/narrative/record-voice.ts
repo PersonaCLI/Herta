@@ -5,6 +5,7 @@ import {
   isServerOpVerb,
   nameQuotedPages,
   type SystemBlock,
+  type SystemBlockDigest,
   type TestRollup,
   testRollup,
 } from "@herta/core";
@@ -46,6 +47,11 @@ type Texts = {
   readonly rememberedInPlaceOf: (old: string) => string;
   readonly tests: Record<"passed" | "failed" | "skipped" | "not_run", string>;
   readonly change: (files: string, add?: number, del?: number) => string;
+  /** An edit that was previewed and is not made (`withPatchOutcomes`)… */
+  readonly proposed: (files: string, add?: number, del?: number) => string;
+  /** …and that it will not be. It says so and not why: a refusal is between
+   *  the user and the machine (D7). */
+  readonly notMade: string;
   readonly excerpt: (path: string, from: number, to: number) => string;
   readonly readExcerpt: (path: string, from: number, to: number) => string;
   readonly finding: (claim: string, cites: readonly string[]) => string;
@@ -164,6 +170,9 @@ const TEXTS: Record<PromptLang, Texts> = {
       add === undefined || del === undefined
         ? `改动 ${files}（经由命令，没有逐行改动）`
         : `改动 ${files}（+${add} −${del}）`,
+    proposed: (files, add, del) =>
+      `提出改动 ${files}${add === undefined || del === undefined ? "" : `（+${add} −${del}）`}`,
+    notMade: "，没有落盘",
     excerpt: (path, from, to) =>
       `摘录 ${path} ${from === to ? `第 ${from} 行` : `第 ${from}–${to} 行`}：`,
     readExcerpt: (path, from, to) =>
@@ -202,6 +211,7 @@ const TEXTS: Record<PromptLang, Texts> = {
           `改了 ${m.fileCount} 个文件${m.lines !== undefined ? `（+${m.lines.add} −${m.lines.del}）` : ""}`,
         );
       }
+      if (m.commandsUntracked === true) parts.push("命令改过哪些文件没统计");
       if (m.tests !== undefined) parts.push(zhTests(testRollup(m.tests)));
       if (m.git?.commit !== undefined) parts.push(`提交 ${m.git.commit}`);
       if (m.git?.pushedRef !== undefined)
@@ -210,6 +220,8 @@ const TEXTS: Record<PromptLang, Texts> = {
       if (m.aborted === true) parts.push("运行中途出了异常");
       if (m.crashed === true) parts.push("应用意外退出");
       if (m.stepLimit === true) parts.push("步数到了上限");
+      if (m.unreachable === true) parts.push("模型那边用不了");
+      if (m.workspaceMissing === true) parts.push("工作区的文件夹打不开");
       const state = ZH_STATE[m.state] ?? m.state;
       return parts.length > 0
         ? `${state}：${parts.join("，")}。`
@@ -264,6 +276,9 @@ const TEXTS: Record<PromptLang, Texts> = {
       add === undefined || del === undefined
         ? `Changed ${files} (through a command, no line diff)`
         : `Changed ${files} (+${add} −${del})`,
+    proposed: (files, add, del) =>
+      `Proposed a change to ${files}${add === undefined || del === undefined ? "" : ` (+${add} −${del})`}`,
+    notMade: "; it was not made",
     excerpt: (path, from, to) =>
       `Excerpt of ${path} ${from === to ? `line ${from}` : `lines ${from}–${to}`}:`,
     readExcerpt: (path, from, to) =>
@@ -303,6 +318,8 @@ const TEXTS: Record<PromptLang, Texts> = {
           `changed ${m.fileCount} file${m.fileCount === 1 ? "" : "s"}${m.lines !== undefined ? ` (+${m.lines.add} −${m.lines.del})` : ""}`,
         );
       }
+      if (m.commandsUntracked === true)
+        parts.push("what its commands changed was not tracked");
       if (m.tests !== undefined) parts.push(enTests(testRollup(m.tests)));
       if (m.git?.commit !== undefined) parts.push(`committed ${m.git.commit}`);
       if (m.git?.pushedRef !== undefined)
@@ -312,6 +329,10 @@ const TEXTS: Record<PromptLang, Texts> = {
       if (m.aborted === true) parts.push("the run broke off");
       if (m.crashed === true) parts.push("the app quit unexpectedly");
       if (m.stepLimit === true) parts.push("it reached the step limit");
+      if (m.unreachable === true)
+        parts.push("the model service was unavailable");
+      if (m.workspaceMissing === true)
+        parts.push("the workspace folder could not be opened");
       const state = EN_STATE[m.state] ?? m.state;
       return parts.length > 0 ? `${state}: ${parts.join(", ")}.` : `${state}.`;
     },
@@ -616,9 +637,7 @@ export function systemRowForHerta(
     }
     case "patch": {
       const [, ...diff] = block.body.split("\n");
-      return withDetail(
-        [t.change(d.files.join(t.listJoin), d.add, d.del), ...diff].join("\n"),
-      );
+      return withDetail([patchLine(d, t), ...diff].join("\n"));
     }
     case "excerpt":
       // The detail opens with its own header; the body only repeated it.
@@ -674,6 +693,19 @@ export function systemRowForHerta(
     default:
       return block;
   }
+}
+
+/** A preview as what came of it: a change, one that was not made, or one
+ *  nobody has answered yet. */
+function patchLine(
+  d: Extract<SystemBlockDigest, { kind: "patch" }>,
+  t: Texts,
+): string {
+  const files = d.files.join(t.listJoin);
+  if (d.outcome !== "unmade" && d.outcome !== "open")
+    return t.change(files, d.add, d.del);
+  const proposed = t.proposed(files, d.add, d.del);
+  return d.outcome === "unmade" ? `${proposed}${t.notMade}` : proposed;
 }
 
 /** A step's argument as she reads it: a command in backticks, a query
@@ -822,6 +854,7 @@ const FAIL_REASON: Record<PromptLang, Record<string, string>> = {
     browser_load_failed: "那个地址没有回应",
     browser_password_refused: "密码只在本机的页面上输入",
     browser_unavailable: "页面不在了",
+    browser_not_shown: "应用窗口没显示在屏幕上，截不了图",
     // The launcher (ADR 0083 §5, §10).
     no_launch_file: "工作区里没有 herta.launch.json",
     bad_launch_file: "herta.launch.json 写得不对",
@@ -830,8 +863,10 @@ const FAIL_REASON: Record<PromptLang, Record<string, string>> = {
     server_exited: "服务器还没起来就退出了",
     server_timeout: "服务器 60 秒内没起来",
     server_aborted: "启动半路被停下了",
+    server_port_held: "端口被别的开发服务器占着",
     server_not_running: "那个服务器没在跑",
     unsafe_shim_arg: "参数里有 Windows 不能安全传过去的字符",
+    workspace_missing: "工作区文件夹不在原来的位置了",
     bash_noexec: "set -n 会让这个 shell 什么都不再执行，没发出去",
     bash_exec: "exec 会接管这个 shell，没发出去",
     bash_unfinished: "命令没写完（引号或 heredoc 没收尾），没发出去",
@@ -892,6 +927,8 @@ const FAIL_REASON: Record<PromptLang, Record<string, string>> = {
     browser_password_refused:
       "a password is typed only on this machine's pages",
     browser_unavailable: "the page went away",
+    browser_not_shown:
+      "the app window was not on screen, so no picture could be taken",
     no_launch_file: "there is no herta.launch.json in the workspace",
     bad_launch_file: "herta.launch.json is malformed",
     no_server_entry: "herta.launch.json names no such server",
@@ -899,8 +936,10 @@ const FAIL_REASON: Record<PromptLang, Record<string, string>> = {
     server_exited: "the server exited before it was up",
     server_timeout: "the server was not up within 60 seconds",
     server_aborted: "the start was stopped half-way",
+    server_port_held: "another dev server holds the port",
     server_not_running: "that server is not running",
     unsafe_shim_arg: "an argument cannot pass safely through Windows",
+    workspace_missing: "the workspace folder is no longer where it was",
     bash_noexec:
       "set -n would stop the shell running anything, so it was not sent",
     bash_exec: "exec would take the shell over, so it was not sent",
@@ -975,7 +1014,7 @@ export function foldedRunLine(
       return `${t.tests[d.status]}${summary.length > 0 ? t.aside(summary) : ""}`;
     }
     case "patch":
-      return t.change(d.files.join(t.listJoin), d.add, d.del);
+      return patchLine(d, t);
     case "excerpt":
       return namePages(
         lang === "en"

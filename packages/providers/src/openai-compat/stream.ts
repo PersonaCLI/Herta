@@ -32,6 +32,44 @@ interface ToolBufEntry {
   announced?: boolean;
 }
 
+/**
+ * A `finish_reason` that is not the model's own end: DeepSeek gave the reply
+ * up for want of capacity, or its filter cut it. Null for any other.
+ *
+ * Thrown, never yielded as a finish: whatever came before it is part of a
+ * reply. As a finish it ended 板砖's run where the same call a moment later
+ * would have gone through, and left Herta's half sentence in the record as
+ * her whole reply (review 2026-12-24).
+ */
+export function brokenOff(reason: string): ProviderError | null {
+  if (reason === "insufficient_system_resource" || reason === "aborted") {
+    // As the 503 DeepSeek answers with when it has no capacity to begin.
+    return new ProviderError({
+      code: "http",
+      status: 503,
+      retryable: true,
+      message: `the reply was broken off by the server (${reason})`,
+    });
+  }
+  if (reason === "content_filter") {
+    return new ProviderError({
+      code: "refusal",
+      retryable: false,
+      message: "the model declined this request (content filter)",
+    });
+  }
+  return null;
+}
+
+export interface MapStreamOpts {
+  /** A stream that ends with nothing in it is a dropped call, thrown as one.
+   *  DeepSeek holds a request it has no capacity for with keep-alive lines
+   *  and closes it after ten minutes; read as a reply with nothing to say,
+   *  that ended 板砖's run as if the work were over (review 2026-12-24).
+   *  Off for the side calls, which take an empty reply as no answer. */
+  readonly emptyIsDropped?: boolean;
+}
+
 export async function* mapStream(
   events: AsyncIterable<unknown>,
   signal: AbortSignal,
@@ -39,10 +77,12 @@ export async function* mapStream(
    *  BEFORE that chunk's `finish` is yielded, since every consumer stops
    *  reading there. */
   onUsage?: (usage: StreamUsage) => void,
+  opts: MapStreamOpts = {},
 ): AsyncGenerator<ProviderEvent, void, void> {
   const toolBuf = new Map<number, ToolBufEntry>();
   let sawFinish = false;
-  let sawText = false;
+  /** Reasoning counts: a reply cut off while it thought is cut off. */
+  let sawReply = false;
 
   for await (const ev of events) {
     throwIfAborted(signal);
@@ -73,7 +113,7 @@ export async function* mapStream(
     const delta = choice.delta ?? {};
 
     if (typeof delta.content === "string" && delta.content.length > 0) {
-      sawText = true;
+      sawReply = true;
       yield { type: "text-delta", text: delta.content };
     }
 
@@ -81,6 +121,7 @@ export async function* mapStream(
       typeof delta.reasoning_content === "string" &&
       delta.reasoning_content.length > 0
     ) {
+      sawReply = true;
       yield { type: "reasoning-delta", text: delta.reasoning_content };
     }
 
@@ -123,6 +164,8 @@ export async function* mapStream(
     if (reason === null || reason === undefined) continue;
 
     sawFinish = true;
+    const broken = brokenOff(reason);
+    if (broken !== null) throw broken;
     if (reason === "length" && toolBuf.size > 0) {
       // Cut off at the output limit while a call's arguments were being
       // written (review 2026-11-10): a long file in one heredoc, usually.
@@ -200,15 +243,23 @@ export async function* mapStream(
     // mid-generation was reported to Herta as 完成, and she narrated a
     // finished commission.
     //
-    // With no text and no tool calls the stream was simply empty, a shape the
-    // callers already handle. With text emitted and no finish_reason the
-    // generation is incomplete, and it is retryable — nothing was committed.
-    if (sawText) {
+    // With text or reasoning emitted and no finish_reason the generation is
+    // incomplete, and it is retryable — nothing was committed. With neither,
+    // and no tool calls, the stream was simply empty: a shape the side calls
+    // handle, and a dropped call for 板砖 (`emptyIsDropped`).
+    if (sawReply) {
       throw new ProviderError({
         code: "sse",
         retryable: true,
         message:
           "chat stream ended mid-generation (no finish_reason after text)",
+      });
+    }
+    if (opts.emptyIsDropped === true) {
+      throw new ProviderError({
+        code: "sse",
+        retryable: true,
+        message: "the stream ended before the reply began",
       });
     }
     yield { type: "finish", reason: "stop" };

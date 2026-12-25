@@ -149,6 +149,49 @@ describe("composeMarkerSummary", () => {
     expect(composeMarkerSummary(s, tzh)).toBe("中断 · 1 个文件 · 应用意外退出");
   });
 
+  it("a run whose model could not be reached says so (ADR 0071 amendment 2026-12-25)", () => {
+    const s = done({
+      state: "interrupted",
+      fileCount: 2,
+      riskCount: 0,
+      unreachable: true,
+    });
+    expect(composeMarkerSummary(s, ten)).toBe(
+      "Stopped · 2 files · model service unavailable",
+    );
+    expect(composeMarkerSummary(s, tzh)).toBe(
+      "中断 · 2 个文件 · 模型服务不可用",
+    );
+  });
+
+  it("a run that did not start for want of its folder says so (ADR 0094 §2)", () => {
+    const s = done({
+      state: "failed",
+      fileCount: 0,
+      riskCount: 0,
+      workspaceMissing: true,
+    });
+    expect(composeMarkerSummary(s, ten)).toBe(
+      "Failed · workspace missing or cannot be opened",
+    );
+    expect(composeMarkerSummary(s, tzh)).toBe("失败 · 工作区不存在或无法打开");
+  });
+
+  it("a run whose commands' changes were not tracked says so after the file count", () => {
+    const s = done({
+      state: "completed",
+      fileCount: 1,
+      riskCount: 0,
+      commandsUntracked: true,
+    });
+    expect(composeMarkerSummary(s, ten)).toBe(
+      "Done · 1 file · file changes by commands not tracked",
+    );
+    expect(composeMarkerSummary(s, tzh)).toBe(
+      "完成 · 1 个文件 · 未统计命令的文件改动",
+    );
+  });
+
   it("a run stopped at the step limit composes the step-limit word (2026-09-29)", () => {
     const s = done({
       state: "interrupted",

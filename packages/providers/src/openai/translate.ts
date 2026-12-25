@@ -80,8 +80,9 @@ function toTool(s: ToolSchema): OpenAIInputItem {
 }
 
 function functionCall(c: ToolCallRequest): OpenAIInputItem {
+  // Arguments cut off at the output limit are not sent again: half a file.
   const args =
-    c.malformedArgs !== undefined
+    c.malformedArgs !== undefined && c.malformedArgs.truncated !== true
       ? c.malformedArgs.raw
       : JSON.stringify(c.input ?? {});
   return {

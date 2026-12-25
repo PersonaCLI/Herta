@@ -75,6 +75,27 @@ describe("dev_server's rows", () => {
     expect(read(already)).toBe(
       "要启动开发服务器 web，localhost:5173 已经有服务在跑，没再启动",
     );
+    // Not started here: it may be another project's (review 2026-12-24).
+    const outside = finished({
+      action: "start",
+      name: "web",
+      command: "npm run dev",
+      url: "http://localhost:5173/",
+      already: true,
+      outside: true,
+    });
+    expect(outside.body).toBe(
+      "↳ dev server web: localhost:5173 already answers, not started here — nothing started",
+    );
+    expect(read(outside)).toBe(
+      "要启动开发服务器 web，localhost:5173 已经有别处启动的服务在跑，未必是这个项目的，没再启动",
+    );
+    expect(read(outside, "en")).toBe(
+      "Went to start dev server web: something started elsewhere, perhaps not this project's, already answers at localhost:5173, so nothing was started",
+    );
+    expect(foldedRunLine(outside, "zh")).toBe(
+      "localhost:5173 上已经有别处启动的服务在跑",
+    );
   });
 
   it("a log rides the two-state lane; an exited server says so", () => {

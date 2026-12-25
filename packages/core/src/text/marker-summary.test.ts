@@ -74,6 +74,9 @@ describe("composeMarkerSummary hands the caller that one reading", () => {
     aborted: "aborted",
     crashed: "crashed",
     stepLimit: "step limit",
+    unreachable: "unreachable",
+    workspaceMissing: "workspace-missing",
+    commandsUntracked: "untracked",
   };
   const marker = (tests: DoneMarkerSummary["tests"]): DoneMarkerSummary => ({
     kind: "done",

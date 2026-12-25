@@ -1,4 +1,5 @@
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   realpathSync,
@@ -29,8 +30,8 @@ import {
 describe("BACKEND_PROVIDER_MAX_RETRIES", () => {
   it("is zero — the turn loop's retry policy is the one layer that paces a rate limit (2026-09-03)", () => {
     // With the provider's own two transport retries stacked under the
-    // loop's four attempts, one persistent 429 cost twelve full-prompt
-    // POSTs. Both hosts (session.ts, the CLI) pass this to the backend
+    // loop's, one persistent 429 cost three times the full-prompt POSTs.
+    // Both hosts (session.ts, the CLI) pass this to the backend
     // provider; the actor and the sidecars keep the transport default.
     expect(BACKEND_PROVIDER_MAX_RETRIES).toBe(0);
   });
@@ -100,6 +101,30 @@ describe("createBackendProvider — the one backend provider both hosts build (2
     expect(bodies[0]?.model).toBe("deepseek-flash");
     expect(bodies[0]?.thinking).toEqual({ type: "enabled" });
     expect(bodies[0]?.reasoning_effort).toBe("high");
+  });
+
+  it("a DeepSeek stream that closes with nothing in it is a dropped call, not the end of the work (review 2026-12-24)", async () => {
+    // What a busy DeepSeek sends a request it never began: keep-alive lines
+    // for ten minutes, then the end. The run reported 完成 on it.
+    const provider = createBackendProvider({
+      apiKey: "k",
+      model: "deepseek-flash",
+      fetchImpl: (async () =>
+        new Response(": keep-alive\n\n: keep-alive\n\n", {
+          status: 200,
+          headers: { "content-type": "text/event-stream" },
+        })) as unknown as typeof fetch,
+    });
+    await expect(
+      (async () => {
+        for await (const _ev of provider.streamChat(
+          frame,
+          new AbortController().signal,
+        )) {
+          // consume
+        }
+      })(),
+    ).rejects.toMatchObject({ code: "sse", retryable: true });
   });
 
   it("accepts the Settings vocabulary ('off') and the CLI's (false) alike — the thinking block sent DISABLED (omitted, the API reasons by default)", async () => {
@@ -481,6 +506,30 @@ describe("createBackendStack", () => {
     // With a bash there is a backend, as before.
     process.env.HERTA_BASH = root;
     expect(mk("win32", "en").unavailable).toBeNull();
+  });
+
+  it("a dispatch into a project folder that was moved is refused, and no folder is made in its place (review 2026-12-24)", async () => {
+    const root = mkWorkspace();
+    const moved = join(root, "project");
+    const stack = createBackendStack({
+      wsHolder: { current: moved },
+      workspaceRoot: root,
+      sessionId: "s-moved",
+      lang: "zh",
+      backendProvider: new FakeProvider({ turns: [] }),
+      backendModel: "deepseek-v4-pro",
+      digestModel: null,
+      makeAsk: () => noAsk,
+    });
+    await expect(
+      stack
+        .runtimeFactory()
+        .runBrief({ taskId: "t" }, { userMessages: [{ text: "看一下" }] }),
+    ).rejects.toMatchObject({
+      code: "workspace_missing",
+      message: expect.stringContaining(moved),
+    });
+    expect(existsSync(moved)).toBe(false);
   });
 
   it("mounts view_image from the MODEL NAME — one vision rule for both hosts (2026-09-03); the flash itself sees since the 2026-09 API", () => {

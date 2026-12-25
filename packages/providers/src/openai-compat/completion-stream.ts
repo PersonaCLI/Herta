@@ -2,7 +2,7 @@ import type { CompletionEvent } from "@herta/core";
 import { ProviderError } from "../errors.js";
 import { parseUsageChunk } from "../usage.js";
 import { throwIfAborted } from "./abort.js";
-import type { StreamUsage } from "./stream.js";
+import { brokenOff, type StreamUsage } from "./stream.js";
 
 interface CompletionDeltaChunk {
   choices?: ReadonlyArray<{
@@ -63,6 +63,8 @@ export async function* mapCompletionStream(
     if (reason === null || reason === undefined) continue;
 
     sawFinish = true;
+    const broken = brokenOff(reason);
+    if (broken !== null) throw broken;
     if (reason === "stop" || reason === "length") {
       yield { type: "finish", reason };
     } else {

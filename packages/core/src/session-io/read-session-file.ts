@@ -1,9 +1,11 @@
 import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import type {
+  SystemBlock,
   TerminalRecord,
   TerminalRecordBlock,
 } from "../types/terminal-record.js";
+import { entryOf } from "./session-entry.js";
 
 /** Session metadata as read from the header line (sans the `_kind` discriminator). */
 export interface SessionMeta {
@@ -20,26 +22,19 @@ export interface SessionMeta {
 export type SessionFileErrorCode =
   | "not-found"
   | "bad-header"
-  | "unknown-version"
-  | "corrupt-line";
+  | "unknown-version";
 
 /**
  * Structured error thrown by `readSessionFile`. `code` discriminates the
- * failure mode; `line` is the 1-based line number for `corrupt-line` errors.
+ * failure mode.
  */
 export class SessionFileError extends Error {
   readonly code: SessionFileErrorCode;
-  readonly line?: number;
 
-  constructor(opts: {
-    code: SessionFileErrorCode;
-    message: string;
-    line?: number;
-  }) {
+  constructor(opts: { code: SessionFileErrorCode; message: string }) {
     super(opts.message);
     this.name = "SessionFileError";
     this.code = opts.code;
-    if (opts.line !== undefined) this.line = opts.line;
   }
 }
 
@@ -63,8 +58,9 @@ interface RawHeader {
  *     `SessionFileError({ code: "bad-header" })`.
  *   - A truncated final line (interrupted write) is dropped with
  *     `console.warn`; the rest of the file loads cleanly.
- *   - Mid-file invalid JSON throws
- *     `SessionFileError({ code: "corrupt-line", line: N })`.
+ *   - A damaged line before it never refuses the rest (`session-entry.ts`):
+ *     what is whole on it is read, and one with nothing to read becomes a
+ *     `→ 系统` block that says so, in its place.
  *
  * SPEC v0.2 Slice 7b §4.
  */
@@ -192,29 +188,8 @@ function parseSessionText(raw: string, path: string): SessionFileContents {
     // biome-ignore lint/style/noNonNullAssertion: i is bounded by lastIdx < lines.length
     const line = lines[i]!;
     if (line === "") continue; // tolerate blank lines mid-file (harmless)
-    try {
-      const parsed = JSON.parse(line) as Record<string, unknown>;
-      if (parsed._kind === "workspace_set") {
-        const p = parsed.path;
-        if (typeof p === "string") latestWorkspaceSet = p;
-        continue; // meta line, not a record block
-      }
-      if (parsed._kind === "turn_end") {
-        // How the LAST turn ended (audit 2026-07-24, 1.6). Tracked with its
-        // block position so a later rewind/truncation can invalidate it: an
-        // outcome that sits at or above the surviving block count describes a
-        // turn that no longer exists.
-        const o = parsed.outcome;
-        lastTurnEnd =
-          o === "completed" || o === "interrupted" || o === "failed"
-            ? { outcome: o, atBlockCount: record.length }
-            : lastTurnEnd;
-        continue; // meta line, not a record block
-      }
-      if (typeof parsed._kind === "string") continue; // unknown meta — skip
-      const block = normalizeBlock(parsed as unknown as TerminalRecordBlock);
-      record.push(block);
-    } catch {
+    const parsed = entryOf(line);
+    if (parsed === null) {
       if (i === lastIdx && !trailingEmpty) {
         // Last line of a file without trailing newline — interrupted write.
         console.warn(
@@ -222,12 +197,30 @@ function parseSessionText(raw: string, path: string): SessionFileContents {
         );
         continue;
       }
-      throw new SessionFileError({
-        code: "corrupt-line",
-        message: `invalid JSON on line ${i + 1}: ${path}`,
-        line: i + 1,
-      });
+      console.warn(`readSessionFile: line ${i + 1} of ${path} is damaged`);
+      record.push(damagedLineBlock(meta.lang));
+      continue;
     }
+    if (parsed._kind === "workspace_set") {
+      const p = parsed.path;
+      if (typeof p === "string") latestWorkspaceSet = p;
+      continue; // meta line, not a record block
+    }
+    if (parsed._kind === "turn_end") {
+      // How the LAST turn ended (audit 2026-07-24, 1.6). Tracked with its
+      // block position so a later rewind/truncation can invalidate it: an
+      // outcome that sits at or above the surviving block count describes a
+      // turn that no longer exists.
+      const o = parsed.outcome;
+      lastTurnEnd =
+        o === "completed" || o === "interrupted" || o === "failed"
+          ? { outcome: o, atBlockCount: record.length }
+          : lastTurnEnd;
+      continue; // meta line, not a record block
+    }
+    if (typeof parsed._kind === "string") continue; // unknown meta — skip
+    const block = normalizeBlock(parsed as unknown as TerminalRecordBlock);
+    record.push(block);
   }
 
   return {
@@ -244,6 +237,20 @@ function parseSessionText(raw: string, path: string): SessionFileContents {
     ...(lastTurnEnd !== undefined && lastTurnEnd.atBlockCount === record.length
       ? { lastTurnEnd }
       : {}),
+  };
+}
+
+/** What stands where a line could not be read: both of them read it there
+ *  (D7), in the session's language, and it is written nowhere. */
+function damagedLineBlock(lang: "zh" | "en" | undefined): SystemBlock {
+  return {
+    kind: "system",
+    label: "系统",
+    body:
+      lang === "en"
+        ? "A line of this session's record is damaged here and cannot be read."
+        : "此处有一条会话记录已损坏，无法读取。",
+    notice: "record_damaged",
   };
 }
 

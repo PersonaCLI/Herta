@@ -54,6 +54,21 @@ export interface ServerStarted {
   /** Its port already answered before anything was started — a server the
    *  Trailblazer runs elsewhere, say: nothing was started (§5). */
   readonly already: boolean;
+  /** With `already`: who started what answers, as far as the app knows.
+   *  `project`: another session, the same command in the same folder.
+   *  `outside`: nobody here did. It may be the Trailblazer's own terminal or
+   *  another project's app, so it is not this entry's until it is looked at. */
+  readonly from?: "session" | "project" | "outside";
+}
+
+/** Whose server has a port an entry wants (`port_held`). */
+export interface ServerPortHolder {
+  readonly name: string;
+  readonly port: number;
+  /** The folder it runs in: the name, not the path. */
+  readonly folder: string;
+  /** This session's own, under another entry's name. */
+  readonly own: boolean;
 }
 
 export interface ServerLogs {
@@ -75,24 +90,35 @@ export interface ServerLogs {
  *  - `exited` — it ended before its port answered.
  *  - `timeout` — its port did not answer within the bound (60 s); stopped.
  *  - `aborted` — the step was stopped while it waited; the server too.
+ *  - `port_held` — another entry's or another session's server has its port
+ *    (`holder`): what answers there is not this entry's, so nothing starts.
  */
 export type ServerFailure =
   | "spawn_failed"
   | "unsafe_args"
   | "exited"
   | "timeout"
-  | "aborted";
+  | "aborted"
+  | "port_held";
 
 export class ServerHostError extends Error {
   readonly code: ServerFailure;
   /** The end of its log, redacted, when there is one. */
   readonly tail: string;
+  /** `port_held` only. */
+  readonly holder?: ServerPortHolder;
 
-  constructor(code: ServerFailure, message: string, tail = "") {
+  constructor(
+    code: ServerFailure,
+    message: string,
+    tail = "",
+    holder?: ServerPortHolder,
+  ) {
     super(message);
     this.name = "ServerHostError";
     this.code = code;
     this.tail = tail;
+    if (holder !== undefined) this.holder = holder;
   }
 }
 

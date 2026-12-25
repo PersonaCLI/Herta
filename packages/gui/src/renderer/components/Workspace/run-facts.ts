@@ -11,7 +11,7 @@ import { opPhase, type TracePhase } from "./op-phase.js";
 import { runOps, type TraceOp } from "./trace-context.js";
 
 /** A live run's state, in the device's own words (ADR 0085 §9). */
-export type RunLiveState = "working" | "verifying" | "waiting";
+export type RunLiveState = "working" | "verifying" | "waiting" | "outage";
 
 /** What a run's row and its 完整记录 tab say about it, from its blocks
  *  alone (D7: nothing the record does not hold). */
@@ -52,12 +52,15 @@ export function runFacts(
   };
 }
 
-/** The live row's state word: an approval holds it; a check reads as one. */
+/** The live row's state word: an approval holds it, and so does a model that
+ *  does not answer; a check reads as one. */
 export function liveState(
   phase: TracePhase | undefined,
   waiting: boolean,
+  outage = false,
 ): RunLiveState {
   if (waiting) return "waiting";
+  if (outage) return "outage";
   return phase === "verify" ? "verifying" : "working";
 }
 

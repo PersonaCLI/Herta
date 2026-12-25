@@ -137,6 +137,7 @@ import {
 } from "@herta/tools";
 import type { FlowWord } from "./flow/flow-pipeline.js";
 import type { AppServerConfig, OtherProviderKeys } from "./types.js";
+import { WorkspaceMissingError, workspaceReady } from "./workspace-ready.js";
 
 // The usage log (token counts per model call) — a host that builds its
 // stacks by hand, as the CLI does, installs it from the same entry point.
@@ -159,14 +160,14 @@ export { installUsageLog } from "./usage-log.js";
  *
  * Two retry layers used to stack: the provider's `retryPost` retried a 429
  * or 5xx twice per call (0.5 s, 1 s), and the backend turn loop's
- * `BackendRetryState` then retried the whole call up to three more times
- * with 2/4/8/16 s backoff — so one persistent rate limit cost twelve full-
- * prompt POSTs of the backend frame and half a minute before `provider_failed`,
- * against an API that was already saying "slow down". The loop's policy is
- * the one designed for this (named reasons, jittered backoff, a hard cap), so
- * the backend provider runs with the transport layer's retries off and lets
- * the policy pace. The actor and the sidecars keep the provider default —
- * they have no loop above them.
+ * `BackendRetryState` then retried the whole call again and again — so one
+ * persistent rate limit cost three times the full-prompt POSTs of the backend
+ * frame, against an API that was already saying "slow down". The loop's
+ * policy is the one designed for this (named reasons, jittered backoff, the
+ * wait the provider asks for, a window of two to three minutes), so the
+ * backend provider runs with the transport layer's retries off and lets the
+ * policy pace. The actor and the sidecars keep the provider default — they
+ * have no loop above them.
  */
 export const BACKEND_PROVIDER_MAX_RETRIES = 0;
 
@@ -269,6 +270,7 @@ export function createBackendProvider(opts: {
     // The turn loop's retry policy paces a rate limit; the transport must
     // not stack its own retries under it (see the constant).
     maxRetries: BACKEND_PROVIDER_MAX_RETRIES,
+    emptyIsDropped: true,
     ...(opts.baseUrl !== undefined ? { baseUrl: opts.baseUrl } : {}),
     ...(opts.fetchImpl !== undefined ? { fetchImpl: opts.fetchImpl } : {}),
   });
@@ -908,6 +910,14 @@ export function createBackendStack(opts: BackendStackOpts): BackendStack {
       // Read fresh from the shared holder so a mid-session workspace change
       // is picked up on the next dispatch.
       workspaceRoot: wsHolder.current,
+      // A project folder that is not there ends the dispatch, with the
+      // remedy in the failure; only the session's own sandbox is made.
+      prepareWorkspace: async () => {
+        const root = wsHolder.current;
+        if (!(await workspaceReady(root, opts.sessionId))) {
+          throw new WorkspaceMissingError(lang, root);
+        }
+      },
       memory,
       // The dispatch baseline (2026-08-25). INJECTED because the probe needs
       // git and core cannot import `@herta/tools` — tools already depends on

@@ -42,6 +42,11 @@ export function cleanBody(s: string): string {
   return sanitizeActorText(s, { role: "system-body" });
 }
 
+/** A call's id is the provider's: cleaned the same on each row that carries
+ *  it, so the rows still match. */
+const cleanCall = (d: { readonly call?: string }): { call?: string } =>
+  d.call === undefined ? {} : { call: cleanBody(d.call) };
+
 /** Sanitize a digest's backend-derived string fields. Compaction renders
  *  digests into `[历史已压缩 · 板砖]` summary bodies that reach prompts, so a
  *  hostile inputSummary must not launder a forged marker through them.
@@ -49,7 +54,7 @@ export function cleanBody(s: string): string {
 export function sanitizeDigest(digest: SystemBlockDigest): SystemBlockDigest {
   switch (digest.kind) {
     case "op":
-      return { ...digest, arg: cleanBody(digest.arg) };
+      return { ...digest, arg: cleanBody(digest.arg), ...cleanCall(digest) };
     case "tests":
       return { ...digest, summary: cleanBody(digest.summary) };
     case "tool-fail":
@@ -60,6 +65,7 @@ export function sanitizeDigest(digest: SystemBlockDigest): SystemBlockDigest {
         ...(digest.message !== undefined
           ? { message: cleanBody(digest.message) }
           : {}),
+        ...cleanCall(digest),
       };
     case "text":
       return { ...digest, text: cleanBody(digest.text) };
@@ -77,7 +83,11 @@ export function sanitizeDigest(digest: SystemBlockDigest): SystemBlockDigest {
     case "patch":
       // Paths are backend-derived; the counts are harness-computed from the
       // diff text and pass through.
-      return { ...digest, files: digest.files.map(cleanBody) };
+      return {
+        ...digest,
+        files: digest.files.map(cleanBody),
+        ...cleanCall(digest),
+      };
     case "finding":
       // Claim AND cites are model-authored (the cites were verified to
       // exist, not to be free of markers).
@@ -552,6 +562,7 @@ export function projectBackendEventUnsanitized(
           verb: label,
           arg,
           ...(event.runsTests === true ? { runsTests: true as const } : {}),
+          call: event.id,
         },
       };
     }
@@ -820,7 +831,13 @@ export function projectBackendEventUnsanitized(
         kind: "system",
         label: "系统",
         body: `↳ ${event.tool} failed: ${code}: ${message}`,
-        digest: { kind: "tool-fail", tool: event.tool, code, message },
+        digest: {
+          kind: "tool-fail",
+          tool: event.tool,
+          code,
+          message,
+          call: event.id,
+        },
         ...(suggestion !== undefined
           ? {
               evidenceDetail: `↳ 提示: ${suggestion}`,
@@ -851,6 +868,7 @@ export function projectBackendEventUnsanitized(
           kind: "patch",
           files: [...event.files],
           ...(counts ?? {}),
+          call: event.id,
         },
       };
     }
@@ -963,6 +981,9 @@ const CN_MARKER_LABELS = (stateWord: string): MarkerSummaryLabels => ({
   aborted: "运行异常中止",
   crashed: "应用意外退出",
   stepLimit: "步数已达上限",
+  unreachable: "模型服务不可用",
+  workspaceMissing: "工作区不存在或无法打开",
+  commandsUntracked: "未统计命令的文件改动",
 });
 
 const STATUS_WORD: Record<string, string> = {
@@ -1073,6 +1094,16 @@ export function buildDoneMarker(
     // Stopped at the step limit (2026-09-29): said in the body, so the
     // user, Herta and the next dispatch read why the run ended there.
     ...(report.endedBy === "step_limit" ? { stepLimit: true as const } : {}),
+    // The same for a model that could not be reached for longer than the
+    // retries last (ADR 0071 amendment 2026-12-25).
+    ...(report.endedBy === "provider_unreachable"
+      ? { unreachable: true as const }
+      : {}),
+    // Commands ran and nothing could tell what they changed: the file count
+    // may be short (ADR 0074 amendment 2026-12-25).
+    ...(report.commandsUntracked === true
+      ? { commandsUntracked: true as const }
+      : {}),
   };
 
   // Canonical CN body, composed from the SAME structured summary through the
@@ -1205,20 +1236,26 @@ export function buildBridgeFailureMarker(err: unknown): SystemBlock {
       : typeof (err as { message?: unknown })?.message === "string"
         ? (err as { message: string }).message
         : String(err);
+  // A run that did not start for want of its folder broke off nowhere, and
+  // the reader is the one who can set the folder again (ADR 0094 §2).
+  const noFolder = (err as { code?: unknown })?.code === "workspace_missing";
+  // `aborted` (not a synthetic riskCount: 1) mirrors the body's 运行异常中止:
+  // localizing renderers compose "run aborted" instead of "1 risk".
+  const markerSummary: DoneMarkerSummary = {
+    kind: "done",
+    state: "failed",
+    fileCount: 0,
+    riskCount: 0,
+    ...(noFolder
+      ? { workspaceMissing: true as const }
+      : { aborted: true as const }),
+  };
   return {
     kind: "system",
     label: "差分协处理器",
-    body: "失败 · 运行异常中止",
+    body: composeMarkerSummary(markerSummary, CN_MARKER_LABELS("失败")),
     role: "done-marker",
-    // `aborted` (not a synthetic riskCount: 1) mirrors the body's 运行异常中止:
-    // localizing renderers compose "run aborted" instead of "1 risk".
-    markerSummary: {
-      kind: "done",
-      state: "failed",
-      fileCount: 0,
-      riskCount: 0,
-      aborted: true,
-    },
+    markerSummary,
     evidenceDetail: `↳ 错误: ${message}`,
     evidence: [{ kind: "error", message }],
   };

@@ -22,6 +22,7 @@ import type {
   RemoveAttachmentResult,
   StageImagesResult,
 } from "./types.js";
+import { workspaceReady } from "./workspace-ready.js";
 
 /**
  * The session's documents and pictures (extracted from session.ts,
@@ -110,6 +111,9 @@ export class SessionAttachments {
     if (inputs.length + this.staged.size > MAX_STAGED_IMAGES) {
       return { ok: false, reason: "too_many_images" };
     }
+    if (!(await this.hasWorkspace())) {
+      return { ok: false, reason: "workspace_missing" };
+    }
     const staged: StagedImage[] = [];
     const rejected: { readonly name: string; readonly reason: string }[] = [];
     for (const input of inputs) {
@@ -130,6 +134,13 @@ export class SessionAttachments {
       else rejected.push({ name: displayName, reason: result.reason });
     }
     return { ok: true, staged, rejected };
+  }
+
+  /** The copies go into the workspace, and storing one would make a project
+   *  folder that was moved away again, empty: 板砖 would then find it there
+   *  and work in it. */
+  private hasWorkspace(): Promise<boolean> {
+    return workspaceReady(this.deps.wsHolder.current, this.deps.sessionId);
   }
 
   /** Drop a staged image and delete its stored copy. Nothing reached the
@@ -181,6 +192,9 @@ export class SessionAttachments {
     // believe all 30 arrived.
     if (paths.length > MAX_ATTACHMENTS_PER_ACTION) {
       return { ok: false, reason: "too_many" };
+    }
+    if (!(await this.hasWorkspace())) {
+      return { ok: false, reason: "workspace_missing" };
     }
 
     // Phase 1 — ingest (async, disk only, no record mutation). Phase 2 —

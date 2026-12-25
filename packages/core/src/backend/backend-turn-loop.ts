@@ -466,34 +466,59 @@ export async function* runBackendTurnLoop(
       };
 
       // Bounded retry around the provider call: classify each failure to a named
-      // reason and retry transient ones (one free retry per reason + a hard cap)
+      // reason and go on retrying the ones that pass, for two to three minutes,
       // instead of killing the whole turn on a transient drop. Terminal reasons
       // (4xx / content-filter / missing-key / unknown) surface immediately.
       let inference: ModelInferenceResult | undefined;
       const retry = new BackendRetryState();
-      while (inference === undefined) {
-        try {
-          inference = await streamModelInference({
-            provider: deps.provider,
-            frame,
-            signal: handle.signal,
-            bus: deps.bus,
-            layer: "backend",
-          });
-        } catch (err) {
-          if (isAbortError(err)) throw err;
-          const decision = retry.decide(classifyBackendInferenceError(err));
-          if (decision.kind === "surface") {
-            const error: AgentError = {
-              kind: "provider_failed",
-              message: `${errorMessage(err)} (${decision.detail})`,
-              cause: err,
-            };
-            yield* emit({ type: "turn.failed", error });
-            return;
+      // Said at every failure, not the first alone: a window reloaded in the
+      // middle of an outage has seen none of it.
+      let outage = false;
+      const setOutage = (on: boolean): void => {
+        if (!on && !outage) return;
+        outage = on;
+        deps.bus.publish({
+          type: "provider.outage",
+          layer: "backend",
+          phase: on ? "start" : "end",
+        });
+      };
+      try {
+        while (inference === undefined) {
+          try {
+            inference = await streamModelInference({
+              provider: deps.provider,
+              frame,
+              signal: handle.signal,
+              bus: deps.bus,
+              layer: "backend",
+              onAnswer: () => setOutage(false),
+            });
+          } catch (err) {
+            if (isAbortError(err)) throw err;
+            const decision = retry.decide(classifyBackendInferenceError(err));
+            if (decision.kind === "surface") {
+              // Out of reach for longer than the retries last: the run stops
+              // where it stands and can be continued. Any other failure ends
+              // it for good (ADR 0071 amendment 2026-12-25).
+              const error: AgentError = {
+                kind: decision.outage
+                  ? "provider_unreachable"
+                  : "provider_failed",
+                message: `${errorMessage(err)} (${decision.detail})`,
+                cause: err,
+              };
+              yield* emit({ type: "turn.failed", error });
+              return;
+            }
+            setOutage(true);
+            await sleep(decision.backoffMs, handle.signal);
+            retry.waited();
           }
-          await sleep(decision.backoffMs, handle.signal);
         }
+      } finally {
+        // The run is over, or stopped while it waited.
+        setOutage(false);
       }
 
       // Yield deltas through the generator surface (bus already received them).

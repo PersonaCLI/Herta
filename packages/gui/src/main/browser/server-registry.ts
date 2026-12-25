@@ -47,6 +47,15 @@ export class ServerRegistry {
     const have = this.launchers.get(sessionId);
     if (have !== undefined) return have;
     const launcher = new Launcher({
+      // Two projects share a default port (Vite's 5173, Next's 3000), and
+      // ready is judged by the port: each launcher asks the others first.
+      elsewhere: (port) => {
+        for (const [id, other] of this.launchers) {
+          const held = id === sessionId ? null : other.holding(port);
+          if (held !== null) return held;
+        }
+        return null;
+      },
       onSpawn: (s) => void this.journal?.spawned({ ...s, sessionId }),
       onExit: (pid) => void this.journal?.exited(pid),
       onChange: (status) => {

@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -43,6 +44,15 @@ describe("writeRunLog", () => {
     expect(content).toContain("=== stdout ===");
     expect(content).toContain("hi\n");
     expect(content).toContain("=== stderr ===");
+  });
+
+  it("never makes a workspace that is gone again (review 2026-12-24)", async () => {
+    ws = await mkTmpWorkspace({});
+    const moved = join(ws.root, "project");
+    await expect(writeRunLog(moved, "s", "c", payload())).rejects.toMatchObject(
+      { code: "ENOENT" },
+    );
+    expect(existsSync(moved)).toBe(false);
   });
 
   it("marks a capped stream in the header (audit T3.4 advisory)", async () => {

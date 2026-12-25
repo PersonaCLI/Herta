@@ -59,9 +59,32 @@ describe("mapCompletionStream", () => {
     expect(out[out.length - 1]).toEqual({ type: "finish", reason: "length" });
   });
 
+  it("a reply the server gave up, or its filter cut, is thrown, not finished (review 2026-12-24)", async () => {
+    // Her half sentence stayed in the record as her whole reply.
+    const cut = (reason: string) =>
+      collect(
+        mapCompletionStream(
+          fromArray([
+            { choices: [{ text: "嗯，这", index: 0, finish_reason: null }] },
+            { choices: [{ text: "", index: 0, finish_reason: reason }] },
+          ]),
+          new AbortController().signal,
+        ),
+      );
+    await expect(cut("insufficient_system_resource")).rejects.toMatchObject({
+      code: "http",
+      status: 503,
+      retryable: true,
+    });
+    await expect(cut("content_filter")).rejects.toMatchObject({
+      code: "refusal",
+      retryable: false,
+    });
+  });
+
   it("maps unknown finish_reason to error", async () => {
     const events = fromArray([
-      { choices: [{ text: "", index: 0, finish_reason: "content_filter" }] },
+      { choices: [{ text: "", index: 0, finish_reason: "other" }] },
     ]);
     const out = await collect(
       mapCompletionStream(events, new AbortController().signal),

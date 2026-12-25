@@ -168,7 +168,9 @@ export function useAttachmentIntake(
           sessionStore.setComposerNotice(
             r.message === "too many files at once"
               ? t("composer.attach.tooMany")
-              : t("composer.attach.failed"),
+              : r.message === "workspace missing"
+                ? t("composer.attach.noWorkspace")
+                : t("composer.attach.failed"),
           );
         }
       })

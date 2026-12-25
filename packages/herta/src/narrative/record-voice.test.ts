@@ -91,6 +91,39 @@ describe("the done-marker reads as a sentence", () => {
     );
   });
 
+  it("a model out of reach is said as what stopped the run, not as 板砖 failing (2026-12-25)", () => {
+    const m = marker("interrupted", { unreachable: true });
+    expect(read(m)).toBe(
+      "停下了：改了 2 个文件（+196 −0），测试 6/6 通过，模型那边用不了。",
+    );
+    expect(read(m, "en")).toContain("the model service was unavailable");
+  });
+
+  it("a run that did not start says the folder is why (ADR 0094 §2)", () => {
+    const m: SystemBlock = {
+      ...marker("failed"),
+      markerSummary: {
+        kind: "done",
+        state: "failed",
+        fileCount: 0,
+        riskCount: 0,
+        workspaceMissing: true,
+      },
+    };
+    expect(read(m)).toBe("没做成：工作区的文件夹打不开。");
+    expect(read(m, "en")).toContain("the workspace folder could not be opened");
+  });
+
+  it("a file count that may be short is said to be (review 2026-12-24)", () => {
+    const m = marker("completed", { commandsUntracked: true });
+    expect(read(m)).toBe(
+      "做完了：改了 2 个文件（+196 −0），命令改过哪些文件没统计，测试 6/6 通过。",
+    );
+    expect(read(m, "en")).toContain(
+      "what its commands changed was not tracked",
+    );
+  });
+
   // Owner 2026-11-13. Live run: red, a fix, green read "tests 1 passed, 1
   // failed" here; the supervisor took it for a failure still standing and
   // vetoed her true "3/3 passed".

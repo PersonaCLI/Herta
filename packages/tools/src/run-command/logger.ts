@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
+import { writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { ensureHertaGitignore } from "@herta/core";
+import { makeDirInWorkspace } from "../workspace-dir.js";
 
 /** Filename-safe projection of an id (audit 2026-07-13 T2.4). The callId is
  *  the provider's `call.id` straight off the SSE stream — model/provider
@@ -48,7 +49,7 @@ export async function writeRunLog(
   // sessionId is host-minted, filtered anyway as defense-in-depth.
   const relPath = `.herta/logs/${fileSafeId(sessionId)}-${fileSafeId(callId)}.log`;
   const abs = join(workspaceRoot, relPath);
-  await mkdir(dirname(abs), { recursive: true });
+  await makeDirInWorkspace(workspaceRoot, dirname(abs));
   // Keep the logs out of the user's next commit (audit BL6). Cheap: returns on
   // an existsSync once the file is there.
   ensureHertaGitignore(workspaceRoot);

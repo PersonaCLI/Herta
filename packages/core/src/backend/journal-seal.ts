@@ -281,13 +281,20 @@ function oneLine(text: string): string {
 }
 
 /** Why a run stopped: the app exited under it (the seal), the user pressed
- *  Stop, or it reached the step limit. A run the app exited during has its
- *  closers from the seal; the other two are closed when it is continued. */
-export type StopCause = "app-exit" | "stop" | "step-limit";
+ *  Stop, it reached the step limit, or its model could not be reached for
+ *  longer than the retries last. A run the app exited during has its closers
+ *  from the seal; the others are closed when it is continued. */
+export type StopCause =
+  | "app-exit"
+  | "stop"
+  | "step-limit"
+  | "provider-unreachable";
 
 /** The journal `end`'s cause, as a stop cause: no cause is the user's Stop. */
 function causeOf(end: { readonly cause?: string }): StopCause {
-  return end.cause === "app-exit" || end.cause === "step-limit"
+  return end.cause === "app-exit" ||
+    end.cause === "step-limit" ||
+    end.cause === "provider-unreachable"
     ? end.cause
     : "stop";
 }
@@ -616,6 +623,10 @@ function resumeNote(
     "step-limit": {
       zh: "达到了这次运行的步数上限",
       en: "the run reached its step limit",
+    },
+    "provider-unreachable": {
+      zh: "模型服务不可用",
+      en: "the model service was unavailable",
     },
   };
   if (lang === "en") {

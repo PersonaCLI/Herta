@@ -1,6 +1,7 @@
 import { memo, useEffect, useMemo, useState } from "react";
 import { useHertaBridge } from "../../context/HertaBridgeContext.js";
 import { useApprovalPending } from "../../hooks/useApprovalPending.js";
+import { useBackendOutage } from "../../hooks/useBackendThinking.js";
 import { useReducedMotion } from "../../hooks/useReducedMotion.js";
 import { makeT } from "../../i18n/LocaleProvider.js";
 import { runShortcut } from "../../lib/shortcut-registry.js";
@@ -22,6 +23,7 @@ const STATE_KEY = {
   working: "run.state.working",
   verifying: "run.state.verifying",
   waiting: "run.state.waiting",
+  outage: "run.state.outage",
 } as const;
 
 export interface RunRowProps {
@@ -65,6 +67,7 @@ export const RunRow = memo(function RunRow(props: RunRowProps): JSX.Element {
   const t = useMemo(() => makeT(lang), [lang]);
   const reduced = useReducedMotion();
   const waiting = useApprovalPending();
+  const outage = useBackendOutage();
   const openFile = useFileViewerOpen();
   const { bridge, sessionStore } = useHertaBridge();
   const canSteer = bridge.steerText !== undefined;
@@ -99,7 +102,7 @@ export const RunRow = memo(function RunRow(props: RunRowProps): JSX.Element {
       : null
     : runTookMs(facts);
 
-  const state = liveState(facts.phase, waiting);
+  const state = liveState(facts.phase, waiting, outage);
   const stepsText =
     facts.steps === 1
       ? t("trace.card.stepOne")

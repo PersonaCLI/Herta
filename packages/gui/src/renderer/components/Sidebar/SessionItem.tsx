@@ -7,6 +7,7 @@ import { useLiveTitle } from "../../hooks/useLiveTitle.js";
 import { usePresence } from "../../hooks/usePresence.js";
 import { useReducedMotion } from "../../hooks/useReducedMotion.js";
 import { useSessionSelector } from "../../hooks/useSessionSelector.js";
+import type { MessageKey } from "../../i18n/keys.js";
 import { useT } from "../../i18n/LocaleProvider.js";
 import type { SessionFileCount } from "../../ipc/bridge-types.js";
 import {
@@ -40,6 +41,14 @@ const NOTICE_KEY = {
 /** How long a notice stays, and its fade-out. */
 const NOTICE_MS = 2400;
 const NOTICE_EXIT_MS = afterMotion(DUR.fast);
+
+/** A failed open in a few words: only a file whose contents are damaged
+ *  reads as damaged. */
+function openFailedKey(code: string): MessageKey {
+  if (code === "bad-header") return "session.damaged";
+  if (code === "unknown-version") return "session.newerVersion";
+  return "session.openFailed";
+}
 
 export interface SessionItemProps {
   readonly session: SessionMetadata;
@@ -210,21 +219,22 @@ export function SessionItem(props: SessionItemProps): JSX.Element {
     [],
   );
 
-  // Transient "存档损坏" badge after a failed open: the main process reports a
-  // structured SessionOpenFailure (corrupt archive) instead of silently
-  // rejecting; the active session survives, so the only job here is telling
+  // Transient badge after a failed open: the main process reports a
+  // structured SessionOpenFailure instead of silently rejecting; the badge
+  // says 存档损坏 only of a file that is damaged (review 2026-12-24). The
+  // active session survives, so the only job here is telling
   // the user why the click did nothing. Clicking the badge dismisses it
   // immediately, restoring the trash (the recovery path) — the timer is only
   // the fallback for a user who never clicks (user feedback 2026-07-06).
   const OPEN_FAILED_RESET_MS = 4000;
-  const [openFailed, setOpenFailed] = useState(false);
+  const [openFailed, setOpenFailed] = useState<MessageKey | null>(null);
   const openFailedTimer = useRef<number | null>(null);
   const dismissOpenFailed = (): void => {
     if (openFailedTimer.current !== null) {
       window.clearTimeout(openFailedTimer.current);
       openFailedTimer.current = null;
     }
-    setOpenFailed(false);
+    setOpenFailed(null);
   };
   useEffect(
     () => () => {
@@ -510,12 +520,12 @@ export function SessionItem(props: SessionItemProps): JSX.Element {
       // Nothing to land in — drop the request so it cannot fire against
       // whichever session is opened next.
       sessionStore.clearPendingJump();
-      setOpenFailed(true);
+      setOpenFailed(openFailedKey(r.openError.code));
       if (openFailedTimer.current !== null)
         window.clearTimeout(openFailedTimer.current);
       openFailedTimer.current = window.setTimeout(() => {
         openFailedTimer.current = null;
-        setOpenFailed(false);
+        setOpenFailed(null);
       }, OPEN_FAILED_RESET_MS);
     });
   };
@@ -528,7 +538,7 @@ export function SessionItem(props: SessionItemProps): JSX.Element {
     !editing &&
     !pendingApproval &&
     !noticePresence.mounted &&
-    !openFailed &&
+    openFailed === null &&
     !gatePending &&
     !arm.mounted;
   const filesLine =
@@ -659,7 +669,7 @@ export function SessionItem(props: SessionItemProps): JSX.Element {
             setConfirming(false);
           }, CONFIRM_LEAVE_RESET_MS);
         }
-        if (openFailed) {
+        if (openFailed !== null) {
           // Same post-fade reset as the confirm pill (user bug 2026-07-06:
           // the badge lingered on an unhovered card, then the 4 s fallback
           // swapped it for a trash that was itself hover-hidden — a sudden
@@ -671,7 +681,7 @@ export function SessionItem(props: SessionItemProps): JSX.Element {
           }
           openFailedTimer.current = window.setTimeout(() => {
             openFailedTimer.current = null;
-            setOpenFailed(false);
+            setOpenFailed(null);
           }, CONFIRM_LEAVE_RESET_MS);
         }
       }}
@@ -814,18 +824,18 @@ export function SessionItem(props: SessionItemProps): JSX.Element {
             >
               {t(NOTICE_KEY[lastNotice.current])}
             </span>
-          ) : openFailed ? (
+          ) : openFailed !== null ? (
             <button
               key="badge-openfailed"
               type="button"
               className="chip chip--danger session-item__badge session-item__badge--dismiss"
               onClick={(e) => {
-                e.stopPropagation(); // dismissing must not re-open the corrupt session
+                e.stopPropagation(); // dismissing must not try the open again
                 dismissOpenFailed();
               }}
               onKeyDown={(e) => e.stopPropagation()}
             >
-              {t("session.openFailed")}
+              {t(openFailed)}
             </button>
           ) : gatePending ? null : arm.mounted ? (
             // A SPAN, deliberately: the card's own onClick is the second

@@ -40,6 +40,54 @@ describe("a run that stopped at the step limit (2026-09-29)", () => {
   });
 });
 
+describe("a run whose model could not be reached (ADR 0071 amendment 2026-12-25)", () => {
+  it("is a 中断 marker that says why", () => {
+    const marker = buildDoneMarker(
+      {
+        taskId: "t",
+        status: "interrupted",
+        changedFiles: [],
+        evidence: [],
+        tests: [],
+        permissions: [],
+        residualRisks: ["Turn stopped: network error (gave up)"],
+        endedBy: "provider_unreachable",
+      },
+      undefined,
+      undefined,
+    );
+    expect(marker.body).toBe("中断 · 1 风险 · 模型服务不可用");
+    expect(marker.markerSummary).toMatchObject({
+      state: "interrupted",
+      unreachable: true,
+    });
+  });
+});
+
+describe("a run whose commands changed files nobody counted (ADR 0074 amendment 2026-12-25)", () => {
+  it("says so beside the file count, not as a risk", () => {
+    const marker = buildDoneMarker(
+      {
+        taskId: "t",
+        status: "completed",
+        changedFiles: [{ path: "a.py", kind: "created", diffSummary: "+3 -0" }],
+        evidence: [],
+        tests: [],
+        permissions: [],
+        residualRisks: [],
+        commandsUntracked: true,
+      },
+      undefined,
+      undefined,
+    );
+    expect(marker.body).toBe("完成 · 1 个文件 · +3 −0 · 未统计命令的文件改动");
+    expect(marker.markerSummary).toMatchObject({
+      riskCount: 0,
+      commandsUntracked: true,
+    });
+  });
+});
+
 describe("the crash marker (ADR 0071 §1.2)", () => {
   const marker = buildCrashMarker({
     steps: [

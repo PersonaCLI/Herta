@@ -566,6 +566,10 @@ async function loadSession(
     );
     return;
   }
+  // Its file is made ready to write before anything is switched to it.
+  const newPersister = V2RecordPersister.forResume({
+    sessionFile: entry.sessionFile,
+  });
   // The session's own prefix, exclusions and recap first (ADR 0069 §3): the
   // swap used to keep the boot session's, so the loaded session's own
   // dreams sat beside their verbatim source and the boot session's recap
@@ -582,9 +586,6 @@ async function loadSession(
     }
   }
   ctx.driver.loadRecord(loaded.record);
-  const newPersister = V2RecordPersister.forResume({
-    sessionFile: entry.sessionFile,
-  });
   ctx.driver.setPersister(newPersister);
   ctx.out.write(
     `${ctx.style.dim(`loaded session ${entry.sessionId.slice(0, 8)} — ${loaded.record.length} block${loaded.record.length === 1 ? "" : "s"} restored`)}\n`,

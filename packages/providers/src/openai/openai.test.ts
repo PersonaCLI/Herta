@@ -288,6 +288,89 @@ describe("mapOpenAIStream", () => {
     expect(long.out.at(-1)).toEqual({ type: "finish", reason: "length" });
   });
 
+  it("a call cut off at the output limit goes out marked and goes back without arguments, whether its item came or only its deltas (review 2026-12-24)", async () => {
+    const half = '{"command":"cat > a.py <<';
+    const added = {
+      type: "response.output_item.added",
+      item: { ...fcItem, id: "fc_2", call_id: "call_2", arguments: "" },
+    };
+    const deltas = {
+      type: "response.function_call_arguments.delta",
+      item_id: "fc_2",
+      delta: half,
+    };
+    const incomplete = (output: unknown[]) => ({
+      type: "response.incomplete",
+      response: {
+        usage,
+        output,
+        incomplete_details: { reason: "max_output_tokens" },
+      },
+    });
+    const cutItem = {
+      ...fcItem,
+      id: "fc_2",
+      call_id: "call_2",
+      arguments: half,
+      status: "incomplete",
+    };
+    for (const output of [
+      [reasoningItem, fcItem, cutItem],
+      [reasoningItem, fcItem],
+    ]) {
+      const { out } = await run([added, deltas, incomplete(output)]);
+      expect(out.filter((e) => e.type === "tool-call-request")).toEqual([
+        {
+          type: "tool-call-request",
+          call: { id: "call_1", tool: "bash", input: { command: "ls" } },
+        },
+        {
+          type: "tool-call-request",
+          call: {
+            id: "call_2",
+            tool: "bash",
+            input: {},
+            malformedArgs: {
+              raw: half,
+              parseError: expect.any(String),
+              truncated: true,
+            },
+          },
+        },
+      ]);
+      const payload = out.find((e) => e.type === "reasoning-payload");
+      const data = (payload as { payload: { data: unknown[] } }).payload.data;
+      expect(data.slice(0, 2)).toEqual([reasoningItem, fcItem]);
+      expect(data[2]).toMatchObject({ call_id: "call_2", arguments: "{}" });
+      expect(data[2]).not.toHaveProperty("status");
+      expect(out.at(-1)).toEqual({ type: "finish", reason: "tool_calls" });
+    }
+  });
+
+  it("a failed response is asked again only for the server's own trouble", async () => {
+    const failed = async (code?: string) =>
+      (
+        await run([
+          {
+            type: "response.failed",
+            response: {
+              ...(code !== undefined ? { error: { code, message: "x" } } : {}),
+            },
+          },
+        ])
+      ).error;
+    expect(await failed()).toMatchObject({ status: 500, retryable: true });
+    expect(await failed("server_error")).toMatchObject({ retryable: true });
+    expect(await failed("rate_limit_exceeded")).toMatchObject({
+      status: 429,
+      retryable: true,
+    });
+    expect(await failed("invalid_prompt")).toMatchObject({ retryable: false });
+    expect(await failed("insufficient_quota")).toMatchObject({
+      retryable: false,
+    });
+  });
+
   it("an error event is an http error, retryable when it says rate limit; a stream that stops short is a dropped stream", async () => {
     const limited = await run([
       { type: "error", code: "rate_limit_exceeded", message: "slow down" },

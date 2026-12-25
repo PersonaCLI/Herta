@@ -6,7 +6,7 @@ import {
   narrativeDirFor,
   type TerminalRecord,
 } from "@herta/core";
-import { promptAssetsFor } from "@herta/herta";
+import { promptAssetsFor, withPatchOutcomes } from "@herta/herta";
 import type { DeepSeekClient } from "../llm/types.js";
 import { resolveDreamConfig } from "./config.js";
 import { buildEpisodeDigest } from "./digest.js";
@@ -630,8 +630,11 @@ export async function runDreamPass(
       // read and segmented in one stretch.
       await new Promise<void>((resolve) => setImmediate(resolve));
       // Resolved here, not up front, so one record is resident at a time.
-      const record =
-        typeof s.record === "function" ? await s.record() : s.record;
+      // Which previewed edits were made is decided here, over the whole: an
+      // episode may end at a card that was answered half an hour later.
+      const record = withPatchOutcomes(
+        typeof s.record === "function" ? await s.record() : s.record,
+      );
       // Pass-time clock threaded for trailing-silence settling (ADR 0024):
       // a markerless session's final episode settles once the silence after
       // its last block exceeds episodeGapMs.

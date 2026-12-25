@@ -360,7 +360,9 @@ export function Composer(): JSX.Element {
             ? t("composer.attach.imageLimit")
             : reason === "denied"
               ? t("composer.attach.denied")
-              : t("composer.attach.failed"),
+              : reason === "workspace missing"
+                ? t("composer.attach.noWorkspace")
+                : t("composer.attach.failed"),
       );
     },
     [sessionStore, t, refuseForTurn],

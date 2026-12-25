@@ -219,6 +219,86 @@ describe("mapGeminiStream", () => {
     expect(cut.out.at(-1)).toEqual({ type: "finish", reason: "length" });
   });
 
+  it("a call cut off at the output limit goes out marked, though its step never stopped (review 2026-12-24)", async () => {
+    const call = (index: number, id: string, args: string) => [
+      {
+        event_type: "step.start",
+        index,
+        step: { type: "function_call", id, name: "bash" },
+      },
+      {
+        event_type: "step.delta",
+        index,
+        delta: { type: "arguments_delta", arguments: args },
+      },
+    ];
+    const half = '{"command":"cat > a.py <<';
+    const { out } = await run([
+      ...call(0, "call_1", '{"command":"ls"}'),
+      { event_type: "step.stop", index: 0 },
+      ...call(1, "call_2", half),
+      {
+        event_type: "interaction.completed",
+        interaction: { status: "incomplete", usage },
+      },
+    ]);
+    expect(out.filter((e) => e.type === "tool-call-request")).toEqual([
+      {
+        type: "tool-call-request",
+        call: { id: "call_1", tool: "bash", input: { command: "ls" } },
+      },
+      {
+        type: "tool-call-request",
+        call: {
+          id: "call_2",
+          tool: "bash",
+          input: {},
+          malformedArgs: {
+            raw: half,
+            parseError: expect.any(String),
+            truncated: true,
+          },
+        },
+      },
+    ]);
+    expect(out.find((e) => e.type === "reasoning-payload")).toMatchObject({
+      payload: {
+        data: [
+          { id: "call_1", arguments: { command: "ls" } },
+          { id: "call_2", arguments: {} },
+        ],
+      },
+    });
+    expect(out.at(-1)).toEqual({ type: "finish", reason: "tool_calls" });
+  });
+
+  it("an interaction the server failed is an error to call again on, not a finished reply (review 2026-12-24)", async () => {
+    const ended = async (interaction: Record<string, unknown>) =>
+      (
+        await run([
+          {
+            event_type: "step.start",
+            index: 0,
+            step: { type: "model_output" },
+          },
+          {
+            event_type: "step.delta",
+            index: 0,
+            delta: { type: "text", text: "half a " },
+          },
+          { event_type: "interaction.completed", interaction },
+        ])
+      ).error;
+    expect(await ended({ status: "failed" })).toMatchObject({
+      name: "ProviderError",
+      status: 500,
+      retryable: true,
+    });
+    expect(
+      await ended({ status: "failed", error: { code: "quota_exceeded" } }),
+    ).toMatchObject({ status: 429, retryable: false });
+  });
+
   it("a blocked error code is a refusal; a rate limit is a retryable http error; a stream that stops short is a dropped stream", async () => {
     const blocked = await run([
       { event_type: "error", error: { code: "safety", message: "x" } },

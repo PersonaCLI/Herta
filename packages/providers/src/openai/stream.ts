@@ -16,11 +16,12 @@ const str = (v: unknown): string => (typeof v === "string" ? v : "");
  * The Responses API's stream events → provider events.
  *
  * Text streams as `text-delta` (`response.output_text.delta`), a reasoning
- * summary as `reasoning-delta`, a call's arguments as `tool-call-delta`, and
- * each finished call (`response.output_item.done`) as `tool-call-request`.
+ * summary as `reasoning-delta`, a call's arguments as `tool-call-delta`.
  * At the end (`response.completed`, `.incomplete`, `.failed`): the usage,
- * the reply's output items as its reasoning payload (sent back as they came,
- * reasoning first, ADR 0088 §6), then `finish`.
+ * each call as `tool-call-request`, the reply's output items as its reasoning
+ * payload (sent back as they came, reasoning first, ADR 0088 §6), then
+ * `finish`. The calls wait for the end because only the end says whether the
+ * output limit cut the last one off ({@link withCutCall}).
  *
  * A refusal part, or a reply cut by the content filter, ends the call with a
  * `refusal` error (§18).
@@ -30,11 +31,10 @@ export async function* mapOpenAIStream(
   model: string,
   stated: Stated,
 ): AsyncGenerator<ProviderEvent, void, void> {
-  /** A call's id and name by its item id, for its argument deltas. */
-  const calls = new Map<string, { callId: string; name: string }>();
+  /** The calls begun, by item id, with their arguments so far. */
+  const calls = new Map<string, OpenCall>();
   const done: OpenAIInputItem[] = [];
   let dropped = 0;
-  let sawCall = false;
 
   for await (const raw of events) {
     if (!isObj(raw)) continue;
@@ -50,6 +50,7 @@ export async function* mapOpenAIStream(
         calls.set(str(item.id), {
           callId: str(item.call_id),
           name: str(item.name),
+          args: "",
         });
       }
     } else if (type === "response.output_text.delta") {
@@ -65,6 +66,7 @@ export async function* mapOpenAIStream(
       const c = calls.get(str(raw.item_id));
       const d = str(raw.delta);
       if (c !== undefined && d.length > 0) {
+        c.args += d;
         yield {
           type: "tool-call-delta",
           id: c.callId,
@@ -78,10 +80,7 @@ export async function* mapOpenAIStream(
       const index =
         typeof raw.output_index === "number" ? raw.output_index : done.length;
       done[index] = item;
-      if (item.type === "function_call") {
-        sawCall = true;
-        yield { type: "tool-call-request", call: parseCall(item) };
-      } else if (item.type === "message" && refusalOf(item) !== null) {
+      if (item.type === "message" && refusalOf(item) !== null) {
         throw refusal(refusalOf(item) ?? "");
       }
     } else if (
@@ -107,26 +106,43 @@ export async function* mapOpenAIStream(
       });
       if (type === "response.failed") {
         const e = isObj(r.error) ? r.error : {};
+        const code = str(e.code);
         throw new ProviderError({
           code: "http",
-          status: 500,
-          ...(str(e.code) !== "" ? { apiCode: str(e.code) } : {}),
-          retryable: true,
-          message: `the response failed: ${str(e.message) || str(e.code) || "no reason given"}`,
+          status: /rate_limit/.test(code) ? 429 : 500,
+          ...(code !== "" ? { apiCode: code } : {}),
+          // The server's own trouble passes; a prompt or a picture it cannot
+          // take, or a spent balance, fails the same way again.
+          retryable:
+            code === "" ||
+            /rate_limit|server_error|overloaded|unavailable|timeout/.test(code),
+          message: `the response failed: ${str(e.message) || code || "no reason given"}`,
         });
       }
       const reason = isObj(r.incomplete_details)
         ? str(r.incomplete_details.reason)
         : "";
       if (reason === "content_filter") throw refusal("content filter");
-      const output = Array.isArray(r.output)
+      const returned = Array.isArray(r.output)
         ? (r.output.filter(isObj) as OpenAIInputItem[])
-        : done.filter((x) => x !== undefined);
-      for (const item of output) {
+        : [];
+      const whole =
+        returned.length > 0 ? returned : done.filter((x) => x !== undefined);
+      for (const item of whole) {
         if (item.type === "message" && refusalOf(item) !== null) {
           throw refusal(refusalOf(item) ?? "");
         }
       }
+      const { output, requests } =
+        type === "response.incomplete"
+          ? withCutCall(whole, [...calls.values()])
+          : {
+              output: whole,
+              requests: whole
+                .filter((i) => i.type === "function_call")
+                .map((i) => parseCall(i, false)),
+            };
+      for (const call of requests) yield { type: "tool-call-request", call };
       if (output.length > 0) {
         yield {
           type: "reasoning-payload",
@@ -136,10 +152,10 @@ export async function* mapOpenAIStream(
       yield {
         type: "finish",
         reason:
-          type === "response.incomplete"
-            ? "length"
-            : sawCall || output.some((i) => i.type === "function_call")
-              ? "tool_calls"
+          requests.length > 0
+            ? "tool_calls"
+            : type === "response.incomplete"
+              ? "length"
               : "stop",
       };
       return;
@@ -152,6 +168,50 @@ export async function* mapOpenAIStream(
     retryable: false,
     message: "the response stream ended before the response did",
   });
+}
+
+interface OpenCall {
+  readonly callId: string;
+  readonly name: string;
+  args: string;
+}
+
+/**
+ * The items and calls of a reply the output limit cut off. The call it was
+ * writing (a long file in one call, usually) stands last, as an unfinished
+ * item or only in its argument deltas. It goes out marked as cut, as on
+ * DeepSeek, and the turn loop answers it: write it in pieces. Read as a call
+ * whose arguments were not JSON, and the reply as one that ran out of room,
+ * it ended the run (review 2026-12-24). It goes back in the reply's items
+ * with no arguments: the half it had is not sent again, and the reasoning
+ * before it needs an item after it.
+ */
+function withCutCall(
+  items: readonly OpenAIInputItem[],
+  begun: readonly OpenCall[],
+): { output: OpenAIInputItem[]; requests: ToolCallRequest[] } {
+  const output = [...items];
+  const known = new Set(items.map((i) => str(i.call_id)));
+  for (const c of begun) {
+    if (known.has(c.callId) || c.callId === "" || c.name === "") continue;
+    output.push({
+      type: "function_call",
+      call_id: c.callId,
+      name: c.name,
+      arguments: c.args,
+    });
+  }
+  const requests: ToolCallRequest[] = [];
+  for (const [i, item] of output.entries()) {
+    if (item.type !== "function_call") continue;
+    const call = parseCall(item, i === output.length - 1);
+    requests.push(call);
+    if (call.malformedArgs?.truncated === true) {
+      const { status: _unfinished, ...rest } = item;
+      output[i] = { ...rest, arguments: "{}" };
+    }
+  }
+  return { output, requests };
 }
 
 function refusalOf(item: Obj): string | null {
@@ -187,11 +247,19 @@ function errorEvent(raw: Obj): ProviderError {
   });
 }
 
-function parseCall(item: Obj): ToolCallRequest {
+function parseCall(
+  item: Obj,
+  /** The reply ended at the output limit inside this call: arguments that do
+   *  not parse were cut off, and none at all is not "no arguments". */
+  cutOff: boolean,
+): ToolCallRequest {
   const id = str(item.call_id);
   const name = str(item.name);
   const args = str(item.arguments);
   try {
+    if (cutOff && args.trim().length === 0) {
+      throw new Error("no arguments arrived");
+    }
     return {
       id,
       tool: name,
@@ -202,7 +270,11 @@ function parseCall(item: Obj): ToolCallRequest {
       id,
       tool: name,
       input: {},
-      malformedArgs: { raw: args, parseError: errorMessage(cause) },
+      malformedArgs: {
+        raw: args,
+        parseError: errorMessage(cause),
+        ...(cutOff ? { truncated: true as const } : {}),
+      },
     };
   }
 }

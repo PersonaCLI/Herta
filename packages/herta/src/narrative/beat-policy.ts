@@ -69,7 +69,8 @@ export function workflowKindForBeat(tool: string): string | null {
  *    a passing run (or one whose outcome is unknown) → null (2026-09-03).
  *  - `user.steer` / `user.talk` → null: a steer is said to 板砖, not to her
  *    (ADR 0085 §5); talk she answers in her own lane (step 3).
- *  - `tool.call.delta` / `tool.call.output` (the live views) → null.
+ *  - `tool.call.delta` / `tool.call.output` / `provider.outage` (the live
+ *    views) → null.
  *  - Turn lifecycle events → null (handled separately via reset()).
  *
  * **N2 (2026-05-23)**: previously `tool.call.started` fired a beat

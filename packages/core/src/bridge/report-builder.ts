@@ -24,6 +24,7 @@ export class ExecutionReportBuilder {
    *  that shows only the first few (the done-marker shows five) keeps them. */
   private readonly leadingRisks: string[] = [];
   private endedBy: AgentExecutionReport["endedBy"];
+  private commandsUntracked = false;
 
   constructor(private readonly taskId: string) {}
 
@@ -67,6 +68,13 @@ export class ExecutionReportBuilder {
     return this;
   }
 
+  /** What the run's commands changed is not known (see
+   *  `AgentExecutionReport.commandsUntracked`). */
+  setCommandsUntracked(): this {
+    this.commandsUntracked = true;
+    return this;
+  }
+
   build(): AgentExecutionReport {
     if (this.taskId.length === 0) {
       throw new Error("ExecutionReportBuilder: taskId must be non-empty");
@@ -90,6 +98,7 @@ export class ExecutionReportBuilder {
       permissions: [...this.permissions],
       residualRisks: [...this.leadingRisks, ...this.residualRisks],
       ...(this.endedBy !== undefined ? { endedBy: this.endedBy } : {}),
+      ...(this.commandsUntracked ? { commandsUntracked: true as const } : {}),
     };
   }
 }

@@ -159,6 +159,7 @@ describe("classifyBeatTrigger — event → trigger", () => {
     const ev: AgentEvent = {
       type: "patch.preview",
       layer: "backend",
+      id: "c1",
       diff: "--- a\n+++ b\n@@\n-x\n+y\n",
       files: ["foo.ts"],
     };

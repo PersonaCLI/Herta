@@ -2152,6 +2152,54 @@ describe("runDreamPass hardening", () => {
     expect(readManifest(dreamDir).episodes).toHaveLength(2);
   });
 
+  it("an edit answered long after it was proposed is no unmade one, though the episode ends at its card (review 2026-12-24)", async () => {
+    const at = (time: string) => ({ at: `2026-06-18T${time}:00.000Z` });
+    const waited: TerminalRecord = [
+      { kind: "user", text: "把 a.ts 里的重试改成三次。", ...at("10:00") },
+      {
+        kind: "herta",
+        surface: "speech",
+        text: "三次就够了。再多是跟网络赌气。",
+        ...at("10:00"),
+      },
+      {
+        kind: "herta",
+        surface: "speech",
+        text: "@板砖 去改。",
+        ...at("10:00"),
+      },
+      {
+        kind: "system",
+        label: "系统",
+        body: "patch preview: a.ts (+1 -1)",
+        digest: { kind: "patch", files: ["a.ts"], add: 1, del: 1, call: "c1" },
+        ...at("10:01"),
+      },
+      // The card stood open for half an hour, and was allowed.
+      {
+        kind: "system",
+        label: "差分协处理器",
+        body: "Writing a.ts",
+        digest: { kind: "op", verb: "Writing", arg: "a.ts", call: "c1" },
+        ...at("10:31"),
+      },
+      { kind: "herta", surface: "speech", text: "改好了。", ...at("10:32") },
+      { kind: "user", text: "（新话题）帮我看个 bug", ...at("10:33") },
+    ];
+    const client = fakeClient();
+    await runDreamPass({
+      workspaceRoot: ws,
+      sessions: [{ sessionId: "s1", record: waited }],
+      client,
+      runId: "waited",
+      config: testConfig,
+      now: () => new Date("2026-06-19T09:30:00Z"),
+    });
+    const read = JSON.stringify(vi.mocked(client.chatJson).mock.calls);
+    expect(read).toContain("改动 a.ts（+1 −1）");
+    expect(read).not.toContain("提出改动");
+  });
+
   it("steps aside between episodes when the user comes back, and resumes at the next idle window instead of a week later (dream review 2026-09-22, finding 12)", async () => {
     const sessions = ["a", "b", "c"].map((id) => ({
       sessionId: id,

@@ -1,4 +1,4 @@
-import { ProviderError } from "../errors.js";
+import { mayPassLater, ProviderError, retryAfterMsOf } from "../errors.js";
 import { isTlsOrProxyFailure, providerFetch } from "../transport.js";
 import { abortError, isAbortError } from "./abort.js";
 import { type ApiKey, resolveApiKey } from "./api-key.js";
@@ -40,6 +40,10 @@ export interface RetryPostOpts {
 
 const DEFAULT_MAX_RETRIES = 2;
 const DEFAULT_RETRY_BASE_MS = 500;
+/** The longest wait a provider asks for that these few quick retries give it.
+ *  They serve a reader waiting for a line; a longer wait goes to the caller
+ *  on the error (`retryAfterMs`). */
+const MAX_ASKED_WAIT_MS = 10_000;
 
 /** POST a JSON body with bearer auth, retrying transient failures. Resolves
  *  with the OK response (body unconsumed); throws a `ProviderError` for a
@@ -68,7 +72,14 @@ export async function postJsonWithRetry(
     if (attempt > 0) {
       // Honor abort between retries.
       if (signal.aborted) throw abortError();
-      await sleep(retryBackoffMs(retryBaseMs, attempt), signal);
+      const asked = lastError?.retryAfterMs ?? 0;
+      await sleep(
+        Math.max(
+          retryBackoffMs(retryBaseMs, attempt),
+          asked <= MAX_ASKED_WAIT_MS ? asked : 0,
+        ),
+        signal,
+      );
     }
 
     let res: Response;
@@ -114,24 +125,29 @@ export async function postJsonWithRetry(
       const text = await readErrorBodyBounded(res, headersTimeoutMs);
       let detail = res.statusText || "request failed";
       let apiCode: string | undefined;
+      let details: unknown;
       if (text.length > 0) {
         try {
           const parsed = JSON.parse(text) as { error?: ErrorBody };
           if (parsed.error?.message) detail = parsed.error.message;
           apiCode = apiCodeOf(parsed.error);
+          details = parsed.error?.details;
         } catch {
           detail = text.slice(0, 200);
         }
       }
-      const retryable = res.status === 429 || res.status >= 500;
+      const retryable = mayPassLater(res.status, apiCode, res.headers);
+      const retryAfterMs = retryAfterMsOf(res.headers, details);
       lastError = new ProviderError({
         code: "http",
         retryable,
         status: res.status,
         ...(apiCode !== undefined ? { apiCode } : {}),
+        ...(retryAfterMs !== undefined ? { retryAfterMs } : {}),
         message: `${res.status} ${detail}`,
       });
-      if (!retryable) throw lastError; // 4xx (except 429) is permanent
+      // A 4xx other than 429, or a fault no wait mends, is permanent.
+      if (!retryable) throw lastError;
       continue; // retry transient HTTP failure
     }
 

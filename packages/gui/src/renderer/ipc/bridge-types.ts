@@ -146,15 +146,14 @@ export interface SessionNoSession {
   readonly noSession: true;
 }
 
-/** Returned by openSession when the clicked session's archive could not be
- *  loaded (e.g. a corrupt line in the JSONL). The previously-active session
- *  stays open and pointed — the failure needs a notice, not a teardown. */
+/** Returned by openSession when the clicked session could not be opened. The
+ *  previously-active session stays open and pointed — the failure needs a
+ *  notice, not a teardown. */
 export interface SessionOpenFailure {
   readonly openError: {
-    /** `SessionFileErrorCode` (`corrupt-line`, `bad-header`, …) or "unknown". */
+    /** `SessionFileErrorCode`, or "unknown" for what is not about the file's
+     *  contents: a disk or another program refused it. */
     readonly code: string;
-    /** 1-based line number, present for corrupt-line failures. */
-    readonly line?: number;
   };
 }
 

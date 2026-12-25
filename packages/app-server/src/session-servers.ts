@@ -121,6 +121,9 @@ export class SessionServers {
         command,
         url: started.status.url,
         already: started.already,
+        ...(started.already && started.from === "outside"
+          ? { outside: true }
+          : {}),
       });
       return { ok: true, already: started.already, url: started.status.url };
     } catch (err) {
@@ -130,6 +133,7 @@ export class SessionServers {
         reason: "failed",
         code: err.code,
         message: err.message,
+        ...(err.holder !== undefined ? { holder: err.holder } : {}),
       };
     }
   }

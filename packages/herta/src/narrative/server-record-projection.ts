@@ -18,6 +18,7 @@ interface DevServerResultData {
   readonly command?: string;
   readonly url?: string;
   readonly already?: boolean;
+  readonly outside?: boolean;
   readonly state?: ServerStateWord;
   readonly exitCode?: number | null;
   readonly wasRunning?: boolean;
@@ -47,7 +48,7 @@ export function projectServerResult(data: unknown): SystemBlock | null {
       const route = pageRouteOf(d.url);
       return row(
         d.already === true
-          ? `↳ dev server ${name}: ${route} already answers — nothing started`
+          ? `↳ dev server ${name}: ${route} already answers${d.outside === true ? ", not started here" : ""} — nothing started`
           : `↳ dev server ${name}: ready at ${route}`,
         {
           digest: {
@@ -58,6 +59,7 @@ export function projectServerResult(data: unknown): SystemBlock | null {
             command: d.command ?? "",
             route,
             already: d.already === true,
+            ...(d.outside === true ? { outside: true } : {}),
           },
         },
       );
@@ -124,13 +126,15 @@ export function projectServerResult(data: unknown): SystemBlock | null {
 
 /** A launcher event outside 板砖's steps, as a `→ 系统` note (§5, §10). */
 export type ServerNote =
-  /** The Trailblazer's Run. `already`: its port answered, nothing started. */
+  /** The Trailblazer's Run. `already`: its port answered, nothing started;
+   *  `outside`: and the app did not start what answers. */
   | {
       readonly kind: "started";
       readonly name: string;
       readonly command: string;
       readonly url: string;
       readonly already: boolean;
+      readonly outside?: boolean;
     }
   /** The Trailblazer's Stop. */
   | { readonly kind: "stopped"; readonly name: string }
@@ -149,7 +153,7 @@ export function serverNoteBlock(note: ServerNote): SystemBlock {
         kind: "system",
         label: "系统",
         body: note.already
-          ? `开拓者要启动开发服务器 ${note.name}，${route} 已经有服务在跑，没再启动`
+          ? `开拓者要启动开发服务器 ${note.name}，${route} 已经有${note.outside === true ? "别处启动的" : ""}服务在跑，没再启动`
           : `开拓者启动了开发服务器 ${note.name}（${note.command}），${route}`,
         digest: {
           kind: "server",
@@ -159,6 +163,7 @@ export function serverNoteBlock(note: ServerNote): SystemBlock {
           command: note.command,
           route,
           already: note.already,
+          ...(note.outside === true ? { outside: true } : {}),
         },
       };
     }

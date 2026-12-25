@@ -194,9 +194,14 @@ async function invokeBanzhuanBridgeInner(
 
   const unsubscribe = deps.bus.onAny((event: AgentEvent) => {
     // The live views (ADR 0073) — a call's arguments as they stream, a
-    // command's output as it prints — are for the screen only: nothing here
-    // projects or beats on them, and they arrive a token or a line at a time.
-    if (event.type === "tool.call.delta" || event.type === "tool.call.output")
+    // command's output as it prints, the wait for a provider that does not
+    // answer — are for the screen only: nothing here projects or beats on
+    // them, and the first two arrive a token or a line at a time.
+    if (
+      event.type === "tool.call.delta" ||
+      event.type === "tool.call.output" ||
+      event.type === "provider.outage"
+    )
       return;
     if (
       event.layer === "backend" &&

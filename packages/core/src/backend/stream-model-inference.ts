@@ -43,6 +43,9 @@ export interface ModelInferenceOpts {
    * Populates the `layer` field on emitted `assistant.delta` events.
    */
   layer: "actor" | "backend";
+  /** The provider began to answer: called once, at its first event of any
+   *  kind (a reply may think for a minute before its first word). */
+  onAnswer?: () => void;
 }
 
 /**
@@ -87,10 +90,15 @@ export async function streamModelInference(
     held.at = Date.now();
   };
 
+  let answered = false;
   for await (const pevent of opts.provider.streamChat(
     opts.frame,
     opts.signal,
   )) {
+    if (!answered) {
+      answered = true;
+      opts.onAnswer?.();
+    }
     if (pevent.type === "text-delta") {
       const event: AgentEvent = {
         type: "assistant.delta",

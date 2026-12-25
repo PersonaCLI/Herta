@@ -96,10 +96,18 @@ function runtimeWith(
         readOnly?: boolean;
         redirectWrites?: unknown;
         writesAccounted?: boolean;
+        timedOut?: boolean;
+        refused?: boolean;
       };
+      const error = (code: string) => ({
+        error: { code, message: code, retryable: false },
+      });
+      if (input.refused === true)
+        return { ok: false, summary: "refused", ...error("bash_noexec") };
       return {
-        ok: true,
+        ok: input.timedOut !== true,
         summary: "ran",
+        ...(input.timedOut === true ? error("timeout") : {}),
         data: {
           exitCode: 0,
           readOnly: input.readOnly === true,
@@ -258,13 +266,41 @@ describe("a run notes what its commands changed (ADR 0074 §2)", () => {
     });
   });
 
-  it("with no repository to read, a run that ran a command says what it changed is unknown", async () => {
+  it("with no repository to read, a run that ran a command says what it changed is unknown, and so does its report (review 2026-12-24)", async () => {
     const { runtime } = runtimeWith(calling("bash"), { undoDir: undoDirFor() });
-    await runtime.runBrief(
+    const report = await runtime.runBrief(
       { taskId: "task-1" },
       { userMessages: [{ text: "run it" }], recordLength: 12 },
     );
     expect((await views())[0]?.commands).toEqual({ paths: [], unknown: true });
+    expect(report.commandsUntracked).toBe(true);
+    // Beside the risks, not one of them: the marker shows the first five.
+    expect(report.residualRisks).toEqual([]);
+  });
+
+  it("a repository that shows what commands changed leaves nothing unsaid", async () => {
+    const { runtime } = runtimeWith(calling("bash"), {
+      repoProbe: async () => ({ head: "h1", dirty: [] }),
+    });
+    const report = await runtime.runBrief(
+      { taskId: "task-1" },
+      { userMessages: [{ text: "run it" }], recordLength: 12 },
+    );
+    expect(report).not.toHaveProperty("commandsUntracked");
+  });
+
+  it("a command that ran into its timeout may have written; one that was refused did not run (review 2026-12-24)", async () => {
+    for (const [how, untracked] of [
+      ["timedOut", true],
+      ["refused", undefined],
+    ] as const) {
+      const { runtime } = runtimeWith(calling(["bash", { [how]: true }]), {});
+      const report = await runtime.runBrief(
+        { taskId: "task-1" },
+        { userMessages: [{ text: "run it" }], recordLength: 12 },
+      );
+      expect([how, report.commandsUntracked]).toEqual([how, untracked]);
+    }
   });
 
   it("a read-only command — `git status` in a folder that is no repository — notes nothing (live check, 2026-10-07)", async () => {
@@ -272,11 +308,12 @@ describe("a run notes what its commands changed (ADR 0074 §2)", () => {
       calling("str_replace_editor", ["bash", { readOnly: true }]),
       { undoDir: undoDirFor() },
     );
-    await runtime.runBrief(
+    const report = await runtime.runBrief(
       { taskId: "task-1" },
       { userMessages: [{ text: "edit it" }], recordLength: 12 },
     );
     expect((await views())[0]?.commands).toEqual({ paths: [], unknown: false });
+    expect(report).not.toHaveProperty("commandsUntracked");
   });
 
   it("a command's redirected writes are the run's written files: listed in the report, never credited to commands (ADR 0074 amendment, 2026-10-08)", async () => {

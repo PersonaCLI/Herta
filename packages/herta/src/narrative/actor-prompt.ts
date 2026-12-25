@@ -1,6 +1,7 @@
 import type { TerminalRecord, TerminalRecordBlock } from "@herta/core";
 import type { AttachedMetaThink } from "./meta-think.js";
 import { buildMetaThinkSection } from "./meta-think.js";
+import { withPatchOutcomes } from "./patch-outcome.js";
 import type { PromptLang } from "./prompt-lang.js";
 import { attachmentFoldsFor, serializeTerminalRecord } from "./serialize.js";
 
@@ -250,14 +251,18 @@ function serializeRecordWithAttachment(opts: {
     opts.priorTurnLength,
     opts.boundary,
   );
-  // Block for block, so the index mapping below holds.
-  const filtered = opts.omitSelfCorrections
-    ? kept.map((b) => {
-        if (b.kind !== "herta" || b.selfCorrection === undefined) return b;
-        const { selfCorrection: _, ...line } = b;
-        return line;
-      })
-    : kept;
+  // Block for block, so the index mapping below holds. Which previewed edits
+  // were made is decided here, over the whole: the halves below may part a
+  // preview from the step that says so.
+  const filtered = withPatchOutcomes(
+    opts.omitSelfCorrections
+      ? kept.map((b) => {
+          if (b.kind !== "herta" || b.selfCorrection === undefined) return b;
+          const { selfCorrection: _, ...line } = b;
+          return line;
+        })
+      : kept,
+  );
   const serializeOpts = {
     compressDiffs: opts.compressDiffs,
     compactBridgeOutput: opts.compactBridgeOutput, // ADDED

@@ -1,10 +1,12 @@
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -36,6 +38,38 @@ describe("writeFileAtomic (sync and async)", () => {
     expect(readFileSync(target, "utf8")).toBe("two\n");
     expect(readdirSync(d)).toEqual(["a.json"]);
   });
+
+  // Windows files carry no such bits.
+  it.skipIf(process.platform === "win32")(
+    "a replaced file keeps its permissions: a script stays executable (review 2026-12-24)",
+    async () => {
+      const d = mk();
+      const target = join(d, "build.sh");
+      const mode = (): number => statSync(target).mode & 0o7777;
+      writeFileSync(target, "one");
+      for (const [before, after] of [
+        // Wider than the umask lets a new file be.
+        [0o777, 0o777],
+        [0o755, 0o755],
+        [0o600, 0o600],
+        // Never setuid on content somebody else wrote.
+        [0o4755, 0o755],
+      ] as const) {
+        chmodSync(target, before);
+        await writeFileAtomic(target, "two");
+        expect(mode()).toBe(after);
+        chmodSync(target, before);
+        writeFileAtomicSync(target, "three");
+        expect(mode()).toBe(after);
+      }
+      // A new file is a new file.
+      writeFileSync(join(d, "plain"), "");
+      writeFileAtomicSync(join(d, "fresh"), "");
+      expect(statSync(join(d, "fresh")).mode).toBe(
+        statSync(join(d, "plain")).mode,
+      );
+    },
+  );
 
   it("a failed rename leaves the previous file intact, removes the temp, and rethrows the ORIGINAL error", async () => {
     const d = mk();

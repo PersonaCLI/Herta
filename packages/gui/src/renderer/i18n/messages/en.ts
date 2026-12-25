@@ -118,7 +118,9 @@ export const en = {
   "bin.mac": "Trash",
   "bin.linux": "trash",
   "session.deleteAria": "Delete session",
-  "session.openFailed": "Archive damaged",
+  "session.openFailed": "Could not open",
+  "session.damaged": "Archive damaged",
+  "session.newerVersion": "Update needed",
   "session.switchInterrupts":
     "This interrupts the current reply — click again to confirm",
   "session.menuAria": "Session actions",
@@ -480,6 +482,8 @@ export const en = {
     "The current turn is still in progress — files cannot be added",
   "composer.attach.tooMany": "Ten files at most",
   "composer.attach.failed": "Adding files failed",
+  "composer.attach.noWorkspace":
+    "The workspace folder cannot be opened. Set it again",
   // While a document is read (2026-09-30): the read itself shows as the
   // file's row with a hairline (2026-10-01); these answer the user's acts.
   "composer.attach.stillReading": "Still reading the previous file",
@@ -662,6 +666,8 @@ export const en = {
   "activity.server.label": "dev server",
   "activity.server.ready": "ready",
   "activity.server.already": "{route} is already running; not started again",
+  "activity.server.outside":
+    "{route} already answers, not started by Herta; nothing started",
   "activity.server.startedByYou": "started by you",
   "activity.server.stopped": "stopped",
   "activity.server.stoppedByYou": "stopped by you",
@@ -759,6 +765,10 @@ export const en = {
   "page.servers.cancel": "Cancel",
   "page.servers.refused": "This command is not allowed to run: ",
   "page.servers.failed": "Failed to start: ",
+  "page.servers.heldHere":
+    "Port {port} is in use by this session's dev server {name}. Stop that server first, or use another port.",
+  "page.servers.heldElsewhere":
+    "Port {port} is in use by another session's dev server {name} (folder {folder}). Stop it in that session first, or use another port.",
   "page.servers.gone": "herta.launch.json no longer lists this server.",
   "page.servers.badFile": "herta.launch.json is invalid: ",
   "viewer.closeTab": "Close file",
@@ -858,6 +868,7 @@ export const en = {
   "run.state.working": "Working",
   "run.state.verifying": "Verifying",
   "run.state.waiting": "Awaiting approval",
+  "run.state.outage": "Model service not responding, retrying",
   "run.record": "Full record",
   "run.record.openAria": "Open this run's full record",
   "run.tab": "Coprocessor · Full record",
@@ -970,6 +981,9 @@ export const en = {
   "record.marker.aborted": "run aborted",
   "record.marker.crashed": "the app exited unexpectedly",
   "record.marker.stepLimit": "step limit reached",
+  "record.marker.unreachable": "model service unavailable",
+  "record.marker.workspaceMissing": "workspace missing or cannot be opened",
+  "record.marker.commandsUntracked": "file changes by commands not tracked",
   "record.marker.commit": "committed {sha}",
   "record.marker.pushed": "pushed {ref}",
   "record.marker.noop": "No output",

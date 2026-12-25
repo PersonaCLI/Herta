@@ -26,11 +26,17 @@ const DECLINED =
  * The Interactions API's stream events → provider events.
  *
  * Steps arrive as `step.start` / `step.delta` / `step.stop`, by index. Model
- * text streams as `text-delta`, a call's arguments as `tool-call-delta` and,
- * at its step's end, `tool-call-request`. The completed event carries the
- * usage but not the steps, so the reply's steps are rebuilt from the stream:
- * each thought with its signature, each output with its text, each call with
- * its arguments. They go back as the reasoning payload (ADR 0088 §6).
+ * text streams as `text-delta`, a call's arguments as `tool-call-delta`. The
+ * completed event carries the usage but not the steps, so the reply's steps
+ * are rebuilt from the stream: each thought with its signature, each output
+ * with its text, each call with its arguments. They go back as the reasoning
+ * payload (ADR 0088 §6).
+ *
+ * Each call goes out as `tool-call-request` at the completed event: only that
+ * says whether the output limit cut the last one off (a long file written in
+ * one call, usually; its step may never stop). Such a call goes out marked, as
+ * on DeepSeek, and the turn loop answers it: write it in pieces. Read as a
+ * reply that ran out of room, it ended the run (review 2026-12-24).
  *
  * A declined request (an error event with a blocked code) ends the call with
  * a `refusal` error (§18).
@@ -82,11 +88,6 @@ export async function* mapGeminiStream(
           };
         }
       }
-    } else if (type === "step.stop") {
-      const s = steps[index];
-      if (s?.type === "function_call") {
-        yield { type: "tool-call-request", call: parseCall(s) };
-      }
     } else if (type === "interaction.completed") {
       const ix = isObj(raw.interaction) ? raw.interaction : {};
       const u = isObj(ix.usage) ? ix.usage : {};
@@ -102,6 +103,28 @@ export async function* mapGeminiStream(
         cacheMissTokens: Math.max(0, input - cached),
       });
       const status = str(ix.status);
+      // The server's end, not the model's: what came before it is part of a
+      // reply, and the call can be made again.
+      if (status === "failed" || status === "cancelled") {
+        throw isObj(ix.error)
+          ? errorEvent(ix)
+          : new ProviderError({
+              code: "http",
+              status: 500,
+              retryable: true,
+              message: `the interaction ${status}`,
+            });
+      }
+      const cut = status === "incomplete";
+      let called = false;
+      for (const [i, s] of steps.entries()) {
+        if (s?.type !== "function_call") continue;
+        called = true;
+        yield {
+          type: "tool-call-request",
+          call: parseCall(s, cut && i === steps.length - 1),
+        };
+      }
       const payload = steps.filter((s) => s !== undefined).map(toStep);
       if (payload.length > 0) {
         yield {
@@ -109,14 +132,13 @@ export async function* mapGeminiStream(
           payload: { provider: GEMINI, model, data: payload },
         };
       }
-      const called = steps.some((s) => s?.type === "function_call");
       yield {
         type: "finish",
         reason:
-          status === "incomplete"
-            ? "length"
-            : called || status === "requires_action"
-              ? "tool_calls"
+          called || status === "requires_action"
+            ? "tool_calls"
+            : cut
+              ? "length"
               : status === "completed"
                 ? "stop"
                 : "error",
@@ -162,12 +184,16 @@ function argsOf(json: string): unknown {
   }
 }
 
-function parseCall(s: {
-  id: string;
-  name: string;
-  args: string;
-}): ToolCallRequest {
+function parseCall(
+  s: { id: string; name: string; args: string },
+  /** The reply ended at the output limit inside this call: arguments that do
+   *  not parse were cut off, and none at all is not "no arguments". */
+  cutOff: boolean,
+): ToolCallRequest {
   try {
+    if (cutOff && s.args.trim().length === 0) {
+      throw new Error("no arguments arrived");
+    }
     return {
       id: s.id,
       tool: s.name,
@@ -178,7 +204,11 @@ function parseCall(s: {
       id: s.id,
       tool: s.name,
       input: {},
-      malformedArgs: { raw: s.args, parseError: errorMessage(cause) },
+      malformedArgs: {
+        raw: s.args,
+        parseError: errorMessage(cause),
+        ...(cutOff ? { truncated: true as const } : {}),
+      },
     };
   }
 }

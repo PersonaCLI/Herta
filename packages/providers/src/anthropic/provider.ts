@@ -4,7 +4,7 @@ import type {
   ProviderEvent,
   ProviderPromptFrame,
 } from "@herta/core";
-import { ProviderError } from "../errors.js";
+import { mayPassLater, ProviderError, retryAfterMsOf } from "../errors.js";
 import { abortError, throwIfAborted } from "../openai-compat/abort.js";
 import { isTlsOrProxyFailure, providerFetch } from "../transport.js";
 import { observedCall, type ProviderUsage } from "../usage.js";
@@ -240,11 +240,13 @@ export function toProviderError(err: unknown): unknown {
           : type === "rate_limit_error"
             ? 429
             : undefined);
+    const retryAfterMs = retryAfterMsOf(err.headers);
     return new ProviderError({
       code: "http",
       ...(status !== undefined ? { status } : {}),
       ...(apiCode !== undefined ? { apiCode } : {}),
-      retryable: status === 429 || (status !== undefined && status >= 500),
+      ...(retryAfterMs !== undefined ? { retryAfterMs } : {}),
+      retryable: mayPassLater(status, apiCode, err.headers),
       message: err.message,
       cause: err,
     });

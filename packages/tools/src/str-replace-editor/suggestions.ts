@@ -1,3 +1,5 @@
+import { WORKSPACE_GONE_SUGGESTION } from "../workspace-dir.js";
+
 /**
  * What to do next, per `str_replace_editor` failure code — the corrective
  * half every tool failure carries (2026-09-18 review). The trained editor's
@@ -12,6 +14,7 @@
  */
 export const STR_REPLACE_EDITOR_SUGGESTIONS: Readonly<Record<string, string>> =
   {
+    workspace_missing: WORKSPACE_GONE_SUGGESTION,
     edit_not_found:
       "`view` the file (or the lines around the edit) and copy `old_str` verbatim from the output, whitespace and indentation included; do not retype it from memory.",
     edit_ambiguous:

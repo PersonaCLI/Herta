@@ -1750,7 +1750,72 @@ describe("runBackendTurnLoop — provider error resilience", () => {
     expect(types).not.toContain("turn.failed");
   });
 
-  it("surfaces turn.failed when a transient failure persists past the retry budget", async () => {
+  it("says on the bus that the model does not answer, at every failure until it does (2026-12-25)", async () => {
+    const provider = new FakeProvider({
+      turns: [
+        () => {
+          throw new FakeProviderError("network", true);
+        },
+        () => {
+          throw new FakeProviderError("network", true);
+        },
+        [
+          { type: "text-delta", text: "back" },
+          { type: "finish", reason: "stop" },
+        ],
+      ],
+    });
+    const seen: string[] = [];
+    const base = buildDeps(provider);
+    base.bus.onAny((e) => {
+      if (e.type === "provider.outage") seen.push(e.phase);
+      if (e.type === "assistant.delta") seen.push(e.text);
+    });
+    const deps = { ...base, sleep: () => Promise.resolve() };
+    for await (const _ of runBackendTurnLoop(deps, sampleBrief, {
+      signal: new AbortController().signal,
+      userMessages: sampleUserMessages,
+    })) {
+      // drained
+    }
+    // At each: a window reloaded after the first has seen none of it.
+    expect(seen).toEqual(["start", "start", "end", "back"]);
+  });
+
+  it("ends an outage's word with the run: retries over, or stopped while it waited", async () => {
+    for (const stopped of [false, true]) {
+      const provider = new FakeProvider({
+        turns: Array.from({ length: 20 }, () => () => {
+          throw new FakeProviderError("network", true);
+        }),
+      });
+      const seen: string[] = [];
+      const base = buildDeps(provider);
+      base.bus.onAny((e) => {
+        if (e.type === "provider.outage") seen.push(e.phase);
+      });
+      const stop = new AbortController();
+      const deps = {
+        ...base,
+        sleep: () => {
+          if (stopped) stop.abort();
+          return Promise.resolve();
+        },
+      };
+      const kinds: string[] = [];
+      for await (const e of runBackendTurnLoop(deps, sampleBrief, {
+        signal: stop.signal,
+        userMessages: sampleUserMessages,
+      })) {
+        if (e.type === "turn.failed") kinds.push(e.error.kind);
+      }
+      expect(kinds).toEqual([stopped ? "interrupted" : "provider_unreachable"]);
+      expect(seen.at(-1)).toBe("end");
+      expect(new Set(seen.slice(0, -1))).toEqual(new Set(["start"]));
+    }
+  });
+
+  it("surfaces turn.failed when a transient failure persists past the retry budget: the provider was out of reach", async () => {
     const provider = new FakeProvider({
       turns: Array.from({ length: 20 }, () => () => {
         throw new FakeProviderError("sse", true);
@@ -1769,7 +1834,8 @@ describe("runBackendTurnLoop — provider error resilience", () => {
     const failed = events.find((e) => e.type === "turn.failed");
     expect(failed).toBeDefined();
     if (failed?.type === "turn.failed") {
-      expect(failed.error.kind).toBe("provider_failed");
+      expect(failed.error.kind).toBe("provider_unreachable");
+      expect(failed.error.message).toMatch(/gave up after \d+ retries/);
     }
     expect(events.map((e) => e.type)).not.toContain("turn.finished");
   });
@@ -1799,7 +1865,10 @@ describe("runBackendTurnLoop — provider error resilience", () => {
     }
 
     expect(attempts).toBe(1);
-    expect(events.map((e) => e.type)).toContain("turn.failed");
+    // For good: the same request would only be refused again.
+    expect(events.find((e) => e.type === "turn.failed")).toMatchObject({
+      error: { kind: "provider_failed" },
+    });
     expect(events.map((e) => e.type)).not.toContain("turn.finished");
   });
 

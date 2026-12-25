@@ -51,6 +51,9 @@ export interface MarkerSummaryLabels {
   /** Test segment, called only when the run executed ≥1 test, with the one
    *  reading of its runs (`testRollup`): the caller words each kind. */
   readonly tests: (rollup: TestRollup) => string;
+  /** Follows the file count, on the marker of a run whose commands may have
+   *  changed files nobody counted (`commandsUntracked`). */
+  readonly commandsUntracked: string;
   /** Risk-count segment, called only when the backend flagged ≥1 risk. */
   readonly risk: (n: number) => string;
   /** Added/removed lines, called only when every changed file had a real
@@ -73,6 +76,14 @@ export interface MarkerSummaryLabels {
   /** The step-limit word (step limit reached / 步数已达上限) — appended only
    *  on the marker of a run that stopped at the step limit (`stepLimit`). */
   readonly stepLimit: string;
+  /** The outage word (model service unavailable / 模型服务不可用) —
+   *  appended only on the marker of a run whose model could not be reached
+   *  for longer than the retries last (`unreachable`). */
+  readonly unreachable: string;
+  /** The missing-folder word (workspace missing or cannot be opened /
+   *  工作区不存在或无法打开) — appended only on the marker of a run that did
+   *  not start for it (`workspaceMissing`). */
+  readonly workspaceMissing: string;
 }
 
 /**
@@ -96,6 +107,7 @@ export function composeMarkerSummary(
   if (m.lines !== undefined && labels.lines !== undefined) {
     parts.push(labels.lines(m.lines.add, m.lines.del));
   }
+  if (m.commandsUntracked === true) parts.push(labels.commandsUntracked);
   if (m.tests !== undefined) {
     parts.push(labels.tests(testRollup(m.tests)));
   }
@@ -113,5 +125,7 @@ export function composeMarkerSummary(
   if (m.aborted === true) parts.push(labels.aborted);
   if (m.crashed === true) parts.push(labels.crashed);
   if (m.stepLimit === true) parts.push(labels.stepLimit);
+  if (m.unreachable === true) parts.push(labels.unreachable);
+  if (m.workspaceMissing === true) parts.push(labels.workspaceMissing);
   return parts.join(" · ");
 }

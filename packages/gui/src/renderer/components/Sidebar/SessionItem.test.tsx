@@ -690,7 +690,7 @@ describe("SessionItem — search-result landing (2026-07-27)", () => {
     setupSearch({
       jumpIndex: 7,
       activeId: "some-other-session",
-      openSessionResult: { openError: { code: "corrupt-line", line: 3 } },
+      openSessionResult: { openError: { code: "bad-header" } },
     });
     fireEvent.click(screen.getByTestId("session-card"));
     expect(screen.getByTestId("pending-jump").textContent).not.toBe("null");
@@ -706,7 +706,7 @@ describe("SessionItem — search-result landing (2026-07-27)", () => {
 describe("SessionItem corrupt-open badge", () => {
   function setupCorrupt(): MockHertaBridge {
     const mock = createMockHertaBridge({
-      openSessionResult: { openError: { code: "corrupt-line", line: 3 } },
+      openSessionResult: { openError: { code: "bad-header" } },
     });
     renderWithLocale(
       <HertaBridgeProvider bridge={mock.bridge}>
@@ -721,6 +721,24 @@ describe("SessionItem corrupt-open badge", () => {
     fireEvent.click(screen.getByTestId("session-card"));
     expect(await screen.findByText("Archive damaged")).toBeInTheDocument();
     expect(mock.calls.openSession).toEqual([SESSION.sessionId]);
+  });
+
+  it.each([
+    ["unknown", "Could not open"],
+    ["not-found", "Could not open"],
+    ["unknown-version", "Update needed"],
+  ])("an open that failed as %s is not called damage (review 2026-12-24)", async (code, text) => {
+    const mock = createMockHertaBridge({
+      openSessionResult: { openError: { code } },
+    });
+    renderWithLocale(
+      <HertaBridgeProvider bridge={mock.bridge}>
+        <SessionItem session={SESSION} title="Test session" />
+      </HertaBridgeProvider>,
+    );
+    fireEvent.click(screen.getByTestId("session-card"));
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(screen.queryByText("Archive damaged")).not.toBeInTheDocument();
   });
 
   it("clicking the badge dismisses it immediately — the trash returns without waiting", async () => {

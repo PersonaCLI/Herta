@@ -16,6 +16,7 @@ import {
 } from "./diff-collapse.js";
 import { escapeUserText } from "./escape.js";
 import { namePicks } from "./page-voice.js";
+import { withPatchOutcomes } from "./patch-outcome.js";
 import type { PromptLang } from "./prompt-lang.js";
 import {
   nameMentionedPaths,
@@ -244,7 +245,10 @@ export function serializeTerminalRecord(
   // its body into a compaction summary either. (This guard used to live in
   // @herta/core's projectForHerta, which nothing called — moved here, to the
   // funnel, 2026-07-04.)
-  const guarded = withCanonicalLabels(record);
+  //
+  // An edit that was previewed and not made is told from one that was here
+  // too, for the same reason: every prompt reads the row through this.
+  const guarded = withPatchOutcomes(withCanonicalLabels(record));
   // Each run right after the bubble that dispatched it, the talk during it
   // after it (ADR 0085 §3) — with no talk during a run, `guarded` itself.
   const { record: grouped, live } = groupRunsForHerta(guarded);

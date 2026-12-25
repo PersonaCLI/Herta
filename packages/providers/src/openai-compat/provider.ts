@@ -26,6 +26,9 @@ export interface OpenAICompatibleProviderOpts {
   /** SSE idle watchdog: max ms between body chunks before the stream is
    * treated as stalled. Default 90s; 0 disables. See `ParseSSEOpts`. */
   idleTimeoutMs?: number;
+  /** A stream that ends with nothing in it is a dropped call. See
+   *  `MapStreamOpts`. */
+  emptyIsDropped?: boolean;
   /** Which of the harness's roles this provider serves; rides its usage
    *  lines (`ProviderUsage.site`). */
   site?: string;
@@ -105,6 +108,7 @@ export class OpenAICompatibleProvider implements ProviderAdapter {
       ),
       signal,
       stated,
+      { emptyIsDropped: this.opts.emptyIsDropped === true },
     );
   }
 }

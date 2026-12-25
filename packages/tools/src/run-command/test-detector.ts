@@ -131,6 +131,21 @@ export function isTestCommand(argv: readonly string[]): boolean {
   return false;
 }
 
+/**
+ * The project's own lint or typecheck script, in the spellings the classifier
+ * allows (`npm run lint`, `pnpm typecheck`). Never a test: a run that passed
+ * one has a result to show for itself (`RunCommandData.checkPassed`), and no
+ * test row. Any other spelling asks, and an approved command that exits 0
+ * counts as it is.
+ */
+export function isCheckCommand(argv: readonly string[]): boolean {
+  const a0 = normalizeBinary(argv[0] ?? "");
+  if (a0 !== "npm" && a0 !== "pnpm") return false;
+  const script =
+    argv[1] === "run" ? argv[2] : a0 === "pnpm" ? argv[1] : undefined;
+  return script === "lint" || script === "typecheck";
+}
+
 /** Basename + Windows-shim suffix strip: a path-qualified or .cmd-shimmed
  *  program (`./node_modules/.bin/vitest`, `npx.cmd`, `node.exe`) is the same
  *  program. Evidence-only leniency — permission tiering never uses this. */

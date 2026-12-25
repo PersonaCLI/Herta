@@ -246,6 +246,57 @@ describe("postChatCompletions", () => {
     expect(attempts).toBe(3);
   });
 
+  it("carries the wait the provider asked for, waits a short one out, and does not hold a reader for a long one (2026-12-25)", async () => {
+    const asked = async (headers: Record<string, string>) => {
+      let attempts = 0;
+      const t0 = Date.now();
+      const err = await postChatCompletions(
+        {
+          ...baseOpts,
+          fetchImpl: (async () => {
+            attempts += 1;
+            return new Response("slow down", { status: 429, headers });
+          }) as typeof fetch,
+          maxRetries: 1,
+          retryBaseMs: 1,
+        },
+        {},
+        new AbortController().signal,
+      ).catch((e: unknown) => e);
+      return { attempts, ms: Date.now() - t0, err };
+    };
+    const short = await asked({ "retry-after-ms": "80" });
+    expect(short.attempts).toBe(2);
+    expect(short.ms).toBeGreaterThanOrEqual(75);
+    const long = await asked({ "retry-after": "60" });
+    expect(long.attempts).toBe(2);
+    expect(long.ms).toBeLessThan(5_000);
+    expect(long.err).toMatchObject({ status: 429, retryAfterMs: 60_000 });
+  });
+
+  it("does not ask again for what no wait mends: a 429 that says the balance is spent (2026-12-25)", async () => {
+    let attempts = 0;
+    await expect(
+      postChatCompletions(
+        {
+          ...baseOpts,
+          fetchImpl: (async () => {
+            attempts += 1;
+            return Response.json(
+              { error: { message: "no credits", code: "insufficient_quota" } },
+              { status: 429 },
+            );
+          }) as typeof fetch,
+          maxRetries: 3,
+          retryBaseMs: 1,
+        },
+        {},
+        new AbortController().signal,
+      ),
+    ).rejects.toMatchObject({ status: 429, retryable: false });
+    expect(attempts).toBe(1);
+  });
+
   it("does NOT retry on 401 (non-retryable HTTP)", async () => {
     let attempts = 0;
     const fetchImpl: typeof fetch = async () => {

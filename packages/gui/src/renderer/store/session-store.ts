@@ -540,7 +540,8 @@ export class SessionStore {
     if (
       e.views.length === 0 &&
       this.snapshot.live.views.length === 0 &&
-      e.quietSince === this.snapshot.live.quietSince
+      e.quietSince === this.snapshot.live.quietSince &&
+      e.outageSince === this.snapshot.live.outageSince
     )
       return;
     this.emit({ ...this.snapshot, live: e });
@@ -1569,14 +1570,17 @@ export class SessionStore {
       // the same event. The actor's own failure branch already encodes this
       // policy ("the user did it deliberately", turnFailed below); the device
       // path just never got the exclusion.
-      // Neither is the step limit: the run stopped where it stood and can be
-      // continued (2026-09-29).
+      // Neither is the step limit, nor a model out of reach for longer than
+      // the retries last: the run stopped where it stood and can be
+      // continued (2026-09-29, 2026-12-25).
       this.emit({
         ...this.snapshot,
         backendActive: false,
         backendInFlight: 0,
         backendError:
-          ev.error.kind !== "interrupted" && ev.error.kind !== "step_limit",
+          ev.error.kind !== "interrupted" &&
+          ev.error.kind !== "step_limit" &&
+          ev.error.kind !== "provider_unreachable",
       });
       return;
     }

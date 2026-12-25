@@ -92,7 +92,7 @@ describe("session activation — the window follows the host (UX review 2026-09-
     await pA;
     expect(activation.pointed).toBe(x);
     // B fails validation; the host keeps A.
-    h.opens[1]?.reject(new Error("corrupt-line"));
+    h.opens[1]?.reject(new Error("EBUSY"));
     const rB = await pB;
     expect(rB).toMatchObject({ openError: { code: "unknown" } });
     // Pre-fix the window stayed on X — closed — with an enabled composer.

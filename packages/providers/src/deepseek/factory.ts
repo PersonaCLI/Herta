@@ -25,6 +25,10 @@ export interface DeepseekProviderOpts {
    *  currently 2). The BACKEND passes 0 — its turn loop paces retries with
    *  its own policy, and two layers stacked (2026-09-03). */
   maxRetries?: number;
+  /** A stream that ends with nothing in it is a dropped call, not an empty
+   *  reply (`MapStreamOpts`). The BACKEND says so: its turn loop calls
+   *  again. */
+  emptyIsDropped?: boolean;
   fetchImpl?: typeof fetch;
   /** Which of the harness's roles this provider serves; rides its usage
    *  lines. */
@@ -49,6 +53,7 @@ export function deepseekProvider(opts: DeepseekProviderOpts): ProviderAdapter {
     temperature: opts.temperature,
     maxTokens: opts.maxTokens,
     ...(opts.maxRetries !== undefined ? { maxRetries: opts.maxRetries } : {}),
+    ...(opts.emptyIsDropped === true ? { emptyIsDropped: true } : {}),
     ...(opts.site !== undefined ? { site: opts.site } : {}),
     extraBody,
     fetchImpl: opts.fetchImpl,

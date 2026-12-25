@@ -1,4 +1,4 @@
-import { mkdirSync } from "node:fs";
+import { mkdir } from "node:fs/promises";
 import { ExecutionReportBuilder } from "../bridge/report-builder.js";
 import type {
   AgentExecutionReport,
@@ -16,6 +16,7 @@ import { countDiffLines } from "../text/diff-lines.js";
 import { COMMAND_TOOLS, WRITING_TOOLS } from "../tool-kinds.js";
 import type { ToolRegistry } from "../tool-registry.js";
 import { TranscriptStore } from "../transcript-store.js";
+import type { AgentErrorKind } from "../types/errors.js";
 import type { AgentEvent } from "../types/events.js";
 import type { ProviderAdapter } from "../types/provider.js";
 import type {
@@ -55,6 +56,47 @@ const MUTATING_TOOLS: ReadonlySet<string> = new Set([
   "str_replace_editor",
 ]);
 
+/**
+ * The endings that are neither a failure nor the user's Stop (ADR 0071 §3 as
+ * amended): the run stopped where it stood and can be continued. Each is the
+ * error kind the loop ends with and the report's word for it; the value is
+ * the journal's.
+ */
+const STOP_CAUSE = {
+  step_limit: "step-limit",
+  provider_unreachable: "provider-unreachable",
+} as const satisfies Record<
+  NonNullable<AgentExecutionReport["endedBy"]>,
+  string
+>;
+
+function stoppedBy(
+  kind: AgentErrorKind | undefined,
+): keyof typeof STOP_CAUSE | undefined {
+  return kind === "step_limit" || kind === "provider_unreachable"
+    ? kind
+    : undefined;
+}
+
+/**
+ * Whether a finished command argues that the task advanced. The tool answers
+ * `ok` for every exit code — running the command is what succeeded — so its
+ * exit code is asked, and one of 0 is not enough:
+ *   - a read, a listing, a version query (`readOnly`) proves only that it ran:
+ *     a run that looked at three files and stopped said 完成;
+ *   - a test run argues by its own result, through `tests`. Behind a pipe the
+ *     line's exit code is another command's: `npm test | tee log` exits 0 with
+ *     the tests red, and the run said 完成;
+ *   - so is a build's: `npm run build | tail`.
+ * A lint or typecheck that passed is a result, as a passed test is (review
+ * 2026-12-24).
+ */
+function commandAdvanced(d: RunCommandData | undefined): boolean {
+  if (d?.exitCode !== 0 || d.stageFailed === true) return false;
+  if (d.testRun !== undefined) return false;
+  return d.readOnly !== true || d.checkPassed === true;
+}
+
 export interface CodingAgentRuntimeDeps {
   sessionId: string;
   provider: ProviderAdapter;
@@ -64,6 +106,14 @@ export interface CodingAgentRuntimeDeps {
   bus: EventBus<AgentEvent>;
   clock: () => Date;
   workspaceRoot: string;
+  /**
+   * Makes the workspace fit to run in, or throws with words for the user.
+   * INJECTED because only the host knows which folder is the session's own
+   * sandbox, made on first use, and which is a project of the owner's, which
+   * is never made: a moved one came back here as an empty folder at its old
+   * path (review 2026-12-24). Absent: the folder is made if it is missing.
+   */
+  prepareWorkspace?: () => Promise<void>;
   memory: MemoryManager;
   /** Working-set prompt budget override (ADR 0025 slice 2); defaults to
    *  DEFAULT_BACKEND_PROMPT_BUDGET in the turn loop. */
@@ -343,7 +393,11 @@ export class CodingAgentRuntime {
       // session whose first @板砖 action is read-only (e.g. `git status`)
       // would otherwise run with cwd = a not-yet-created workspace dir and
       // get ENOENT. Idempotent.
-      mkdirSync(this.deps.workspaceRoot, { recursive: true });
+      if (this.deps.prepareWorkspace !== undefined) {
+        await this.deps.prepareWorkspace();
+      } else {
+        await mkdir(this.deps.workspaceRoot, { recursive: true });
+      }
 
       // What the user said while this run worked (ADR 0063 steers), for the
       // working state: a steer sits in a transcript group the budget trim can
@@ -383,7 +437,7 @@ export class CodingAgentRuntime {
       let failed = false;
       /** The KIND of the last turn.failed — `"interrupted"` distinguishes a
        *  deliberate stop from a real failure (audit 2026-07-24, 1.4). */
-      let lastErrorKind: string | undefined;
+      let lastErrorKind: AgentErrorKind | undefined;
       // Report-integrity trackers (板砖 review 2026-07-04):
       // - changedByPath: files harvested from SUCCESSFUL mutation results
       //   only. The old source was `patch.preview` — which permission RULES
@@ -510,37 +564,28 @@ export class CodingAgentRuntime {
             // (supervisor rule 9), and it re-enters the next dispatch's
             // workingHistory as the fact 完成.
             //
-            // run_command carries the same trap one level down: the tool
-            // returns ok:true for EVERY exit code (running the command is
-            // what succeeded), so a failing build was completion evidence.
-            // It argues for 完成 only at exit 0 — a non-zero exit or a
-            // background start (exitCode null) proves nothing about the
-            // task, only about the shell.
+            // The shell carries the same trap one level down (see
+            // `commandAdvanced`), and the editor's `view` is a read.
+            const commandData = COMMAND_TOOLS.has(event.tool)
+              ? (event.result.data as unknown as RunCommandData | undefined)
+              : undefined;
             if (event.result.ok && MUTATING_TOOLS.has(event.tool)) {
-              const exit = COMMAND_TOOLS.has(event.tool)
-                ? (event.result.data as unknown as RunCommandData | undefined)
-                    ?.exitCode
-                : event.tool === "str_replace_editor"
-                  ? // Only a WRITE argues for completion; `view` is a read.
-                    (event.result.data as unknown as { wrote?: unknown })
-                      ?.wrote === true
-                    ? 0
-                    : undefined
-                  : 0;
-              if (exit === 0) okEvidence += 1;
+              const advanced = COMMAND_TOOLS.has(event.tool)
+                ? commandAdvanced(commandData)
+                : (event.result.data as unknown as { wrote?: unknown })
+                    ?.wrote === true;
+              if (advanced) okEvidence += 1;
             }
             // A command that ran and could write — not a read, a test, a
             // version query (ADR 0074 §2; `git status` in a folder with no
             // repository was reported as an unknown change, live 2026-10-07),
-            // nor one whose only writes went to files undo holds.
-            const commandData = COMMAND_TOOLS.has(event.tool)
-              ? (event.result.data as unknown as RunCommandData | undefined)
-              : undefined;
+            // nor one whose only writes went to files undo holds. One that
+            // reached its timeout ran: it failed, with what it did. A refused
+            // one carries no data.
             if (
-              COMMAND_TOOLS.has(event.tool) &&
-              event.result.ok &&
-              commandData?.readOnly !== true &&
-              commandData?.writesAccounted !== true
+              commandData !== undefined &&
+              commandData.readOnly !== true &&
+              commandData.writesAccounted !== true
             ) {
               commandRan = true;
             }
@@ -769,7 +814,7 @@ export class CodingAgentRuntime {
             builder.addResidualRisk(
               event.error.kind === "interrupted"
                 ? `Turn interrupted: ${event.error.message}`
-                : event.error.kind === "step_limit"
+                : stoppedBy(event.error.kind) !== undefined
                   ? `Turn stopped: ${event.error.message}`
                   : `Turn failed: ${event.error.message}`,
               { leading: true },
@@ -863,21 +908,29 @@ export class CodingAgentRuntime {
         }
       }
 
+      // The file list is then not all there may be, and the marker says so:
+      // in a folder without git, which the managed sandbox is, a script's
+      // changes were in no list and nothing told (review 2026-12-24).
+      if (commandRan && !commandsAttributed) builder.setCommandsUntracked();
+
       // Flush the applied-write harvest (deduped by path) into the report.
       for (const file of changedByPath.values()) {
         builder.addChangedFile(file);
       }
 
       if (failed) {
-        // An interrupt is a distinct ending, not a failure (1.4). So is the
-        // step limit: the run stopped where it stood, and it can be
-        // continued like an interrupted one (2026-09-29, proposal 3).
+        // An interrupt is a distinct ending, not a failure (1.4). So are the
+        // step limit (2026-09-29, proposal 3) and a model out of reach for
+        // longer than the retries last (ADR 0071 amendment 2026-12-25): the
+        // run stopped where it stood, and it can be continued like an
+        // interrupted one.
+        const endedBy = stoppedBy(lastErrorKind);
         builder.setStatus(
-          lastErrorKind === "interrupted" || lastErrorKind === "step_limit"
+          lastErrorKind === "interrupted" || endedBy !== undefined
             ? "interrupted"
             : "failed",
         );
-        if (lastErrorKind === "step_limit") builder.setEndedBy("step_limit");
+        if (endedBy !== undefined) builder.setEndedBy(endedBy);
       } else {
         const partialReport = this.peekReport(builder);
         // tests[] carries failing runs too (that is its job — the report
@@ -929,8 +982,8 @@ export class CodingAgentRuntime {
           kind: "end",
           status: report.status,
           // A continued run is told why this one stopped (journal-seal.ts).
-          ...(report.endedBy === "step_limit"
-            ? { cause: "step-limit" as const }
+          ...(report.endedBy !== undefined
+            ? { cause: STOP_CAUSE[report.endedBy] }
             : {}),
         });
         // Its processes were stopped above (`bg.stopAll`): nothing for a

@@ -3,7 +3,7 @@ import { createWriteStream, type WriteStream } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
-import { join } from "node:path";
+import { basename, join, relative } from "node:path";
 import {
   ensureHertaGitignore,
   type LaunchEntry,
@@ -69,7 +69,26 @@ export async function portAnswers(
   return v4 || v6;
 }
 
+/** A server on a port, and whose entry it runs. */
+export interface HeldPort {
+  readonly entry: LaunchEntry;
+  readonly state: ServerState;
+}
+
+/** The same program in the same folder: whichever session started it, it is
+ *  this project's own app. */
+function sameServer(a: LaunchEntry, b: LaunchEntry): boolean {
+  return (
+    relative(a.cwd, b.cwd) === "" &&
+    a.command === b.command &&
+    a.args.length === b.args.length &&
+    a.args.every((arg, i) => arg === b.args[i])
+  );
+}
+
 export interface LauncherOptions {
+  /** The server another session's launcher has on this port, if any. */
+  readonly elsewhere?: (port: number) => HeldPort | null;
   /** A server's pid at spawn — the relaunch journal (ADR 0083 §5: ended
    *  and reported at relaunch, as ADR 0071 does for a run's processes). */
   readonly onSpawn?: (s: {
@@ -119,6 +138,10 @@ export class Launcher implements ServerHost {
   /** A start under way, by entry name: a second start of the same entry
    *  waits for it instead of spawning its own. */
   private readonly pending = new Map<string, Promise<ServerStarted>>();
+  /** A port a start found free, until that start is over. A server is in
+   *  `servers` only once it has spawned: two starts at one moment both found
+   *  the port free, and the first one's answer passed for both. */
+  private readonly claims = new Map<number, LaunchEntry>();
   /** Counts `stopAll`: a start under way across one is stopped with the rest,
    *  even if it had not spawned when `stopAll` looked. */
   private stopAlls = 0;
@@ -134,6 +157,18 @@ export class Launcher implements ServerHost {
     return s === undefined ? null : this.statusOf(s);
   }
 
+  /** What this session runs on a port: starting, or answering. */
+  holding(port: number): HeldPort | null {
+    for (const s of this.servers.values())
+      if (
+        s.entry.port === port &&
+        (s.state === "starting" || s.state === "ready")
+      )
+        return { entry: s.entry, state: s.state };
+    const claimed = this.claims.get(port);
+    return claimed === undefined ? null : { entry: claimed, state: "starting" };
+  }
+
   async start(
     entry: LaunchEntry,
     opts: { readonly by: ServerStarter; readonly signal?: AbortSignal },
@@ -145,7 +180,11 @@ export class Launcher implements ServerHost {
     const under = this.pending.get(entry.name);
     if (under !== undefined) {
       const first = await untilStopped(under, opts.signal, entry.name);
-      return { status: first.status, already: true };
+      return {
+        status: first.status,
+        already: true,
+        from: first.from ?? "session",
+      };
     }
     const run = this.launch(entry, opts);
     this.pending.set(entry.name, run);
@@ -153,6 +192,7 @@ export class Launcher implements ServerHost {
       return await run;
     } finally {
       if (this.pending.get(entry.name) === run) this.pending.delete(entry.name);
+      if (this.claims.get(entry.port) === entry) this.claims.delete(entry.port);
     }
   }
 
@@ -174,13 +214,46 @@ export class Launcher implements ServerHost {
       mine !== undefined &&
       (mine.state === "starting" || mine.state === "ready")
     ) {
-      return { status: this.statusOf(mine), already: true };
+      return { status: this.statusOf(mine), already: true, from: "session" };
     }
     const secure = entry.url.startsWith("https:");
     const probe = this.opts.probe ?? portAnswers;
+    const answers = await probe(entry.port, secure);
+    // Whose server has the port (review 2026-12-24). Ready is judged by the
+    // port, and Vite and Next have the same one in every project: the app
+    // another session runs passed for this entry's, and 板砖 tested it and
+    // reported on it. One still starting counts too, or both would.
+    const here = this.holding(entry.port);
+    const held = here ?? this.opts.elsewhere?.(entry.port) ?? null;
+    if (
+      held !== null &&
+      !sameServer(held.entry, entry) &&
+      (answers || held.state === "starting")
+    ) {
+      const { name, cwd } = held.entry;
+      const folder = basename(cwd);
+      throw new ServerHostError(
+        "port_held",
+        here !== null
+          ? `port ${entry.port} is held by this session's dev server ${name} (${entryCommand(held.entry)})`
+          : `port ${entry.port} is held by another session's dev server ${name} (${entryCommand(held.entry)}, in the folder ${folder})`,
+        "",
+        { name, port: entry.port, folder, own: here !== null },
+      );
+    }
     // A port that already answers is a server already running — the
     // Trailblazer's own terminal, say: not started twice (§5).
-    if (await probe(entry.port, secure)) {
+    if (answers) {
+      // This session's own, started as another entry: told by that name, the
+      // one its log is read by.
+      const own = here === null ? undefined : this.servers.get(here.entry.name);
+      if (own !== undefined) {
+        return {
+          status: { ...this.statusOf(own), url: entry.url },
+          already: true,
+          from: "session",
+        };
+      }
       return {
         status: {
           name: entry.name,
@@ -192,8 +265,11 @@ export class Launcher implements ServerHost {
           logPath: "",
         },
         already: true,
+        from: held !== null ? "project" : "outside",
       };
     }
+    // Before the first wait since the port was found free.
+    this.claims.set(entry.port, entry);
     // The .cmd shims on Windows, wrapped exactly as run_command does —
     // after the rule judged the entry's own argv.
     const shim = resolveWindowsShim([entry.command, ...entry.args]);

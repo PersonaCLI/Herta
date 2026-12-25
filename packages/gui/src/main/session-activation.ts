@@ -121,21 +121,17 @@ export function createSessionActivation(
         .host()
         ?.openSession({ sessionId: id, lang: await deps.lang() });
     } catch (err) {
-      // The host validates the session file BEFORE swapping sessions, so a
-      // failed open leaves its open session as it was — but a superseded
-      // activation may have made that a different one than the window
-      // shows. Report a structured failure instead of letting the
+      // The host reads the session file and mends its end BEFORE swapping
+      // sessions, so a failed open leaves its open session as it was — but a
+      // superseded activation may have made that a different one than the
+      // window shows. Report a structured failure instead of letting the
       // renderer's invoke reject with no user-facing surface.
       log(`openSession(${id}) failed:`, err);
       reconcile(my);
       return {
-        openError:
-          err instanceof SessionFileError
-            ? {
-                code: err.code,
-                ...(err.line !== undefined ? { line: err.line } : {}),
-              }
-            : { code: "unknown" },
+        openError: {
+          code: err instanceof SessionFileError ? err.code : "unknown",
+        },
       };
     }
     if (s !== undefined && my === activationSeq) {

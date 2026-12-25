@@ -1881,6 +1881,26 @@ describe("spanEditedFiles", () => {
     ).toBe(true);
   });
 
+  it("true where the commands' changes were not tracked: the rewind leaves whatever they are (review 2026-12-24)", () => {
+    expect(
+      spanEditedFiles([
+        {
+          kind: "system",
+          label: "差分协处理器",
+          body: "完成 · 未统计命令的文件改动",
+          role: "done-marker",
+          markerSummary: {
+            kind: "done",
+            state: "completed",
+            fileCount: 0,
+            riskCount: 0,
+            commandsUntracked: true,
+          },
+        },
+      ]),
+    ).toBe(true);
+  });
+
   it("false for a no-op backend marker (no file count)", () => {
     expect(
       spanEditedFiles([

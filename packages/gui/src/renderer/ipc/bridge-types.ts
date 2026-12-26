@@ -39,11 +39,13 @@ import type {
   WorkingDiff,
   WorkspaceEvent,
 } from "@herta/app-server";
+import type { BackupState, BackupStep } from "../../shared/backup-state.js";
 import type {
   PageBounds,
   PageNavigation,
   PageState,
 } from "../../shared/browser-page.js";
+import type { FindAnswer } from "../../shared/chat-find.js";
 import type {
   FlowEvent,
   FlowIssueView,
@@ -69,6 +71,11 @@ import type { ShortcutId } from "../../shared/shortcuts.js";
 export interface SessionFileCount {
   readonly files: number;
   readonly more: boolean;
+}
+
+/** Sessions that are there now and were not before (ADR 0097). */
+export interface SessionsAddedEvent {
+  readonly sessionIds: readonly string[];
 }
 
 /** One file's progress in an attach in flight, from main (2026-10-01). */
@@ -786,6 +793,10 @@ export interface HertaBridge {
    *  card. OPTIONAL so existing bridge fakes keep compiling — the sidebar
    *  degrades to title-only filtering without it. */
   searchSessions?(query: string): Promise<readonly SessionSearchHit[]>;
+  /** Every message of the open session that holds `query`, newest first
+   *  (ADR 0096). Nothing when the session changed. OPTIONAL so bridge fakes
+   *  keep compiling — the find has no key without it. */
+  findInSession?(sessionId: string, query: string): Promise<FindAnswer>;
   /** Long-session windowing: fetch `count` of weight in record blocks ENDING
    *  at absolute index `before` (exclusive) for the active session, back to a
    *  message that opens a turn (`@herta/core/record-window`) — the store's
@@ -878,6 +889,13 @@ export interface HertaBridge {
   /** The app's own version, for the Settings pane. */
   getAppVersion?(): Promise<string>;
   onUpdate?(cb: (e: UpdateState) => void): () => void;
+  /** Back up and restore (ADR 0097), Settings → 备份. OPTIONAL like the
+   *  update surface: the website demo and fakes omit it, and the pane then
+   *  offers neither. A step answers at once; how it goes arrives through
+   *  `onBackup`. */
+  backupState?(): Promise<BackupState>;
+  backup?(step: BackupStep): Promise<void>;
+  onBackup?(cb: (e: BackupState) => void): () => void;
   pickWorkspace(): Promise<string | null>;
   setWorkspace(
     sessionId: string,
@@ -1255,6 +1273,9 @@ export interface HertaBridge {
   ): () => void;
   onTitle(cb: (e: TitleEvent) => void): () => void;
   onSessionDeleted(cb: (e: SessionDeletedEvent) => void): () => void;
+  /** A restored backup put these sessions on the disk (ADR 0097). OPTIONAL
+   *  with `backup`. */
+  onSessionsAdded?(cb: (e: SessionsAddedEvent) => void): () => void;
   /** Voice-clip autoplay cues (opening voice; more categories later). */
   onVoice(cb: (e: VoiceCueEvent) => void): () => void;
   /** Main refused a tray-initiated navigation because a turn is in flight

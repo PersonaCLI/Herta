@@ -57,10 +57,10 @@ export interface SessionItemProps {
    *  CONTENT, and the card shows this window of the matching dialogue as its
    *  preview line (so the user sees WHY it matched). */
   readonly searchSnippet?: string;
-  /** Absolute record index of the matched turn. Present only on a search
-   *  hit; opening the card then lands THERE instead of at the latest turn
-   *  (2026-07-27 — the search found the moment, and the open threw it away). */
-  readonly searchJumpIndex?: number;
+  /** The words of that search. Present only on a content hit: opening the
+   *  card then opens the find in the chat on them, at the newest match
+   *  (ADR 0096). */
+  readonly searchQuery?: string;
 }
 
 export function SessionItem(props: SessionItemProps): JSX.Element {
@@ -489,16 +489,16 @@ export function SessionItem(props: SessionItemProps): JSX.Element {
     // still runs in the host — the composer re-enabled mid-turn (a second
     // concurrent submit) and a double-click double-fired the orphan-reply
     // regeneration. There is nothing a re-open adds; ignore the click.
-    const jumpTo = props.searchJumpIndex;
+    const words = props.searchQuery;
     if (gatePending || deleting) return;
     if (isActive) {
       // Re-opening the already-open session is still refused (see above) —
       // but a search hit inside the CURRENT session is pure navigation and
       // needs no open at all. Without this the click was a total no-op and
       // the one session you were already reading was the one you could not
-      // jump within (2026-07-27).
-      if (jumpTo !== undefined) {
-        sessionStore.requestJump(props.session.sessionId, jumpTo);
+      // search (2026-07-27).
+      if (words !== undefined) {
+        sessionStore.requestFind(props.session.sessionId, words);
       }
       return;
     }
@@ -507,19 +507,17 @@ export function SessionItem(props: SessionItemProps): JSX.Element {
       return;
     }
     disarmSwitch();
-    // BEFORE the open, deliberately: the reset preserves the request, and the
-    // conversation entrance reads it on that reset to stand down instead of
-    // scrolling to the latest turn. Requesting after the open resolved put it
-    // a commit too late — the entrance had already landed at the bottom.
-    if (jumpTo !== undefined) {
-      sessionStore.requestJump(props.session.sessionId, jumpTo);
+    // BEFORE the open: the reset keeps the request, and the chat takes it on
+    // the commit that brings the session.
+    if (words !== undefined) {
+      sessionStore.requestFind(props.session.sessionId, words);
     }
     journeyMark("open-session:start");
     void bridge.openSession(props.session.sessionId).then((r) => {
       if (r === null || !("openError" in r)) return;
-      // Nothing to land in — drop the request so it cannot fire against
+      // Nothing to find in — drop the request so it cannot fire against
       // whichever session is opened next.
-      sessionStore.clearPendingJump();
+      sessionStore.clearPendingFind();
       setOpenFailed(openFailedKey(r.openError.code));
       if (openFailedTimer.current !== null)
         window.clearTimeout(openFailedTimer.current);

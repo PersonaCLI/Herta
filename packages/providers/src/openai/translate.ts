@@ -5,6 +5,11 @@ import {
   type ToolSchema,
   toolMessageContent,
 } from "@herta/core";
+import {
+  DOCUMENT_PIECE_CHARS,
+  type DocumentCachePlanner,
+  documentOf,
+} from "../document-cache.js";
 
 /** The adapter's name on a reasoning payload and a usage line (ADR 0088). */
 export const OPENAI = "openai";
@@ -19,6 +24,25 @@ export type OpenAIInputItem = Record<string, unknown>;
 export interface OpenAIRequestParts {
   input: OpenAIInputItem[];
   tools: OpenAIInputItem[];
+  /** Whether the input marks its own cache breakpoints: the request then
+   *  asks for no implicit one, which would write the whole of a prompt that
+   *  no later call begins with (`prompt_cache_options.mode`). */
+  explicitCache: boolean;
+}
+
+/** The end of a part the API is asked to cache up to. */
+const BREAKPOINT = { prompt_cache_breakpoint: { mode: "explicit" } } as const;
+
+/**
+ * Whether a model takes breakpoints of the request's own: GPT-5.6 and
+ * later, by OpenAI's guide. An older name typed under Settings → 模型's
+ * 其他… keeps the implicit ones, and so does a name with no version to read.
+ */
+export function takesBreakpoints(model: string): boolean {
+  const v = /^gpt-(\d+)(?:\.(\d+))?(?:-|$)/.exec(model);
+  if (v === null) return false;
+  const major = Number(v[1]);
+  return major > 5 || (major === 5 && Number(v[2] ?? 0) >= 6);
 }
 
 /**
@@ -28,10 +52,19 @@ export interface OpenAIRequestParts {
  * are billed uncached on these models), so the implicit cache breakpoint at
  * the end of the initial developer block covers it; the trailing state goes
  * last as a developer message.
+ *
+ * A frame that is one document (Herta's record, a chat model's one user
+ * message) goes in pieces inside that one message, with the planner's marks
+ * and one on the system text, and asks for no implicit breakpoint: that one
+ * sits at the end of a message, and this message ends elsewhere on every
+ * call (ADR 0088 amendment 2026-12-26). A prompt with nothing long enough
+ * to mark (the composer's prediction; under 1,024 tokens nothing is cached)
+ * goes as any other.
  */
 export function toOpenAIRequest(
   frame: ProviderPromptFrame,
   model: string,
+  documents?: DocumentCachePlanner,
 ): OpenAIRequestParts {
   const systemTexts =
     "backendSystem" in frame
@@ -41,6 +74,35 @@ export function toOpenAIRequest(
   const parts = systemTexts
     .filter((t) => t.length > 0)
     .map((text) => ({ type: "input_text", text }));
+
+  const document =
+    documents !== undefined && takesBreakpoints(model)
+      ? documentOf(frame)
+      : undefined;
+  if (document !== undefined && documents !== undefined) {
+    const system = parts.map((p) => p.text).join("\n\n");
+    const markSystem = system.length >= DOCUMENT_PIECE_CHARS;
+    const pieces = documents.plan(system, document);
+    if (markSystem || pieces.some((p) => p.mark)) {
+      if (parts.length > 0) {
+        input.push({
+          role: "developer",
+          content: parts.map((p, i) =>
+            markSystem && i === parts.length - 1 ? { ...p, ...BREAKPOINT } : p,
+          ),
+        });
+      }
+      input.push({
+        role: "user",
+        content: pieces.map((p) => ({
+          type: "input_text",
+          text: p.text,
+          ...(p.mark ? BREAKPOINT : {}),
+        })),
+      });
+      return { input, tools: [], explicitCache: true };
+    }
+  }
   if (parts.length > 0) input.push({ role: "developer", content: parts });
 
   const conversation = toOpenAIItems(frame.messages, model);
@@ -56,7 +118,11 @@ export function toOpenAIRequest(
       content: [{ type: "input_text", text: trailing }],
     });
   }
-  return { input, tools: frame.toolSchemas.map(toTool) };
+  return {
+    input,
+    tools: frame.toolSchemas.map(toTool),
+    explicitCache: false,
+  };
 }
 
 function startsWithUser(items: readonly OpenAIInputItem[]): boolean {

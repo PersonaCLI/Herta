@@ -9,6 +9,7 @@ import type {
   SystemBlockLabel,
   TerminalRecord,
   TerminalRecordBlock,
+  UserWhen,
   V2RecordPersister,
 } from "@herta/core";
 import { type ActorChat, type ChatHints, NO_META_THINK } from "./actor-chat.js";
@@ -39,6 +40,7 @@ import {
   type RecapRuntime,
 } from "./session-recap-runtime.js";
 import type { ActorStreamingSink } from "./streaming-sink.js";
+import { lastSaidIn, whenOf } from "./time-line.js";
 
 /**
  * Number of consecutive same-state turns after which the SPEAK anchor
@@ -303,6 +305,12 @@ export interface V2ActorDriverDeps {
    */
   readonly lang?: PromptLang;
   /**
+   * The machine's clock, for the line of time above a message (ADR 0095).
+   * Both hosts pass it. Absent (a test, a lab): no message carries one, and
+   * her view says nothing of time.
+   */
+  readonly clock?: () => Date;
+  /**
    * `maxIterations` is intentionally not exposed here; `runActorCompletionTurn`
    * defaults to 5. If the driver needs to expose iteration limits later, add as
    * an optional field.
@@ -422,6 +430,13 @@ export class V2ActorDriver {
   private prefixBoundary: number;
   /** A dream pass completed since the prefix was derived (`markPrefixStale`). */
   private prefixStale = false;
+  /**
+   * When each turn of this process ended, with the record's length then
+   * (ADR 0095): a block made here carries no time until it is read back from
+   * disk, and the next message asks how long it has been quiet. A rewind
+   * drops the turns it takes back.
+   */
+  private turnEnds: { readonly length: number; readonly at: number }[] = [];
 
   constructor(private readonly deps: V2ActorDriverDeps) {
     this.persister = deps.persister;
@@ -559,9 +574,20 @@ export class V2ActorDriver {
       readonly mentions?: readonly string[];
       /** Elements picked on the page (ADR 0083 §4). */
       readonly picks?: readonly PickedElement[];
+      /** The time the message carries already (ADR 0095): a message sent
+       *  before, run again, keeps the one it came at, or none (`null`).
+       *  Absent: decided here, from the clock. */
+      readonly when?: UserWhen | null;
     } = {},
   ): Promise<TerminalRecord> {
     const prevLen = this.record.length;
+    const when =
+      opts.when !== undefined ? (opts.when ?? undefined) : this.whenNow();
+    const userBlock = {
+      kind: "user" as const,
+      text,
+      ...(when !== undefined ? { when } : {}),
+    };
     // One model for the whole turn (ADR 0081): a Settings change lands at
     // the next turn, never between this turn's calls.
     const model = this.modelNow();
@@ -583,7 +609,7 @@ export class V2ActorDriver {
     // The attachments are NOT in this preliminary record: the recap
     // summarizes history BEFORE this turn, and the router classifies what the
     // user SAID. Both would be unmoved by a picture appended after the fact.
-    const prelimRecord = [...this.record, { kind: "user" as const, text }];
+    const prelimRecord = [...this.record, userBlock];
 
     // The two pre-speech calls run CONCURRENTLY (2026-09-03). The recap
     // summarizes history BEFORE this turn; the router classifies what the
@@ -679,11 +705,7 @@ export class V2ActorDriver {
                 ? { hints: this.deps.hints }
                 : {}),
             },
-            record: [
-              ...this.record,
-              { kind: "user" as const, text },
-              ...userAttachments,
-            ],
+            record: [...this.record, userBlock, ...userAttachments],
             priorTurnLength: this.record.length,
             ...(precomputedRecap.recap !== undefined
               ? { recap: precomputedRecap.recap }
@@ -800,6 +822,7 @@ export class V2ActorDriver {
         ...(opts.picks !== undefined && opts.picks.length > 0
           ? { userPicks: opts.picks }
           : {}),
+        ...(when !== undefined ? { userWhen: when } : {}),
         ...(opts.resume === true ? { resume: true as const } : {}),
         lang: this.deps.lang ?? "zh",
         intentState: this.currentIntentState,
@@ -834,6 +857,7 @@ export class V2ActorDriver {
       // the session still emits turn.failed (cancellation).
       if (err instanceof ActorTurnAbortedError) {
         this.record = err.partialRecord;
+        this.noteTurnEnd();
         if (this.persister !== undefined && !this.sinkPersists) {
           for (let i = prevLen; i < this.record.length; i++) {
             const block = this.record[i];
@@ -848,6 +872,7 @@ export class V2ActorDriver {
     speculation?.discard();
     this.record = result.record;
     this.turnCompleted = true;
+    this.noteTurnEnd();
     // Push newly-appended blocks to the persister, in order. Per-turn diff:
     // only the blocks at indices [prevLen, this.record.length). D1: SKIP when
     // the sink persisted these incrementally on flush (mid-stream durable) —
@@ -921,6 +946,21 @@ export class V2ActorDriver {
     };
   }
 
+  /** The time a message made now carries, if her view needs it said (ADR
+   *  0095). */
+  private whenNow(): UserWhen | undefined {
+    const now = this.deps.clock?.();
+    if (now === undefined) return undefined;
+    const lastTurn = this.turnEnds.at(-1);
+    return whenOf(this.record, now, lastTurn?.at ?? lastSaidIn(this.record));
+  }
+
+  private noteTurnEnd(): void {
+    const now = this.deps.clock?.();
+    if (now === undefined) return;
+    this.turnEnds.push({ length: this.record.length, at: now.getTime() });
+  }
+
   /** The completion model as it stands now (ADR 0081). */
   private modelNow(): string {
     const m = this.deps.model;
@@ -966,6 +1006,7 @@ export class V2ActorDriver {
       ...(block.picks !== undefined && block.picks.length > 0
         ? { picks: block.picks }
         : {}),
+      when: block.when ?? null,
     });
   }
 
@@ -1164,6 +1205,7 @@ export class V2ActorDriver {
     // (which would desync the canonical record on the next resume).
     this.persister?.truncateToBlockCount(userIndex);
     this.record = this.record.slice(0, userIndex);
+    this.turnEnds = this.turnEnds.filter((t) => t.length <= userIndex);
     // Recap-sidecar invalidation: when the truncation cuts at/below the
     // cached compaction boundary, the sidecar describes record state that no
     // longer exists. Validate-on-first-use would discard it on the next turn
@@ -1265,6 +1307,7 @@ export class V2ActorDriver {
    */
   loadRecord(record: TerminalRecord): void {
     this.record = record;
+    this.turnEnds = [];
     this.currentIntentState = "默认";
     // Reset the meta-think attachment + speak-anchor counter. The
     // first post-resume turn will rebuild the attachment under

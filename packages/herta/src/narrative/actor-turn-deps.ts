@@ -15,6 +15,7 @@ import type {
   ProviderAdapter,
   SystemBlock,
   TerminalRecord,
+  UserWhen,
 } from "@herta/core";
 import type { ActorChatTurn } from "./actor-chat.js";
 import type { ActorHints } from "./actor-hints.js";
@@ -91,6 +92,9 @@ export interface ActorTurnDeps {
   readonly userMentions?: readonly string[];
   /** Elements picked on the page (ADR 0083 §4), recorded on the user block. */
   readonly userPicks?: readonly PickedElement[];
+  /** When the message came, where her view says so (ADR 0095): recorded on
+   *  the user block. */
+  readonly userWhen?: UserWhen;
   /**
    * A 继续 turn (ADR 0071 §1.4): the user block is marked `resume`, and the
    * harness continues the interrupted 板砖 run (the bridge's `resume`) before

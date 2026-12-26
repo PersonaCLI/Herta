@@ -1,12 +1,11 @@
-// The session-switch entrance: landing (re-pin at the bottom, or leave the
-// landing to a requested search jump), dropping the leaving session's turn
-// travel, and the staggered fade-in of the visible rows. Extracted from
+// The session-switch entrance: landing (re-pin at the bottom; a find that a
+// search result asked for goes on from there), dropping the leaving session's
+// turn travel, and the staggered fade-in of the visible rows. Extracted from
 // Conversation.tsx on 2026-09-03 (owner's request: the file hosted five state
 // machines). One LAYOUT effect, the last in Conversation's order, plus the
 // entrance timer it self-clears.
 
 import { useLayoutEffect, useRef } from "react";
-import type { SessionStore } from "../../store/session-store.js";
 import {
   ENTRANCE_DURATION_MS,
   ENTRANCE_STAGGER_MS,
@@ -18,9 +17,8 @@ export function useSessionEntrance(opts: {
   readonly scroll: ConversationScroll;
   readonly sessionId: string | null;
   readonly reduced: boolean;
-  readonly sessionStore: SessionStore;
 }): void {
-  const { scroll, sessionId, reduced, sessionStore } = opts;
+  const { scroll, sessionId, reduced } = opts;
 
   // Session-switch stagger entrance (SPEC 2026-06-20-session-switch-transition).
   // On a genuine switch between two sessions, the newly-loaded conversation's
@@ -58,21 +56,15 @@ export function useSessionEntrance(opts: {
       }
       return;
     }
-    // Any session change cancels a topic-jump poll left over from the one we
-    // are leaving (audit 2026-07-24, M4).
+    // Any session change cancels a jump's poll left over from the one we are
+    // leaving (audit 2026-07-24, M4).
     cancelJumpPoll();
-    // Entering a session normally lands pinned at the bottom (even under
-    // reduced motion, where the entrance cascade below is skipped) — UNLESS
-    // it was opened from a search hit, which asked for a specific turn
-    // (2026-07-27). Both used to run: this re-pinned and scrolled to the end
-    // while the jump scrolled elsewhere from an async continuation, so the
-    // landing came down to which won.
+    // Entering a session lands pinned at the bottom, even under reduced
+    // motion, where the cascade below is skipped. One opened from a search
+    // result does too: its find asks main first, so it always moves the
+    // reader after this has run, and where it finds nothing they are at the
+    // latest, as on any open (ADR 0096).
     //
-    // The store read is reliable because the request is issued BEFORE
-    // `openSession` (see SessionItem) and `onReset` preserves it — so by the
-    // time this fires on the session change, the intent is already recorded.
-    const jumpRequested =
-      sessionStore.getSnapshot().pendingJump?.sessionId === sessionId;
     // The headroom belongs to a turn YOU sent, in the session you sent it
     // from. Arriving somewhere new lands at the real bottom, as it always
     // has — reserving space under someone else's last turn would read as a
@@ -83,10 +75,8 @@ export function useSessionEntrance(opts: {
     // its settle effect would otherwise travel this session's scroller. A
     // climb already RUNNING is worse: flags alone don't stop its rAF loop.
     dropTurnTravel();
-    if (!jumpRequested) {
-      rePin();
-      scrollToBottom();
-    }
+    rePin();
+    scrollToBottom();
     if (reduced) return;
     const container = scrollRef.current;
     if (container === null) return;
@@ -142,12 +132,9 @@ export function useSessionEntrance(opts: {
         entranceTimer.current = null;
       }
     };
-    // sessionStore is provider-stable; it is a dep only because the
-    // stand-down check reads the pending jump straight off the snapshot.
   }, [
     sessionId,
     reduced,
-    sessionStore,
     rePin,
     dropTurnTravel,
     cancelJumpPoll,

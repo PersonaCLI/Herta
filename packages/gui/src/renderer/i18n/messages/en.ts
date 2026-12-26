@@ -9,6 +9,7 @@ export const en = {
   "nav.language": "Language",
   "nav.window": "Window",
   "nav.update": "Updates",
+  "nav.backup": "Backup",
   "update.intro":
     "New versions download in the background and install when Herta exits.",
   // What counts as exiting, by platform and the tray setting (ADR 0092):
@@ -42,6 +43,59 @@ export const en = {
   "update.upToDate": "Up to date",
   "update.notChecked": "Not checked yet",
   "update.unsupported": "Updates unavailable here",
+  // Backup (ADR 0097).
+  "backup.intro":
+    "A backup is one ZIP file with all your sessions, attachments, Herta's Dream memories, the workspaces the app made, and your settings.",
+  "backup.limits":
+    "API keys and the project folders you chose are not in it. The file is not encrypted, and anyone who has it can read your conversations, so keep it somewhere safe.",
+  "backup.save": "Back up",
+  "backup.saveDesc": "Save all of this to a place you choose",
+  "backup.saveButton": "Back up…",
+  "backup.restore": "Restore",
+  "backup.restoreDesc":
+    "Add a backup's sessions and files to this computer; nothing already here changes",
+  "backup.restoreButton": "Choose file…",
+  "backup.cancel": "Cancel",
+  "backup.unsupported": "Backup unavailable here",
+  "backup.chosen": "Backup from {date}",
+  "backup.chosenDesc":
+    "Sessions in it: {sessions}, already on this computer: {present}. Restore only a backup you saved yourself.",
+  "backup.confirm": "Restore",
+  "backup.saving": "Backing up",
+  "backup.reading": "Reading the backup",
+  "backup.restoring": "Restoring",
+  "backup.saved": "Backup complete. Sessions: {sessions}, size: {size}.",
+  "backup.leftOut":
+    "Files left out because they could not be read or are links: {n}.",
+  "backup.restored": "Restore complete. Sessions added: {added}.",
+  "backup.present": "Already on this computer and unchanged: {n}.",
+  "backup.missing": "Files that could not be restored: {n}.",
+  "backup.dreamsKept":
+    "Herta already has Dream memories on this computer, so the backup's were not added.",
+  "backup.dreamsBusy":
+    "Herta was dreaming, so the backup's Dream memories were not restored. If she still has none on this computer when she has finished, restore this backup again.",
+  "backup.settings": "Restored settings apply after you restart the app.",
+  "backup.partly":
+    "Sessions restored so far are kept: {n}. Restore the same backup again to continue.",
+  "backup.fail.busy":
+    "A reply or a task is still in progress. Back up when it has finished.",
+  "backup.fail.saveFull":
+    "There is not enough disk space. Free some space, or choose another place.",
+  "backup.fail.unwritable":
+    "The place you chose cannot be written to. Choose another place.",
+  "backup.fail.save": "The backup was not completed. Try again.",
+  "backup.fail.unreadable":
+    "The file cannot be read. Check the file, then choose it again.",
+  "backup.fail.notABackup":
+    "This file is not a Herta backup. Choose a file saved with “Back up”.",
+  "backup.fail.damaged":
+    "The backup is incomplete or damaged. Choose another backup.",
+  "backup.fail.newer":
+    "This backup was made by a newer version of Herta. Update the app first.",
+  "backup.fail.restoreFull":
+    "There is not enough disk space. Free some space, then restore again.",
+  "backup.fail.restore": "The restore was not completed. Try again.",
+  "backup.fail.cancelled": "The restore was cancelled.",
   "nav.group.general": "General",
   "nav.group.herta": "Herta",
   "nav.group.engine": "Engine",
@@ -605,6 +659,15 @@ export const en = {
   "workspace.loadEarlier": "Load earlier entries",
   "workspace.loadLater": "Load later entries",
   "workspace.backToLatest": "Back to latest",
+  // Find in the chat (ADR 0096). Next is down the list, the older one.
+  "find.next": "Next match (older)",
+  "find.previous": "Previous match (newer)",
+  "find.close": "Close find",
+  "find.none": "No matches",
+  "find.failed": "Search failed",
+  "find.matches": "Matching messages",
+  "find.older":
+    "These are the latest {n}. Use Next match to reach the older ones.",
   "workspace.topicRailAria": "Topic guide",
   "activity.verb.reading": "Reading",
   "activity.verb.writing": "Writing",
@@ -778,6 +841,8 @@ export const en = {
   "viewer.copyFailed": "Copy failed",
   "viewer.openExternal": "Open in default app",
   "viewer.notFound": "File no longer exists or was moved",
+  "viewer.cleared":
+    "This file no longer exists. Full logs, tool results and saved pages are kept for 30 days, then cleared.",
   "viewer.binary": "Binary file — open with the default app",
   "viewer.outside": "This path is outside the workspace",
   "viewer.unreadable": "Could not read this file",
@@ -1035,6 +1100,7 @@ export const en = {
   "shortcut.group.approval": "Approval",
   "shortcut.newSession": "New session",
   "shortcut.searchSessions": "Search sessions",
+  "shortcut.findInChat": "Find in this session",
   "shortcut.prevSession": "Previous session",
   "shortcut.nextSession": "Next session",
   "shortcut.moveInList": "Move in the session list",

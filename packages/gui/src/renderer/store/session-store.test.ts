@@ -1781,6 +1781,22 @@ describe("SessionStore — long-session record windowing", () => {
       store.dispose();
     });
 
+    it("of the jumps asked for while a request is out, the last one goes when it is done, and no window is fetched for the others (ADR 0096)", async () => {
+      const { mock, store, away } = open(1000);
+      const first = store.jumpTo(40);
+      const passed = store.jumpTo(300);
+      const last = store.jumpTo(500);
+      expect(await first).toBe("replaced");
+      expect(await passed).toBeNull();
+      expect(await last).toBe("replaced");
+      expect(away()?.[0]).toBeLessThanOrEqual(500);
+      expect(away()?.[1]).toBeGreaterThan(500);
+      expect(
+        mock.calls.recordWindow.map(([, r]) => (r.kind === "jump" ? r.to : r)),
+      ).toEqual([40, 500]);
+      store.dispose();
+    });
+
     it("no such block, or no answer: nothing changes and the jump says so", async () => {
       const { store, tail, away } = open(1000);
       expect(await store.jumpTo(5000)).toBeNull();

@@ -35,6 +35,8 @@ const bridge: Required<HertaBridge> = {
   maybePlayEasterEgg: () => ipcRenderer.invoke(CMD.maybePlayEasterEgg),
   listSessions: () => ipcRenderer.invoke(CMD.list),
   searchSessions: (query) => ipcRenderer.invoke(CMD.search, query),
+  findInSession: (sessionId, query) =>
+    ipcRenderer.invoke(CMD.find, sessionId, query),
   recordSlice: (sessionId, before, count) =>
     ipcRenderer.invoke(CMD.recordSlice, sessionId, before, count),
   recordWindow: (sessionId, req) =>
@@ -61,6 +63,9 @@ const bridge: Required<HertaBridge> = {
   getUpdateState: () => ipcRenderer.invoke(CMD.updateStatus),
   getAppVersion: () => ipcRenderer.invoke(CMD.appVersion),
   onUpdate: (cb) => subscribe(EVT.update, cb),
+  backupState: () => ipcRenderer.invoke(CMD.backupState),
+  backup: (step) => ipcRenderer.invoke(CMD.backup, step),
+  onBackup: (cb) => subscribe(EVT.backup, cb),
   pickWorkspace: () => ipcRenderer.invoke(CMD.pickWorkspace),
   setWorkspace: (sessionId, path) =>
     ipcRenderer.invoke(CMD.setWorkspace, sessionId, path),
@@ -219,6 +224,7 @@ const bridge: Required<HertaBridge> = {
   onReset: (cb) => subscribe(EVT.reset, cb),
   onTitle: (cb) => subscribe(EVT.title, cb),
   onSessionDeleted: (cb) => subscribe(EVT.sessionDeleted, cb),
+  onSessionsAdded: (cb) => subscribe(EVT.sessionsAdded, cb),
   onNavBlocked: (cb) => subscribe(EVT.navBlocked, cb),
   onVoice: (cb) => subscribe(EVT.voice, cb),
 };

@@ -1,4 +1,5 @@
 import { useCallback, useState } from "react";
+import type { BackupState } from "../../../shared/backup-state.js";
 import type { FlowSettingsView } from "../../../shared/flow.js";
 import type { SettingKey } from "../../../shared/setting-keys.js";
 import type {
@@ -46,6 +47,7 @@ export interface SettingsSnapshot {
   "update.version": string | null;
   "update.state": UpdateState;
   "update.auto": boolean;
+  "backup.state": BackupState;
   "voice.realtime": RealtimeVoiceState | null;
   "voice.model": VoiceModelState | null;
   "voice.engine": VoiceEngine;
@@ -179,6 +181,7 @@ export function primeSettings(bridge: HertaBridge): void {
   void bridge.getAppVersion?.().then((v) => keep("update.version", v), quiet);
   void bridge.getUpdateState?.().then((v) => keep("update.state", v), quiet);
   read("autoUpdate", (v) => keep("update.auto", v));
+  void bridge.backupState?.().then((v) => keep("backup.state", v), quiet);
   read("realtimeVoice", (v) => {
     keep("voice.realtime", v);
     keep("voice.model", v.model);

@@ -159,6 +159,7 @@ function harness(settings: unknown = ON) {
   const sent: { channel: string; payload: unknown }[] = [];
   const opened: string[] = [];
   const written: FlowSettings[] = [];
+  const replaced: FlowSettings[] = [];
   const service: FlowLike = {
     start: vi.fn(),
     tick: vi.fn(async () => "started" as const),
@@ -175,8 +176,9 @@ function harness(settings: unknown = ON) {
     apiKey: () => "sk-test",
     lang: () => "zh",
     readSettings: async () => settings,
-    writeSettings: async (next) => {
+    writeSettings: async (next, before) => {
       written.push(next);
+      replaced.push(before);
     },
     send: (channel, payload) => sent.push({ channel, payload }),
     openExternal: async (url) => {
@@ -188,7 +190,7 @@ function harness(settings: unknown = ON) {
     handlers.set(channel, listener)) as never);
   const call = (channel: string, ...args: unknown[]) =>
     Promise.resolve(handlers.get(channel)?.(null, ...args));
-  return { host, service, sent, opened, written, call };
+  return { host, service, sent, opened, written, replaced, call };
 }
 
 describe("Flow's doors", () => {
@@ -232,6 +234,7 @@ describe("Flow's doors", () => {
     // A chip clicked before the bootstrap ends keeps the other picks.
     await h.call(CMD.flowSetSettings, { ...stored, topics: ["ai", "space"] });
     expect(h.written).toEqual([{ enabled: true, topics: ["ai", "space"] }]);
+    expect(h.replaced).toEqual([stored]);
     h.sent.length = 0;
     await h.host.start();
     expect(h.sent).toEqual([

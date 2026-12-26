@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   aliasBrickInput,
+  brickQueryVariant,
   dealiasBrickDraft,
   mapOutsideQuotation,
   quotationRanges,
@@ -69,5 +70,20 @@ describe("dealiasBrickDraft leaves quoted source as it was (release review 2026-
     );
     expect(aliasBrickInput(dealiasBrickDraft(sent, "en"), "en")).toBe(sent);
     expect(dealiasBrickDraft(sent, "zh")).toBe(sent);
+  });
+});
+
+describe("brickQueryVariant (ADR 0015)", () => {
+  it("maps @brick→@板砖 first, then a bare brick→板砖, never inside a word", () => {
+    expect(brickQueryVariant("@brick")).toBe("@板砖");
+    expect(brickQueryVariant("@Brick")).toBe("@板砖");
+    expect(brickQueryVariant("brick")).toBe("板砖");
+    expect(brickQueryVariant("hand @brick this, brick is idle")).toBe(
+      "hand @板砖 this, 板砖 is idle",
+    );
+    expect(brickQueryVariant("bob@brick.io")).toBe("bob@brick.io");
+    expect(brickQueryVariant("bricks")).toBe("bricks");
+    expect(brickQueryVariant("firebrick")).toBe("firebrick");
+    expect(brickQueryVariant("parser")).toBe("parser");
   });
 });

@@ -13,6 +13,7 @@ import { parseHertaBlock } from "./parse.js";
 import { withPatchOutcomes } from "./patch-outcome.js";
 import type { PromptLang } from "./prompt-lang.js";
 import { serializeBlock } from "./serialize.js";
+import { withoutTimeLines } from "./time-line.js";
 
 /**
  * Composer predictions (owner 2026-10-10, after Codex's): once Herta has
@@ -380,7 +381,9 @@ export function predictionPrompt(
   // Nothing to continue from: one message, and no work of 板砖's.
   if (messages < 2 && runs === 0) return null;
   const mode: PredictionMode = runs > 0 || called ? "work" : "chat";
-  const turns = picked.map((b) => serializeBlock(b)).join("\n\n");
+  const turns = withoutTimeLines(picked)
+    .map((b) => serializeBlock(b))
+    .join("\n\n");
   const page =
     notes === undefined ? "" : `〔${NOTES_LEAD[lang]}\n${notes}〕\n\n`;
   return {

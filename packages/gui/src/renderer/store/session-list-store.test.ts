@@ -218,6 +218,22 @@ describe("SessionListStore", () => {
     store.dispose();
   });
 
+  it("shows a session a restored backup brought back, deleted in this run or not (ADR 0097)", async () => {
+    const mock = createMockHertaBridge({
+      listSessionsResult: [meta("a"), meta("b")],
+    });
+    const store = new SessionListStore();
+    store.connect(mock.bridge);
+    await Promise.resolve();
+    await Promise.resolve();
+    mock.emitSessionDeleted({ sessionId: "a" });
+    mock.emitSessionsAdded({ sessionIds: ["a"] });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(store.getSnapshot().map((s) => s.sessionId)).toEqual(["a", "b"]);
+    store.dispose();
+  });
+
   it("bumps the active session to the head with fresh lastActivityAt on a user message", async () => {
     // The sidebar buckets by lastActivityAt (disk mtime) and preserves list
     // order — without a live bump, a reactivated old session keeps its stale

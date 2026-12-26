@@ -64,11 +64,27 @@ export interface UserBlock {
    *  her words instead, the chip the user saw. Absent when nothing was
    *  picked. */
   readonly picks?: readonly PickedElement[];
+  /** When the message came, on the messages where her view says so (ADR
+   *  0095): a session's first, a day's first, one that came three hours or
+   *  more after the last. Decided once, when the message is made, so what
+   *  she has read of it never changes. Absent on every other message, and
+   *  on those written before it existed. */
+  readonly when?: UserWhen;
   /** Wall-clock ISO time the block was emitted/persisted. Optional for
    *  backward compat (pre-timestamp sessions lack it). Stamped at the output
    *  boundaries (live sink emit + JSONL persist), never at construction — the
-   *  actor serializer ignores it (D7/D8: it never enters Herta's prompt). */
+   *  actor serializer ignores it: what she reads of time is `when`. */
   readonly at?: string;
+}
+
+/** The time a message came (ADR 0095): facts, which the serializer words. */
+export interface UserWhen {
+  /** The clock on the Trailblazer's machine, ISO 8601 with its offset:
+   *  `2026-12-26T14:05:33+08:00`. */
+  readonly local: string;
+  /** Minutes since either of them last spoke, when that was three hours or
+   *  more. */
+  readonly quietMinutes?: number;
 }
 
 /**

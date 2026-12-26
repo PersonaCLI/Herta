@@ -593,22 +593,20 @@ describe("SessionItem delete", () => {
   });
 });
 
-describe("SessionItem — search-result landing (2026-07-27)", () => {
-  /** Renders the store's pendingJump so the test can watch the request. */
-  function JumpProbe(): JSX.Element {
-    const pending = useSessionSelector((s) => s.pendingJump);
+describe("SessionItem — a search result opens the find in the chat (2026-07-27, ADR 0096)", () => {
+  /** Renders the store's pendingFind so the test can watch the request. */
+  function FindProbe(): JSX.Element {
+    const pending = useSessionSelector((s) => s.pendingFind);
     return (
-      <span data-testid="pending-jump">
-        {pending === null
-          ? "null"
-          : `${pending.sessionId}:${pending.blockIndex}`}
+      <span data-testid="pending-find">
+        {pending === null ? "null" : `${pending.sessionId}:${pending.query}`}
       </span>
     );
   }
 
   function setupSearch(
     opts: {
-      jumpIndex?: number;
+      query?: string;
       openSessionResult?: unknown;
       /** Session the store is already pointed at (omit = none open). */
       activeId?: string;
@@ -625,11 +623,9 @@ describe("SessionItem — search-result landing (2026-07-27)", () => {
           session={SESSION}
           title="Test session"
           searchSnippet="…needle…"
-          {...(opts.jumpIndex !== undefined
-            ? { searchJumpIndex: opts.jumpIndex }
-            : {})}
+          {...(opts.query !== undefined ? { searchQuery: opts.query } : {})}
         />
-        <JumpProbe />
+        <FindProbe />
       </HertaBridgeProvider>,
     );
     if (opts.activeId !== undefined) {
@@ -647,59 +643,60 @@ describe("SessionItem — search-result landing (2026-07-27)", () => {
     return mock;
   }
 
-  it("requests the jump BEFORE opening, tagged with the target session", () => {
-    const mock = setupSearch({ jumpIndex: 7, activeId: "some-other-session" });
+  it("asks for the find BEFORE opening, tagged with the target session", () => {
+    const mock = setupSearch({
+      query: "Needle",
+      activeId: "some-other-session",
+    });
     fireEvent.click(screen.getByTestId("session-card"));
-    // Synchronously, without waiting on the open: the reset preserves the
-    // request so the conversation entrance can see it and stand down instead
-    // of scrolling to the latest turn. Requesting after the open resolved put
-    // it a commit too late (owner 2026-07-27, bug 1).
-    expect(screen.getByTestId("pending-jump").textContent).toBe(
-      `${SESSION.sessionId}:7`,
+    // Synchronously, without waiting on the open: the reset keeps the request
+    // and the chat takes it as it brings the session on screen.
+    expect(screen.getByTestId("pending-find").textContent).toBe(
+      `${SESSION.sessionId}:Needle`,
     );
     expect(mock.calls.openSession).toEqual([SESSION.sessionId]);
   });
 
-  it("a search hit in the ALREADY-OPEN session jumps without re-opening", () => {
+  it("a search hit in the ALREADY-OPEN session opens the find without re-opening", () => {
     // Bug 2 (owner 2026-07-27): the active-row guard made the click a total
     // no-op, so the one session you were already reading was the one you
-    // could not jump within. Re-opening stays refused — it desyncs a running
-    // turn — but navigation needs no open at all.
-    const mock = setupSearch({ jumpIndex: 3, activeId: SESSION.sessionId });
+    // could not search. Re-opening stays refused — it desyncs a running turn
+    // — but navigation needs no open at all.
+    const mock = setupSearch({ query: "needle", activeId: SESSION.sessionId });
     fireEvent.click(screen.getByTestId("session-card"));
     expect(mock.calls.openSession).toEqual([]);
-    expect(screen.getByTestId("pending-jump").textContent).toBe(
-      `${SESSION.sessionId}:3`,
+    expect(screen.getByTestId("pending-find").textContent).toBe(
+      `${SESSION.sessionId}:needle`,
     );
   });
 
-  it("an ordinary (non-search) click requests no jump", () => {
+  it("an ordinary (non-search) click asks for no find", () => {
     setupSearch({ activeId: "some-other-session" });
     fireEvent.click(screen.getByTestId("session-card"));
-    expect(screen.getByTestId("pending-jump").textContent).toBe("null");
+    expect(screen.getByTestId("pending-find").textContent).toBe("null");
   });
 
-  it("a pending gate blocks the jump too, active row or not", () => {
-    const mock = setupSearch({ jumpIndex: 7, activeId: SESSION.sessionId });
+  it("a pending gate blocks the find too, active row or not", () => {
+    const mock = setupSearch({ query: "needle", activeId: SESSION.sessionId });
     emitPending(mock);
     fireEvent.click(screen.getByTestId("session-card"));
-    expect(screen.getByTestId("pending-jump").textContent).toBe("null");
+    expect(screen.getByTestId("pending-find").textContent).toBe("null");
   });
 
-  it("a FAILED open drops the request (nothing to land in)", async () => {
+  it("a FAILED open drops the request (nothing to find in)", async () => {
     setupSearch({
-      jumpIndex: 7,
+      query: "needle",
       activeId: "some-other-session",
       openSessionResult: { openError: { code: "bad-header" } },
     });
     fireEvent.click(screen.getByTestId("session-card"));
-    expect(screen.getByTestId("pending-jump").textContent).not.toBe("null");
+    expect(screen.getByTestId("pending-find").textContent).not.toBe("null");
     await act(async () => {
       await Promise.resolve();
     });
     // Otherwise it would outlive the failure and fire against whichever
     // session the user opened next.
-    expect(screen.getByTestId("pending-jump").textContent).toBe("null");
+    expect(screen.getByTestId("pending-find").textContent).toBe("null");
   });
 });
 

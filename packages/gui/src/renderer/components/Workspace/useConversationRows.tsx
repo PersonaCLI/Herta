@@ -85,7 +85,13 @@ function renderBlock(
     case "herta":
       if (block.surface === "thought") return null; // per SPEC D8
       return (
-        <HertaBubble key={index} text={block.text} at={block.at} lang={lang} />
+        <HertaBubble
+          key={index}
+          absIndex={index}
+          text={block.text}
+          at={block.at}
+          lang={lang}
+        />
       );
     default:
       return null;

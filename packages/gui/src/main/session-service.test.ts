@@ -14,6 +14,7 @@ import { providerKeysFromEnv } from "./provider-keys.js";
 import {
   buildConfig,
   countsAsUserActivity,
+  findIn,
   findProjectRoot,
   handleSetWorkspace,
   handleUndoLastTurnEdits,
@@ -36,6 +37,7 @@ describe("countsAsUserActivity — what tells a running dream pass the user is b
       CMD.steerText,
       CMD.interrupt,
       CMD.search,
+      CMD.find,
       CMD.attachFiles,
       CMD.stageImages,
       CMD.readWorkspaceFile,
@@ -47,6 +49,8 @@ describe("countsAsUserActivity — what tells a running dream pass the user is b
       // The session menu (ADR 0072 §3).
       CMD.renameSession,
       CMD.saveSessionExport,
+      // A restore needs the dream ledger free (ADR 0097).
+      CMD.backup,
     ]) {
       expect(countsAsUserActivity(channel), channel).toBe(true);
     }
@@ -61,6 +65,7 @@ describe("countsAsUserActivity — what tells a running dream pass the user is b
       CMD.maybePlayEasterEgg,
       CMD.getSetting,
       CMD.getDeepSeekKeyStatus,
+      CMD.backupState,
       CMD.windowIsMaximized,
     ]) {
       expect(countsAsUserActivity(channel), channel).toBe(false);
@@ -747,6 +752,29 @@ describe("recordWindowFor — a jump's window and a later page (owner 2026-11-12
     ]) {
       expect(recordWindowFor(session, req), JSON.stringify(req)).toEqual(none);
     }
+  });
+});
+
+describe("findIn — the find in the open chat (ADR 0096)", () => {
+  const record = [
+    { kind: "user" as const, text: "the parser" },
+    { kind: "system" as const, text: "parser started" },
+    { kind: "herta" as const, surface: "speech" as const, text: "Parser?" },
+  ];
+
+  it("searches what the chat was sent, so an index is a row's own", () => {
+    const session = {
+      ...fakeSession(),
+      record: record.slice(1),
+      shownRecord: record,
+    } as unknown as Session;
+    expect(findIn(session, "parser").indices).toEqual([2, 0]);
+  });
+
+  it("words that are no text find nothing", () => {
+    const session = { ...fakeSession(), record } as unknown as Session;
+    for (const query of [null, undefined, 7, {}, "", "   "])
+      expect(findIn(session, query).indices).toEqual([]);
   });
 });
 

@@ -11,6 +11,7 @@ import {
   FEIAN_GROUNDING_SLOT,
   supervisorSystemPromptFor,
 } from "./supervisor-system-prompt.js";
+import { withoutTimeLines } from "./time-line.js";
 import {
   buildMissingDispatchSystemPrompt,
   buildTriggerRecheckSystemPrompt,
@@ -286,9 +287,10 @@ function buildTriggerRecheckUserMessage(
   tail: Record<PromptLang, string> = TRIGGER_RECHECK_USER_MESSAGE_TAIL,
 ): string {
   const lang = input.lang ?? "zh";
-  const serializedRecord = serializeTerminalRecord(input.recentRecord, {
-    lang,
-  });
+  const serializedRecord = serializeTerminalRecord(
+    withoutTimeLines(input.recentRecord),
+    { lang },
+  );
   const thought = input.currentTurnThought ?? "（这一回没想过，直接想说）";
   // Same fencing + sanitize as buildUserMessage (slice 2): the candidate is
   // model output and must not be able to spoof this prompt's `###` sections.

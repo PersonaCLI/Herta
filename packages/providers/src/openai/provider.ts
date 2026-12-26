@@ -3,6 +3,7 @@ import type {
   ProviderEvent,
   ProviderPromptFrame,
 } from "@herta/core";
+import { DocumentCachePlanner } from "../document-cache.js";
 import { ProviderError } from "../errors.js";
 import { throwIfAborted } from "../openai-compat/abort.js";
 import { postJsonWithRetry } from "../openai-compat/retry-post.js";
@@ -53,6 +54,9 @@ export interface OpenAIProviderOpts {
  */
 export class OpenAIProvider implements ProviderAdapter {
   readonly provider = OPENAI;
+  /** Where a frame that is one growing document is marked for the cache,
+   *  from the calls it sent before (`document-cache.ts`). */
+  private readonly documents = new DocumentCachePlanner();
 
   constructor(private readonly opts: OpenAIProviderOpts) {}
 
@@ -89,8 +93,14 @@ export class OpenAIProvider implements ProviderAdapter {
         message: "no OpenAI API key",
       });
     }
-    const parts = toOpenAIRequest(frame, this.opts.model);
     const bg = this.opts.background;
+    // A call in background mode (the dream pass's cheaper tier) keeps the
+    // implicit breakpoints: OpenAI's guide says nothing of the two together.
+    const parts = toOpenAIRequest(
+      frame,
+      this.opts.model,
+      bg === undefined ? this.documents : undefined,
+    );
     if (bg !== undefined) {
       const finished = await runBackgroundResponse(
         {
@@ -130,6 +140,9 @@ export class OpenAIProvider implements ProviderAdapter {
       model: this.opts.model,
       input: parts.input,
       ...(parts.tools.length > 0 ? { tools: parts.tools } : {}),
+      ...(parts.explicitCache
+        ? { prompt_cache_options: { mode: "explicit" } }
+        : {}),
       reasoning: {
         ...(this.opts.effort !== undefined ? { effort: this.opts.effort } : {}),
         summary: "auto",

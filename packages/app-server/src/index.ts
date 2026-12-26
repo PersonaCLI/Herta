@@ -43,6 +43,22 @@ export type {
 // called only by SessionImpl inside this package, and `_public-api.test.ts`
 // pins this barrel to the symbols consumers actually need. Its own tests
 // import it by relative path.
+// Backup and restore (ADR 0097): the desktop's main calls these three, with
+// the files the user picked.
+export type {
+  BackupHost,
+  BackupMade,
+  CreateBackupOptions,
+} from "./backup/create-backup.js";
+export { createBackup } from "./backup/create-backup.js";
+export type { BackupFailure } from "./backup/errors.js";
+export { BackupError } from "./backup/errors.js";
+export type {
+  BackupOverview,
+  BackupRestored,
+  RestoreOptions,
+} from "./backup/restore-backup.js";
+export { readBackup, restoreBackup } from "./backup/restore-backup.js";
 export type { DefaultDirs, DefaultDirsOpts } from "./config-helpers.js";
 export { defaultDirsFor } from "./config-helpers.js";
 // Flow (ADR 0084): the desktop's main owns one FlowService, reads its

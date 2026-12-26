@@ -35,7 +35,7 @@ export function buildSessionMarkdown(
   opts: { readonly now: Date; readonly timeZone?: string },
 ): string {
   const out: string[] = [];
-  const stamp = (iso: string): string => formatStamp(iso, opts.timeZone);
+  const stamp = stampFormat(opts.timeZone);
   const title =
     src.title !== null && src.title !== "" ? src.title : t("session.untitled");
   out.push(`# ${title.replace(/\s+/g, " ").trim()}`);
@@ -102,11 +102,12 @@ function magnitude(add: number, del: number): string {
   return `+${add} −${del}`;
 }
 
-/** `2026-09-29 14:03`, in `timeZone` (the machine's by default). */
-export function formatStamp(iso: string, timeZone?: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  const parts = new Intl.DateTimeFormat("en-CA", {
+/** Writes a time as `2026-09-29 14:03`, in `timeZone` (the machine's by
+ *  default). One formatter for the whole export: made anew for every message,
+ *  they held the window for seconds on a year-long session (review
+ *  2026-12-24, A1-7). */
+export function stampFormat(timeZone?: string): (iso: string) => string {
+  const format = new Intl.DateTimeFormat("en-CA", {
     timeZone,
     year: "numeric",
     month: "2-digit",
@@ -114,10 +115,15 @@ export function formatStamp(iso: string, timeZone?: string): string {
     hour: "2-digit",
     minute: "2-digit",
     hourCycle: "h23",
-  }).formatToParts(d);
-  const get = (type: Intl.DateTimeFormatPartTypes): string =>
-    parts.find((p) => p.type === type)?.value ?? "";
-  return `${get("year")}-${get("month")}-${get("day")} ${get("hour")}:${get("minute")}`;
+  });
+  return (iso) => {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return iso;
+    const parts = format.formatToParts(d);
+    const get = (type: Intl.DateTimeFormatPartTypes): string =>
+      parts.find((p) => p.type === type)?.value ?? "";
+    return `${get("year")}-${get("month")}-${get("day")} ${get("hour")}:${get("minute")}`;
+  };
 }
 
 /** How an export ended, for the card's brief notice. */

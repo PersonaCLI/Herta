@@ -1,5 +1,6 @@
 import { mkdir, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { writeFileAtomic } from "@herta/core";
 import { MINIMAX_HOSTS } from "./tts/minimax-api.js";
 
@@ -141,94 +142,98 @@ export async function readGlobalSettings(
   userDataDir: string,
 ): Promise<GlobalSettings> {
   try {
-    const parsed: unknown = JSON.parse(
-      await readFile(settingsPath(userDataDir), "utf-8"),
+    return parseGlobalSettings(
+      JSON.parse(await readFile(settingsPath(userDataDir), "utf-8")),
     );
-    if (typeof parsed !== "object" || parsed === null) return {};
-    const {
-      locale,
-      closeToTray,
-      autoUpdate,
-      theme,
-      windowState,
-      interactionLanguage,
-      realtimeVoice,
-      voiceEngine,
-      minimaxVoice,
-      notifications,
-      keepAwake,
-      pdfPictureTranscripts,
-    } = parsed as {
-      locale?: unknown;
-      closeToTray?: unknown;
-      autoUpdate?: unknown;
-      theme?: unknown;
-      windowState?: unknown;
-      interactionLanguage?: unknown;
-      realtimeVoice?: unknown;
-      voiceEngine?: unknown;
-      minimaxVoice?: unknown;
-      notifications?: unknown;
-      keepAwake?: unknown;
-      pdfPictureTranscripts?: unknown;
-    };
-    if (
-      pdfPictureTranscripts !== undefined &&
-      typeof pdfPictureTranscripts !== "boolean"
-    ) {
-      return {};
-    }
-    if (notifications !== undefined && typeof notifications !== "boolean") {
-      return {};
-    }
-    if (keepAwake !== undefined && typeof keepAwake !== "boolean") {
-      return {};
-    }
-    // `deviceScene` (the 3D device toggle, ADR 0057 §2.7) is no longer a
-    // setting (2026-10-01): a file that still carries it is read as if it did
-    // not, and the value is never consulted.
-    if (
-      voiceEngine !== undefined &&
-      voiceEngine !== "local" &&
-      voiceEngine !== "minimax"
-    ) {
-      return {};
-    }
-    if (minimaxVoice !== undefined && !isValidMiniMaxVoice(minimaxVoice)) {
-      return {};
-    }
-    if (locale !== undefined && locale !== "zh" && locale !== "en") return {};
-    if (
-      interactionLanguage !== undefined &&
-      interactionLanguage !== "zh" &&
-      interactionLanguage !== "en"
-    ) {
-      return {};
-    }
-    if (closeToTray !== undefined && typeof closeToTray !== "boolean") {
-      return {};
-    }
-    if (autoUpdate !== undefined && typeof autoUpdate !== "boolean") {
-      return {};
-    }
-    if (realtimeVoice !== undefined && typeof realtimeVoice !== "boolean") {
-      return {};
-    }
-    if (
-      theme !== undefined &&
-      theme !== "light" &&
-      theme !== "dark" &&
-      theme !== "system"
-    ) {
-      return {};
-    }
-    if (windowState !== undefined && !isValidWindowState(windowState)) {
-      return {};
-    }
-    return parsed as GlobalSettings;
   } catch {
     return {};
   }
+}
+
+/** What a settings file held, checked; an invalid shape -> `{}`. */
+export function parseGlobalSettings(parsed: unknown): GlobalSettings {
+  if (typeof parsed !== "object" || parsed === null) return {};
+  const {
+    locale,
+    closeToTray,
+    autoUpdate,
+    theme,
+    windowState,
+    interactionLanguage,
+    realtimeVoice,
+    voiceEngine,
+    minimaxVoice,
+    notifications,
+    keepAwake,
+    pdfPictureTranscripts,
+  } = parsed as {
+    locale?: unknown;
+    closeToTray?: unknown;
+    autoUpdate?: unknown;
+    theme?: unknown;
+    windowState?: unknown;
+    interactionLanguage?: unknown;
+    realtimeVoice?: unknown;
+    voiceEngine?: unknown;
+    minimaxVoice?: unknown;
+    notifications?: unknown;
+    keepAwake?: unknown;
+    pdfPictureTranscripts?: unknown;
+  };
+  if (
+    pdfPictureTranscripts !== undefined &&
+    typeof pdfPictureTranscripts !== "boolean"
+  ) {
+    return {};
+  }
+  if (notifications !== undefined && typeof notifications !== "boolean") {
+    return {};
+  }
+  if (keepAwake !== undefined && typeof keepAwake !== "boolean") {
+    return {};
+  }
+  // `deviceScene` (the 3D device toggle, ADR 0057 §2.7) is no longer a
+  // setting (2026-10-01): a file that still carries it is read as if it did
+  // not, and the value is never consulted.
+  if (
+    voiceEngine !== undefined &&
+    voiceEngine !== "local" &&
+    voiceEngine !== "minimax"
+  ) {
+    return {};
+  }
+  if (minimaxVoice !== undefined && !isValidMiniMaxVoice(minimaxVoice)) {
+    return {};
+  }
+  if (locale !== undefined && locale !== "zh" && locale !== "en") return {};
+  if (
+    interactionLanguage !== undefined &&
+    interactionLanguage !== "zh" &&
+    interactionLanguage !== "en"
+  ) {
+    return {};
+  }
+  if (closeToTray !== undefined && typeof closeToTray !== "boolean") {
+    return {};
+  }
+  if (autoUpdate !== undefined && typeof autoUpdate !== "boolean") {
+    return {};
+  }
+  if (realtimeVoice !== undefined && typeof realtimeVoice !== "boolean") {
+    return {};
+  }
+  if (
+    theme !== undefined &&
+    theme !== "light" &&
+    theme !== "dark" &&
+    theme !== "system"
+  ) {
+    return {};
+  }
+  if (windowState !== undefined && !isValidWindowState(windowState)) {
+    return {};
+  }
+  return parsed as GlobalSettings;
 }
 
 function isValidMiniMaxVoice(v: unknown): v is MiniMaxVoiceRecord {
@@ -296,6 +301,32 @@ export function updateGlobalSettings(
   });
   updateChain = run.catch(() => undefined);
   return run;
+}
+
+/**
+ * Write a section its host keeps in memory: only the fields in which `next`
+ * differs from `before`, onto what the file holds, read by `read`. A
+ * restored backup may have put a section there that the host reads at the
+ * next start (ADR 0097), and the whole of the one in memory written over it
+ * would undo that.
+ */
+export function updateSettingsSection<T extends object>(
+  userDataDir: string,
+  key: "flow" | "room",
+  read: (stored: unknown) => T,
+  before: T,
+  next: T,
+): Promise<void> {
+  const changed = Object.fromEntries(
+    Object.entries(next).filter(
+      ([field, value]) =>
+        !isDeepStrictEqual(value, before[field as keyof T] as unknown),
+    ),
+  );
+  return updateGlobalSettings(userDataDir, (cur) => ({
+    ...cur,
+    [key]: { ...read(cur[key]), ...changed },
+  }));
 }
 
 /**

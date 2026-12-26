@@ -9,6 +9,7 @@ export const CMD = {
   maybePlayEasterEgg: "session:maybePlayEasterEgg",
   list: "session:list",
   search: "session:search",
+  find: "session:find",
   recordSlice: "session:recordSlice",
   recordWindow: "session:recordWindow",
   open: "session:open",
@@ -112,6 +113,8 @@ export const CMD = {
   roomPress: "room:press",
   roomSettings: "room:settings",
   roomSetSettings: "room:setSettings",
+  backup: "backup:step",
+  backupState: "backup:state",
 } as const;
 
 export const EVT = {
@@ -123,6 +126,7 @@ export const EVT = {
   reset: "session:reset",
   title: "session:title",
   sessionDeleted: "session:deleted",
+  sessionsAdded: "session:added",
   navBlocked: "session:navBlocked",
   workspace: "session:workspace",
   voice: "session:voice",
@@ -146,6 +150,7 @@ export const EVT = {
   voiceMinimax: "voice:minimax",
   voiceMinimaxSpeech: "voice:minimax-speech",
   room: "room:event",
+  backup: "backup:event",
   /** Carries a port, not a payload: the preload's own handler takes it. */
   roomPort: "room:port",
 } as const;

@@ -12,6 +12,7 @@ export type ShortcutGroup = "sessions" | "window" | "composer" | "approval";
 export type ShortcutId =
   | "newSession"
   | "searchSessions"
+  | "findInChat"
   | "prevSession"
   | "nextSession"
   | "moveInList"
@@ -73,6 +74,7 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
     channel: "window",
     keys: [mod("k")],
   },
+  { id: "findInChat", group: "sessions", channel: "window", keys: [mod("f")] },
   {
     id: "prevSession",
     group: "sessions",

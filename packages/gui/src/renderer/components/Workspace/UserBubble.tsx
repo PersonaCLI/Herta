@@ -52,7 +52,7 @@ export interface UserBubbleProps {
    *  below it) and restores its text to the composer. */
   readonly onRewind?: () => void;
   /** ABSOLUTE record index, stamped as `data-abs-index` on the row so the
-   *  topic rail's jump can find its anchor block in the DOM. */
+   *  topic rail's jump and the find can reach its block in the DOM. */
   readonly absIndex?: number;
   /** Conversation language for the 板砖→Brick display alias (default "zh"). */
   readonly lang?: "zh" | "en";

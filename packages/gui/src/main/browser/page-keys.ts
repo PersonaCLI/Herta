@@ -23,7 +23,9 @@ export interface PageInput {
  * matches it against the shared table. A window command — every binding
  * with the primary modifier — is the app's: it is kept from the page and
  * sent to the renderer. Every other key is the page's own, Escape included:
- * it does not stop 板砖's run while the page has the focus.
+ * it does not stop 板砖's run while the page has the focus. So is the find's
+ * (ADR 0096): it is asked of what has the focus, and a page under work may
+ * answer it.
  */
 export function appCommandForPageKey(
   input: PageInput,
@@ -39,5 +41,6 @@ export function appCommandForPageKey(
     altKey: input.alt,
     repeat: input.isAutoRepeat,
   };
-  return matchWindowShortcut(e, mac);
+  const id = matchWindowShortcut(e, mac);
+  return id === "findInChat" ? null : id;
 }

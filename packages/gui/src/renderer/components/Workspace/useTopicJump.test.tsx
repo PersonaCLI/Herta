@@ -32,6 +32,9 @@ function MorphOverlay(): JSX.Element {
   return <div ref={overlayRef} className="morph-overlay" />;
 }
 
+/** The messages a topic starts at, for the rail to jump to. */
+const ANCHORS = [40, 400, 900, 995];
+
 /** A session of `total` messages whose window opens on its last ten. With
  *  `answers` false main has nothing to say to a jump (a fake, the demo).
  *  With `motion` a composer and the overlay are there, so her reply can
@@ -63,6 +66,12 @@ function open(total = 1000, answers = true, motion = false) {
       overlay: null,
       backendWorkspace: "/r",
       backendWorkspaceIsDefault: true,
+      topics: ANCHORS.map((anchorIndex) => ({
+        title: `topic ${anchorIndex}`,
+        anchorIndex,
+        anchorText: `m${anchorIndex}`,
+        at: "2026-11-12T00:00:00.000Z",
+      })),
     });
   });
   const snap = () => (store as unknown as SessionStore).getSnapshot();
@@ -71,8 +80,9 @@ function open(total = 1000, answers = true, motion = false) {
     container,
     full,
     store: () => store as unknown as SessionStore,
+    // By the rail's own tick.
     jump: (index: number): void => {
-      act(() => (store as unknown as SessionStore).requestJump("s", index));
+      fireEvent.click(screen.getByRole("button", { name: `topic ${index}` }));
     },
     // The window the chat shows, and whether it is the trailing one.
     start: (): number => shownWindow(snap()).start,

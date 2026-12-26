@@ -24,7 +24,7 @@ import {
   type TerminalRecordBlock,
   type UndoFileResult,
 } from "@herta/core";
-import type { OpeningChoice } from "@herta/herta";
+import { type OpeningChoice, serializeTerminalRecord } from "@herta/herta";
 import type { RepoContextOutcome } from "@herta/tools";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -541,6 +541,8 @@ async function mkStubSession(
     backendStackObserver?: SessionInternalDeps["backendStackObserver"];
     // The session's dev servers (ADR 0083 §5).
     servers?: ServerHost;
+    // The clock behind the line of time (ADR 0095). None: no message has one.
+    clock?: () => Date;
   },
 ): Promise<{
   session: SessionImpl;
@@ -638,6 +640,7 @@ async function mkStubSession(
       ...(extra?.backendStackObserver !== undefined
         ? { backendStackObserver: extra.backendStackObserver }
         : {}),
+      ...(extra?.clock !== undefined ? { clock: extra.clock } : {}),
     },
   });
 
@@ -679,6 +682,34 @@ function writeTestEasterEgg(cfg: AppServerConfig): void {
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, `${EASTER_EGG_STEM}.opus`), "x");
 }
+
+describe("Session — the line of time above a message (ADR 0095)", () => {
+  it("is kept with the message, so she reads the same words after a restart", async () => {
+    const cfg = mkConfig();
+    let now = new Date(2026, 11, 23, 23, 10);
+    const { session, cleanup } = await mkStubSession(cfg, [], 3, undefined, {
+      clock: () => now,
+    });
+    await session.submitText("在吗");
+    now = new Date(2026, 11, 23, 23, 20);
+    await session.submitText("帮我看看这个");
+    now = new Date(2026, 11, 26, 14, 5);
+    await session.submitText("回来了");
+    const read = serializeTerminalRecord(session.record);
+    // The first message says when, the one ten minutes on does not, and the
+    // one three days on says how long it was quiet, too.
+    expect(read.match(/开拓者那边是/g)).toHaveLength(2);
+    expect(read).toContain("2026 年 12 月 26 日");
+    expect(read).toContain("安静了两天多");
+    await cleanup();
+
+    const { readSessionFile } = await import("@herta/core");
+    const onDisk = readSessionFile(
+      join(cfg.transcriptDir, `${session.sessionId}.jsonl`),
+    );
+    expect(serializeTerminalRecord(onDisk.record)).toBe(read);
+  });
+});
 
 describe("Session — D3 streaming opening (new sessions)", () => {
   it("defers the opening seed from the snapshot and streams it in via playOpening", async () => {

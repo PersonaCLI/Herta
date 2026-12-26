@@ -84,7 +84,7 @@ export function readManifestStrict(dreamDir: string): ManifestRead {
 }
 
 /** The manifest in `raw`, or null when it is not one. */
-function parseManifest(raw: string): DreamManifest | null {
+export function parseManifest(raw: string): DreamManifest | null {
   let parsed: Partial<DreamManifest> | null;
   try {
     parsed = JSON.parse(raw) as Partial<DreamManifest> | null;
@@ -173,6 +173,43 @@ export function lastFullPassAtMs(m: DreamManifest): number | null {
   if (m.lastRunAt === undefined) return null;
   const t = Date.parse(m.lastRunAt);
   return Number.isNaN(t) ? null : t;
+}
+
+/**
+ * The library of a restored backup taken over by a machine that has dreamed
+ * nothing yet (ADR 0097): the backup's dreams and its ledger, with what this
+ * machine's passes have settled since. Null when this machine has dreams of
+ * its own: both libraries number their pages from the same start, and each
+ * has its one page on the Trailblazer, so two cannot be laid together.
+ */
+export function takeOverManifest(
+  here: DreamManifest,
+  theirs: DreamManifest,
+): DreamManifest | null {
+  if (here.created.length > 0) return null;
+  const key = (e: EpisodeLedgerEntry): string =>
+    `${e.sessionId}:${e.episodeHash}`;
+  const settled = new Set(theirs.episodes.map(key));
+  // The earlier of the two: a session the backup holds and had not dreamed
+  // yet is new material here, and the backup's hashes keep the rules they
+  // were made under.
+  const earlier = (a?: string, b?: string): string | undefined =>
+    a === undefined || b === undefined ? (a ?? b) : a < b ? a : b;
+  const lastRunAt = earlier(theirs.lastRunAt, here.lastRunAt);
+  const v2Since = earlier(theirs.segmentationV2Since, here.segmentationV2Since);
+  const { episodesSinceRun: _interrupted, ...library } = theirs;
+  return {
+    ...library,
+    episodes: [
+      ...theirs.episodes,
+      ...here.episodes.filter((e) => !settled.has(key(e))),
+    ],
+    ...(lastRunAt !== undefined ? { lastRunAt } : {}),
+    ...(v2Since !== undefined ? { segmentationV2Since: v2Since } : {}),
+    ...(theirs.refusals !== undefined || here.refusals !== undefined
+      ? { refusals: { ...theirs.refusals, ...here.refusals } }
+      : {}),
+  };
 }
 
 export function writeManifest(dreamDir: string, m: DreamManifest): void {

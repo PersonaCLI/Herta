@@ -1,6 +1,7 @@
 export const KNOWLEDGE_PACKAGE_NAME = "@herta/knowledge" as const;
 export { runKnowledgeCli } from "./cli/herta-knowledge.js";
 export {
+  acquireDreamLock,
   countHertaTurns,
   DEFAULT_DREAM_CONFIG,
   type DreamConfig,
@@ -11,13 +12,17 @@ export {
   lastFullPassAtMs,
   type MaterialThresholds,
   type PromptExclusionInputs,
+  parseManifest as parseDreamManifest,
   type RunDreamPassOptions,
   type RunDreamPassResult,
   readManifest,
+  readManifestStrict as readDreamManifest,
   resolveDreamConfig,
   runDreamPass,
   segmentSession,
   selectPromptExclusions,
+  takeOverManifest as takeOverDreamManifest,
+  writeManifest as writeDreamManifest,
 } from "./dream/index.js";
 export {
   type AlignedTerm,

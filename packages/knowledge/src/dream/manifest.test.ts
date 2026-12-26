@@ -14,10 +14,12 @@ import {
   emptyManifest,
   isEpisodeDreamed,
   liveDreamRecords,
+  parseManifest,
   pickEvictionTarget,
   readManifest,
   reinforceRecord,
   staleLiveRecords,
+  takeOverManifest,
   weakestByRetention,
   weakestLiveRecord,
   writeManifest,
@@ -295,6 +297,62 @@ describe("manifest", () => {
       resolveDreamConfig({ retentionFloor: 0.5, retentionHalfLifeDays: 30 }),
     );
     expect(stale.map((r) => r.id)).toEqual(["old"]);
+  });
+});
+
+describe("takeOverManifest — a restored backup's library (ADR 0097)", () => {
+  const settled = (sessionId: string, episodeHash: string) => ({
+    sessionId,
+    episodeHash,
+    outcome: "skipped" as const,
+    timestamp: "2026-12-01T00:00:00Z",
+  });
+  const theirs = {
+    ...emptyManifest(),
+    episodes: [settled("a", "h1"), settled("a", "h2")],
+    created: [rec("1", 0.9, "2026-12-01T00:00:00Z")],
+    lastRunAt: "2026-12-20T00:00:00Z",
+    pendingFold: ["x.txt"],
+    refusals: { "a:h9": 2 },
+    episodesSinceRun: 7,
+  };
+
+  it("goes to a machine without dreams, with what that machine settled", () => {
+    const here = {
+      ...emptyManifest(),
+      episodes: [settled("a", "h2"), settled("b", "h3")],
+      lastRunAt: "2026-12-25T00:00:00Z",
+      segmentationV2Since: "2026-12-25T00:00:00Z",
+      refusals: { "b:h4": 1 },
+      episodesSinceRun: 3,
+    };
+    expect(takeOverManifest(here, theirs)).toEqual({
+      ...emptyManifest(),
+      episodes: [settled("a", "h1"), settled("a", "h2"), settled("b", "h3")],
+      created: theirs.created,
+      // The earlier one: what the backup had not dreamed is new here.
+      lastRunAt: "2026-12-20T00:00:00Z",
+      segmentationV2Since: "2026-12-25T00:00:00Z",
+      pendingFold: ["x.txt"],
+      refusals: { "a:h9": 2, "b:h4": 1 },
+    });
+    expect(takeOverManifest(emptyManifest(), theirs)?.lastRunAt).toBe(
+      theirs.lastRunAt,
+    );
+  });
+
+  it("does not go where Herta has dreams of her own", () => {
+    const here = {
+      ...emptyManifest(),
+      created: [rec("2", 0.9, "2026-12-02T00:00:00Z")],
+    };
+    expect(takeOverManifest(here, theirs)).toBeNull();
+  });
+
+  it("is read from text the way the file is", () => {
+    expect(parseManifest(JSON.stringify(theirs))?.created).toHaveLength(1);
+    expect(parseManifest("{")).toBeNull();
+    expect(parseManifest("null")).toBeNull();
   });
 });
 

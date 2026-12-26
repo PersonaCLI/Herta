@@ -29,6 +29,8 @@ import type {
   WorkspaceEvent,
 } from "@herta/app-server";
 import { jumpRange, pageEnd, pageStart } from "@herta/core/record-window";
+import type { BackupState, BackupStep } from "../../shared/backup-state.js";
+import { findInRecord, NOTHING_FOUND } from "../../shared/chat-find.js";
 import { SETTING_KEYS, type SettingKey } from "../../shared/setting-keys.js";
 import type {
   AttachProgressEvent,
@@ -56,6 +58,7 @@ import type {
   SessionNoSession,
   SessionOpenFailure,
   SessionSnapshot,
+  SessionsAddedEvent,
   SettingReads,
   SettingWrites,
   SpeechControlEvent,
@@ -257,10 +260,10 @@ export interface MockHertaBridgeOpts {
     readonly start: number;
     readonly blocks: TerminalRecord;
   };
-  /** The whole record behind recordWindow (a jump, a later page) and, when
-   *  no `recordSliceResult` is seeded, behind recordSlice: the mock answers
-   *  by the app's own window rules, as main does. Without it recordWindow
-   *  answers nothing. */
+  /** The whole record behind findInSession, recordWindow (a jump, a later
+   *  page) and, when no `recordSliceResult` is seeded, behind recordSlice:
+   *  the mock answers by the app's own rules, as main does. Without it they
+   *  answer nothing. */
   readonly fullRecord?: TerminalRecord;
   readonly openSessionResult?: SessionSnapshot | SessionOpenFailure;
   readonly createSessionResult?: SessionSnapshot;
@@ -383,6 +386,8 @@ export interface MockHertaBridgeOpts {
   readonly windowIsFullScreenResult?: boolean;
   /** Seed for getUpdateState (Settings → Update). Default idle. */
   readonly updateState?: UpdateState;
+  /** Seed for backupState (Settings → 备份, ADR 0097). Default idle. */
+  readonly backupState?: BackupState;
   /** Seed for getAppVersion. Default "0.1.0". */
   readonly appVersion?: string;
   /** Seed for getRealtimeVoice (Settings → Voice, ADR 0042). Default: on,
@@ -450,10 +455,12 @@ export interface MockHertaBridge {
     resyncRecord: number;
     checkForUpdate: number;
     restartAndInstall: number;
+    backup: BackupStep[];
     openExternal: string[];
     openWebPage: Array<[string, string]>;
     listSessions: number;
     searchSessions: string[];
+    findInSession: Array<[string, string]>;
     recordSlice: Array<[string, number, number]>;
     recordWindow: Array<[string, RecordWindowRequest]>;
     pickWorkspace: number;
@@ -536,6 +543,9 @@ export interface MockHertaBridge {
   emitWorkspace(e: WorkspaceEvent): void;
   emitVoice(e: VoiceCueEvent): void;
   emitUpdate(e: UpdateState): void;
+  /** Where a backup or a restore stands (ADR 0097). */
+  emitBackup(e: BackupState): void;
+  emitSessionsAdded(e: SessionsAddedEvent): void;
   /** The voice model's stream (ADR 0061) — a progress tick, a phase change. */
   emitVoiceModel(e: VoiceModelState): void;
   /** The cloud clone's stream (ADR 0062). */
@@ -587,6 +597,8 @@ export function createMockHertaBridge(
   const attachProgressCbs = new Set<(e: AttachProgressEvent) => void>();
   const voiceCbs = new Set<(e: VoiceCueEvent) => void>();
   const updateCbs = new Set<(e: UpdateState) => void>();
+  const backupCbs = new Set<(e: BackupState) => void>();
+  const addedCbs = new Set<(e: SessionsAddedEvent) => void>();
   const navBlockedCbs = new Set<(e: NavBlockedEvent) => void>();
 
   const calls: MockHertaBridge["calls"] = {
@@ -611,10 +623,12 @@ export function createMockHertaBridge(
     resyncRecord: 0,
     checkForUpdate: 0,
     restartAndInstall: 0,
+    backup: [],
     openExternal: [],
     openWebPage: [],
     listSessions: 0,
     searchSessions: [],
+    findInSession: [],
     recordSlice: [],
     recordWindow: [],
     pickWorkspace: 0,
@@ -1075,6 +1089,12 @@ export function createMockHertaBridge(
       calls.searchSessions.push(query);
       return opts.searchSessionsResult ?? [];
     },
+    findInSession: async (sessionId, query) => {
+      calls.findInSession.push([sessionId, query]);
+      return fullRecord === undefined
+        ? NOTHING_FOUND
+        : findInRecord(fullRecord, query, "zh");
+    },
     recordSlice: async (sessionId, before, count) => {
       calls.recordSlice.push([sessionId, before, count]);
       if (opts.recordSliceResult !== undefined) return opts.recordSliceResult;
@@ -1149,6 +1169,11 @@ export function createMockHertaBridge(
     getUpdateState: async () => opts.updateState ?? { phase: "idle" },
     getAppVersion: async () => opts.appVersion ?? "0.1.0",
     onUpdate: (cb) => sub(updateCbs, cb),
+    backupState: async () => opts.backupState ?? { phase: "idle" },
+    backup: async (step) => {
+      calls.backup.push(step);
+    },
+    onBackup: (cb) => sub(backupCbs, cb),
     pickWorkspace: async () => {
       calls.pickWorkspace += 1;
       return opts.pickWorkspaceResult ?? null;
@@ -1478,6 +1503,7 @@ export function createMockHertaBridge(
     onReset: (cb) => sub(resetCbs, cb),
     onTitle: (cb) => sub(titleCbs, cb),
     onSessionDeleted: (cb) => sub(deletedCbs, cb),
+    onSessionsAdded: (cb) => sub(addedCbs, cb),
     onNavBlocked: (cb) => sub(navBlockedCbs, cb),
     onVoice: (cb) => sub(voiceCbs, cb),
   };
@@ -1535,6 +1561,12 @@ export function createMockHertaBridge(
     },
     emitUpdate: (e) => {
       for (const cb of updateCbs) cb(e);
+    },
+    emitBackup: (e) => {
+      for (const cb of backupCbs) cb(e);
+    },
+    emitSessionsAdded: (e) => {
+      for (const cb of addedCbs) cb(e);
     },
     emitVoiceModel: (e) => pushVoiceModel(e),
     emitMiniMaxVoice: (e) => pushMiniMax(e),

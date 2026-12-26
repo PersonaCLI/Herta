@@ -24,6 +24,7 @@ import {
   systemRowForHerta,
 } from "./record-voice.js";
 import { groupRunsForHerta, liveRunForHerta } from "./run-grouping.js";
+import { renderWhen } from "./time-line.js";
 
 /**
  * Serializer options for the prompt-side projection of a TerminalRecord.
@@ -152,14 +153,21 @@ export function serializeBlock(
   opts?: SerializeOptions,
 ): string {
   switch (block.kind) {
-    case "user":
+    case "user": {
+      // The line of time above it, where one stands (ADR 0095).
+      const when =
+        block.when !== undefined
+          ? renderWhen(block.when, opts?.lang ?? "zh")
+          : "";
       // A path mentioned with the composer's `@` reads as its name (ADR
       // 0072 amendment 2026-10-20): the chip the user saw.
       // An element picked on the page reads as the element (ADR 0083 §4).
       // A quoted Flow post's page reads as its host (ADR 0084 §9).
       // Picks first: they are found by their whole line, and a mention
       // rewritten inside one left her the page's raw HTML (review 2026-11-05).
-      return `（开拓者 说）\n${escapeUserText(nameMentionedPaths(namePicks(nameQuotedPagesForHerta(block.text, opts?.lang ?? "zh"), block.picks, opts?.lang ?? "zh"), block.mentions))}\n（/开拓者 说）`;
+      const said = `（开拓者 说）\n${escapeUserText(nameMentionedPaths(namePicks(nameQuotedPagesForHerta(block.text, opts?.lang ?? "zh"), block.picks, opts?.lang ?? "zh"), block.mentions))}\n（/开拓者 说）`;
+      return when === "" ? said : `${when}\n\n${said}`;
+    }
     case "herta": {
       const [openTag, closeTag] =
         block.surface === "thought"

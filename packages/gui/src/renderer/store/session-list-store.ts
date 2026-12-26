@@ -5,7 +5,7 @@ import type {
   TitleEvent,
 } from "@herta/app-server";
 import { namePickedElements } from "@herta/core/page-element";
-import type { HertaBridge } from "../ipc/bridge-types.js";
+import type { HertaBridge, SessionsAddedEvent } from "../ipc/bridge-types.js";
 
 /** The most recent live title (one session's), used to drive the sidebar
  *  typewriter for exactly that entry. */
@@ -37,10 +37,12 @@ export class SessionListStore {
   private unsubRecord: (() => void) | null = null;
   private unsubTitle: (() => void) | null = null;
   private unsubDeleted: (() => void) | null = null;
+  private unsubAdded: (() => void) | null = null;
   private connected = false;
   /** Tombstones for optimistically-deleted session ids: a refresh whose
    *  listSessions() snapshot predates the on-disk delete must not resurrect
-   *  the card (audit 2026-07-10). UUIDs never recur, so grow-only is safe. */
+   *  the card (audit 2026-07-10). Only a restored backup brings an id back
+   *  (`onSessionsAdded`). */
   private readonly deletedIds = new Set<string>();
 
   // Pure constructor — subscription happens in connect(), driven by the
@@ -71,6 +73,8 @@ export class SessionListStore {
     this.unsubDeleted = bridge.onSessionDeleted((e) =>
       this.onSessionDeleted(e),
     );
+    this.unsubAdded =
+      bridge.onSessionsAdded?.((e) => this.onSessionsAdded(e)) ?? null;
     return () => this.disconnect();
   }
 
@@ -84,6 +88,8 @@ export class SessionListStore {
     this.unsubTitle = null;
     this.unsubDeleted?.();
     this.unsubDeleted = null;
+    this.unsubAdded?.();
+    this.unsubAdded = null;
     this.bridge = null;
   }
 
@@ -203,6 +209,13 @@ export class SessionListStore {
     this.sessions = this.sessions.filter((s) => s.sessionId !== e.sessionId);
     if (this.activeSessionId === e.sessionId) this.activeSessionId = null;
     for (const l of this.listeners) l();
+  }
+
+  /** A restored backup put sessions on the disk (ADR 0097), one the user
+   *  deleted in this run among them. */
+  private onSessionsAdded(e: SessionsAddedEvent): void {
+    for (const id of e.sessionIds) this.deletedIds.delete(id);
+    void this.refresh();
   }
 
   private onTitle(e: TitleEvent): void {

@@ -9,6 +9,12 @@ describe("@herta/app-server — public API surface", () => {
         // A host's quit hold must outlast close()'s settle wait (ADR 0071
         // §1.7), so the desktop main process reads the one number.
         "CLOSE_SETTLE_CAP_MS",
+        // Backup and restore (ADR 0097): the desktop main process runs them
+        // on the files the user picked, and reads the reason of a failure.
+        "BackupError",
+        "createBackup",
+        "readBackup",
+        "restoreBackup",
         "createSessionHost",
         "defaultDirsFor",
         // Flow (ADR 0084): the desktop main owns one service and reads its

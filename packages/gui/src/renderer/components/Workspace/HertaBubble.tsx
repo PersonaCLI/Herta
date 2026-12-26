@@ -90,6 +90,10 @@ export interface HertaBubbleProps {
   readonly at?: string;
   /** Conversation language for the 板砖→Brick display alias (default "zh"). */
   readonly lang?: "zh" | "en";
+  /** ABSOLUTE record index, stamped as `data-speech-index` on every row of
+   *  the stack, so the find can reach her words and mark them (ADR 0096).
+   *  Not the user rows' `data-abs-index`: those are read in order. */
+  readonly absIndex?: number;
 }
 
 /**
@@ -185,6 +189,7 @@ export const HertaBubble = memo(function HertaBubble(
             // biome-ignore lint/suspicious/noArrayIndexKey: stable positional split of one immutable string
             key={i}
             className={`message-row herta-row${isLast ? "" : " is-stack-mid"}`}
+            data-speech-index={props.absIndex}
           >
             <SegmentBody seg={seg} lang={props.lang} />
             {/* Hover-revealed action row below the bubble — once per

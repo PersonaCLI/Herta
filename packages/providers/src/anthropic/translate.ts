@@ -7,7 +7,7 @@ import {
   type ToolSchema,
   toolMessageContent,
 } from "@herta/core";
-import type { DocumentCachePlanner } from "./document-cache.js";
+import { type DocumentCachePlanner, documentOf } from "../document-cache.js";
 
 type MessageParam = Anthropic.Beta.Messages.BetaMessageParam;
 type ContentBlockParam = Anthropic.Beta.Messages.BetaContentBlockParam;
@@ -71,7 +71,7 @@ export function toAnthropicRequest(
   const last = system.at(-1);
   if (last !== undefined) last.cache_control = { type: "ephemeral" };
 
-  const document = documents !== undefined ? documentText(frame) : undefined;
+  const document = documents !== undefined ? documentOf(frame) : undefined;
   if (document !== undefined && documents !== undefined) {
     const key = system.map((b) => b.text).join("\n\n");
     const content: TextBlockParam[] = documents
@@ -116,21 +116,6 @@ export function toAnthropicRequest(
     messages,
     autoCache: true,
   };
-}
-
-/**
- * The frame's one document, or undefined: an actor frame (no backend
- * system) of one user message with text and no tools — a chat model's
- * completion of Herta's record, Flow's word, the prediction. 板砖's frames
- * grow by whole messages and keep the automatic breakpoint.
- */
-function documentText(frame: ProviderPromptFrame): string | undefined {
-  if ("backendSystem" in frame) return undefined;
-  if (frame.toolSchemas.length > 0 || frame.messages.length !== 1) {
-    return undefined;
-  }
-  const only = frame.messages[0];
-  return only?.role === "user" && only.text.length > 0 ? only.text : undefined;
 }
 
 function toTool(s: ToolSchema): ToolParam {

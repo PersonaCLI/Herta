@@ -184,8 +184,9 @@ export function withoutThoughts(text: string): string {
   return out;
 }
 
-/** A completion adapter over a chat model; `dispose` cancels whatever of a
- *  reply is still arriving. */
+/** A completion adapter over a chat model; `dispose` lets go of its replies:
+ *  one still arriving may end, for its token counts, and is cut if it runs
+ *  on. */
 export interface ChatCompletion extends CompletionProviderAdapter {
   dispose(): void;
 }
@@ -410,6 +411,9 @@ class ReplyTail {
  *  dropped so the adapter reaches the reply's end. */
 const DRAIN_CHARS = 2000;
 
+/** How long a reply may go on arriving once its turn is over. */
+const COUNTS_WAIT_MS = 10_000;
+
 /**
  * The text deltas of a provider stream, recording how it finished. Read by
  * hand, and NOT closed when the reader stops early at a stop sequence: the
@@ -601,7 +605,12 @@ export function chatCompletion(opts: {
     },
     dispose(): void {
       tail = null;
-      own.abort();
+      // Her line is taken, and the reply still owes its token counts, which
+      // come a moment after its last word. Cut at once, the last call of
+      // every turn left `usage.jsonl` a call note and no numbers (live check
+      // 2026-12-26). An interrupt does cut at once: the call's own signal.
+      const cut = setTimeout(() => own.abort(), COUNTS_WAIT_MS);
+      cut.unref?.();
     },
   };
 }

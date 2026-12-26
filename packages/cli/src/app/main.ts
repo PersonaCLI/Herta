@@ -480,6 +480,8 @@ export async function main(
       ? { rebuildStaticPrefix: actor.rebuildStaticPrefix }
       : {}),
     prefixRecapBoundary: actor.prefixRecapBoundary,
+    // The line of time above a message (ADR 0095).
+    clock: () => new Date(),
     lang,
   });
 

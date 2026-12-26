@@ -22,13 +22,14 @@ import {
 import hertaIcon from "../../resources/herta-icon.png?asset";
 import { CMD, EVT } from "../preload/channels.js";
 import { isAllowedExternalUrl } from "../shared/links.js";
-import { roomChoiceOf } from "../shared/room.js";
+import { normalizeRoomSettings, roomChoiceOf } from "../shared/room.js";
 import {
   defaultCloseToTray,
   osLocale,
   readGlobalSettings,
   resolveInitialLocale,
   updateGlobalSettings,
+  updateSettingsSection,
   type WindowStateSnapshot,
 } from "./app-global-settings.js";
 import { appMenuTemplate } from "./app-menu.js";
@@ -83,7 +84,10 @@ import {
 import { startRoomMain } from "./room/room-main.js";
 import { roomFrameNavigationAllowed } from "./room/room-pins.js";
 import { ROOM_ORIGIN } from "./room/room-protocol.js";
-import { createRoomSettingsStore } from "./room/room-settings.js";
+import {
+  createRoomSettingsStore,
+  type RoomSettingsStore,
+} from "./room/room-settings.js";
 import { registerPrivilegedSchemes } from "./schemes.js";
 import {
   appWorkspaceRoot,
@@ -538,10 +542,16 @@ function createWindow(): BrowserWindow {
   // owner decided), read at every decision; with no data beside the
   // archive it is offered to nobody.
   const roomUserData = app.getPath("userData");
-  const roomSettings = createRoomSettingsStore({
+  const roomSettings: RoomSettingsStore = createRoomSettingsStore({
     read: async () => (await readGlobalSettings(roomUserData)).room,
     write: (next) =>
-      updateGlobalSettings(roomUserData, (cur) => ({ ...cur, room: next })),
+      updateSettingsSection(
+        roomUserData,
+        "room",
+        normalizeRoomSettings,
+        roomSettings.current(),
+        next,
+      ),
   });
   // Standby waits while a turn is in flight; until the session's service
   // exists, one counts as in flight.

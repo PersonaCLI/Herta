@@ -1,6 +1,6 @@
 import type { BackendPromptFrame, Message } from "@herta/core";
 import { describe, expect, it } from "vitest";
-import { DocumentCachePlanner } from "./document-cache.js";
+import { DocumentCachePlanner } from "../document-cache.js";
 import { toAnthropicMessages, toAnthropicRequest } from "./translate.js";
 
 const MODEL = "claude-opus-5-5";

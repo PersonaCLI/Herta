@@ -87,13 +87,15 @@ export interface SessionSnapshotView {
    *  the reader (the chip, a send). The conversation lands at the bottom on
    *  each. */
   readonly latestLandings: number;
-  /** Where the conversation should land once the named session is loaded, or
-   *  null. Set by a search-result click (see `requestJump`); consumed and
-   *  cleared by Conversation once `sessionId` matches. Carries the target
-   *  session BECAUSE the request is made before the open: without it,
-   *  Conversation would consume the request against the session still on
-   *  screen and jump in the wrong transcript. */
-  readonly pendingJump: { sessionId: string; blockIndex: number } | null;
+  /** The words a search result was found by, for the chat to open its find on
+   *  once the named session is on screen, or null (ADR 0096). Set by the
+   *  result's click (see `requestFind`); taken and cleared by `ChatFind`.
+   *  Carries the session BECAUSE the request is made before the open: without
+   *  it, the find would open on the session still on screen. */
+  readonly pendingFind: {
+    readonly sessionId: string;
+    readonly query: string;
+  } | null;
   readonly streamingText: string | null;
   /** `streamingText` came with a reset — the window reloaded while she spoke
    *  — so her bubble appears where it stands, with no rise and no second
@@ -363,7 +365,7 @@ const INITIAL: SessionSnapshotView = {
   recordStart: 0,
   away: null,
   latestLandings: 0,
-  pendingJump: null,
+  pendingFind: null,
   streamingText: null,
   streamingResumed: false,
   prediction: null,
@@ -893,25 +895,23 @@ export class SessionStore {
   }
 
   /**
-   * Ask the conversation to jump to an absolute record index once the session
-   * is open (2026-07-27, search-result navigation).
+   * Ask the chat to open its find on `query` once the session is open: what a
+   * search result's click asks for (ADR 0096). It lands on the newest match
+   * and reaches the others. Until 2026-12-26 the click asked for a block's
+   * index, which the search had counted from the file: one place, the oldest,
+   * and one off where a damaged line stood before it.
    *
-   * A store field rather than an IPC option: the target comes from a search
-   * hit the RENDERER already holds, and `Conversation` owns the only code
-   * that can perform the jump (it pages older blocks in, then scrolls the
-   * anchor row). Main has nothing to contribute, so nothing crosses the wire.
-   *
-   * Cleared by the consumer via `clearPendingJump` — and by `reset`, so a
-   * request that never got consumed (the session failed to open, the user
-   * clicked elsewhere first) cannot fire against a later session.
+   * Cleared by the consumer via `clearPendingFind` — and by a `reset` to any
+   * other session, so a request that never got consumed (the session failed
+   * to open, the user clicked elsewhere first) cannot open a find there.
    */
-  requestJump(sessionId: string, blockIndex: number): void {
-    this.emit({ ...this.snapshot, pendingJump: { sessionId, blockIndex } });
+  requestFind(sessionId: string, query: string): void {
+    this.emit({ ...this.snapshot, pendingFind: { sessionId, query } });
   }
 
-  clearPendingJump(): void {
-    if (this.snapshot.pendingJump === null) return;
-    this.emit({ ...this.snapshot, pendingJump: null });
+  clearPendingFind(): void {
+    if (this.snapshot.pendingFind === null) return;
+    this.emit({ ...this.snapshot, pendingFind: null });
   }
 
   /** The user renamed a session (ADR 0072 §3). The open one's header takes
@@ -933,8 +933,12 @@ export class SessionStore {
     });
   }
 
-  /** Single-flight guard for every window request. */
-  private windowBusy = false;
+  /** Single-flight guard for every window request: settles when the one in
+   *  flight is done; null while there is none. */
+  private windowBusy: Promise<void> | null = null;
+  /** Counts jumps: of several waiting for the request in flight, the last
+   *  one asked for goes. */
+  private jumpSeq = 0;
   /** Counts record resets: a window answer that crossed one is stale. */
   private resetSeq = 0;
 
@@ -967,9 +971,20 @@ export class SessionStore {
    *
    * Answers how the row came to be on screen — "replaced" when the chat now
    * shows a different window than it did — or null when it is not (no such
-   * block, a request in flight, the session or the window moved).
+   * block, a later jump asked for meanwhile, the session or the window
+   * moved). A jump asked for while another request is out waits for it: the
+   * find's arrows are pressed faster than windows arrive, and a press that
+   * was refused left the reader at the match before (ADR 0096).
    */
   async jumpTo(index: number): Promise<"held" | "joined" | "replaced" | null> {
+    this.jumpSeq += 1;
+    const mine = this.jumpSeq;
+    const asked = this.snapshot.sessionId;
+    while (this.windowBusy !== null) {
+      await this.windowBusy;
+      if (mine !== this.jumpSeq || this.snapshot.sessionId !== asked)
+        return null;
+    }
     const snap = this.snapshot;
     const view = shownWindow(snap);
     const within = (w: RecordView): boolean =>
@@ -1067,11 +1082,14 @@ export class SessionStore {
     }>,
     side: "before" | "after" | "any" = "any",
   ): Promise<"joined" | "replaced" | null> {
-    if (this.windowBusy) return null;
+    if (this.windowBusy !== null) return null;
     const { sessionId, away } = this.snapshot;
     const { start } = shownWindow(this.snapshot);
     const resetSeq = this.resetSeq;
-    this.windowBusy = true;
+    let done = (): void => {};
+    this.windowBusy = new Promise((resolve) => {
+      done = resolve;
+    });
     try {
       const r = await ask();
       const now = this.snapshot;
@@ -1120,7 +1138,8 @@ export class SessionStore {
       // best-effort — the affordance simply stays available
       return null;
     } finally {
-      this.windowBusy = false;
+      this.windowBusy = null;
+      done();
     }
   }
 
@@ -1216,23 +1235,14 @@ export class SessionStore {
       // A session opens on its trailing window.
       away: null,
       latestLandings: this.snapshot.latestLandings,
-      // PRESERVED across the reset, deliberately (2026-07-27). A search click
-      // requests the jump BEFORE calling openSession, so that the conversation
-      // entrance — which fires on this very reset and otherwise re-pins and
-      // scrolls to the latest turn — can see the intent and stand down.
-      // Clearing here instead made the two race, and the entrance usually won.
-      // The window is tiny: Conversation consumes and clears it on the next
-      // commit. A FAILED open clears it explicitly at the call site.
-      //
-      // But only when the reset ACTIVATED the session the jump was for (audit
-      // BL12). The request already carries its target session — carrying it
-      // forward unconditionally meant a reset that activated a DIFFERENT
-      // session (a tray click, a rewind, a delete landing on a neighbour
-      // between the request and the open) handed a block index from one
-      // transcript to another, and the reader landed somewhere arbitrary.
-      pendingJump:
-        this.snapshot.pendingJump?.sessionId === e.sessionId
-          ? this.snapshot.pendingJump
+      // Kept across the reset that brings the session it is for: a search
+      // result's click asks for the find before the open (2026-07-27), and the
+      // chat takes it on the next commit. A reset that brings any other
+      // session drops it (audit BL12); a FAILED open clears it at the call
+      // site.
+      pendingFind:
+        this.snapshot.pendingFind?.sessionId === e.sessionId
+          ? this.snapshot.pendingFind
           : null,
       // Her line so far, when the window reloaded while she spoke (ADR 0085
       // amendment 2026-12-18): before, the bubble came back empty, rose

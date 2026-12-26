@@ -21,6 +21,11 @@ import { validateWorkspaceRoot } from "@herta/tools";
 import { app, type BrowserWindow, dialog, type ipcMain, shell } from "electron";
 import { CMD } from "../preload/channels.js";
 import type { SessionSnapshot } from "../renderer/ipc/bridge-types.js";
+import {
+  type FindAnswer,
+  findInRecord,
+  NOTHING_FOUND,
+} from "../shared/chat-find.js";
 import type { SessionActivation } from "./session-activation.js";
 import { createExportSaver } from "./session-export.js";
 
@@ -89,6 +94,17 @@ export function recordWindowFor(
     return { start: range.start, blocks: record.slice(range.start, range.end) };
   }
   return none;
+}
+
+/** Every message of the open session that holds `query`, for `session:find`
+ *  (ADR 0096): over the record the chat's windows are cut from, so an index
+ *  is one the chat can jump to. In memory, over what was said alone: 12 ms
+ *  for a session of 6 400 turns, 21 in an English one (2026-12-26). Exported
+ *  for testing. */
+export function findIn(s: Session, query: unknown): FindAnswer {
+  return typeof query === "string"
+    ? findInRecord(s.shownRecord ?? s.record, query, s.lang)
+    : NOTHING_FOUND;
 }
 
 /** Session ids are host-minted UUIDs the renderer only echoes back, but they
@@ -175,6 +191,14 @@ export function registerSessionListHandlers(deps: SessionListIpcDeps): void {
   handle(CMD.search, (_e, query: string) =>
     typeof query === "string" ? (host()?.searchSessions(query) ?? []) : [],
   );
+  // Find in the open session (ADR 0096). Session-bound like every stateful
+  // command.
+  handle(CMD.find, (_e, sessionId: string, query: unknown) => {
+    const active = host()?.activeSession ?? null;
+    return active === null || active.sessionId !== sessionId
+      ? NOTHING_FOUND
+      : findIn(active, query);
+  });
   // Long-session windowing: page OLDER record blocks into the renderer's
   // window. `before` is the absolute index the renderer's window currently
   // starts at; `count` is a weight (`@herta/core/record-window`), and the

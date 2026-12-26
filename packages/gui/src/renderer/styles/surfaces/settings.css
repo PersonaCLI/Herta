@@ -214,6 +214,11 @@
 .settings-row-control {
   flex: none;
 }
+/* Two answers to one row (备份: 取消, 恢复). */
+.settings-row-actions {
+  display: flex;
+  gap: 8px;
+}
 /* The Trailblazer's two avatars (ADR 0085 amendment 2026-11-05): the pick
    wears their gold ring, and a radio input covers each picture. */
 .avatar-picker {
@@ -712,6 +717,10 @@
   border-radius: 999px;
   background: var(--track);
   overflow: hidden;
+}
+/* Under a group of rows that stays one card while it runs (备份). */
+.settings-progress.is-apart {
+  margin: 14px 0 0;
 }
 .settings-progress__fill {
   display: block;

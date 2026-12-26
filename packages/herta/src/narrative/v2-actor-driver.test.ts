@@ -1923,6 +1923,120 @@ describe("V2ActorDriver — mood routing (Slice 13)", () => {
   });
 });
 
+describe("V2ActorDriver — the line of time (ADR 0095)", () => {
+  const speech = (text: string): CompletionEvent[] => [
+    { type: "text-delta", text: `${text}（/我 说）` },
+    { type: "finish", reason: "stop" },
+  ];
+  /** A driver on a clock the test moves, and every prompt it sent. */
+  function clocked(start: Date) {
+    let now = start;
+    const prompts: string[] = [];
+    const inner = mkProvider(
+      Array.from({ length: 12 }, (_, i) => speech(`答 ${i}`)),
+    );
+    const driver = new V2ActorDriver({
+      ...(mkDriver(inner) as unknown as { deps: V2ActorDriverDeps }).deps,
+      provider: {
+        streamCompletion(req, signal) {
+          prompts.push(req.prompt);
+          return inner.streamCompletion(req, signal);
+        },
+      },
+      clock: () => now,
+      speculativeThought: true,
+    });
+    return {
+      driver,
+      prompts,
+      set: (d: Date) => {
+        now = d;
+      },
+    };
+  }
+  const whens = (record: TerminalRecord) =>
+    record.flatMap((b) => (b.kind === "user" ? [b.when] : []));
+  const signal = new AbortController().signal;
+
+  it("marks the first message, not the next, and after three days says so; the prompts carry the line above the message and keep it", async () => {
+    const t = clocked(new Date(2026, 11, 26, 14, 10));
+    await t.driver.runTurn("在吗", signal);
+    t.set(new Date(2026, 11, 26, 14, 20));
+    await t.driver.runTurn("继续说", signal);
+    t.set(new Date(2026, 11, 29, 14, 21));
+    await t.driver.runTurn("我回来了", signal);
+    const [first, second, third] = whens(t.driver.getRecord());
+    expect(first?.local).toMatch(/^2026-12-26T14:10:00/);
+    expect(first?.quietMinutes).toBeUndefined();
+    expect(second).toBeUndefined();
+    expect(third).toEqual({
+      local: expect.stringMatching(/^2026-12-29T14:21:00/),
+      quietMinutes: 3 * 24 * 60 + 1,
+    });
+    // One thought and one speech a turn: the speculative thought was asked
+    // on the turn's own prompt, the line included, and adopted.
+    expect(t.prompts).toHaveLength(6);
+    const last = t.prompts.at(-1) ?? "";
+    expect(last).toContain(
+      "开拓者那边是 2026 年 12 月 26 日，周六，下午两点多。\n\n（开拓者 说）\n在吗",
+    );
+    expect(last).toContain(
+      "通信窗口安静了三天。开拓者那边是 2026 年 12 月 29 日，周二，下午两点多。\n\n（开拓者 说）\n我回来了",
+    );
+    expect(last.split("开拓者那边是")).toHaveLength(3);
+  });
+
+  it("a turn taken back takes its line with it: the message sent in its place tells the silence again", async () => {
+    const t = clocked(new Date(2026, 11, 26, 14, 10));
+    await t.driver.runTurn("在吗", signal);
+    t.set(new Date(2026, 11, 28, 14, 10));
+    await t.driver.runTurn("我回来了", signal);
+    t.driver.rewindLastUserTurn();
+    t.set(new Date(2026, 11, 28, 14, 12));
+    await t.driver.runTurn("我回来啦", signal);
+    expect(whens(t.driver.getRecord())[1]).toEqual({
+      local: expect.stringMatching(/^2026-12-28T14:12:00/),
+      quietMinutes: 2 * 24 * 60 + 2,
+    });
+  });
+
+  it("reads the silence before a reopened session's next message from the times on disk; a message run again keeps the time it came at, or none", async () => {
+    const t = clocked(new Date(2026, 11, 26, 14, 10));
+    const old: TerminalRecord = [
+      {
+        kind: "user",
+        text: "在吗",
+        at: new Date(2026, 11, 20, 14).toISOString(),
+      },
+      {
+        kind: "herta",
+        surface: "speech",
+        text: "在。",
+        at: new Date(2026, 11, 20, 14, 1).toISOString(),
+      },
+    ];
+    t.driver.loadRecord(old);
+    await t.driver.runTurn("我回来了", signal);
+    expect(whens(t.driver.getRecord())[1]?.quietMinutes).toBe(6 * 24 * 60 + 9);
+    const when = { local: "2026-12-20T14:00:00+08:00" };
+    for (const kept of [{ when }, {}]) {
+      t.driver.loadRecord([{ kind: "user", text: "在吗", ...kept }]);
+      await t.driver.regenerateLastReply(signal);
+      expect(t.driver.getRecord()[0]).toEqual({
+        kind: "user",
+        text: "在吗",
+        ...kept,
+      });
+    }
+  });
+
+  it("without a clock no message carries a time", async () => {
+    const d = mkDriver(mkProvider([speech("在。")]));
+    await d.runTurn("在吗", signal);
+    expect(whens(d.getRecord())).toEqual([undefined]);
+  });
+});
+
 describe("V2ActorDriver — appendSystemNote (out-of-turn)", () => {
   function mkPersister(): {
     blocks: TerminalRecordBlock[];

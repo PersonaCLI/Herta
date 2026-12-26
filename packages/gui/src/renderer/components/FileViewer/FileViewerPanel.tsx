@@ -667,6 +667,12 @@ export function FileViewerPanel(): JSX.Element | null {
   );
 }
 
+/** A run's full output, a tool's oversized result, a saved page: the harness
+ *  clears them after `EVIDENCE_KEEP_DAYS` (ADR 0025), so one that is gone was
+ *  as a rule neither moved nor deleted by anyone. */
+const KEPT_FOR_A_WHILE =
+  /(?:^|[\\/])\.herta[\\/](?:logs|tool-results|web)[\\/]/;
+
 function Notice({ text }: { readonly text: string }): JSX.Element {
   return (
     <div className="file-viewer__body">
@@ -756,7 +762,9 @@ function FileViewerBody({
   if (!reply.ok) {
     const key =
       reply.reason === "not_found" || reply.reason === "not_a_file"
-        ? "viewer.notFound"
+        ? KEPT_FOR_A_WHILE.test(path)
+          ? "viewer.cleared"
+          : "viewer.notFound"
         : reply.reason === "binary"
           ? "viewer.binary"
           : reply.reason === "outside_workspace"

@@ -19,13 +19,10 @@ import { sessionDisplayTitle } from "./session-display-title.js";
  *  hits merge in when the scan returns. */
 const SEARCH_DEBOUNCE_MS = 200;
 
-/** sessionId → the hit's preview snippet + the record index to land on. */
-export interface SearchHitView {
-  readonly snippet: string;
-  readonly blockIndex: number;
-}
+/** sessionId → the hit's preview snippet. */
+type Snippets = ReadonlyMap<string, string>;
 
-const NO_HITS: ReadonlyMap<string, SearchHitView> = new Map();
+const NO_HITS: Snippets = new Map();
 
 export interface SidebarProps {
   /**
@@ -72,17 +69,17 @@ export function Sidebar(props: SidebarProps): JSX.Element {
   // new scan answered — and forever when it failed.
   const [answered, setContentHits] = useState<{
     readonly query: string;
-    readonly hits: ReadonlyMap<string, SearchHitView>;
+    readonly hits: Snippets;
   }>({ query: "", hits: NO_HITS });
   // What the list may show for the CURRENT query: the hits of its own scan,
   // or — while that scan is out, or after it failed — an older hit whose
   // snippet itself contains the query. A snippet is real dialogue, so such a
   // hit is a true match; every other old hit is hidden, never shown as one.
-  const contentHits = useMemo<ReadonlyMap<string, SearchHitView>>(() => {
+  const contentHits = useMemo<Snippets>(() => {
     if (q === "" || answered.query === q) return answered.hits;
-    const still = new Map<string, SearchHitView>();
-    for (const [id, hit] of answered.hits) {
-      if (hit.snippet.toLowerCase().includes(q)) still.set(id, hit);
+    const still = new Map<string, string>();
+    for (const [id, snippet] of answered.hits) {
+      if (snippet.toLowerCase().includes(q)) still.set(id, snippet);
     }
     return still;
   }, [answered, q]);
@@ -110,12 +107,7 @@ export function Sidebar(props: SidebarProps): JSX.Element {
           if (my !== searchSeq.current) return; // superseded by a newer query
           setContentHits({
             query: q,
-            hits: new Map(
-              hits.map((h) => [
-                h.sessionId,
-                { snippet: h.snippet, blockIndex: h.blockIndex },
-              ]),
-            ),
+            hits: new Map(hits.map((h) => [h.sessionId, h.snippet])),
           });
           setScanState("ok");
         })
@@ -301,6 +293,7 @@ export function Sidebar(props: SidebarProps): JSX.Element {
               label={label}
               sessions={items}
               snippets={q === "" ? undefined : contentHits}
+              query={query.trim()}
             />
           ))
         )}

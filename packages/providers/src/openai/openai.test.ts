@@ -1,10 +1,11 @@
 import type { BackendPromptFrame, Message, ProviderEvent } from "@herta/core";
 import { describe, expect, it } from "vitest";
+import { DocumentCachePlanner } from "../document-cache.js";
 import { ProviderError } from "../errors.js";
 import type { ProviderUsage } from "../usage.js";
 import { OpenAIProvider } from "./provider.js";
 import { mapOpenAIStream } from "./stream.js";
-import { toOpenAIRequest } from "./translate.js";
+import { takesBreakpoints, toOpenAIRequest } from "./translate.js";
 
 const MODEL = "gpt-6.2-sol";
 const T = "2026-12-01T00:00:00.000Z";
@@ -163,6 +164,123 @@ describe("toOpenAIRequest", () => {
         arguments: "{}",
       },
     ]);
+  });
+});
+
+/** Herta's record of `n` turns, about 1 500 characters each. */
+const record = (n: number) =>
+  Array.from(
+    { length: n },
+    (_, i) => `turn ${i} ${"字".repeat(1_500)}\n\n`,
+  ).join("");
+const PREFIX = `frame and prefix ${"规".repeat(5_000)}`;
+/** What a chat model is sent for her next line: one system text, one user
+ *  message. */
+const chat = (text: string, system = PREFIX) => ({
+  stableSystem: system,
+  memoryContext: "",
+  retrievedLore: "",
+  messages: [{ role: "user" as const, text, ts: T }],
+  toolSchemas: [],
+});
+type Part = {
+  type: string;
+  text: string;
+  prompt_cache_breakpoint?: { mode: string };
+};
+const partsOf = (input: readonly unknown[], role: string): Part[] =>
+  (input as Array<{ role: string; content: Part[] }>)
+    .filter((i) => i.role === role)
+    .flatMap((i) => i.content);
+/** Where each marked part ends, in characters of the message. */
+const markEnds = (parts: readonly Part[]): number[] => {
+  let at = 0;
+  const out: number[] = [];
+  for (const p of parts) {
+    at += p.text.length;
+    if (p.prompt_cache_breakpoint !== undefined) out.push(at);
+  }
+  return out;
+};
+
+describe("toOpenAIRequest, one document (ADR 0088 amendment 2026-12-26)", () => {
+  it("sends a chat model's one message in pieces that join back to it, inside one message, with a mark on the system text and three more at most", () => {
+    const planner = new DocumentCachePlanner();
+    const first = toOpenAIRequest(chat(`${record(12)}hint`), MODEL, planner);
+    expect(first.explicitCache).toBe(true);
+    expect((first.input as Array<{ role: string }>).map((i) => i.role)).toEqual(
+      ["developer", "user"],
+    );
+    expect(partsOf(first.input, "developer")).toEqual([
+      {
+        type: "input_text",
+        text: PREFIX,
+        prompt_cache_breakpoint: { mode: "explicit" },
+      },
+    ]);
+    const pieces = partsOf(first.input, "user");
+    expect(pieces.length).toBeGreaterThan(2);
+    expect(pieces.map((p) => p.text).join("")).toBe(`${record(12)}hint`);
+    expect(markEnds(pieces)).toHaveLength(1);
+    const second = toOpenAIRequest(chat(`${record(20)}hint`), MODEL, planner);
+    const marks = markEnds(partsOf(second.input, "user"));
+    expect(marks.length).toBeGreaterThan(1);
+    expect(marks.length).toBeLessThanOrEqual(3);
+    // One of them is where the first call was marked: an entry is found
+    // only there.
+    expect(marks).toContain(markEnds(pieces)[0]);
+  });
+
+  it("leaves 板砖's frames, a frame of several messages, a prompt too short to cache and an older GPT as they were", () => {
+    const planner = new DocumentCachePlanner();
+    const several = {
+      ...chat(record(12)),
+      messages: [
+        { role: "user" as const, text: record(12), ts: T },
+        { role: "assistant" as const, text: "ok", toolCalls: [], ts: T },
+      ],
+    };
+    for (const [f, model] of [
+      [frame([{ role: "user", text: record(12), ts: T }]), MODEL],
+      [several, MODEL],
+      [chat("他接下来会说什么？", "short frame"), MODEL],
+      [chat(record(12)), "gpt-5.5"],
+    ] as const) {
+      const req = toOpenAIRequest(f, model, planner);
+      expect(req.explicitCache).toBe(false);
+      expect(JSON.stringify(req)).toBe(
+        JSON.stringify(toOpenAIRequest(f, model)),
+      );
+      expect(JSON.stringify(req)).not.toContain("prompt_cache_breakpoint");
+    }
+  });
+
+  it("marks the document alone behind a system text too short to cache", () => {
+    const req = toOpenAIRequest(
+      chat(record(12), "short frame"),
+      MODEL,
+      new DocumentCachePlanner(),
+    );
+    expect(req.explicitCache).toBe(true);
+    expect(markEnds(partsOf(req.input, "developer"))).toEqual([]);
+    expect(markEnds(partsOf(req.input, "user"))).toHaveLength(1);
+  });
+
+  it("reads from a model's name whether it takes breakpoints of the request's own: GPT-5.6 and later", () => {
+    for (const m of [
+      "gpt-5.6-sol",
+      "gpt-6-sol",
+      "gpt-6.1-terra",
+      "gpt-6.2-sol",
+      "gpt-6.3-astra",
+      "gpt-7",
+      "gpt-10.1-sol",
+    ]) {
+      expect(takesBreakpoints(m), m).toBe(true);
+    }
+    for (const m of ["gpt-5", "gpt-5.5", "gpt-5-mini", "gpt-4.1", "gpt-sol"]) {
+      expect(takesBreakpoints(m), m).toBe(false);
+    }
   });
 });
 
@@ -448,6 +566,57 @@ describe("OpenAIProvider", () => {
       expect(seen[0]?.body).not.toHaveProperty(absent);
     }
     expect(p.provider).toBe("openai");
+  });
+
+  it("sends Herta's record marked for the cache, asks for no implicit breakpoint, and marks the next call where this one was; 板砖's request and a background one carry nothing of it", async () => {
+    const bodies: Array<Record<string, unknown>> = [];
+    const done = {
+      type: "response.completed",
+      response: { status: "completed", output: [messageItem], usage },
+    };
+    const fetchImpl = (async (_url: unknown, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      bodies.push(body);
+      return body.background === true
+        ? new Response(JSON.stringify({ id: "resp_1", ...done.response }))
+        : new Response(
+            `event: ${done.type}\ndata: ${JSON.stringify(done)}\n\n`,
+            { headers: { "content-type": "text/event-stream" } },
+          );
+    }) as typeof fetch;
+    const drain = async (
+      p: OpenAIProvider,
+      f: Parameters<OpenAIProvider["streamChat"]>[0],
+    ) => {
+      for await (const _ of p.streamChat(f, new AbortController().signal)) {
+        // drained
+      }
+    };
+    const p = new OpenAIProvider({ apiKey: "k", model: MODEL, fetchImpl });
+    await drain(p, chat(`${record(12)}hint`));
+    await drain(p, chat(`${record(14)}hint`));
+    await drain(p, frame([{ role: "user", text: record(12), ts: T }]));
+    await drain(
+      new OpenAIProvider({
+        apiKey: "k",
+        model: MODEL,
+        fetchImpl,
+        background: { window: "2h" },
+      }),
+      chat(`${record(12)}hint`),
+    );
+    const [first, second, backend, background] = bodies;
+    const marksOf = (b: Record<string, unknown> | undefined) =>
+      markEnds(partsOf((b?.input ?? []) as unknown[], "user"));
+    expect(first?.prompt_cache_options).toEqual({ mode: "explicit" });
+    expect(second?.prompt_cache_options).toEqual({ mode: "explicit" });
+    expect(marksOf(first)).toHaveLength(1);
+    expect(marksOf(second)).toHaveLength(2);
+    expect(marksOf(second)[0]).toBe(marksOf(first)[0]);
+    for (const b of [backend, background]) {
+      expect(b).toBeDefined();
+      expect(JSON.stringify(b)).not.toContain("prompt_cache");
+    }
   });
 
   it("no key is a missing-key error before any request", async () => {

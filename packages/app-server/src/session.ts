@@ -348,6 +348,10 @@ export interface SessionInternalDeps {
   /** Clock (ms) for the easter-egg per-session hourly throttle. Defaults to
    *  `Date.now`; tests inject a controllable clock. */
   readonly easterEggNow?: () => number;
+  /** The clock behind the line of time above a message (ADR 0095). Defaults
+   *  to the machine's; a session on stub providers has none unless a test
+   *  hands one in. */
+  readonly clock?: () => Date;
   /** Test seam (ADR 0067): receives the backend stack the session built,
    *  so a test can watch its tool registry follow the workspace and the
    *  attachments. Production never passes it. */
@@ -2728,6 +2732,13 @@ export class SessionImpl implements Session {
         ? { rebuildStaticPrefix: actor.rebuildStaticPrefix }
         : {}),
       prefixRecapBoundary: actor.prefixRecapBoundary,
+      // The line of time above a message (ADR 0095). A test's stubs keep it
+      // out unless they hand a clock of their own.
+      ...(deps.clock !== undefined
+        ? { clock: deps.clock }
+        : stubs === undefined
+          ? { clock: () => new Date() }
+          : {}),
       lang,
     });
 

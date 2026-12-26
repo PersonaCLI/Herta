@@ -7,6 +7,7 @@ import {
   synthesizeInitialTopic,
   TOPIC_ANCHOR_TEXT_MAX,
   TOPIC_HISTORY_CAP,
+  TOPICS_KEPT_WHOLE,
   topicAnchorText,
 } from "./session-topics.js";
 
@@ -38,14 +39,24 @@ describe("appendTopic", () => {
     expect(appendTopic([], topic("A", 0))?.map((t) => t.title)).toEqual(["A"]);
   });
 
-  it("caps the history, dropping the oldest", () => {
-    const full = Array.from({ length: TOPIC_HISTORY_CAP }, (_, i) =>
-      topic(`T${i}`, i),
+  it("past the cap the older ones are thinned out evenly: the first stays, and so do the latest fifty (review 2026-12-24)", () => {
+    // A year in one session: a thousand topics, one every twelve blocks.
+    let topics: SessionTopic[] = [];
+    for (let i = 0; i < 1000; i++)
+      topics = appendTopic(topics, topic(`T${i}`, i * 12)) ?? topics;
+    expect(topics).toHaveLength(TOPIC_HISTORY_CAP);
+    expect(topics[0]?.title).toBe("T0");
+    expect(topics.slice(-TOPICS_KEPT_WHOLE).map((t) => t.title)).toEqual(
+      Array.from({ length: TOPICS_KEPT_WHOLE }, (_, i) => `T${950 + i}`),
     );
-    const next = appendTopic(full, topic("NEW", 999));
-    expect(next).toHaveLength(TOPIC_HISTORY_CAP);
-    expect(next?.[0]?.title).toBe("T1");
-    expect(next?.[next.length - 1]?.title).toBe("NEW");
+    // Fifty lines over the first 950 topics: none further from the next than
+    // twice the even step.
+    const older = topics.slice(0, -TOPICS_KEPT_WHOLE + 1);
+    const steps = older
+      .slice(1)
+      .map((t, i) => t.anchorIndex - (older[i]?.anchorIndex ?? 0));
+    expect(Math.min(...steps)).toBeGreaterThan(0);
+    expect(Math.max(...steps)).toBeLessThanOrEqual(2 * ((950 * 12) / 50));
   });
 });
 

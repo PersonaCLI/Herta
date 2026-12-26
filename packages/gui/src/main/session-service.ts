@@ -7,6 +7,7 @@ import {
   type ContinueInterruptedResult,
   createSessionHost,
   defaultDirsFor,
+  normalizeFlowSettings,
   recordTail,
   type Session,
   type SessionHost,
@@ -45,7 +46,7 @@ import {
   readGlobalSettings,
   resolveInitialLocale,
   resolveInteractionLang,
-  updateGlobalSettings,
+  updateSettingsSection,
 } from "./app-global-settings.js";
 import {
   dreamCheaper,
@@ -61,6 +62,7 @@ import {
   watchAttention,
 } from "./attention.js";
 import { createElectronAttentionHost } from "./attention-electron.js";
+import { createBackupService } from "./backup.js";
 import { bootstrapOnce } from "./bootstrap-once.js";
 import { createFlowHost, flowDirFor } from "./flow-host.js";
 import { installMode } from "./install-mode.js";
@@ -73,6 +75,7 @@ import {
 } from "./provider-keys.js";
 import { createSessionActivation } from "./session-activation.js";
 import {
+  findIn,
   isSafeSessionId,
   recordPage,
   recordWindowFor,
@@ -95,6 +98,7 @@ import {
 // Tested through this module (session-service.test.ts); each lives with
 // the handlers it guards.
 export {
+  findIn,
   isSafeSessionId,
   recordPage,
   recordWindowFor,
@@ -132,6 +136,7 @@ const USER_ACTION_CHANNELS: ReadonlySet<string> = new Set([
   CMD.rewindLastTurn,
   CMD.undoLastTurnEdits,
   CMD.search,
+  CMD.find,
   CMD.recordSlice,
   CMD.recordWindow,
   CMD.deleteSession,
@@ -157,6 +162,8 @@ const USER_ACTION_CHANNELS: ReadonlySet<string> = new Set([
   CMD.readWorkspaceLog,
   CMD.readWorkspaceBranches,
   CMD.openWorkspaceFile,
+  // A restore needs the dream ledger, which a running pass holds.
+  CMD.backup,
 ]);
 
 export function countsAsUserActivity(channel: string): boolean {
@@ -609,10 +616,44 @@ export function createSessionService(
       : {}),
     lang: () => uiLocale,
     readSettings: async () => (await readGlobalSettings(flowUserData)).flow,
-    writeSettings: (next) =>
-      updateGlobalSettings(flowUserData, (cur) => ({ ...cur, flow: next })),
+    writeSettings: (next, before) =>
+      updateSettingsSection(
+        flowUserData,
+        "flow",
+        normalizeFlowSettings,
+        before,
+        next,
+      ),
     send,
     openExternal: (url) => shell.openExternal(url),
+  });
+
+  // Settings → 备份 (ADR 0097): the user's data into one file and back. The
+  // system's own dialogs name the file, never the window.
+  const zipFilters = [{ name: "ZIP", extensions: ["zip"] }];
+  const backup = createBackupService({
+    root: appWorkspaceRoot,
+    home: homedir(),
+    userData: flowUserData,
+    appVersion: app.getVersion(),
+    locale: () => uiLocale,
+    busy: () => host?.activeSession?.turnInFlight === true,
+    pickTarget: async (name) => {
+      const r = await dialog.showSaveDialog(win, {
+        defaultPath: join(app.getPath("documents"), name),
+        filters: zipFilters,
+      });
+      return r.canceled || r.filePath === "" ? null : r.filePath;
+    },
+    pickSource: async () => {
+      const r = await dialog.showOpenDialog(win, {
+        properties: ["openFile"],
+        filters: zipFilters,
+      });
+      return r.canceled ? null : (r.filePaths[0] ?? null);
+    },
+    send: (state) => send(EVT.backup, state),
+    sessionsAdded: (sessionIds) => send(EVT.sessionsAdded, { sessionIds }),
   });
 
   // Interaction language (slice 4): resolved FRESH here per activation (like
@@ -948,6 +989,11 @@ export function createSessionService(
       voice: voice.settings,
     });
     flow.register(handle);
+    handle(CMD.backupState, () => backup.state());
+    // Not awaited: it can run for minutes, and its state says how it goes.
+    handle(CMD.backup, (_e, step: unknown) => {
+      void backup.step(step);
+    });
   }
   registerHandlers();
 
@@ -1110,6 +1156,9 @@ export function createSessionService(
       ownedChannels.length = 0;
       handlersRegistered = false;
     }
+    // A backup being written stops too. It is waited for last, so a slow
+    // drive does not hold up the session's own flush.
+    const backupStopped = backup.dispose();
     // Flow's run in flight stops first: it reads the host.
     await flow.dispose().catch(() => undefined);
     await host?.closeActiveSession();
@@ -1120,6 +1169,7 @@ export function createSessionService(
     // request (which resolves null once the worker is gone — the reveal
     // types it).
     voice.dispose();
+    await backupStopped;
   }
 
   return {

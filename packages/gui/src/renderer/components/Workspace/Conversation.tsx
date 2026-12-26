@@ -9,6 +9,7 @@ import {
 import { useT } from "../../i18n/LocaleProvider.js";
 import type { SessionSnapshotView } from "../../store/session-store.js";
 import { Button } from "../ui/index.js";
+import { ChatFind } from "./ChatFind.js";
 import { ConversationPinProvider } from "./ConversationPin.js";
 import { GalaxyTravelRow } from "./GalaxyTravelRow.js";
 import { liveEndView } from "./live-end.js";
@@ -33,6 +34,7 @@ import {
 import { useInFlightIndicator } from "./useInFlightIndicator.js";
 import { useJumpChip } from "./useJumpChip.js";
 import { useOutgoingMorph } from "./useOutgoingMorph.js";
+import { useReachBlock } from "./useReachBlock.js";
 import { useRecordWindow } from "./useRecordWindow.js";
 import { useRemoveAttachment } from "./useRemoveAttachment.js";
 import { useRewindTurn } from "./useRewindTurn.js";
@@ -84,7 +86,6 @@ const conversationFields = (s: SessionSnapshotView) => ({
   recapCompacting: s.recapCompacting,
   supervisorChecking: s.supervisorChecking,
   sessionId: s.sessionId,
-  pendingJump: s.pendingJump,
   turnFailed: s.turnFailed,
   turnFailedProvider: s.turnFailedProvider,
   turnFailedProviderCode: s.turnFailedProviderCode,
@@ -126,7 +127,6 @@ export const Conversation = memo(function Conversation(): JSX.Element {
     recapCompacting,
     supervisorChecking,
     sessionId,
-    pendingJump,
     turnFailed,
     turnFailedProvider,
     turnFailedProviderCode,
@@ -240,13 +240,8 @@ export const Conversation = memo(function Conversation(): JSX.Element {
     sessionId,
     away: !recordLive,
   });
-  const jumpToTopic = useTopicJump({
-    scroll,
-    sessionStore,
-    reduced,
-    pendingJump,
-    sessionId,
-  });
+  const reach = useReachBlock({ scroll, sessionStore });
+  const jumpToTopic = useTopicJump({ scroll, reach, reduced });
   // The attach in flight's placeholder rows (pending-attach.ts): the rows
   // render it, and the pinned follow treats its arrival like any new row.
   const withPendingAttach = usePendingAttachRecord(
@@ -297,7 +292,7 @@ export const Conversation = memo(function Conversation(): JSX.Element {
     sessionId,
     latestLandings,
   });
-  useSessionEntrance({ scroll, sessionId, reduced, sessionStore });
+  useSessionEntrance({ scroll, sessionId, reduced });
   const removeAttachmentFactory = useRemoveAttachment({
     sessionId,
     bridge,
@@ -572,6 +567,23 @@ export const Conversation = memo(function Conversation(): JSX.Element {
           onJump={jumpToTopic}
           scrollerRef={scroll.scrollRef}
         />
+        {/* Find in this session (ADR 0096), over the pane's top right. Keyed
+          like the rail: another session's words are not this one's. */}
+        {sessionId !== null && (
+          <ChatFind
+            key={`find-${sessionId}`}
+            sessionId={sessionId}
+            lang={lang}
+            record={record}
+            recordStart={recordStart}
+            live={session.record}
+            scrollRef={scroll.scrollRef}
+            releasePin={scroll.releasePin}
+            reach={reach}
+            reduced={reduced}
+            composerRef={composerRef}
+          />
+        )}
         {jumpChip.mounted && (
           <Button
             size="sm"

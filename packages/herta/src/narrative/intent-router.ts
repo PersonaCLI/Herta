@@ -8,6 +8,7 @@ import type {
 import { MOOD_STATES, type MoodState } from "./meta-think.js";
 import type { PromptLang } from "./prompt-lang.js";
 import { serializeTerminalRecord } from "./serialize.js";
+import { withoutTimeLines } from "./time-line.js";
 
 /**
  * Input to the intent router classifier. The recentRecord MUST be
@@ -216,7 +217,10 @@ function buildRouterUserMessage(
   input: ClassifyIntentInput,
   lang: PromptLang,
 ): string {
-  const serialized = serializeTerminalRecord(input.recentRecord, { lang });
+  const serialized = serializeTerminalRecord(
+    withoutTimeLines(input.recentRecord),
+    { lang },
+  );
   if (lang === "en") {
     return `Below is the recent conversation (Trailblazer + Herta speech blocks):
 

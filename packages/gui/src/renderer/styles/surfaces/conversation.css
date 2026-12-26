@@ -358,6 +358,126 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+/* ── Find in the session (ADR 0096) ───────────────────────────────────────
+   A card at the pane's top right: the field with the count and its keys;
+   under it, while the focus is in the card, the matches. Over the chat, not
+   in it — opening it moves nothing. Presence-driven like the chip below. */
+.chat-find {
+  position: absolute;
+  top: 8px;
+  right: 14px;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  width: min(360px, calc(100% - 28px));
+  max-height: 62%;
+  border: 1px solid var(--ink-a14);
+  border-radius: 14px;
+  background: var(--surface-pop);
+  box-shadow: var(--shadow-3);
+  opacity: 0;
+  transform: translateY(-8px);
+  pointer-events: none;
+  transition:
+    opacity var(--dur-fast) var(--ease-in),
+    transform var(--dur-fast) var(--ease-in);
+}
+.chat-find.is-open {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+  transition-duration: var(--dur-base);
+  transition-timing-function: var(--ease-out);
+}
+.chat-find__bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  padding: 6px;
+}
+.chat-find__field {
+  flex: 1;
+}
+.chat-find__count {
+  flex: none;
+  padding: 0 6px;
+  color: var(--text-3);
+  font-size: var(--type-caption);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.chat-find__list {
+  position: relative;
+  min-height: 0;
+  max-height: 312px;
+  padding: 0 6px 6px;
+  overflow-y: auto;
+}
+.chat-find__row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.chat-find__row:hover {
+  background: color-mix(in srgb, var(--wash) 6%, transparent);
+}
+.chat-find__row[aria-selected="true"] {
+  background: color-mix(in srgb, var(--wash) 12%, transparent);
+}
+.chat-find__who {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--text-3);
+  font-size: var(--type-caption);
+  line-height: var(--leading-tight);
+}
+.chat-find__time {
+  flex: none;
+}
+.chat-find__line {
+  overflow: hidden;
+  color: var(--text-1);
+  font-size: var(--type-ui);
+  line-height: var(--leading-ui);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-find__hit {
+  background: transparent;
+  color: var(--mark);
+  font-weight: 600;
+}
+.chat-find__more {
+  margin: 0;
+  padding: 6px 10px 2px;
+  color: var(--text-3);
+  font-size: var(--type-caption);
+  line-height: var(--leading-ui);
+}
+/* The words in the chat, painted over their text (chat-find-marks.ts); the
+   match the reader is at stands out. Where its words are not on screen — in
+   the part of a quote its card leaves out — its bubble is ringed. */
+.conversation ::highlight(chat-find) {
+  background-color: color-mix(in srgb, var(--mark) 22%, transparent);
+}
+.conversation ::highlight(chat-find-current) {
+  background-color: var(--mark);
+  color: var(--surface-solid);
+}
+.message-row[data-find-current] > :is(.message-bubble, .code-standalone) {
+  outline: 2px solid var(--mark);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-find {
+    transition: none;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .topic-rail,
   .topic-rail__line,

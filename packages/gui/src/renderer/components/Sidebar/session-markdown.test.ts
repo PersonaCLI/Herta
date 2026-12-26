@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import { makeT } from "../../i18n/LocaleProvider.js";
 import {
   buildSessionMarkdown,
-  formatStamp,
   runSessionExport,
+  stampFormat,
 } from "./session-markdown.js";
 
 const NOW = new Date("2026-09-29T08:00:00.000Z");
@@ -119,14 +119,34 @@ describe("buildSessionMarkdown (ADR 0072 §3)", () => {
   });
 });
 
-describe("formatStamp", () => {
-  it("is date and 24-hour time", () => {
-    expect(formatStamp("2026-09-29T21:05:00.000Z", "UTC")).toBe(
-      "2026-09-29 21:05",
-    );
-    expect(formatStamp("2026-09-29T00:05:00.000Z", "UTC")).toBe(
-      "2026-09-29 00:05",
-    );
+describe("stampFormat", () => {
+  it("is date and 24-hour time, and what is no time as it stands", () => {
+    const stamp = stampFormat("UTC");
+    expect(stamp("2026-09-29T21:05:00.000Z")).toBe("2026-09-29 21:05");
+    expect(stamp("2026-09-29T00:05:00.000Z")).toBe("2026-09-29 00:05");
+    expect(stamp("yesterday")).toBe("yesterday");
+  });
+
+  it("an export makes one formatter, however many messages it writes", () => {
+    const { DateTimeFormat } = Intl;
+    let made = 0;
+    Intl.DateTimeFormat = class extends DateTimeFormat {
+      constructor(...args: ConstructorParameters<typeof DateTimeFormat>) {
+        super(...args);
+        made += 1;
+      }
+    } as typeof DateTimeFormat;
+    const many: TerminalRecord = Array.from({ length: 50 }, (_, i) => ({
+      kind: "user" as const,
+      text: `m${i}`,
+      at: "2026-09-29T08:00:00.000Z",
+    }));
+    try {
+      buildSessionMarkdown(src({ record: many }), makeT("en"), opts);
+    } finally {
+      Intl.DateTimeFormat = DateTimeFormat;
+    }
+    expect(made).toBe(1);
   });
 });
 

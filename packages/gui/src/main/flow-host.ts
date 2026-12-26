@@ -53,9 +53,13 @@ export interface FlowHostDeps {
   readonly baseUrl?: string;
   /** The GUI's language now: an issue is gathered in it (§7). */
   readonly lang: () => "zh" | "en";
-  /** The `flow` section of the per-user settings, read and written whole. */
+  /** The `flow` section of the per-user settings, as it is stored. */
   readonly readSettings: () => Promise<unknown>;
-  readonly writeSettings: (next: FlowSettings) => Promise<void>;
+  /** Store `next`, which was `before`. */
+  readonly writeSettings: (
+    next: FlowSettings,
+    before: FlowSettings,
+  ) => Promise<void>;
   readonly send: (channel: string, payload: unknown) => void;
   readonly openExternal: (url: string) => Promise<void>;
   /** Test seam. */
@@ -197,7 +201,7 @@ export function createFlowHost(deps: FlowHostDeps): FlowHost {
         const wanted = normalizeFlowSettings(next);
         // Kept only once stored: a failed write must not leave Flow on in
         // memory while the pane rolls back to off.
-        await deps.writeSettings(wanted);
+        await deps.writeSettings(wanted, settings);
         settings = wanted;
         sendState();
         // Turned on: today's issue need not wait for the next tick (§6).

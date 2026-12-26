@@ -4,6 +4,7 @@ import {
   DocumentCachePlanner,
   type DocumentPiece,
   documentCuts,
+  documentOf,
   prefixHashes,
 } from "./document-cache.js";
 
@@ -49,6 +50,32 @@ function claudeCache() {
       written = Math.max(written, ends[i] ?? 0);
     });
     return { read, written: written - read, uncached: text.length - written };
+  };
+}
+
+/**
+ * GPT's cache as OpenAI's prompt-caching guide describes it for GPT-5.6 and
+ * later in explicit mode: a request finds an entry only at the breakpoints it
+ * carries itself, never at a block before one, and writes up to its last.
+ */
+function gptCache() {
+  const stored = new Set<string>();
+  return (pieces: readonly DocumentPiece[]) => {
+    const text = pieces.map((p) => p.text).join("");
+    const ends: number[] = [];
+    let at = 0;
+    for (const p of pieces) {
+      at += p.text.length;
+      if (p.mark) ends.push(at);
+    }
+    const hashes = prefixHashes(text, ends);
+    let read = 0;
+    for (const end of ends) {
+      const key = `${end}:${hashes.get(end)}`;
+      if (stored.has(key)) read = Math.max(read, end);
+    }
+    for (const end of ends) stored.add(`${end}:${hashes.get(end)}`);
+    return { read };
   };
 }
 
@@ -161,6 +188,50 @@ describe("DocumentCachePlanner", () => {
     expect(long.oldRead).toBe(0);
     expect(long.read / long.ideal).toBeGreaterThan(0.9);
   });
+
+  it("reads as much on GPT, whose cache looks only where the request itself is marked (ADR 0088 amendment 2026-12-26)", () => {
+    for (const step of [2_000, 20_000]) {
+      const s = scriptedSession(new DocumentCachePlanner(), step, gptCache);
+      expect(s.oldRead).toBe(0);
+      expect(s.read / s.ideal).toBeGreaterThan(0.9);
+    }
+  });
+});
+
+describe("documentOf", () => {
+  it("is an actor frame's one user message, and nothing of 板砖's frames, a frame of several messages or one with tools", () => {
+    const actor = {
+      stableSystem: "s",
+      memoryContext: "",
+      retrievedLore: "",
+      messages: [{ role: "user" as const, text: "record", ts: "" }],
+      toolSchemas: [],
+    };
+    expect(documentOf(actor)).toBe("record");
+    expect(
+      documentOf({ ...actor, messages: [{ role: "user", text: "", ts: "" }] }),
+    ).toBeUndefined();
+    expect(
+      documentOf({
+        ...actor,
+        messages: [...actor.messages, ...actor.messages],
+      }),
+    ).toBeUndefined();
+    expect(
+      documentOf({
+        ...actor,
+        toolSchemas: [{ name: "t", description: "d", inputSchema: {} }],
+      }),
+    ).toBeUndefined();
+    expect(
+      documentOf({
+        backendSystem: "contract",
+        scopedMemory: "",
+        messages: actor.messages,
+        toolSchemas: [],
+      }),
+    ).toBeUndefined();
+  });
 });
 
 /**
@@ -172,10 +243,16 @@ describe("DocumentCachePlanner", () => {
  * planner's marks, from one growing block (the old request), and the best
  * any byte-prefix cache could have read.
  */
-function scriptedSession(planner: DocumentCachePlanner, step: number) {
+function scriptedSession(
+  planner: DocumentCachePlanner,
+  step: number,
+  cacheOf: () => (pieces: readonly DocumentPiece[]) => {
+    read: number;
+  } = claudeCache,
+) {
   const sys = "system";
-  const cache = claudeCache();
-  const oldCache = claudeCache();
+  const cache = cacheOf();
+  const oldCache = cacheOf();
   const turns: string[] = [];
   const runs = new Map<number, string>();
   const note = "〔note〕\n\n";

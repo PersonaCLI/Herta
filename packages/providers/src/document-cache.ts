@@ -1,13 +1,15 @@
+import type { ProviderPromptFrame } from "@herta/core";
+
 /**
- * Claude's prompt cache for a message that grows (ADR 0088 amendment
- * 2026-12-14).
+ * The prompt cache for a message that grows, on Claude (ADR 0088 amendment
+ * 2026-12-14) and on GPT (amendment 2026-12-26).
  *
  * Herta's record reaches a chat model as one user message, the whole
  * conversation as one document, and every call sends it again with more at
- * the end. Claude caches a prompt only up to the end of a block that an
- * earlier request marked, so one block that grew on every call never
- * matched: each call wrote the whole record to the cache again, at 1.25
- * times the input price, and read none of it.
+ * the end. Both providers cache a prompt only up to a place an earlier
+ * request marked, the end of a block, so one block that grew on every call
+ * never matched: each call wrote the whole record to the cache again, at
+ * 1.25 times the input price, and read none of it.
  *
  * The document now goes in pieces, cut where only the text before the cut
  * decides, so two documents that begin the same are cut the same way. The
@@ -15,7 +17,8 @@
  * marked that this one still shares (a read), the furthest this one shares
  * with the call before it (what the next call will most likely share too),
  * and its own last cut. The text is unchanged: the pieces join back to it
- * exactly.
+ * exactly. With the system text's own mark that is four, the most either
+ * API writes for one request.
  */
 
 /** About how many characters a piece holds. */
@@ -80,6 +83,21 @@ export function prefixHashes(
     out.set(cut, `${a.toString(36)}.${b.toString(36)}`);
   }
   return out;
+}
+
+/**
+ * The frame's one document, or undefined: an actor frame (no backend
+ * system) of one user message with text and no tools — a chat model's
+ * completion of Herta's record, Flow's word, the prediction. 板砖's frames
+ * grow by whole messages, which the providers' own breakpoints cover.
+ */
+export function documentOf(frame: ProviderPromptFrame): string | undefined {
+  if ("backendSystem" in frame) return undefined;
+  if (frame.toolSchemas.length > 0 || frame.messages.length !== 1) {
+    return undefined;
+  }
+  const only = frame.messages[0];
+  return only?.role === "user" && only.text.length > 0 ? only.text : undefined;
 }
 
 /** One piece of a document; `mark` asks the API to cache up to its end. */

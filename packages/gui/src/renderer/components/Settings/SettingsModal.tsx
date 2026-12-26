@@ -9,6 +9,7 @@ import { KeyCaps, useMacKeys } from "../common/KeyCaps.js";
 import { FlowIcon } from "../Flow/FlowPanel.js";
 import { ROOM_ICON_PATHS } from "../TopBar/icons.js";
 import { Dialog, IconButton } from "../ui/index.js";
+import { BackupSettings } from "./BackupSettings.js";
 import { BanzhuanSettings } from "./BanzhuanSettings.js";
 import { DreamSettings } from "./DreamSettings.js";
 import { FlowSettings } from "./FlowSettings.js";
@@ -192,6 +193,25 @@ const UpdateIcon = (): JSX.Element => (
   </svg>
 );
 
+// 备份 (ADR 0097): a box with its lid, the sign of an archive.
+const BackupIcon = (): JSX.Element => (
+  <svg
+    width="17"
+    height="17"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.6"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <rect x="3.5" y="4.5" width="17" height="4.5" rx="1.5" />
+    <path d="M5 9v8.5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9" />
+    <path d="M10 13h4" />
+  </svg>
+);
+
 // A window/panel glyph for the Window section (close-to-tray etc.).
 const WindowIcon = (): JSX.Element => (
   <svg
@@ -242,6 +262,12 @@ const GROUPS = [
         labelKey: "nav.update" satisfies MessageKey,
         Icon: UpdateIcon,
         Pane: UpdateSettings,
+      },
+      {
+        key: "backup",
+        labelKey: "nav.backup" satisfies MessageKey,
+        Icon: BackupIcon,
+        Pane: BackupSettings,
       },
     ],
   },
@@ -315,8 +341,8 @@ type Section = (typeof SECTIONS)[number]["key"];
  * (`Dialog`) moves the focus into the card on open and back to the trigger
  * on close — the sidebar's Settings button when the trigger is gone. The
  * nav is GROUPED —
- * 通用 (Language, Window, Update), 黑塔 (Voice, Dream, Flow, 离屏), 引擎 (API keys,
- * Models, Coprocessor)
+ * 通用 (Language, Window, Update, Backup), 黑塔 (Voice, Dream, Flow, 离屏),
+ * 引擎 (API keys, Models, Coprocessor)
  * (SPEC 2026-06-23 settings-modal; regrouped per user feedback 2026-07-06).
  */
 /** Where the focus goes back when what opened Settings is gone. */

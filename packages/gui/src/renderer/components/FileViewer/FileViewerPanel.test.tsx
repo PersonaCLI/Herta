@@ -1,4 +1,5 @@
-﻿import { configure, fireEvent, screen, waitFor } from "@testing-library/react";
+﻿import { EVIDENCE_KEEP_DAYS } from "@herta/core";
+import { configure, fireEvent, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 // The rich renderers are lazy chunks (ADR 0054); under full-suite contention
@@ -86,6 +87,13 @@ function Probe(): JSX.Element {
         onClick={() => open?.("history", { kind: "log", label: "History" })}
       >
         open log
+      </button>
+      <button
+        type="button"
+        data-testid="probe-run-log"
+        onClick={() => open?.("C:\\work\\.herta\\logs\\s1-r1-c1.log", {})}
+      >
+        open run log
       </button>
       <button
         type="button"
@@ -205,6 +213,25 @@ describe("FileViewerPanel (ADR 0050)", () => {
         screen.getByTestId("file-viewer").querySelector(".file-viewer__notice")
           ?.textContent,
       ).toContain("no longer exists"),
+    );
+  });
+
+  it("a run's log that is gone says how long logs are kept (review 2026-12-24, A1-9)", async () => {
+    const mock = createMockHertaBridge();
+    Object.assign(mock.bridge, {
+      readWorkspaceFile: vi.fn(async () => ({
+        ok: false as const,
+        reason: "not_found" as const,
+      })),
+    });
+    const h = renderWithSession(ui(), { mock });
+    h.openSession("s1");
+    fireEvent.click(screen.getByTestId("probe-run-log"));
+    await waitFor(() =>
+      expect(
+        screen.getByTestId("file-viewer").querySelector(".file-viewer__notice")
+          ?.textContent,
+      ).toContain(`kept for ${EVIDENCE_KEEP_DAYS} days`),
     );
   });
 

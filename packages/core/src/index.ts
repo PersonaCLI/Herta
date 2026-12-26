@@ -296,6 +296,7 @@ export {
   aliasBrickInput,
   aliasQuotedTrigger,
   BRICK_INPUT_MENTION,
+  brickQueryVariant,
   dealiasBrickDraft,
   INLINE_CODE_SPAN,
   mapOutsideInlineSpans,
@@ -350,6 +351,7 @@ export {
   type TerminalRecordBlock,
   type UndoFileResult,
   type UserBlock,
+  type UserWhen,
 } from "./types/terminal-record.js";
 export type * from "./types/tool.js";
 export type * from "./types/transcript.js";

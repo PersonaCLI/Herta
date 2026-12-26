@@ -2,6 +2,7 @@ import { act, fireEvent, screen } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { HertaBridgeProvider } from "../../context/HertaBridgeContext.js";
+import { useSessionSelector } from "../../hooks/useSessionSelector.js";
 import { renderWithLocale } from "../../i18n/test-util.js";
 import { createMockHertaBridge } from "../../ipc/mock-bridge.js";
 import { mockSessionList } from "../../mocks/sessions.js";
@@ -26,6 +27,16 @@ function ControlledSidebar(props: { initialOpen?: boolean }): JSX.Element {
         setQuery("");
       }}
     />
+  );
+}
+
+/** What an opened search result asked the chat to find. */
+function PendingFind(): JSX.Element {
+  const pending = useSessionSelector((s) => s.pendingFind);
+  return (
+    <span data-testid="pending-find">
+      {pending === null ? "null" : `${pending.sessionId}:${pending.query}`}
+    </span>
   );
 }
 
@@ -188,18 +199,18 @@ describe("Sidebar", () => {
         {
           sessionId: "yesterday-1",
           snippet: "…the parser cursor never reset…",
-          blockIndex: 4,
         },
       ],
     });
     const { container } = renderWithLocale(
       <HertaBridgeProvider bridge={mock.bridge}>
         <ControlledSidebar initialOpen />
+        <PendingFind />
       </HertaBridgeProvider>,
     );
     await settle();
     fireEvent.change(screen.getByPlaceholderText("Search sessions"), {
-      target: { value: "cursor" },
+      target: { value: " Cursor" },
     });
     // No mock TITLE contains "cursor", and the transcript scan hasn't fired
     // yet (debounce) — the list is momentarily empty.
@@ -218,6 +229,11 @@ describe("Sidebar", () => {
     expect(
       screen.getByText(/the parser cursor never reset/),
     ).toBeInTheDocument();
+    // Opened, the chat's find is asked for the words as they were typed.
+    fireEvent.click(screen.getByTestId("session-card"));
+    expect(screen.getByTestId("pending-find").textContent).toBe(
+      "yesterday-1:Cursor",
+    );
     vi.useRealTimers();
   });
 
@@ -234,7 +250,6 @@ describe("Sidebar", () => {
               {
                 sessionId: "yesterday-1",
                 snippet: "…the parser cursor never reset…",
-                blockIndex: 4,
               },
             ];
           }
@@ -280,9 +295,7 @@ describe("Sidebar", () => {
     vi.useFakeTimers();
     const mock = createMockHertaBridge({
       listSessionsResult: mockSessionList,
-      searchSessionsResult: [
-        { sessionId: "yesterday-1", snippet: "…needle…", blockIndex: 2 },
-      ],
+      searchSessionsResult: [{ sessionId: "yesterday-1", snippet: "…needle…" }],
     });
     const { container } = renderWithLocale(
       <HertaBridgeProvider bridge={mock.bridge}>

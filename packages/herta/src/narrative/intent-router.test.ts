@@ -179,6 +179,27 @@ describe("classifyIntent — frame construction", () => {
   });
 });
 
+describe("classifyIntent — the line of time (ADR 0095)", () => {
+  it("is not in what the router reads: it was tuned on the record without one", async () => {
+    const { provider, frames } = mkRouterProvider("默认");
+    await classifyIntent(
+      baseInput({
+        provider,
+        recentRecord: [
+          {
+            kind: "user",
+            text: "我回来了",
+            when: { local: "2026-12-29T09:40:00+08:00", quietMinutes: 4400 },
+          },
+        ],
+      }),
+    );
+    const sent = JSON.stringify(frames[0]?.messages);
+    expect(sent).toContain("我回来了");
+    expect(sent).not.toContain("安静了");
+  });
+});
+
 describe("classifyIntent — prompt language (EN interaction slice 3b)", () => {
   it('defaults to the zh classifier prompt (lang omitted ≡ lang:"zh")', async () => {
     const a = mkRouterProvider("默认");

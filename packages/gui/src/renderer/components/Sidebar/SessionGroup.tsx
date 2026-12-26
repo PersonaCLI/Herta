@@ -3,16 +3,17 @@ import type { MessageKey } from "../../i18n/keys.js";
 import { useT } from "../../i18n/LocaleProvider.js";
 import type { SessionGroupLabel } from "./group-sessions.js";
 import { SessionItem } from "./SessionItem.js";
-import type { SearchHitView } from "./Sidebar.js";
 import { sessionDisplayTitle } from "./session-display-title.js";
 
 export interface SessionGroupProps {
   readonly label: SessionGroupLabel;
   readonly sessions: readonly SessionMetadata[];
-  /** Search-time content hits. A card whose session matched by CONTENT shows
-   *  its snippet as the preview line, and clicking it lands on the matched
-   *  turn rather than the latest one (2026-07-27). */
-  readonly snippets?: ReadonlyMap<string, SearchHitView>;
+  /** Search-time content hits, by session. A card whose session matched by
+   *  CONTENT shows its snippet as the preview line, and clicking it opens the
+   *  chat's find on `query` rather than landing at the latest turn (2026-07-27,
+   *  ADR 0096). */
+  readonly snippets?: ReadonlyMap<string, string>;
+  readonly query?: string;
 }
 
 const GROUP_KEY: Record<SessionGroupLabel, MessageKey> = {
@@ -38,14 +39,14 @@ export function SessionGroup(props: SessionGroupProps): JSX.Element {
         // sentinel — a real generated title is never "Untitled" — so an
         // untitled session reads 未命名 in zh mode.
         const display = sessionDisplayTitle(s);
-        const hit = props.snippets?.get(s.sessionId);
+        const snippet = props.snippets?.get(s.sessionId);
         return (
           <SessionItem
             key={s.sessionId}
             session={s}
             title={display === "Untitled" ? t("session.untitled") : display}
-            {...(hit !== undefined
-              ? { searchSnippet: hit.snippet, searchJumpIndex: hit.blockIndex }
+            {...(snippet !== undefined
+              ? { searchSnippet: snippet, searchQuery: props.query }
               : {})}
           />
         );

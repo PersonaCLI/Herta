@@ -668,6 +668,7 @@ async function runTurn(
       ...(deps.userPicks !== undefined && deps.userPicks.length > 0
         ? { picks: deps.userPicks }
         : {}),
+      ...(deps.userWhen !== undefined ? { when: deps.userWhen } : {}),
     },
     ...(deps.userAttachments ?? []),
   ];

@@ -10,7 +10,7 @@ import {
   type ProviderEvent,
   type ProviderPromptFrame,
 } from "@herta/core";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   type ChatForm,
   chatAttachment,
@@ -472,6 +472,54 @@ describe("a turn on a chat model (ADR 0088 §11, §12)", () => {
     );
     expect(frames).toHaveLength(2);
     expect(out.record.at(-1)).toMatchObject({ surface: "speech", text: "……" });
+  });
+
+  it.each([
+    "one-reply",
+    "speech-only",
+  ] as const)("%s: the token counts that come after her last word still arrive once the turn is over", async (form) => {
+    let counted = false;
+    const provider: ProviderAdapter = {
+      async *streamChat(_frame, signal): AsyncGenerator<ProviderEvent> {
+        yield { type: "text-delta", text: "（我 说）\n嗯。\n（/我 说）" };
+        // The rest is still on the network when the turn ends.
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        if (signal.aborted) throw new Error("aborted");
+        counted = true;
+        yield { type: "finish", reason: "stop" };
+      },
+    };
+    await runActorCompletionTurn({ record: [] }, "你好", deps(provider, form));
+    expect(counted).toBe(false);
+    await vi.waitFor(() => expect(counted).toBe(true));
+  });
+
+  it("a reply that runs on after its turn is cut", async () => {
+    vi.useFakeTimers();
+    try {
+      let cut = false;
+      const provider: ProviderAdapter = {
+        async *streamChat(_frame, signal): AsyncGenerator<ProviderEvent> {
+          yield { type: "text-delta", text: "（我 说）\n嗯。\n（/我 说）" };
+          await new Promise<void>((resolve) => {
+            signal.addEventListener("abort", () => resolve(), { once: true });
+          });
+          cut = true;
+          throw new Error("aborted");
+        },
+      };
+      await runActorCompletionTurn(
+        { record: [] },
+        "你好",
+        deps(provider, "speech-only"),
+      );
+      await vi.advanceTimersByTimeAsync(9_000);
+      expect(cut).toBe(false);
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(cut).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("a refusal ends the turn with the provider's error, and no speech", async () => {

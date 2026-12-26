@@ -3,7 +3,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
-  brickQueryVariant,
   narrowSearchCandidates,
   rawPrefilterNeedle,
   SEARCH_MEMO_MAX_AGE_MS,
@@ -85,89 +84,54 @@ describe("searchSessionTranscripts", async () => {
     };
   }
 
-  // ── blockIndex: where the click should land (2026-07-27) ───────────────
-
-  it("reports the matched block's ABSOLUTE record index, skipping meta lines", async () => {
-    const s = writeSession("s-idx", [
-      { kind: "user", text: "第一问" }, // 0
-      { kind: "herta", surface: "speech", text: "第一答" }, // 1
-      { kind: "user", text: "第二问 needle 在这里" }, // 2
+  it("a session is shown by its NEWEST match, the opening's own words included (ADR 0096)", async () => {
+    const s = writeSession("s-new", [
+      { kind: "herta", surface: "speech", text: "开场白 needle" },
+      { kind: "user", text: "很早的 needle" },
+      { _kind: "turn_end", outcome: "completed", at: "t" },
+      { kind: "herta", surface: "speech", text: "最近的 needle" },
+      { kind: "user", text: "之后的话" },
     ]);
-    const hits = await searchSessionTranscripts({
-      transcriptDir: dir,
-      sessions: [s],
-      query: "needle",
-    });
-    // The session_meta header is NOT a record block — readSessionFile skips
-    // it when building the record, so the index must too.
-    expect(hits[0]?.blockIndex).toBe(2);
+    const find = (query: string) =>
+      searchSessionTranscripts({ transcriptDir: dir, sessions: [s], query });
+    expect(await find("needle")).toEqual([
+      { sessionId: "s-new", snippet: "最近的 needle" },
+    ]);
+    expect((await find("开场白"))[0]?.snippet).toBe("开场白 needle");
   });
 
-  it("meta lines interleaved mid-file do not shift the index", async () => {
-    const s = writeSession("s-meta", [
-      { kind: "user", text: "一" }, // 0
-      { _kind: "workspace_set", path: "/repo/sub" }, // not a block
-      { kind: "herta", surface: "speech", text: "二" }, // 1
-      { _kind: "turn_end", outcome: "completed", at: "t" }, // not a block
-      { kind: "user", text: "三 needle" }, // 2
-    ]);
-    const hits = await searchSessionTranscripts({
-      transcriptDir: dir,
-      sessions: [s],
-      query: "needle",
-    });
-    expect(hits[0]?.blockIndex).toBe(2);
-  });
-
-  it("a HERTA-speech match anchors to the user turn that opened the exchange", async () => {
-    // Only user rows carry `data-abs-index` (the topic rail's jump relies on
-    // the same anchor), and landing on the question with the answer below it
-    // reads better than landing mid-answer.
-    const s = writeSession("s-herta", [
-      { kind: "user", text: "无关的一问" }, // 0
-      { kind: "herta", surface: "speech", text: "无关的一答" }, // 1
-      { kind: "user", text: "解析器怎么了" }, // 2  ← anchor
-      { kind: "herta", surface: "speech", text: "游标 needle 没复位" }, // 3
-    ]);
-    const hits = await searchSessionTranscripts({
-      transcriptDir: dir,
-      sessions: [s],
-      query: "needle",
-    });
-    expect(hits[0]?.snippet).toContain("needle");
-    expect(hits[0]?.blockIndex).toBe(2);
-  });
-
-  it("a match before any user block is DROPPED, not anchored to itself (audit BL13)", async () => {
-    // It used to anchor to itself — index 0, the canned opening. The
-    // conversation stamps `data-abs-index` on USER rows only, so that anchor
-    // row can never materialize: jumpToTopic unpins, waits for a row that
-    // will not appear, and strands the reader with no fallback. The opening
-    // is a fixed greeting; a hit on it is not worth a broken jump.
-    const s = writeSession("s-open", [
-      { kind: "herta", surface: "speech", text: "开场白 needle" }, // 0
-      { kind: "user", text: "你好" }, // 1
-    ]);
-    const hits = await searchSessionTranscripts({
-      transcriptDir: dir,
-      sessions: [s],
-      query: "needle",
-    });
-    expect(hits).toEqual([]);
-  });
-
-  it("a LATER Herta match still anchors to the user block that opened it", async () => {
-    const s = writeSession("s-later", [
-      { kind: "herta", surface: "speech", text: "开场白" }, // 0
-      { kind: "user", text: "你好" }, // 1
-      { kind: "herta", surface: "speech", text: "带 needle 的回答" }, // 2
-    ]);
-    const hits = await searchSessionTranscripts({
-      transcriptDir: dir,
-      sessions: [s],
-      query: "needle",
-    });
-    expect(hits[0]?.blockIndex).toBe(1);
+  it("reads back through lines longer than a chunk, over every place a chunk can end, to the file's first byte", async () => {
+    const CHUNK = 64 * 1024;
+    const say = (text: string): string =>
+      JSON.stringify({ kind: "user", text });
+    // The match's line ends at every offset round a chunk's end, a character
+    // of three bytes at the seam; a tool's line of three chunks stands
+    // between it and the end of the file.
+    const long = JSON.stringify({ kind: "system", body: "字".repeat(CHUNK) });
+    const hit = say("目标词在这里");
+    for (let pad = 0; pad < 8; pad++) {
+      const tail = `${say("x".repeat(CHUNK - Buffer.byteLength(hit) - 40 + pad))}\n`;
+      for (const [id, text] of [
+        ["first", `${hit}\n${tail}`],
+        ["long", `${say("前文")}\n${hit}\n${long}\n${tail}`],
+        ["last", `${long}\n${tail}${hit}`],
+      ] as const) {
+        writeFileSync(join(dir, `${id}-${pad}.jsonl`), text);
+        const hits = await searchSessionTranscripts({
+          transcriptDir: dir,
+          sessions: [
+            {
+              sessionId: `${id}-${pad}`,
+              workspaceRoot: "/repo",
+              startedAt: "2026-12-26T00:00:00.000Z",
+              lastActivityAt: "2026-12-26T00:00:00.000Z",
+            },
+          ],
+          query: "目标词",
+        });
+        expect(hits.map((h) => h.snippet)).toEqual(["目标词在这里"]);
+      }
+    }
   });
 
   it("matches user blocks and Herta speech, one hit per session, newest order kept", async () => {
@@ -186,8 +150,8 @@ describe("searchSessionTranscripts", async () => {
     });
     expect(hits).toHaveLength(1);
     expect(hits[0]?.sessionId).toBe("s-a");
-    // First matching block wins (the user block, not Herta's reply).
-    expect(hits[0]?.snippet).toContain("修一下 parser 的 bug");
+    // The newest matching block wins (Herta's reply, not the message).
+    expect(hits[0]?.snippet).toContain("parser 的游标没复位");
 
     const speechHits = await searchSessionTranscripts({
       transcriptDir: dir,
@@ -326,21 +290,6 @@ describe("searchSessionTranscripts", async () => {
     });
     expect(hits).toHaveLength(1);
     expect(hits[0]?.snippet).toContain("目标词在这里");
-  });
-
-  it("brickQueryVariant maps @brick→@板砖 first, then bare brick→板砖, boundary-safe", async () => {
-    expect(brickQueryVariant("@brick")).toBe("@板砖");
-    expect(brickQueryVariant("@Brick")).toBe("@板砖"); // case-insensitive
-    expect(brickQueryVariant("brick")).toBe("板砖");
-    expect(brickQueryVariant("hand @brick this, brick is idle")).toBe(
-      "hand @板砖 this, 板砖 is idle",
-    );
-    // Boundaries: embedded/suffixed forms never map.
-    expect(brickQueryVariant("bob@brick.io")).toBe("bob@brick.io");
-    expect(brickQueryVariant("bricks")).toBe("bricks");
-    expect(brickQueryVariant("firebrick")).toBe("firebrick");
-    // Nothing to map → identical (the caller then searches one variant).
-    expect(brickQueryVariant("parser")).toBe("parser");
   });
 
   it("an EN user's 'brick' / '@brick' query matches the stored wire token 板砖", async () => {

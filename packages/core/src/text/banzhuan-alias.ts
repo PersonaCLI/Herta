@@ -243,6 +243,20 @@ export function aliasBrickInput(text: string, lang: "zh" | "en"): string {
 }
 
 /**
+ * The other form a search query may match by (ADR 0015): an EN user only ever
+ * SEES `@Brick` / `Brick`, but the record stores the wire token `板砖` — so a
+ * search for "brick" must also match the stored form. Maps,
+ * case-insensitively and boundary-safely, `@brick`→`@板砖` first (so the
+ * trigger form wins) and then bare `brick`→`板砖`. Returns the query unchanged
+ * when nothing maps; the caller matches against EITHER form when they differ.
+ */
+export function brickQueryVariant(query: string): string {
+  return query
+    .replace(BRICK_INPUT_MENTION, "@板砖")
+    .replace(/(?<![\w@])brick\b/gi, "板砖");
+}
+
+/**
  * The composer-draft round-trip of {@link aliasBanzhuanPlain}: a rewind
  * restores the RECORD's text (wire token `@板砖`) into the composer, but an EN
  * user only ever typed/saw `@Brick` — map the @ trigger form back so the

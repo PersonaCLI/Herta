@@ -1,9 +1,13 @@
 import type { SessionTopic, TerminalRecord } from "@herta/core";
 
-/** Safety cap on the persisted topic history — one entry per genuine title
- *  change (at most one per RETITLE_EVERY_N_TURNS user turns), so even a
- *  marathon session stays far below this. */
+/** How many topics a session keeps: what the rail can still draw as lines.
+ *  One is written per genuine title change, at most one per
+ *  RETITLE_EVERY_N_TURNS user turns, so one session used for a year goes
+ *  many times past it. */
 export const TOPIC_HISTORY_CAP = 100;
+
+/** The latest of them, kept however close they stand. */
+export const TOPICS_KEPT_WHOLE = 50;
 
 /** Max characters of the anchoring user message kept as the card preview. */
 export const TOPIC_ANCHOR_TEXT_MAX = 80;
@@ -17,10 +21,30 @@ export function topicAnchorText(text: string): string {
 }
 
 /**
+ * One topic fewer, for a history past the cap: among the older ones, the one
+ * whose neighbours stand closest together in the record. So the rail goes on
+ * reaching the session's first topic, and its older lines stay spread evenly
+ * over what was said. Dropping the oldest instead lost everything before the
+ * last hundred (review 2026-12-24, A1-4).
+ */
+function thinned(topics: readonly SessionTopic[]): SessionTopic[] {
+  let drop = 1;
+  let least = Number.POSITIVE_INFINITY;
+  for (let i = 1; i < topics.length - TOPICS_KEPT_WHOLE; i++) {
+    const before = topics[i - 1]?.anchorIndex ?? 0;
+    const after = topics[i + 1]?.anchorIndex ?? 0;
+    if (after - before >= least) continue;
+    least = after - before;
+    drop = i;
+  }
+  return topics.filter((_, i) => i !== drop);
+}
+
+/**
  * Append a topic for a freshly generated title, or return null when the
  * title did NOT change (the periodic retitle re-derived the same one — the
- * conversation stayed on topic, no boundary). Capped at TOPIC_HISTORY_CAP
- * (oldest dropped).
+ * conversation stayed on topic, no boundary). Past TOPIC_HISTORY_CAP the
+ * older ones are thinned out.
  */
 export function appendTopic(
   topics: readonly SessionTopic[],
@@ -29,9 +53,7 @@ export function appendTopic(
   const last = topics[topics.length - 1];
   if (last !== undefined && last.title === entry.title) return null;
   const next = [...topics, entry];
-  return next.length > TOPIC_HISTORY_CAP
-    ? next.slice(next.length - TOPIC_HISTORY_CAP)
-    : next;
+  return next.length > TOPIC_HISTORY_CAP ? thinned(next) : next;
 }
 
 /**

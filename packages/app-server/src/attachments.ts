@@ -14,9 +14,10 @@ import type { PageMarkerLang, SystemBlock } from "@herta/core";
 import { ensureHertaGitignore, pageMarkerShape } from "@herta/core";
 import { sanitizeSystemBlock } from "@herta/herta";
 import {
+  decodeFileText,
+  type FileText,
   isCredentialBasename,
   isSensitiveSegment,
-  looksBinary,
   MAX_EXCERPT_CHARS,
   MAX_EXCERPT_LINES,
   redactSecrets,
@@ -63,6 +64,10 @@ export const MAX_ATTACHMENT_STORE_BYTES = 64 * 1024 * 1024;
 /** Decoded-character cap, applied after the byte cap because a UTF-8 file can
  *  be far smaller in bytes than in the chars a prompt pays for. */
 export const MAX_ATTACHMENT_CHARS = 200_000;
+
+/** How much of a file over the excerpt cap is read to tell what it is
+ *  written in. */
+const ENCODING_START_BYTES = 64 * 1024;
 
 /** Files per attach action. */
 export const MAX_ATTACHMENTS_PER_ACTION = 10;
@@ -1254,7 +1259,11 @@ export async function ingestAttachment(opts: {
   }
 
   // Stored, but larger than the excerpt cap — searchable, not excerpted.
+  // Whoever searches it is told what it is written in, read off its start.
   if (size > MAX_ATTACHMENT_BYTES) {
+    const start = decodeFileText(bytes.subarray(0, ENCODING_START_BYTES), {
+      cut: true,
+    });
     return {
       block: buildBlock({
         displayName,
@@ -1262,12 +1271,17 @@ export async function ingestAttachment(opts: {
         lines: 0,
         chars: 0,
         unreadable: "too_large",
+        written: start?.lossy === false ? start : null,
       }),
       relPath,
       unreadable: "too_large",
     };
   }
-  if (looksBinary(bytes)) {
+  // The stored copy stays as it came, and it is decoded wherever it is read
+  // (ADR 0033 amendment 2026-12-28). A second copy in UTF-8 would be one
+  // more file for a removal, a rewind and a migration to keep track of.
+  const written = decodeFileText(bytes);
+  if (written === null) {
     return {
       block: buildBlock({
         displayName,
@@ -1281,7 +1295,7 @@ export async function ingestAttachment(opts: {
     };
   }
 
-  const text = bytes.toString("utf8");
+  const { text } = written;
   if (text.trim().length === 0) {
     return {
       block: buildBlock({
@@ -1303,6 +1317,7 @@ export async function ingestAttachment(opts: {
         lines: text.split("\n").length,
         chars: text.length,
         unreadable: "too_large",
+        written,
       }),
       relPath,
       unreadable: "too_large",
@@ -1317,6 +1332,7 @@ export async function ingestAttachment(opts: {
       lines: text.split("\n").length,
       chars: text.length,
       head,
+      written,
     }),
     relPath,
   };
@@ -1344,6 +1360,8 @@ function buildBlock(a: {
   /** The original's stored copy — digest only, never the body (the body is
    *  what 板砖 and Herta read; the viewer is the user's). */
   source?: string;
+  /** What a text file was read as. */
+  written?: Pick<FileText, "encoding" | "lossy"> | null;
 }): SystemBlock {
   const parts = [`附件 ${a.displayName}`];
   // A document is named as such up front, so the `.pdf.txt` path further
@@ -1361,6 +1379,12 @@ function buildBlock(a: {
       parts.push(`${a.image.width}×${a.image.height}`);
     }
   }
+  // What a text file is written in, where it is not UTF-8: whoever opens the
+  // stored copy has to know.
+  const encoding = a.written?.encoding ?? undefined;
+  const lossy = a.written?.lossy === true;
+  if (encoding !== undefined) parts.push(`${encoding} 编码`);
+  if (lossy) parts.push("部分文字无法识别");
   if (a.unreadable !== undefined) {
     parts.push(
       reasonFor(a.unreadable, {
@@ -1436,6 +1460,8 @@ function buildBlock(a: {
       lines: a.lines,
       chars: a.chars,
       ...(a.format !== undefined ? { format: a.format } : {}),
+      ...(encoding !== undefined ? { encoding } : {}),
+      ...(lossy ? { lossy: true as const } : {}),
       ...(a.pages !== undefined ? { pages: a.pages } : {}),
       ...(a.image !== undefined ? { image: a.image } : {}),
       ...(a.caption !== undefined ? { caption: a.caption } : {}),

@@ -113,6 +113,42 @@ describe("readWorkspaceFileBounded (ADR 0050 §2)", () => {
     if (!r.ok) expect(r.reason).toBe("binary");
   });
 
+  it("a GBK file and a UTF-16 one show as their text (ADR 0033 amendment 2026-12-28)", async () => {
+    const ws = await mkRoot();
+    await writeFile(
+      join(ws, "sales.csv"),
+      Buffer.from(
+        "tdrI/by+tsjP+srbu+PX3ArQzbrFLLWlvNsssbjXogpBMSwxMjAs0tG3orv1Cg==",
+        "base64",
+      ),
+    );
+    await writeFile(
+      join(ws, "build.log"),
+      Buffer.concat([
+        Buffer.from([0xff, 0xfe]),
+        Buffer.from("生成失败\r\n", "utf16le"),
+      ]),
+    );
+    expect(await readWorkspaceFileBounded(ws, "sales.csv")).toMatchObject({
+      ok: true,
+      content: "第三季度销售汇总\n型号,单价,备注\nA1,120,已发货\n",
+    });
+    expect(await readWorkspaceFileBounded(ws, "build.log")).toMatchObject({
+      ok: true,
+      content: "生成失败\r\n",
+    });
+  });
+
+  it("a long file cut inside a character is still read as what it is", async () => {
+    const ws = await mkRoot();
+    // One byte, then three-byte characters: the cap falls inside one.
+    await writeFile(join(ws, "long.txt"), `x${"字".repeat(MAX_VIEWER_BYTES)}`);
+    const r = await readWorkspaceFileBounded(ws, "long.txt");
+    if (!r.ok) throw new Error(r.reason);
+    expect(r.truncated).toBe(true);
+    expect(/^x字+$/u.test(r.content)).toBe(true);
+  });
+
   it("an oversized file returns a truncated prefix and the honest size", async () => {
     const ws = await mkRoot();
     const big = "x".repeat(MAX_VIEWER_BYTES + 10_000);

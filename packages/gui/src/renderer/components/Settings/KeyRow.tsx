@@ -2,6 +2,7 @@ import { type ReactNode, useState } from "react";
 import { useT } from "../../i18n/LocaleProvider.js";
 import type {
   DeepSeekKeyStatus,
+  KeyRefusal,
   SetKeyResult,
 } from "../../ipc/bridge-types.js";
 import { Button, Field } from "../ui/index.js";
@@ -57,7 +58,7 @@ export function KeyRow(p: KeyRowProps): JSX.Element {
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [rejected, setRejected] = useState(false);
+  const [refused, setRefused] = useState<KeyRefusal | null>(null);
   const busy = saving || deleting || p.locked === true;
   const status = p.status;
 
@@ -66,13 +67,13 @@ export function KeyRow(p: KeyRowProps): JSX.Element {
     if (p.save === undefined || key.length === 0 || busy) return;
     setSaving(true);
     setFailed(false);
-    setRejected(false);
+    setRefused(null);
     p.onUnverified(false);
     void p
       .save(key)
       .then((r) => {
         if (!r.ok) {
-          setRejected(true);
+          setRefused(r.reason);
           return;
         }
         p.onStatus(r.status);
@@ -177,7 +178,7 @@ export function KeyRow(p: KeyRowProps): JSX.Element {
             disabled={busy}
             onChange={(e) => {
               setDraft(e.target.value);
-              setRejected(false);
+              setRefused(null);
             }}
             onKeyDown={(e) => {
               if (e.nativeEvent.isComposing) return;
@@ -197,8 +198,10 @@ export function KeyRow(p: KeyRowProps): JSX.Element {
             {saving ? t("deepseek.verifying") : t("deepseek.save")}
           </Button>
         </div>
-        {rejected && (
-          <p className="settings-note is-error is-inline">{p.rejectedNote}</p>
+        {refused !== null && (
+          <p className="settings-note is-error is-inline">
+            {refused === "malformed" ? t("keys.malformed") : p.rejectedNote}
+          </p>
         )}
         {failed && (
           <p className="settings-note is-inline">{t("common.couldntSave")}</p>

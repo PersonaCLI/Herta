@@ -1,4 +1,5 @@
 import { mayPassLater, ProviderError, retryAfterMsOf } from "../errors.js";
+import { sendableKey } from "../key-text.js";
 import { isTlsOrProxyFailure, providerFetch } from "../transport.js";
 import { abortError, isAbortError } from "./abort.js";
 import { type ApiKey, resolveApiKey } from "./api-key.js";
@@ -55,10 +56,11 @@ export async function postJsonWithRetry(
 ): Promise<Response> {
   const fetchImpl = opts.fetchImpl ?? providerFetch();
   const headers = new Headers({ "content-type": "application/json" });
+  const key = sendableKey(resolveApiKey(opts.apiKey));
   if (opts.keyHeader !== undefined) {
-    headers.set(opts.keyHeader, resolveApiKey(opts.apiKey));
+    headers.set(opts.keyHeader, key);
   } else {
-    headers.set("authorization", `Bearer ${resolveApiKey(opts.apiKey)}`);
+    headers.set("authorization", `Bearer ${key}`);
   }
   if (opts.headers) {
     for (const [k, v] of Object.entries(opts.headers)) headers.set(k, v);

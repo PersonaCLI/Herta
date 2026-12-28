@@ -534,6 +534,10 @@ export type TurnLifecycleEvent =
   | {
       readonly kind: "failed";
       readonly turnId: string;
+      /** The message never reached the record (its line could not be
+       *  written), so it is nowhere in the chat: the composer gets its words
+       *  and its pictures back. */
+      readonly unsent?: true;
       /** `code` is the Error's NAME ("AbortError" marks a user interrupt).
        *
        *  `providerCode` is what the renderer picks the turn's message by: a
@@ -541,7 +545,9 @@ export type TurnLifecycleEvent =
        *  `ProviderFault` its answer amounts to, else ProviderError's own
        *  code, which carries the cases that are no answer at all — notably
        *  "network-tls", a certificate or proxy failure that no amount of
-       *  resending will fix (audit S3).
+       *  resending will fix (audit S3). "record-unsaved" and
+       *  "prompt-too-large" are no provider's: the conversation could not be
+       *  written to its file, or does not fit the model.
        *
        *  `provider` is whose API it was, for that message to name. `status`
        *  is the HTTP status as it came, for the log: what it means differs
@@ -728,6 +734,8 @@ export interface SessionHost {
    *  the open one's from memory, any other's read off the event loop. Null
    *  when it cannot be read. Optional like `renameSession`. */
   readSessionForExport?(sessionId: string): Promise<SessionExportSource | null>;
+  /** Close the open session with nothing opened in its place (the app
+   *  quits): the pictures sessions left unsent go too. */
   closeActiveSession(): Promise<void>;
   /** Release host-level resources (clears the idle trigger interval, if any).
    *  Call on app shutdown. Idempotent. */
@@ -1111,7 +1119,10 @@ export interface Session {
    *  (ADR 0059 §6). Optional like its siblings. */
   describeBranches?(): Promise<BranchList | null | GitReadTimeout>;
 
-  close(): Promise<void>;
+  /** `keepUnsent`: another session is being opened, so what waits unsent in
+   *  this one's composer is kept for its next opening (ADR 0048 amendment
+   *  2026-12-28). Without it the session is closed for good. */
+  close(opts?: { readonly keepUnsent?: boolean }): Promise<void>;
 }
 
 /** One launcher entry as the new-tab page shows it (ADR 0083 §4). */

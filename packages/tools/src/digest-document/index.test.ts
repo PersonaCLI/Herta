@@ -110,6 +110,41 @@ describe("digest_document (ADR 0043)", () => {
     expect(r.summary).toBe(`digested ${rel} → ${data.digestPath} (2 chunks)`);
   });
 
+  it("a document in GBK is digested as its text, and a file with no text in it is refused (ADR 0033 amendment 2026-12-28)", async () => {
+    const rel = ".herta/attachments/s/sales-ab12cd34.csv";
+    const bin = ".herta/attachments/s/photo-ab12cd34.bin";
+    ws = await mkTmpWorkspace({ [rel]: "", [bin]: "" });
+    writeFileSync(
+      join(ws.root, ...rel.split("/")),
+      Buffer.from(
+        "tdrI/by+tsjP+srbu+PX3ArQzbrFLLWlvNsssbjXogpBMSwxMjAs0tG3orv1Cg==",
+        "base64",
+      ),
+    );
+    writeFileSync(join(ws.root, ...bin.split("/")), Buffer.from([1, 0, 2]));
+    // What an earlier version made of it: summaries of U+FFFD.
+    writeFileSync(
+      join(ws.root, ...`${rel}.digest.txt`.split("/")),
+      "# 文档摘要 · sales-ab12cd34.csv · 共 1 段 · 模型生成的导航摘要——引用前请回读原文对应行\n内容无法辨认\n\n## L1–L3\n内容无法辨认\n",
+    );
+    const { model, calls } = fakeModel();
+    const tool = digestDocumentTool({ model });
+    const r = await tool.run(call(rel), ctxFor(ws.root), noop);
+    expect(r.ok).toBe(true);
+    expect(calls[0]?.user).toContain("第三季度销售汇总");
+    // Made again, once: the new one says what it was read as.
+    expect(r.modelText?.split("\n")[0]).toBe(
+      "# 文档摘要 · sales-ab12cd34.csv · GBK · 共 1 段 · 模型生成的导航摘要——引用前请回读原文对应行",
+    );
+    const sent = calls.length;
+    const again = await tool.run(call(rel), ctxFor(ws.root), noop);
+    expect(again.data).toMatchObject({ cached: true, chunks: 1 });
+    const refused = await tool.run(call(bin), ctxFor(ws.root), noop);
+    expect(refused.error?.code).toBe("binary_file");
+    expect(refused.suggestion).toBeDefined();
+    expect(calls).toHaveLength(sent);
+  });
+
   it("a second call returns the stored digest without any model call", async () => {
     const rel = ".herta/attachments/s1/book-ab12cd34.pdf.txt";
     ws = await mkTmpWorkspace({ [rel]: pdfText(2) });

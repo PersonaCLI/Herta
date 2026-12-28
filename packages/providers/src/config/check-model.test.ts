@@ -134,6 +134,18 @@ describe("checkModel (ADR 0088 amendment 2026-12-04)", () => {
     expect(calls).toHaveLength(0);
   });
 
+  it("a key no request can carry is a turned-away key, not a dead connection (2026-12-28)", async () => {
+    const calls: Call[] = [];
+    expect(
+      await checkModel({
+        model: "gpt-6.2-sol",
+        key: "ｓｋ-wide",
+        fetchImpl: fakeFetch(() => new Response(""), calls),
+      }),
+    ).toMatchObject({ ok: false, reason: "key_rejected" });
+    expect(calls).toHaveLength(0);
+  });
+
   it("reads a refusal, a suspension and a dropped connection for what they are", () => {
     expect(
       failureOf(

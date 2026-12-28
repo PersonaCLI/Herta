@@ -109,11 +109,21 @@ describe("V2RecordPersister — failed append must not fuse (audit S10)", () => 
     p.appendBlock({ kind: "user", text: "u1" });
 
     // The failing write must still throw LOUDLY — history is never silently
-    // dropped; the turn fails and the caller sees why.
+    // dropped; the turn fails and the caller sees why, by a code of its own
+    // (2026-12-28): under the system's, the notice read "connection lost".
     state.failNext = true;
-    expect(() =>
-      p.appendBlock({ kind: "herta", surface: "speech", text: "h1" }),
-    ).toThrow(/ENOSPC/);
+    let thrown: unknown;
+    try {
+      p.appendBlock({ kind: "herta", surface: "speech", text: "h1" });
+    } catch (err) {
+      thrown = err;
+    }
+    expect(thrown).toMatchObject({
+      name: "RecordUnsavedError",
+      code: "record-unsaved",
+      message: expect.stringContaining("ENOSPC"),
+      cause: { code: "ENOSPC" },
+    });
 
     // …and then the follow-up write session.ts performs on the SAME
     // persister, which is what used to fuse the line.
@@ -170,7 +180,9 @@ describe("V2RecordPersister — failed append must not fuse (audit S10)", () => 
     expect(() => p.appendBlock({ kind: "user", text: "lost" })).toThrow();
     const torn = readFileSync(p.sessionFile, "utf8");
     state.held = true;
-    expect(() => p.appendBlock({ kind: "user", text: "u2" })).toThrow();
+    expect(() => p.appendBlock({ kind: "user", text: "u2" })).toThrow(
+      expect.objectContaining({ code: "record-unsaved" }),
+    );
     expect(readFileSync(p.sessionFile, "utf8")).toBe(torn);
     state.held = false;
     p.appendBlock({ kind: "user", text: "u3" });

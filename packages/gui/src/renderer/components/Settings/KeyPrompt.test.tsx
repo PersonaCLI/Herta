@@ -113,6 +113,24 @@ describe("KeyPrompt", () => {
     expect(mock.calls.submitText).not.toContain("hello world");
   });
 
+  it("a key with a character no key has says that, not that DeepSeek turned it down (2026-12-28)", async () => {
+    const mock = createMockHertaBridge({ rejectDeepSeekKey: "malformed" });
+    const { getByText, getByLabelText, queryByText } = renderHarness(
+      mock,
+      "hello world",
+    );
+    fireEvent.click(getByText("open"));
+    fireEvent.change(getByLabelText("DeepSeek API key"), {
+      target: { value: "ｓｋ-wide" },
+    });
+    fireEvent.click(getByText("Save & send"));
+    await waitFor(() =>
+      expect(queryByText(/The key contains an invalid character/)).toBeTruthy(),
+    );
+    expect(queryByText(/DeepSeek rejected that key/)).toBeNull();
+    expect(mock.calls.submitText).not.toContain("hello world");
+  });
+
   it("a verification answering after Not now leaves NO stale error for the next prompt (UX review 2026-09-22, item 16)", async () => {
     const mock = createMockHertaBridge();
     let release!: () => void;

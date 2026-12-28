@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useHertaBridge } from "../../context/HertaBridgeContext.js";
 import { useSessionSelector } from "../../hooks/useSessionSelector.js";
 import { useT } from "../../i18n/LocaleProvider.js";
+import type { KeyRefusal } from "../../ipc/bridge-types.js";
 import { OVERLAY_Z } from "../../lib/overlay-stack.js";
 import { submitMessage } from "../../lib/submit-message.js";
 import { Button, Dialog, Field } from "../ui/index.js";
@@ -30,7 +31,7 @@ export function KeyPrompt(): JSX.Element | null {
   const [draft, setDraft] = useState("");
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [rejected, setRejected] = useState(false);
+  const [refused, setRefused] = useState<KeyRefusal | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const open = needsKeyText !== null;
 
@@ -45,7 +46,7 @@ export function KeyPrompt(): JSX.Element | null {
       setDraft("");
       setSaving(false);
       setFailed(false);
-      setRejected(false);
+      setRefused(null);
     }
   }
 
@@ -78,7 +79,7 @@ export function KeyPrompt(): JSX.Element | null {
     const opening = openingSeq.current;
     setSaving(true);
     setFailed(false);
-    setRejected(false);
+    setRefused(null);
     void bridge
       .setDeepSeekKey(key)
       .then((r) => {
@@ -87,9 +88,9 @@ export function KeyPrompt(): JSX.Element | null {
         if (openingSeq.current !== opening) return;
         setSaving(false);
         if (!r.ok) {
-          // DeepSeek rejected the key — keep the card open so the user can fix
+          // The key was turned down — keep the card open so the user can fix
           // it; the held message stays put for the next attempt.
-          setRejected(true);
+          setRefused(r.reason);
           return;
         }
         // If the user cancelled (or a different prompt opened) DURING the
@@ -140,7 +141,7 @@ export function KeyPrompt(): JSX.Element | null {
         disabled={saving}
         onChange={(e) => {
           setDraft(e.target.value);
-          setRejected(false);
+          setRefused(null);
         }}
         onKeyDown={(e) => {
           // An IME's Enter confirms its candidate; it does not save
@@ -152,8 +153,10 @@ export function KeyPrompt(): JSX.Element | null {
           }
         }}
       />
-      {rejected && (
-        <p className="settings-note is-error">{t("deepseek.rejected")}</p>
+      {refused !== null && (
+        <p className="settings-note is-error">
+          {t(refused === "malformed" ? "keys.malformed" : "deepseek.rejected")}
+        </p>
       )}
       {failed && <p className="settings-note">{t("keyprompt.saveFail")}</p>}
       <div className="keyprompt-actions">

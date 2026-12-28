@@ -9,15 +9,18 @@ import type { ProviderId } from "../../ipc/bridge-types.js";
  * having them: once every failure read as a lost connection, a spent balance
  * included (user 2026-07-12), and then every one named DeepSeek, so a refused
  * Claude key sent the user to replace the wrong one (2026-12-16). A 400 or
- * 422 stays generic: the request was malformed, which is our bug.
+ * 422 stays generic, unless it says the model does not exist: the request was
+ * malformed, which is our bug.
  */
 const MESSAGE: Readonly<Record<string, MessageKey>> = {
   "no-key": "workspace.turnFailedNoKey",
   "key-rejected": "workspace.turnFailedKeyRejected",
+  "key-unusable": "workspace.turnFailedKeyUnusable",
   "no-balance": "workspace.turnFailedNoBalance",
   "limit-reached": "workspace.turnFailedLimitReached",
   "rate-limited": "workspace.turnFailedRateLimited",
   "no-access": "workspace.turnFailedNoAccess",
+  "model-unavailable": "workspace.turnFailedModelUnavailable",
   busy: "workspace.turnFailedBusy",
   "server-error": "workspace.turnFailedServerError",
   // The same request over the same untrusted proxy fails identically every
@@ -25,8 +28,12 @@ const MESSAGE: Readonly<Record<string, MessageKey>> = {
   "network-tls": "workspace.turnFailedTls",
 };
 
-/** The ones that are about the request, whoever's API it went to. */
+/** The ones that are about the request, whoever's API it went to, or about
+ *  this computer. */
 const UNNAMED: Readonly<Record<string, MessageKey>> = {
+  // The disk is full, or the folder refuses the write: the same message meets
+  // the same disk, so this never asks for it again.
+  "record-unsaved": "workspace.turnFailedUnsaved",
   // Never sent: the message with its conversation is more than the model's
   // window holds, and resending the same one changes nothing (review
   // 2026-11-10, second pass).

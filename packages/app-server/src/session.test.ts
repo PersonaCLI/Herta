@@ -1350,6 +1350,93 @@ describe("Session — a turn the provider declined (ADR 0088 §18, 2026-12-16)",
   });
 });
 
+describe("Session — a conversation that cannot be saved (ADR 0088 amendment 2026-12-28)", () => {
+  it("says so with its own code, and gives the message back with its picture still waiting", async () => {
+    const cfg = mkConfig();
+    const { session, cleanup } = await mkStubSession(cfg, [
+      { kind: "herta", surface: "speech", text: "你来了。" },
+    ]);
+    const staged = await session.stageImages([
+      { name: "a.png", bytes: makePng(4, 4) },
+    ]);
+    if (!staged.ok) throw new Error(staged.reason);
+    const ids = staged.staged.map((s) => s.id);
+    const failures: unknown[] = [];
+    void (async () => {
+      for await (const ev of session.subscribeTurnLifecycle()) {
+        if (ev.kind === "failed") failures.push(ev);
+      }
+    })();
+    // The folder is gone from under the session, as a full or refusing disk.
+    rmSync(cfg.transcriptDir, { recursive: true, force: true });
+    await expect(
+      session.submitText("在吗", { stagedImageIds: ids }),
+    ).rejects.toThrow("could not be saved");
+    await vi.waitFor(() =>
+      expect(failures).toMatchObject([
+        { unsent: true, error: { providerCode: "record-unsaved" } },
+      ]),
+    );
+    expect(failures[0]).not.toHaveProperty("error.provider");
+    expect(session.record).toHaveLength(1);
+    expect(session.stagedImageList.map((s) => s.id)).toEqual(ids);
+
+    // The disk answers again: the same message goes, its picture with it.
+    mkdirSync(cfg.transcriptDir, { recursive: true });
+    await session.submitText("在吗", { stagedImageIds: ids });
+    expect(session.record[1]).toMatchObject({ kind: "user", text: "在吗" });
+    expect(session.record[2]).toMatchObject({
+      kind: "system",
+      digest: { kind: "attachment", name: "a.png" },
+    });
+    expect(session.stagedImageList).toEqual([]);
+    await cleanup();
+  });
+});
+
+describe("Session — a message stopped before it reached the record (ADR 0063 amendment 2026-12-28)", () => {
+  it("a stop does not wait for its picture to be read: the message is given back at once, the picture waits again", async () => {
+    const { session, cleanup } = await mkStubSession(mkConfig());
+    const staged = await session.stageImages([
+      { name: "a.png", bytes: makePng(4, 4) },
+    ]);
+    if (!staged.ok) throw new Error(staged.reason);
+    const ids = staged.staged.map((s) => s.id);
+    // The picture is taken for the message, and its reading never ends.
+    const pictures = (
+      session as unknown as {
+        attachments: {
+          commitStaged(ids: readonly string[]): Promise<unknown>;
+        };
+      }
+    ).attachments;
+    const taken = pictures.commitStaged.bind(pictures);
+    pictures.commitStaged = async (which) => {
+      await taken(which);
+      return new Promise(() => {});
+    };
+    const failures: unknown[] = [];
+    void (async () => {
+      for await (const ev of session.subscribeTurnLifecycle()) {
+        if (ev.kind === "failed") failures.push(ev);
+      }
+    })();
+    const sent = session.submitText("看这个", { stagedImageIds: ids });
+    const rejected = expect(sent).rejects.toThrow("Interrupted");
+    await vi.waitFor(() => expect(session.stagedImageList).toEqual([]));
+    await session.interrupt();
+    await rejected;
+    await vi.waitFor(() =>
+      expect(failures).toMatchObject([
+        { unsent: true, error: { code: "AbortError" } },
+      ]),
+    );
+    expect(session.record).toEqual([]);
+    expect(session.stagedImageList.map((s) => s.id)).toEqual(ids);
+    await cleanup();
+  });
+});
+
 describe("Session — subscribeRecord (single-subscriber)", () => {
   it("runs a turn through V2ActorDriver and broadcasts the new blocks", async () => {
     const cfg = mkConfig();

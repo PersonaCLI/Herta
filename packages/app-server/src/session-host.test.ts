@@ -25,6 +25,7 @@ import {
   makeLifecycleSerializer,
   wrapSessionForDreamActivity,
 } from "./session-host.js";
+import { makePng } from "./testing/image-fixtures.js";
 import { removeTmpDir } from "./testing/tmp-workspace.js";
 import type { AppServerConfig, Session } from "./types.js";
 
@@ -491,6 +492,60 @@ describe("deleteSession", () => {
       },
     });
     expect(r.ok).toBe(true);
+  });
+});
+
+describe("a picture waiting unsent in the composer (ADR 0048 amendment 2026-12-28)", () => {
+  /** A host with a home of its own, whose picture captions go nowhere: the
+   *  address answers nothing, so no test reaches the network. */
+  async function hostWithPicture() {
+    const cfg = mkConfig();
+    vi.stubEnv("USERPROFILE", cfg.workspaceRoot);
+    vi.stubEnv("HOME", cfg.workspaceRoot);
+    const host = createSessionHost({
+      ...cfg,
+      providers: { ...cfg.providers, baseUrl: "http://127.0.0.1:9" },
+    });
+    const a = await host.createSession({});
+    const r = await a.stageImages?.([
+      { bytes: makePng(4, 4), name: "shot.png" },
+    ]);
+    if (r === undefined || !r.ok || r.staged[0] === undefined)
+      throw new Error("the picture was not staged");
+    const picture = r.staged[0];
+    const file = join(a.backendWorkspace, ...picture.path.split("/"));
+    expect(existsSync(file)).toBe(true);
+    return { host, id: a.sessionId, picture, file };
+  }
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("opening another session keeps it, and the session comes back with it", async () => {
+    const { host, id, picture, file } = await hostWithPicture();
+    const b = await host.createSession({});
+    expect(b.stagedImageList ?? []).toEqual([]);
+    expect(existsSync(file)).toBe(true);
+    const a = await host.openSession({ sessionId: id });
+    expect(a.stagedImageList).toEqual([picture]);
+    await host.closeActiveSession();
+  });
+
+  it("deleting its session deletes it, open or not", async () => {
+    const shut = await hostWithPicture();
+    await shut.host.createSession({});
+    await shut.host.deleteSession(shut.id);
+    expect(existsSync(shut.file)).toBe(false);
+    await shut.host.closeActiveSession();
+
+    const open = await hostWithPicture();
+    await open.host.deleteSession(open.id);
+    expect(existsSync(open.file)).toBe(false);
+  });
+
+  it("the app quitting deletes it, whichever session is open", async () => {
+    const { host, file } = await hostWithPicture();
+    await host.createSession({});
+    await host.closeActiveSession();
+    expect(existsSync(file)).toBe(false);
   });
 });
 

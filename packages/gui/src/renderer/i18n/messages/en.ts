@@ -334,6 +334,8 @@ export const en = {
   "keys.desc.gemini": "Get one at aistudio.google.com.",
   "keys.aria": "{provider} API key",
   "keys.rejected": "{provider} rejected that key — check it and try again.",
+  "keys.malformed":
+    "The key contains an invalid character, such as a space or a full-width letter, and was not saved. Please copy it again and paste it here.",
   // Settings → Models (ADR 0081, ADR 0088 §21).
   "models.intro":
     "Herta's model applies from your next message, the prediction's from its next guess, Brick's from the next delegation, Dream's from the next pass.",
@@ -631,6 +633,8 @@ export const en = {
     "No {provider} API key is set. Add one in Settings, then send again.",
   "workspace.turnFailedKeyRejected":
     "{provider} did not accept the current API key. Replace it in Settings, then send again.",
+  "workspace.turnFailedKeyUnusable":
+    "The {provider} API key contains an invalid character and cannot be used. Replace it in Settings, then send again.",
   "workspace.turnFailedNoBalance":
     "The {provider} account has insufficient balance. Top it up, then send again.",
   "workspace.turnFailedLimitReached":
@@ -639,6 +643,8 @@ export const en = {
     "Too many requests: {provider} is limiting the rate. Please send again shortly.",
   "workspace.turnFailedNoAccess":
     "{provider} denied access. Please check the account's permissions and whether your region is supported.",
+  "workspace.turnFailedModelUnavailable":
+    "{provider} does not offer the selected model or endpoint. Please choose another model in Settings, or update the app.",
   "workspace.turnFailedBusy":
     "{provider}'s servers are busy. Please send again later.",
   "workspace.turnFailedServerError":
@@ -649,6 +655,8 @@ export const en = {
     "The model declined this request and will likely decline it again. Please rephrase it, or change Herta's model in Settings.",
   "workspace.turnFailedStoodDown":
     "The model declined this request, and the conversation now runs on DeepSeek. Please send again.",
+  "workspace.turnFailedUnsaved":
+    "The conversation could not be saved on this computer, so this reply was not completed. Please check the free disk space and whether the app's data folder can be written to.",
   "workspace.turnFailedTooLarge":
     "The message exceeds what the model can process and was not sent. Rewind it, then send it in parts or as an attachment.",
   "workspace.sending": "Message is crossing the galaxy…",
@@ -782,6 +790,8 @@ export const en = {
   "activity.attachment.unreadable.textTooLong": "text too long, no head taken",
   "activity.attachment.format.pdf": "PDF",
   "activity.attachment.format.docx": "Word document",
+  "activity.attachment.encoding": "{e} encoding",
+  "activity.attachment.lossy": "some text could not be read",
   // Images (ADR 0048). `{f}` is the format token (PNG/JPEG) — data, not
   // chrome, so it is substituted rather than translated.
   "activity.attachment.image": "image {f}",

@@ -65,6 +65,15 @@ describe("resolveDeepSeekKey", () => {
     expect(key).toBe("sk-home");
   });
 
+  it("a key file with characters nobody sees in it is read without them (2026-12-28)", async () => {
+    await writeFile(
+      join(tmpRepo, "deepseek-api-key.txt"),
+      "\ufeffsk-\u200brepo\u200b\r\n",
+    );
+    const key = await resolveDeepSeekKey({ cwd: tmpRepo, homedir: tmpHome });
+    expect(key).toBe("sk-repo");
+  });
+
   it("throws ProviderError{missing-key} when nothing is found", async () => {
     await expect(
       resolveDeepSeekKey({ cwd: tmpRepo, homedir: tmpHome }),

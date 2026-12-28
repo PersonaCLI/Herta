@@ -352,6 +352,8 @@ describe("stepDisplayBody — attachment rows, incl. PDF / Word (ADR 0038)", () 
     "activity.attachment.extracted": "已提取文本",
     "activity.attachment.format.pdf": "PDF",
     "activity.attachment.format.docx": "Word 文档",
+    "activity.attachment.encoding": "{e} 编码",
+    "activity.attachment.lossy": "部分文字无法识别",
     "activity.attachment.unreadable.tooLarge": "文件过大，未取正文",
     "activity.attachment.unreadable.tooManyPages": "页数过多，未提取",
     "activity.attachment.unreadable.textTooLong": "正文过长，未取正文",
@@ -380,6 +382,20 @@ describe("stepDisplayBody — attachment rows, incl. PDF / Word (ADR 0038)", () 
     expect(
       stepDisplayBody(att({ name: "spec.md", lines: 120, chars: 4800 }), ta),
     ).toBe("附件 spec.md · 120 行 · 4,800 字");
+  });
+
+  it("a text file that is not UTF-8 says what it is written in, also where no body was taken; a damaged one says that (ADR 0033 amendment 2026-12-28)", () => {
+    const row = (digest: Record<string, unknown>) =>
+      stepDisplayBody(att({ name: "客户.csv", ...digest }), ta);
+    expect(row({ encoding: "GBK", lines: 4, chars: 32 })).toBe(
+      "附件 客户.csv · GBK 编码 · 4 行 · 32 字",
+    );
+    expect(row({ encoding: "UTF-16", unreadable: "too_large" })).toBe(
+      "附件 客户.csv · UTF-16 编码 · 文件过大，未取正文",
+    );
+    expect(row({ lossy: true, lines: 4, chars: 32 })).toBe(
+      "附件 客户.csv · 部分文字无法识别 · 4 行 · 32 字",
+    );
   });
 
   it("a PDF names its format and page count first, then says the text was extracted", () => {

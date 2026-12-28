@@ -304,6 +304,8 @@ export const zh = {
   "keys.desc.gemini": "在 aistudio.google.com 获取。",
   "keys.aria": "{provider} API 密钥",
   "keys.rejected": "{provider} 未接受该密钥。请检查后重试。",
+  "keys.malformed":
+    "密钥中含有无效字符（如空格或全角字符），未保存。请重新复制后粘贴。",
   // Settings → 模型 (ADR 0081, ADR 0088 §21): Herta's model from the next
   // message, the prediction's from the next one it makes, 板砖's from the
   // next delegation; one row a role, one menu of its models; a model whose
@@ -601,6 +603,8 @@ export const zh = {
     "尚未配置 {provider} 密钥。请在设置中添加后重新发送。",
   "workspace.turnFailedKeyRejected":
     "{provider} 未接受当前密钥。请在设置中更换后重新发送。",
+  "workspace.turnFailedKeyUnusable":
+    "{provider} 密钥中含有无效字符，无法使用。请在设置中更换后重新发送。",
   "workspace.turnFailedNoBalance":
     "{provider} 账户余额不足。请充值后重新发送。",
   "workspace.turnFailedLimitReached":
@@ -609,6 +613,8 @@ export const zh = {
     "请求过于频繁，已被 {provider} 限流。请稍后重新发送。",
   "workspace.turnFailedNoAccess":
     "{provider} 拒绝访问。请确认账户权限，以及所在地区是否受支持。",
+  "workspace.turnFailedModelUnavailable":
+    "{provider} 当前不提供所选模型或接口。请在设置中更换模型，或更新应用。",
   "workspace.turnFailedBusy": "{provider} 服务器繁忙。请稍后重新发送。",
   "workspace.turnFailedServerError":
     "{provider} 服务器出现错误。请稍后重新发送。",
@@ -618,6 +624,8 @@ export const zh = {
     "模型拒绝了本次请求，重新发送可能仍会被拒绝。请调整表述，或在设置中更换黑塔的模型。",
   "workspace.turnFailedStoodDown":
     "模型拒绝了本次请求，对话已切换至 DeepSeek。请重新发送。",
+  "workspace.turnFailedUnsaved":
+    "对话记录无法写入本机，本次回复未能完成。请检查磁盘空间，以及应用数据文件夹的写入权限。",
   "workspace.turnFailedTooLarge":
     "消息过长，超出模型的处理上限，未能发送。请撤回后分段发送，或以附件形式发送。",
   "workspace.sending": "消息正在穿越银河",
@@ -753,6 +761,8 @@ export const zh = {
   "activity.attachment.unreadable.textTooLong": "正文过长，未取正文",
   "activity.attachment.format.pdf": "PDF",
   "activity.attachment.format.docx": "Word 文档",
+  "activity.attachment.encoding": "{e} 编码",
+  "activity.attachment.lossy": "部分文字无法识别",
   // Images (ADR 0048). `{f}` is the format token (PNG/JPEG) — data, not
   // chrome, so it is substituted rather than translated.
   "activity.attachment.image": "图片 {f}",

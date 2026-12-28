@@ -17,6 +17,7 @@ import { join, relative } from "node:path";
 import {
   type AgentEvent,
   type ApprovalOverlayState,
+  abortError,
   type BrowserHost,
   defaultWorkspaceFor,
   dispatchJournalPath,
@@ -114,7 +115,7 @@ import {
   liveBackendProvider,
   prepareBackendStack,
 } from "./session-wiring.js";
-import type { StagedImage } from "./staged-images.js";
+import type { StagedImage, UnsentPictures } from "./staged-images.js";
 import {
   type DeclinedCode,
   notedRoles,
@@ -202,6 +203,13 @@ export function spanEditsLeft(blocks: TerminalRecord): boolean {
     return leftByUndo || spanEditedFiles(blocks.slice(i + 1));
   }
   return spanEditedFiles(blocks);
+}
+
+/** What a turn's failure hook adds to its `failed` event: the provider
+ *  declined it (stand-down.ts), or its message never reached the record. */
+interface FailedTurnNotes {
+  readonly declined?: DeclinedCode | undefined;
+  readonly unsent?: boolean;
 }
 
 // The title machinery — tuning constants, the recent-window input, the
@@ -366,6 +374,19 @@ export interface SessionInternalDeps {
  * quit.
  */
 export const CLOSE_SETTLE_CAP_MS = 5_000;
+
+/** `work`, or the stop that ends its turn first. The work itself goes on:
+ *  what it was for may be asked for again. */
+function orStopped<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const stop = (): void => reject(abortError("Interrupted"));
+    if (signal.aborted) stop();
+    signal.addEventListener("abort", stop, { once: true });
+    work
+      .then(resolve, reject)
+      .finally(() => signal.removeEventListener("abort", stop));
+  });
+}
 
 // ── SessionImpl ─────────────────────────────────────────────────────────────
 
@@ -546,6 +567,7 @@ export class SessionImpl implements Session {
     lastTurnEnd?: LastTurnEnd;
     pendingContractNote: string | null;
     captionImage: ImageCaptioner | null;
+    unsentPictures?: UnsentPictures;
     /** The user's PDF-picture transcription switch, live (2026-10-01). */
     transcribePdfPictures: () => boolean;
     /** The composer-prediction switch, live (2026-10-10). */
@@ -614,6 +636,9 @@ export class SessionImpl implements Session {
       wsHolder: this.wsHolder,
       captionImage: opts.captionImage,
       transcribePdfPictures: opts.transcribePdfPictures,
+      ...(opts.unsentPictures !== undefined
+        ? { unsentPictures: opts.unsentPictures }
+        : {}),
       turnInFlight: () => this.recordHeld,
       driver: this.driver,
       onAppended: () => {
@@ -781,7 +806,7 @@ export class SessionImpl implements Session {
    * differs: `onFinished` runs after the record refresh and before
    * `finished` (the submit path records the turn's ending there); `onFailed`
    * runs before `failed` (reconciliation, the turn-end marker) and may
-   * return the `providerCode` that `failed` carries; `rethrow`
+   * return what `failed` carries besides the error; `rethrow`
    * says whether the caller sees the error — a user submit does, the two
    * fire-and-forget paths swallow (see each). Callers gate on `currentTurn`
    * BEFORE calling: what a busy session means differs per path (throw,
@@ -794,7 +819,7 @@ export class SessionImpl implements Session {
     body: (signal: AbortSignal) => Promise<unknown>,
     hooks: {
       readonly onFinished?: () => void;
-      readonly onFailed?: (err: unknown) => DeclinedCode | undefined;
+      readonly onFailed?: (err: unknown) => FailedTurnNotes;
       readonly rethrow: boolean;
     },
   ): Promise<string> {
@@ -838,18 +863,21 @@ export class SessionImpl implements Session {
       } catch (settleErr) {
         console.warn("[herta] settling voice after a failed turn:", settleErr);
       }
-      let declined: DeclinedCode | undefined;
+      let notes: FailedTurnNotes = {};
       try {
-        declined = hooks.onFailed?.(err);
+        notes = hooks.onFailed?.(err) ?? {};
       } catch (hookErr) {
         console.warn("[herta] turn-failure bookkeeping failed:", hookErr);
       }
       this.projector.emitTurnLifecycle({
         kind: "failed",
         turnId,
+        ...(notes.unsent === true ? { unsent: true as const } : {}),
         error: {
           ...turnErrorPayload(err),
-          ...(declined !== undefined ? { providerCode: declined } : {}),
+          ...(notes.declined !== undefined
+            ? { providerCode: notes.declined }
+            : {}),
         },
       });
       if (hooks.rethrow) throw err;
@@ -1251,7 +1279,7 @@ export class SessionImpl implements Session {
           const declined = this.countHerTurn(herProvider, err);
           this.reconcileRecordAfterFailure();
           this.recordTurnEnd(isAbortError(err) ? "interrupted" : "failed");
-          return declined;
+          return { declined };
         },
         rethrow: false,
       },
@@ -1299,6 +1327,7 @@ export class SessionImpl implements Session {
     // The provider her turn runs on (ADR 0088 §19), read before it starts:
     // a refusal is counted against it.
     const herProvider = this.actorProviderNow();
+    const blocksBefore = this._record.length;
     const turnId = await this.runAsTurn(
       async (signal) => {
         // A send: a withdrawn turn's edits are past undoing now — the rewind
@@ -1310,14 +1339,18 @@ export class SessionImpl implements Session {
         // message and what came with it as one thing. `commit` awaits the
         // captions started at stage time — usually long since resolved under
         // the user's typing. Inside the turn, so a failing commit releases
-        // the slot like any other failure instead of leaving it taken.
+        // the slot like any other failure instead of leaving it taken. A
+        // stop does not wait for one: reading a picture can outlast the
+        // close, and the message was then in no record and no composer
+        // (ADR 0063 amendment 2026-12-28).
         let userAttachments: readonly SystemBlock[] = [];
         if (
           opts.stagedImageIds !== undefined &&
           opts.stagedImageIds.length > 0
         ) {
-          userAttachments = await this.attachments.commitStaged(
-            opts.stagedImageIds,
+          userAttachments = await orStopped(
+            this.attachments.commitStaged(opts.stagedImageIds),
+            signal,
           );
         }
         // The actor sink (BusActorStreamingSink) streams every appended block
@@ -1361,7 +1394,11 @@ export class SessionImpl implements Session {
           // interrupt and a provider failure both leave a trailing user
           // block; only a crash leaves no ending at all.
           this.recordTurnEnd(isAbortError(err) ? "interrupted" : "failed");
-          return declined;
+          // Nothing of this turn is in the record, so its message could not
+          // be written: the composer gets it back, pictures and all.
+          const unsent = this._record.length === blocksBefore;
+          if (unsent) this.attachments.returnStaged(opts.stagedImageIds ?? []);
+          return { declined, unsent };
         },
         rethrow: true,
       },
@@ -1489,7 +1526,7 @@ export class SessionImpl implements Session {
         this.reconcileRecordAfterFailure();
         if (isAbortError(err)) this.recordTurnEnd("interrupted");
         else if (declined !== undefined) this.recordTurnEnd("failed");
-        return declined;
+        return { declined };
       },
       // Not rethrown — background recovery must not crash the open handler;
       // the orphan persists and retries on the next resume.
@@ -2118,7 +2155,7 @@ export class SessionImpl implements Session {
     await this.titler.whenSettled();
   }
 
-  async close(): Promise<void> {
+  async close(opts: { readonly keepUnsent?: boolean } = {}): Promise<void> {
     // The repository watcher first: nothing below should be able to start
     // a probe against a session that is going away.
     this.repository.stopRepoTracking();
@@ -2159,11 +2196,10 @@ export class SessionImpl implements Session {
       }
     }
 
-    // Pictures still sitting in the composer never became part of anything:
-    // no record block ever mentioned them, so their stored copies are pure
-    // orphans (ADR 0048 §4). Best-effort — a copy that survives is a stray
-    // file, never a broken session.
-    await this.attachments.clearStaged();
+    // Pictures still sitting in the composer: deleted with a session closed
+    // for good, left with the host when another session was opened (ADR 0048
+    // §4 and its amendment 2026-12-28).
+    await this.attachments.closeStaged(opts.keepUnsent === true);
 
     // Give the turn loop one event-loop tick to observe the AbortSignal and
     // emit turn.failed before we close the projector (which would close all
@@ -2213,6 +2249,9 @@ export class SessionImpl implements Session {
     /** Live getter for the user's PDF-picture transcription switch (from the
      *  host's holder, 2026-10-01). Absent = on (tests, the CLI). */
     transcribePdfPictures?: () => boolean;
+    /** The host's keeping of unsent pictures (ADR 0048 amendment
+     *  2026-12-28). Absent = they go when the session closes. */
+    unsentPictures?: UnsentPictures;
     /** Live getter for the composer-prediction switch (from the host's
      *  holder, 2026-10-10). Absent = off: a host that offers no switch
      *  (tests, the CLI) makes no prediction calls. */
@@ -2833,6 +2872,9 @@ export class SessionImpl implements Session {
         deps.providerOverrides === undefined
           ? deepseekVisionCaptioner({ apiKey, ...baseUrl })
           : null,
+      ...(opts.unsentPictures !== undefined
+        ? { unsentPictures: opts.unsentPictures }
+        : {}),
       transcribePdfPictures: opts.transcribePdfPictures ?? (() => true),
       composerPredictions: opts.composerPredictions ?? (() => false),
       repo: sessionRepoReaders(deps),

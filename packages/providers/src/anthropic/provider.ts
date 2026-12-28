@@ -6,6 +6,7 @@ import type {
 } from "@herta/core";
 import { DocumentCachePlanner } from "../document-cache.js";
 import { mayPassLater, ProviderError, retryAfterMsOf } from "../errors.js";
+import { sendableKey } from "../key-text.js";
 import { abortError, throwIfAborted } from "../openai-compat/abort.js";
 import { isTlsOrProxyFailure, providerFetch } from "../transport.js";
 import { observedCall, type ProviderUsage } from "../usage.js";
@@ -106,6 +107,7 @@ export class AnthropicProvider implements ProviderAdapter {
         message: "no Anthropic API key",
       });
     }
+    sendableKey(this.opts.apiKey);
     const { model } = this.opts;
     const parts = toAnthropicRequest(frame, model, this.documents);
 

@@ -65,6 +65,12 @@ export const COMPACTION_TEXT = {
      *  opening-only form is for a document that ran past what she was shown. */
     attachmentNotAtHand: "读过，原文不在手边",
     attachmentOpeningNotAtHand: "读过开头，原文不在手边",
+    /** A text file in an encoding nothing here reads whole, as the user's row
+     *  says it: the broken characters in it are the file's, and she is told
+     *  so while it is in front of her and after (ADR 0033 amendment
+     *  2026-12-28). */
+    attachmentLossy: "部分文字无法识别",
+    attachmentLossyNotAtHand: "读过，部分文字无法识别，原文不在手边",
     /** After a head the document runs past. */
     attachmentHeadOnly: "仅开头部分，正文更长",
     /** Above an outline preview. */
@@ -110,6 +116,9 @@ export const COMPACTION_TEXT = {
     },
     attachmentNotAtHand: "read it; the original isn't at hand",
     attachmentOpeningNotAtHand: "read the opening; the original isn't at hand",
+    attachmentLossy: "some of the text could not be read",
+    attachmentLossyNotAtHand:
+      "read it, though some of the text could not be read; the original isn't at hand",
     attachmentHeadOnly: "only the opening; the document runs longer",
     attachmentContents: (total: number, shown: number) =>
       shown < total

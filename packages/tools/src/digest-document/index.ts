@@ -12,6 +12,7 @@ import type {
 import { formatInputIssues } from "../input-issues.js";
 import { resolveSafePath } from "../path-safety.js";
 import { redactSecrets } from "../run-command/redactor.js";
+import { decodeFileText } from "../text-sniff.js";
 import { chunkDocument, type DocumentChunk } from "./chunker.js";
 import {
   digestDocumentInputSchema,
@@ -90,6 +91,10 @@ const DIGEST_SUFFIX = ".digest.txt";
 const ATTACHMENT_PREFIX = ".herta/attachments/";
 const MAX_SOURCE_BYTES = 64 * 1024 * 1024;
 
+/** What a digest's first line says of a source that is not UTF-8. */
+const encodingMark = (encoding: string | null): string =>
+  encoding === null ? "" : ` · ${encoding}`;
+
 const TEXT = {
   zh: {
     chunkSystem:
@@ -100,8 +105,8 @@ const TEXT = {
       "下面是一份长文档各段的导航摘要，按原文顺序排列，每段标有行号范围（可能附页码）。请写一段不超过 6 行的总览：这份文档是什么、主要部分有哪些、各部分大致落在哪些行或页。用中文写，专有名词保留原文。只输出总览——不要前言、不要标题。",
     reduceUser: (name: string, entries: string) =>
       `文档：${name}\n\n${entries}`,
-    header: (name: string, chunks: number) =>
-      `# 文档摘要 · ${name} · 共 ${chunks} 段 · 模型生成的导航摘要——引用前请回读原文对应行`,
+    header: (name: string, chunks: number, encoding: string | null) =>
+      `# 文档摘要 · ${name}${encodingMark(encoding)} · 共 ${chunks} 段 · 模型生成的导航摘要——引用前请回读原文对应行`,
     chunkHeading: (range: string) => `## ${range}`,
     range: (c: DocumentChunk) =>
       `L${c.fromLine}–L${c.toLine}${
@@ -124,8 +129,8 @@ const TEXT = {
       "Below are navigation summaries of a long document's sections, in order, each with its line range (and page range when known). Write an overview of at most 6 lines: what the document is, its main parts, and roughly which lines or pages each part spans. Write in English; keep proper nouns verbatim. Output only the overview — no preamble, no heading.",
     reduceUser: (name: string, entries: string) =>
       `Document: ${name}\n\n${entries}`,
-    header: (name: string, chunks: number) =>
-      `# Document digest · ${name} · ${chunks} chunks · model-generated navigation summaries — re-read the cited lines before quoting`,
+    header: (name: string, chunks: number, encoding: string | null) =>
+      `# Document digest · ${name}${encodingMark(encoding)} · ${chunks} chunks · model-generated navigation summaries — re-read the cited lines before quoting`,
     chunkHeading: (range: string) => `## ${range}`,
     range: (c: DocumentChunk) =>
       `L${c.fromLine}–L${c.toLine}${
@@ -336,27 +341,9 @@ export function digestDocumentTool(opts: DigestDocumentToolOpts): HertaTool {
         };
       };
 
-      // Cache: the stored name is content-hashed (ADR 0033), so an existing
-      // sidecar describes exactly this text.
+      let bytes: Buffer;
       try {
-        const existing = await readFile(digestAbs, "utf8");
-        const parsedExisting = parseSidecar(existing);
-        return finish({
-          relPath: rel,
-          digestPath: digestRel,
-          chunks: parsedExisting.chunks,
-          failed: 0,
-          overview: parsedExisting.overview,
-          cached: true,
-          content: existing,
-        });
-      } catch {
-        // No sidecar yet — build one.
-      }
-
-      let source: string;
-      try {
-        source = (await readFile(safe.resolved, "utf8")).replace(/^\uFEFF/, "");
+        bytes = await readFile(safe.resolved);
       } catch (err) {
         return {
           ok: false,
@@ -368,6 +355,46 @@ export function digestDocumentTool(opts: DigestDocumentToolOpts): HertaTool {
           summary: "read failed",
         };
       }
+      // As what it is written in (ADR 0033 amendment 2026-12-28): a long
+      // Chinese text in GBK was digested as a page of U+FFFD.
+      const file = decodeFileText(bytes);
+      if (file === null) {
+        return {
+          ok: false,
+          error: {
+            code: "binary_file",
+            message: `${rel} is not a text file`,
+            retryable: false,
+          },
+          suggestion:
+            "It holds no text to digest. Report that; a text, PDF or Word copy of it could be digested.",
+          summary: `binary: ${rel}`,
+        };
+      }
+
+      // Cache: the stored name is content-hashed (ADR 0033), so an existing
+      // sidecar describes exactly this text — but for one made before a file
+      // in another encoding was read as what it is, whose summaries are of
+      // U+FFFD. One made since names the encoding.
+      try {
+        const existing = await readFile(digestAbs, "utf8");
+        const parsedExisting = parseSidecar(existing);
+        if (parsedExisting.header.includes(encodingMark(file.encoding))) {
+          return finish({
+            relPath: rel,
+            digestPath: digestRel,
+            chunks: parsedExisting.chunks,
+            failed: 0,
+            overview: parsedExisting.overview,
+            cached: true,
+            content: existing,
+          });
+        }
+      } catch {
+        // No sidecar yet — build one.
+      }
+
+      const source = file.text;
       if (source.trim().length === 0) {
         return {
           ok: false,
@@ -468,7 +495,7 @@ export function digestDocumentTool(opts: DigestDocumentToolOpts): HertaTool {
       }
       if (overview.length === 0) overview = text.noOverview;
 
-      const content = `${text.header(name, chunks.length)}\n${overview}\n\n${entries}\n`;
+      const content = `${text.header(name, chunks.length, file.encoding)}\n${overview}\n\n${entries}\n`;
       try {
         await writeFile(digestAbs, content, "utf8");
       } catch (err) {
@@ -495,9 +522,13 @@ export function digestDocumentTool(opts: DigestDocumentToolOpts): HertaTool {
   };
 }
 
-/** Read the chunk count and overview back out of an existing sidecar: the
- *  header's count, and the lines between the header and the first `## `. */
-function parseSidecar(content: string): { chunks: number; overview: string } {
+/** Read an existing sidecar's header, chunk count and overview back: the
+ *  first line, its count, and the lines between it and the first `## `. */
+function parseSidecar(content: string): {
+  header: string;
+  chunks: number;
+  overview: string;
+} {
   const lines = content.replace(/\r/g, "").split("\n");
   const header = lines[0] ?? "";
   const m = /(\d+)\s*(?:段|chunks)/.exec(header);
@@ -507,5 +538,5 @@ function parseSidecar(content: string): { chunks: number; overview: string } {
     if (l.startsWith("## ")) break;
     if (l.trim().length > 0) overview.push(l);
   }
-  return { chunks, overview: overview.join("\n") };
+  return { header, chunks, overview: overview.join("\n") };
 }

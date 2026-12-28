@@ -1,6 +1,7 @@
 import { promises as fs } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { isPathInside } from "@herta/core";
+import { decodeFileText } from "@herta/tools";
 
 /**
  * The file-viewer read (ADR 0050 §2): one bounded, workspace-jailed read
@@ -12,7 +13,7 @@ import { isPathInside } from "@herta/core";
  */
 export interface ReadWorkspaceFileOk {
   readonly ok: true;
-  /** UTF-8 text, cut at MAX_VIEWER_BYTES when `truncated`. */
+  /** The file's text, cut at MAX_VIEWER_BYTES when `truncated`. */
   readonly content: string;
   readonly truncated: boolean;
   /** Total file size in bytes (the honest number when truncated). */
@@ -60,9 +61,6 @@ export interface ReadWorkspaceBytesErr {
 export type ReadWorkspaceBytesResult =
   | ReadWorkspaceBytesOk
   | ReadWorkspaceBytesErr;
-
-/** NUL inside the head is the classic text/binary sniff — git's own. */
-const BINARY_SNIFF_BYTES = 8_000;
 
 /**
  * Resolve `inputPath` (workspace-relative or absolute) against the
@@ -171,15 +169,16 @@ export async function readWorkspaceFileBounded(
     const cap = Math.min(stat.size, MAX_VIEWER_BYTES);
     const buf = Buffer.alloc(cap);
     const { bytesRead } = await fh.read(buf, 0, cap, 0);
-    const head = buf.subarray(0, Math.min(bytesRead, BINARY_SNIFF_BYTES));
-    if (head.includes(0)) return { ok: false, reason: "binary" };
-    // A UTF-8 BOM decodes to ﻿ and paints as a ghost glyph on line 1
-    // of the panel (seen live on a PowerShell-written attachment) — the
-    // viewer is presentation, so shed it.
-    const text = buf.subarray(0, bytesRead).toString("utf8");
+    // The reader every other surface has (ADR 0033 amendment 2026-12-28):
+    // GBK and UTF-16 show as the text they are, and a byte-order mark, a
+    // ghost glyph on line 1 of the panel, is shed.
+    const file = decodeFileText(buf.subarray(0, bytesRead), {
+      cut: stat.size > bytesRead,
+    });
+    if (file === null) return { ok: false, reason: "binary" };
     return {
       ok: true,
-      content: text.startsWith("\uFEFF") ? text.slice(1) : text,
+      content: file.text,
       truncated: stat.size > MAX_VIEWER_BYTES,
       size: stat.size,
       relative: resolved.relative,

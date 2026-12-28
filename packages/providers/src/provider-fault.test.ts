@@ -168,6 +168,69 @@ describe("a failed call says whose API it was and what went wrong", () => {
       429,
       { error: { message: "slow", code: "rate_limit_exceeded" } },
     ],
+    // A model, or an address, that is not there (2026-12-28).
+    [
+      "deepseek",
+      "model-unavailable",
+      400,
+      { error: { message: "Model Not Exist", type: "invalid_request_error" } },
+    ],
+    [
+      "deepseek",
+      "model-unavailable",
+      400,
+      {
+        error: {
+          message:
+            "The supported API model names are deepseek-flash or deepseek-v4-pro, but you passed deepseek-v4.",
+        },
+      },
+    ],
+    ["deepseek", "model-unavailable", 404, "Not Found"],
+    [
+      "anthropic",
+      "model-unavailable",
+      404,
+      claude("not_found_error", "model: claude-opus-5-5"),
+    ],
+    [
+      "openai",
+      "model-unavailable",
+      404,
+      {
+        error: {
+          message:
+            "The model `gpt-6.2-sol` does not exist or you do not have access to it.",
+          type: "invalid_request_error",
+          code: "model_not_found",
+        },
+      },
+    ],
+    [
+      "openai",
+      "model-unavailable",
+      403,
+      {
+        error: {
+          message:
+            "Project `proj_x` does not have access to model `gpt-6.2-sol`",
+          code: "model_not_found",
+        },
+      },
+    ],
+    [
+      "gemini",
+      "model-unavailable",
+      404,
+      {
+        error: {
+          code: 404,
+          message: "models/gemini-4-carbon is not found",
+          status: "NOT_FOUND",
+        },
+      },
+    ],
+    ["openai", "model-unavailable", 410, { error: { message: "Gone" } }],
     // No access, overload, and a fault of theirs.
     [
       "openai",
@@ -186,9 +249,33 @@ describe("a failed call says whose API it was and what went wrong", () => {
     expect(providerFaultOf(err)).toBe(fault);
   });
 
-  it("a request that was malformed is nobody's to fix: no cause is named", async () => {
-    const err = await answered("deepseek", 400, { error: { message: "bad" } });
+  it.each([
+    "bad",
+    // Each names the model, and none says it is gone: the request is ours.
+    "This model's maximum context length is 400000 tokens.",
+    "Unsupported parameter: 'temperature' is not supported with this model.",
+    "Invalid value: 'xhigh'. The model `gpt-6.2-sol` supports low and high.",
+  ])("a request that was malformed is nobody's to fix: no cause is named (%s)", async (message) => {
+    const err = await answered("deepseek", 400, { error: { message } });
     expect(providerFaultOf(err)).toBeNull();
+  });
+
+  it.each(
+    Object.keys(ADAPTERS) as Name[],
+  )("%s with a key no request can carry says so, and nothing is sent", async (name) => {
+    let calls = 0;
+    const fetchImpl = (async () => {
+      calls += 1;
+      return Response.json({});
+    }) as typeof fetch;
+    const err = await failureOf(ADAPTERS[name](fetchImpl, "ｓｋ-abcd"));
+    expect(err).toMatchObject({
+      provider: name,
+      code: "unusable-key",
+      retryable: false,
+    });
+    expect(providerFaultOf(err)).toBe("key-unusable");
+    expect(calls).toBe(0);
   });
 
   it.each([

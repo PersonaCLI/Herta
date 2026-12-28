@@ -1,6 +1,37 @@
 import type { TerminalRecord } from "@herta/core";
 import { describe, expect, it } from "vitest";
-import { extractUserMessages } from "./backend-user-history.js";
+import {
+  attachmentTaskLine,
+  extractUserMessages,
+} from "./backend-user-history.js";
+
+describe("attachmentTaskLine — a text file that is not UTF-8 (ADR 0033 amendment 2026-12-28)", () => {
+  const file = (more: Record<string, unknown>) => ({
+    name: "客户.csv",
+    path: ".herta/attachments/s/客户-ab12cd34.csv",
+    ...more,
+  });
+
+  it("板砖 is told what it is written in and how to read it, also where the harness took no excerpt", () => {
+    const zh = attachmentTaskLine(file({ encoding: "GBK" }), "zh");
+    expect(zh).toContain("该文件为 GBK 编码，不是 UTF-8");
+    expect(zh).toContain("iconv -f GB18030 -t UTF-8");
+    expect(
+      attachmentTaskLine(
+        file({ encoding: "UTF-16", unreadable: "too_large" }),
+        "en",
+      ),
+    ).toContain("It is UTF-16, not UTF-8");
+  });
+
+  it("a damaged file says so, and a UTF-8 one has nothing to add", () => {
+    expect(attachmentTaskLine(file({ lossy: true }), "zh")).toContain(
+      "部分文字无法识别",
+    );
+    for (const lang of ["zh", "en"] as const)
+      expect(attachmentTaskLine(file({}), lang)).not.toContain("UTF-8");
+  });
+});
 
 describe("extractUserMessages — what 板砖 is told the user asked", () => {
   it("a 继续 block is the harness's own turn, not a task the user set (review 2026-09-30)", () => {

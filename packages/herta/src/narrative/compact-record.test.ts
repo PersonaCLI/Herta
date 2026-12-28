@@ -1490,6 +1490,53 @@ describe("an attachment as Herta reads it (ADR 0079, owner 2026-10-16)", () => {
     );
   });
 
+  it("a file that reads only in part says so, in front of her and after, as the user's row does (2026-12-28)", () => {
+    const partly: SystemBlock = {
+      kind: "system",
+      label: "系统",
+      body: "附件 旧档.txt · 部分文字无法识别 · 8 行 · 157 字 · .herta/attachments/s1/旧档.txt",
+      evidence: [
+        {
+          kind: "attachment",
+          name: "旧档.txt",
+          path: ".herta/attachments/s1/旧档.txt",
+          text: "��,120",
+          clipped: false,
+        },
+      ],
+      digest: {
+        kind: "attachment",
+        name: "旧档.txt",
+        path: ".herta/attachments/s1/旧档.txt",
+        lines: 8,
+        chars: 157,
+        lossy: true,
+      },
+    };
+    const bodyOf = (record: TerminalRecord): string => {
+      const b = compactRecordForPrompt(record).find((x) => x.kind === "system");
+      return b?.kind === "system" ? b.body : "";
+    };
+    expect(bodyOf([partly, { kind: "user", text: "看看" }])).toBe(
+      "附件 旧档.txt（部分文字无法识别）",
+    );
+    const gone = "附件 旧档.txt（读过，部分文字无法识别，原文不在手边）";
+    expect(
+      bodyOf([
+        partly,
+        { kind: "user", text: "看看" },
+        { kind: "herta", surface: "speech", text: "看了。" },
+        { kind: "user", text: "嗯" },
+        { kind: "herta", surface: "speech", text: "。" },
+        { kind: "user", text: "换个话题" },
+      ]),
+    ).toBe(gone);
+    expect(digestSystemBlock(partly)).toBe(gone);
+    expect(digestSystemBlock(partly, "en")).toBe(
+      "附件 旧档.txt (read it, though some of the text could not be read; the original isn't at hand)",
+    );
+  });
+
   it("a document too long to take keeps its outline preview while fresh, and says why in every state", () => {
     const book: SystemBlock = {
       kind: "system",

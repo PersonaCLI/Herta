@@ -14,7 +14,7 @@ import {
   eventsOfFinishedResponse,
   runBackgroundResponse,
 } from "./background.js";
-import { mapOpenAIStream } from "./stream.js";
+import { mapOpenAIStream, policyRefusalOf } from "./stream.js";
 import { OPENAI, toOpenAIRequest } from "./translate.js";
 
 export const OPENAI_API_BASE = "https://api.openai.com";
@@ -74,7 +74,7 @@ export class OpenAIProvider implements ProviderAdapter {
           ? { tier: `background ${this.opts.background.window}` }
           : {}),
       },
-      (stated) => this.stream(frame, signal, stated),
+      (stated) => namingRefusals(this.stream(frame, signal, stated)),
       this.opts.onUsage,
       signal,
     );
@@ -178,6 +178,17 @@ export class OpenAIProvider implements ProviderAdapter {
       this.opts.model,
       stated,
     );
+  }
+}
+
+/** The stream, with its policy check's error as the refusal it is. */
+async function* namingRefusals(
+  events: AsyncGenerator<ProviderEvent, void, void>,
+): AsyncGenerator<ProviderEvent, void, void> {
+  try {
+    yield* events;
+  } catch (err) {
+    throw policyRefusalOf(err) ?? err;
   }
 }
 

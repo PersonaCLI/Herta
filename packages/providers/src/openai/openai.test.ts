@@ -1,7 +1,7 @@
 import type { BackendPromptFrame, Message, ProviderEvent } from "@herta/core";
 import { describe, expect, it } from "vitest";
 import { DocumentCachePlanner } from "../document-cache.js";
-import { ProviderError } from "../errors.js";
+import { ProviderError, providerFailureOf } from "../errors.js";
 import type { ProviderUsage } from "../usage.js";
 import { OpenAIProvider } from "./provider.js";
 import { mapOpenAIStream } from "./stream.js";
@@ -500,6 +500,70 @@ describe("mapOpenAIStream", () => {
     });
     const short = await run([{ type: "response.created", response: {} }]);
     expect(short.error).toMatchObject({ code: "sse" });
+  });
+});
+
+describe("a request its policy check turned away (ADR 0088 amendment 2026-12-28)", () => {
+  const FLAGGED =
+    "Invalid prompt: your prompt was flagged as potentially violating our usage policy. Please try again with a different prompt.";
+  const sse = (event: unknown) =>
+    new Response(`data: ${JSON.stringify(event)}\n\n`, {
+      headers: { "content-type": "text/event-stream" },
+    });
+  /** The same error in each of the three places it can come. */
+  const ways = (code: string, message: string) => ({
+    "an answer to the request": () =>
+      Response.json({ error: { code, message } }, { status: 400 }),
+    "an error event": () => sse({ type: "error", code, message }),
+    "a failed response": () =>
+      sse({ type: "response.failed", response: { error: { code, message } } }),
+  });
+  const failure = async (answer: () => Response): Promise<unknown> => {
+    const provider = new OpenAIProvider({
+      apiKey: "k",
+      model: MODEL,
+      fetchImpl: (async () => answer()) as typeof fetch,
+    });
+    try {
+      for await (const _ of provider.streamChat(
+        frame([{ role: "user", text: "hi", ts: T }]),
+        new AbortController().signal,
+      )) {
+        // read to its failure
+      }
+    } catch (err) {
+      return err;
+    }
+    throw new Error("the call did not fail");
+  };
+
+  it.each([
+    ["invalid_prompt", FLAGGED],
+    [
+      "invalid_prompt",
+      "Invalid prompt: we've limited access to this content for safety reasons.",
+    ],
+    ["cyber_policy", "This request was blocked."],
+    ["misalignment_policy_violation", "This request was blocked."],
+  ])("%s is a refusal however it comes, never retried", async (code, message) => {
+    for (const [way, answer] of Object.entries(ways(code, message))) {
+      const err = await failure(answer);
+      expect(err, way).toMatchObject({
+        code: "refusal",
+        retryable: false,
+        provider: "openai",
+      });
+      expect(providerFailureOf(err), way).toBe("refusal");
+    }
+  });
+
+  it("a prompt built wrong keeps its own error: it must not move her to DeepSeek", async () => {
+    const wrong = "Invalid prompt: messages must not be empty.";
+    for (const [way, answer] of Object.entries(ways("invalid_prompt", wrong))) {
+      const err = await failure(answer);
+      expect(err, way).toMatchObject({ code: "http", retryable: false });
+      expect(providerFailureOf(err), way).toBeNull();
+    }
   });
 });
 

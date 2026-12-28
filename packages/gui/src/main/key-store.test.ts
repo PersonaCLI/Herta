@@ -111,6 +111,15 @@ describe("key-store", () => {
     });
   });
 
+  it("a key an earlier version stored with a zero-width space in it reads without (2026-12-28)", async () => {
+    writeFileSync(
+      join(state.userData, "openai-key.enc"),
+      "enc:sk-ab\u200bcd1234\u200b",
+    );
+    await relaunch();
+    expect(readSecretPlain("openai")).toBe("sk-abcd1234");
+  });
+
   it("a key saved in one launch reads in the next, from the sealed file", async () => {
     await setDeepSeekKey("sk-abcd1234");
     expect(

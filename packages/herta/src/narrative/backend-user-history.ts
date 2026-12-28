@@ -4,7 +4,7 @@
  * ones under a message and char cap. Split out of backend-bridge.ts on
  * 2026-09-11 (the post-0.1.5 refactor pass); bodies moved unchanged.
  */
-import type { TerminalRecord } from "@herta/core";
+import { iconvNameOf, type TerminalRecord } from "@herta/core";
 import type { PromptLang } from "./prompt-lang.js";
 
 /** Caps for the user-message replay (ADR 0025 slice 2). Before these, the
@@ -43,6 +43,8 @@ export function attachmentTaskLine(
     path: string;
     unreadable?: string;
     format?: "pdf" | "docx";
+    encoding?: string;
+    lossy?: true;
     pages?: number;
     pageMarker?: string;
     outline?: { path: string; entries: number };
@@ -131,14 +133,26 @@ export function attachmentTaskLine(
       ? `[attachment] The Trailblazer provided a document: ${d.name}${docNote}. The harness extracted its text to ${where} — that path IS the document, as plain text; there is no separate ${d.format} file.${noHead}${markerNote}${outlineNote}`
       : `〔附件〕开拓者提供了文档：${d.name}${docNote}。框架已将其正文提取为纯文本，存于 ${where}——该路径就是这份文档的文本版，没有另外的 ${d.format === "pdf" ? "PDF" : "docx"} 文件。${noHead}${markerNote}${outlineNote}`;
   }
+  // The stored copy is as it came, so a plain `grep` or `cat` of it finds
+  // none of its Chinese (ADR 0033 amendment 2026-12-28).
+  const encodingNote =
+    d.lossy === true
+      ? en
+        ? " It is not valid UTF-8, and some of its text could not be read."
+        : "该文件不是有效的 UTF-8，部分文字无法识别。"
+      : d.encoding !== undefined
+        ? en
+          ? ` It is ${d.encoding}, not UTF-8: str_replace_editor's view shows it decoded, and in bash it has to be converted first (\`iconv -f ${iconvNameOf(d.encoding)} -t UTF-8\`).`
+          : `该文件为 ${d.encoding} 编码，不是 UTF-8：str_replace_editor 的 view 会解码后显示；在 bash 中须先转换再检索（\`iconv -f ${iconvNameOf(d.encoding)} -t UTF-8\`）。`
+        : "";
   if (d.unreadable !== undefined) {
     return en
-      ? `[attachment] The Trailblazer provided a file: ${d.name} — at ${where}. The harness took no excerpt from it (${d.unreadable}); it is on disk and you may still search it.`
-      : `〔附件〕开拓者提供了文件：${d.name}，位于 ${where}。框架未从中取正文（${d.unreadable}）；文件在磁盘上，仍可检索。`;
+      ? `[attachment] The Trailblazer provided a file: ${d.name} — at ${where}. The harness took no excerpt from it (${d.unreadable}); it is on disk and you may still search it.${encodingNote}`
+      : `〔附件〕开拓者提供了文件：${d.name}，位于 ${where}。框架未从中取正文（${d.unreadable}）；文件在磁盘上，仍可检索。${encodingNote}`;
   }
   return en
-    ? `[attachment] The Trailblazer provided a file: ${d.name} — at ${where}. Read it with your file tools if the task needs it.`
-    : `〔附件〕开拓者提供了文件：${d.name}，位于 ${where}。任务需要时用文件工具自行读取。`;
+    ? `[attachment] The Trailblazer provided a file: ${d.name} — at ${where}. Read it with your file tools if the task needs it.${encodingNote}`
+    : `〔附件〕开拓者提供了文件：${d.name}，位于 ${where}。任务需要时用文件工具自行读取。${encodingNote}`;
 }
 
 /** Why a document (ADR 0038) never reached disk, in words 板砖 can relay. */

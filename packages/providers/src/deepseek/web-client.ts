@@ -70,6 +70,9 @@ async function waitForSlot(key: string, intervalMs: number): Promise<void> {
 
 function failureFor(err: ProviderError): WebClientError {
   const status = err.status;
+  if (err.code === "unusable-key") {
+    return new WebClientError("auth", err.message);
+  }
   const code: WebFailure =
     status === 404
       ? "not_found"

@@ -14,6 +14,7 @@ import {
   MAX_STAGED_IMAGES,
   type StagedImage,
   StagedImageStore,
+  type UnsentPictures,
 } from "./staged-images.js";
 import type {
   AttachedFile,
@@ -54,6 +55,10 @@ export interface SessionAttachmentsDeps {
    *  2026-10-01), read at each attach so a change applies to the next one.
    *  Absent = on. */
   readonly transcribePdfPictures?: () => boolean;
+  /** Where the host keeps the unsent pictures of sessions that are not open
+   *  (ADR 0048 amendment 2026-12-28): taken from here at open, left there at
+   *  a switch. Absent = they go with the session (tests, the CLI). */
+  readonly unsentPictures?: UnsentPictures;
   readonly turnInFlight: () => boolean;
   readonly driver: Pick<
     V2ActorDriver,
@@ -72,14 +77,17 @@ export class SessionAttachments {
   private readonly staged: StagedImageStore;
 
   constructor(private readonly deps: SessionAttachmentsDeps) {
-    this.staged = new StagedImageStore({
-      // Reads the holder fresh: a workspace change between staging and send
-      // must not delete (or fail to find) a copy under the old root.
-      workspaceRoot: () => deps.wsHolder.current,
-      sessionId: deps.sessionId,
-      lang: deps.lang,
-      caption: () => deps.captionImage,
-    });
+    this.staged = new StagedImageStore(
+      {
+        // Reads the holder fresh: a workspace change between staging and send
+        // must not delete (or fail to find) a copy under the old root.
+        workspaceRoot: () => deps.wsHolder.current,
+        sessionId: deps.sessionId,
+        lang: deps.lang,
+        caption: () => deps.captionImage,
+      },
+      deps.unsentPictures?.take(deps.sessionId) ?? null,
+    );
   }
 
   /**
@@ -163,12 +171,27 @@ export class SessionAttachments {
     return this.staged.commit(ids);
   }
 
-  /** Pictures still sitting in the composer at close never became part of
-   *  anything: no record block ever mentioned them, so their stored copies
-   *  are pure orphans (ADR 0048 §4). Best-effort — a copy that survives is a
-   *  stray file, never a broken session. */
-  clearStaged(): Promise<void> {
-    return this.staged.clear();
+  /** The message they were taken for never reached the record: they wait in
+   *  the composer again. */
+  returnStaged(ids: readonly string[]): void {
+    this.staged.putBack(ids);
+  }
+
+  /**
+   * The session closes with pictures still sitting in the composer. No record
+   * block ever mentioned them, so a session closed for good (deleted, or the
+   * app quits) takes their stored copies with it (ADR 0048 §4). One closed
+   * because another was opened leaves them with the host: the window keeps
+   * its unsent words, and the pictures belong to the same message (amendment
+   * 2026-12-28). Best-effort — a copy that survives is a stray file, never a
+   * broken session.
+   */
+  async closeStaged(keepUnsent: boolean): Promise<void> {
+    if (keepUnsent && this.deps.unsentPictures !== undefined) {
+      this.deps.unsentPictures.put(this.deps.sessionId, this.staged.leave());
+      return;
+    }
+    await this.staged.clear();
   }
 
   /**

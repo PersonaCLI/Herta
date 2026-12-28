@@ -128,7 +128,7 @@ function stopReasonOf(err: unknown): FlowFailure | null {
   const e = err as { status?: unknown; code?: unknown } | null;
   if (e === null || typeof e !== "object") return null;
   if (e.status === 402) return "balance";
-  if (e.status === 401) return "auth";
+  if (e.status === 401 || e.code === "unusable-key") return "auth";
   if (e.code === "missing-key") return "no_key";
   return null;
 }

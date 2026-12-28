@@ -459,7 +459,7 @@ describe("str_replace_editor tool", () => {
       expect(ctx.reads.get(abs("conf.ps1"))?.sha256).toBe(onDisk);
     });
 
-    it("still VIEWS one, but says the text is lossy", async () => {
+    it("VIEWS one as what it is written in, and tells the MODEL it cannot be edited (ADR 0033 amendment 2026-12-28)", async () => {
       ws = await mkTmpWorkspace({ "legacy.c": "" });
       await writeFile(abs("legacy.c"), legacyBytes());
       const r = await tool().run(
@@ -468,7 +468,39 @@ describe("str_replace_editor tool", () => {
         noopProgress,
       );
       expect(r.ok).toBe(true);
-      expect(r.summary).toContain("not valid UTF-8");
+      expect(r.modelText).toContain("/* 测试注释 */");
+      // The note was in the summary alone, which is not sent beside this.
+      expect(r.modelText).toContain("GBK, not UTF-8");
+      expect(r.modelText).toContain("cannot be edited with this tool");
+    });
+
+    it("a UTF-16 file is viewed too, and an edit of it is refused as not UTF-8, not as a binary", async () => {
+      ws = await mkTmpWorkspace({ "build.log": "" });
+      const original = Buffer.concat([
+        Buffer.from([0xff, 0xfe]),
+        Buffer.from("error CS0103: 当前上下文中不存在名称\r\n", "utf16le"),
+      ]);
+      await writeFile(abs("build.log"), original);
+      const ctx = ctxFor(ws.root);
+      const seen = await tool().run(
+        call({ command: "view", path: abs("build.log") }),
+        ctx,
+        noopProgress,
+      );
+      expect(seen.modelText).toContain("error CS0103: 当前上下文中不存在名称");
+      expect(seen.modelText).toContain("UTF-16, not UTF-8");
+      const r = await tool().run(
+        call({
+          command: "str_replace",
+          path: abs("build.log"),
+          old_str: "CS0103",
+          new_str: "CS0104",
+        }),
+        ctx,
+        noopProgress,
+      );
+      expect(r.error?.code).toBe("non_utf8_file");
+      expect(await readFile(abs("build.log"))).toEqual(original);
     });
 
     it("leaves ordinary UTF-8 files — including non-ASCII ones — alone", async () => {

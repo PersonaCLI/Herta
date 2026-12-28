@@ -24,7 +24,8 @@ const str = (v: unknown): string => (typeof v === "string" ? v : "");
  * output limit cut the last one off ({@link withCutCall}).
  *
  * A refusal part, or a reply cut by the content filter, ends the call with a
- * `refusal` error (§18).
+ * `refusal` error (§18). GPT's policy check answers with an error instead:
+ * {@link policyRefusalOf}.
  */
 export async function* mapOpenAIStream(
   events: AsyncIterable<unknown>,
@@ -222,12 +223,33 @@ function refusalOf(item: Obj): string | null {
   return null;
 }
 
-function refusal(detail: string): ProviderError {
+function refusal(detail: string, cause?: unknown): ProviderError {
   return new ProviderError({
     code: "refusal",
     retryable: false,
     message: `the model declined this request${detail.length > 0 ? ` (${detail.slice(0, 160)})` : ""}`,
+    ...(cause !== undefined ? { cause } : {}),
   });
+}
+
+/**
+ * OpenAI's policy check turned the request away: the refusal it is (ADR 0088
+ * amendment 2026-12-28), or null for any other error. It comes as an error
+ * and not as a reply, answered to the request or as an event inside the
+ * stream, so its code says it and not its status: `cyber_policy`, or
+ * `misalignment_policy_violation`, a 403 that read as an account with no
+ * access. `invalid_prompt` "can mean a policy block or an input error"
+ * (OpenAI's error-code page), and an input error is ours, so its sentence has
+ * to name the policy or safety: a refusal is counted, and two in a row move
+ * the role to DeepSeek.
+ */
+export function policyRefusalOf(err: unknown): ProviderError | null {
+  if (!(err instanceof ProviderError)) return null;
+  const declined =
+    err.apiCode === "invalid_prompt"
+      ? /polic(?:y|ies)|flagged|safety/i.test(err.message)
+      : /policy/.test(err.apiCode ?? "");
+  return declined ? refusal(err.message, err) : null;
 }
 
 function errorEvent(raw: Obj): ProviderError {

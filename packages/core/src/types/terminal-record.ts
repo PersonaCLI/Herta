@@ -461,6 +461,16 @@ export type SystemBlockDigest =
        *  than letting a `.txt` path imply the user typed it. Absent for a
        *  plain text attachment and on records persisted before ADR 0038. */
       readonly format?: "pdf" | "docx";
+      /** What a TEXT file's stored bytes are written in, where that is not
+       *  UTF-8 (ADR 0033 amendment 2026-12-28), by the name people use:
+       *  `GBK`, `UTF-16`, `Big5`…. The copy on disk stays as it came, so
+       *  the row shows this and 板砖's citation says how to read it. Absent
+       *  for UTF-8, for every other kind of file and on records persisted
+       *  before it. */
+      readonly encoding?: string;
+      /** Some of a text file's bytes read as nothing in any encoding the
+       *  harness knows: U+FFFD stands for them in the excerpt. */
+      readonly lossy?: true;
       /** PDF page count, when the document opened far enough to know it —
        *  present on the ordinary path and on `too_large` (page cap) /
        *  `empty` (scanned) outcomes. */

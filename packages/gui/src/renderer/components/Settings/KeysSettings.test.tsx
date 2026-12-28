@@ -104,6 +104,20 @@ describe("KeysSettings — Settings → API keys (ADR 0088 §20)", () => {
     expect(within(rowOf(input)).queryByText(/Connected/)).toBeNull();
   });
 
+  it("a key with a character no key has says so in its row, until it is typed again (2026-12-28)", async () => {
+    const mock = createMockHertaBridge({ rejectProviderKey: "malformed" });
+    const { getByLabelText } = renderPane(mock);
+    const input = getByLabelText("GPT API key");
+    const row = within(rowOf(input));
+    fireEvent.change(input, { target: { value: "ｓｋ-wide" } });
+    fireEvent.click(row.getByRole("button", { name: "Save" }));
+    const note = /The key contains an invalid character/;
+    await waitFor(() => expect(row.queryByText(note)).toBeTruthy());
+    expect(row.queryByText(/GPT rejected that key/)).toBeNull();
+    fireEvent.change(input, { target: { value: "sk-right" } });
+    expect(row.queryByText(note)).toBeNull();
+  });
+
   it("Delete clears that provider's key only", async () => {
     const mock = createMockHertaBridge({
       providerKeyStatus: {

@@ -15,7 +15,13 @@ import { type ShellPaths, shellPathsFor } from "../bash/shell-paths.js";
 import { computeUnifiedDiff } from "../edit-file/engine.js";
 import { formatInputIssues } from "../input-issues.js";
 import { journalWrite } from "../journal-write.js";
-import { decodeUtf8, reattachBom } from "../text-sniff.js";
+import {
+  decodeFileText,
+  decodeUtf8,
+  looksBinary,
+  notUtf8Note,
+  reattachBom,
+} from "../text-sniff.js";
 import { makeDirInWorkspace, workspaceGoneMessage } from "../workspace-dir.js";
 import {
   countDiffLines,
@@ -221,7 +227,8 @@ export function strReplaceEditorTool(
           );
         }
         const buf = await readFile(target.resolved);
-        if (buf.subarray(0, Math.min(4096, buf.length)).includes(0)) {
+        const file = decodeFileText(buf);
+        if (file === null) {
           return fail(
             "binary_file",
             `The file ${target.display} is binary; this tool views text files only.`,
@@ -231,18 +238,17 @@ export function strReplaceEditorTool(
           target.resolved,
           createHash("sha256").update(buf).digest("hex"),
         );
-        const viewDecoded = decodeUtf8(buf);
         const view = formatFileView(
           target.display,
-          viewDecoded.text,
+          file.text,
           input.view_range,
         );
         if (!view.ok) return fail("invalid_input", view.message);
-        // Viewing a non-UTF-8 file is allowed; pretending the U+FFFD runs are
-        // what the file says is not. The edit commands refuse it outright.
-        const viewLossyNote = viewDecoded.lossy
-          ? " — WARNING: not valid UTF-8; unreadable bytes shown as U+FFFD and this file cannot be edited"
-          : "";
+        // A file that is not UTF-8 is shown as what it is, and the model is
+        // told: the edit commands refuse it, and its shell reads the bytes
+        // as they are. The note used to sit in the summary alone, which the
+        // model is not sent beside `modelText`.
+        const note = notUtf8Note(file);
         return {
           ok: true,
           data: {
@@ -251,8 +257,8 @@ export function strReplaceEditorTool(
             from: view.from,
             to: view.to,
           },
-          summary: `viewed ${target.relative} (${view.from}-${view.to})${viewLossyNote}`,
-          modelText: view.text,
+          summary: `viewed ${target.relative} (${view.from}-${view.to})`,
+          modelText: note === "" ? view.text : `${view.text}\n${note}\n`,
         };
       }
 
@@ -334,7 +340,7 @@ export function strReplaceEditorTool(
         );
       }
       const buf = await readFile(target.resolved);
-      if (buf.subarray(0, Math.min(4096, buf.length)).includes(0)) {
+      if (looksBinary(buf)) {
         return fail(
           "binary_file",
           `The file ${target.display} is binary and cannot be edited with this tool.`,

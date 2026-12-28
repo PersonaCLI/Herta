@@ -35,6 +35,11 @@ import type {
   SpeechControlEvent,
   StagedImageInfo,
 } from "../ipc/bridge-types.js";
+import {
+  type ComposerDraft,
+  EMPTY_DRAFT,
+  isEmptyDraft,
+} from "../lib/composer-draft.js";
 import type { PagePick } from "../lib/file-mention.js";
 import { journeyMark, journeyMarkAfterPaint } from "../lib/journey.js";
 import type { ComposerQuote } from "../lib/quote-format.js";
@@ -225,6 +230,11 @@ export interface SessionSnapshotView {
    *  the reset snapshot, live-updated by `repo` events; a workspace change
    *  keeps the last answer until the new workspace's arrives. */
   readonly repo: RepoContextSnapshot | null;
+  /** What the composer starts from at this activation: what the session held
+   *  unsent when it was left, or nothing (ADR 0063 amendment 2026-12-28).
+   *  The composer takes it over whenever it is another object, which every
+   *  reset makes it; from there on the words are the composer's own. */
+  readonly unsent: ComposerDraft;
   /** One-shot: text to load into the composer (set by a rewind — the withdrawn
    *  user message returns here for editing). The Composer adopts it then calls
    *  `clearComposerDraft`. Null when there's nothing to restore. */
@@ -238,7 +248,7 @@ export interface SessionSnapshotView {
   readonly composerDraftImages: readonly StagedImageInfo[] | null;
   /** Quotes picked from the viewer's page (ADR 0078 §4), staged as chips in
    *  the composer until they are sent or removed. They belong to the
-   *  session: a new activation starts with none. */
+   *  session, and are kept with its unsent words while another is open. */
   readonly composerQuotes: readonly ComposerQuote[];
   /** The composer's 插话 tag (ADR 0085 §9): while 板砖 works, what is sent
    *  goes to the run as a steer instead of to Herta. Set by the card's (or
@@ -260,8 +270,9 @@ export interface SessionSnapshotView {
   /** A message sent while 板砖 works (ADR 0063), waiting above the composer:
    *  sent as the next turn the moment this one ends, unless the user
    *  interjects it into the running work (`steerText`) or takes it back.
-   *  A composer-side draft with a delivery trigger — never in the record,
-   *  and gone with the activation like any other draft. */
+   *  A composer-side draft with a delivery trigger — never in the record.
+   *  Leaving the session puts it back among the unsent words kept for it:
+   *  the turn it waited for ends there. */
   readonly held: string | null;
   /** A 继续 is on offer (ADR 0071 §1.4): 板砖's last run was interrupted —
    *  the app exited under it, or the user pressed Stop — and main can
@@ -303,6 +314,11 @@ export interface SessionSnapshotView {
    *  TurnFailedRow picks its message by it. Lifecycle mirrors
    *  `turnFailed`. */
   readonly turnFailedProviderCode: string | null;
+  /** The last turn was cut short: it failed, or it was stopped, by the user
+   *  or because another session was opened over it. A held message goes only
+   *  after a turn that finished (ADR 0063 §1.9). Lifecycle mirrors
+   *  `turnFailed`, which leaves a stop out: nobody is told of one. */
+  readonly turnCut: boolean;
   /** Main refused a tray-initiated navigation mid-turn (2026-07-13).
    *  `target` is the session the tray tried to open (null = new-chat);
    *  `seq` increments per refusal so a repeat of the same target re-fires.
@@ -397,6 +413,7 @@ const INITIAL: SessionSnapshotView = {
   backendWorkspace: null,
   backendWorkspaceIsDefault: false,
   repo: null,
+  unsent: EMPTY_DRAFT,
   composerDraft: null,
   composerDraftImages: null,
   composerQuotes: [],
@@ -414,6 +431,7 @@ const INITIAL: SessionSnapshotView = {
   turnFailed: false,
   turnFailedProvider: null,
   turnFailedProviderCode: null,
+  turnCut: false,
   navBlock: null,
 };
 
@@ -453,6 +471,7 @@ const TURN_FAILURE_CLEARED = {
   turnFailed: false,
   turnFailedProvider: null,
   turnFailedProviderCode: null,
+  turnCut: false,
 } as const;
 
 /**
@@ -477,6 +496,12 @@ export class SessionStore {
    *  bubble itself — no block will ever come to clear it. Internal —
    *  never part of the snapshot. */
   private hertaLandedThisTurn = false;
+  /** What sessions left unsent when another was opened, by session. In
+   *  memory only (`ComposerDraft`). */
+  private readonly unsentBySession = new Map<string, ComposerDraft>();
+  /** How to read what the composer holds at this moment: its text is its own
+   *  state, not the snapshot's. Null while no composer is mounted. */
+  private readComposer: (() => ComposerDraft) | null = null;
 
   // The constructor is intentionally PURE — it does NOT subscribe to the
   // bridge. Subscribing is a side effect; doing it in the constructor breaks
@@ -748,9 +773,29 @@ export class SessionStore {
     });
   }
 
+  /** The composer says how to read what it holds now; the answer takes that
+   *  back (its unmount). */
+  readComposerFrom(read: () => ComposerDraft): () => void {
+    this.readComposer = read;
+    return () => {
+      if (this.readComposer === read) this.readComposer = null;
+    };
+  }
+
+  /** The window is about to show another session, or none: what the open one
+   *  holds unsent is kept for its next opening (ADR 0063 amendment
+   *  2026-12-28; until then the switch threw it away). */
+  private keepUnsent(): void {
+    const { sessionId } = this.snapshot;
+    if (sessionId === null || this.readComposer === null) return;
+    const draft = this.readComposer();
+    if (isEmptyDraft(draft)) this.unsentBySession.delete(sessionId);
+    else this.unsentBySession.set(sessionId, draft);
+  }
+
   /** Quotes for the session that opens next: a Flow post asked about while
    *  no session is open goes into the new one's composer (ADR 0084 §9). An
-   *  activation starts the composer empty, so they wait for it here. */
+   *  activation sets the composer's quotes, so they wait for it here. */
   private nextSessionQuotes: readonly ComposerQuote[] = [];
 
   quoteIntoNextSession(quote: ComposerQuote): void {
@@ -1213,6 +1258,7 @@ export class SessionStore {
 
   private onReset(e: SessionSnapshot | SessionError | SessionNoSession): void {
     this.resetSeq += 1;
+    this.keepUnsent();
     if ("noSession" in e) {
       this.emit({ ...INITIAL, bootstrapped: true });
       return;
@@ -1225,6 +1271,9 @@ export class SessionStore {
       e.turn?.speech !== undefined && e.turn.speech.length > 0
         ? e.turn.speech
         : null;
+    // Another object every time, so that the composer never goes on with
+    // the words of the session before.
+    const unsent = this.unsentBySession.get(e.sessionId) ?? { ...EMPTY_DRAFT };
     this.emit({
       sessionId: e.sessionId,
       // Pin the conversation's language for the 板砖→Brick alias (absent on
@@ -1292,11 +1341,13 @@ export class SessionStore {
       backendWorkspace: e.backendWorkspace ?? null,
       backendWorkspaceIsDefault: e.backendWorkspaceIsDefault ?? false,
       repo: e.repo ?? null,
-      // A fresh activation starts the composer empty (no stale rewind draft,
-      // no message held for a turn that belonged to another session).
+      // The composer starts from what this session left unsent, and from
+      // nothing of the session before: no stale rewind draft, no message
+      // held for a turn that belonged to another.
+      unsent,
       composerDraft: null,
       composerDraftImages: null,
-      composerQuotes: this.takeNextSessionQuotes(),
+      composerQuotes: [...unsent.quotes, ...this.takeNextSessionQuotes()],
       composerSteer: false,
       composerPicks: [],
       restagedImages:
@@ -1316,6 +1367,7 @@ export class SessionStore {
       turnFailed: false,
       turnFailedProvider: null,
       turnFailedProviderCode: null,
+      turnCut: false,
       // A reset means navigation actually happened — the refusal is moot.
       navBlock: null,
     });
@@ -1347,6 +1399,8 @@ export class SessionStore {
   }
 
   private onSessionDeleted(e: SessionDeletedEvent): void {
+    // Its unsent words go with it, whichever session is open.
+    this.unsentBySession.delete(e.sessionId);
     // Only the OPEN session blanks the panel; deleting any other session
     // leaves this view untouched (the sidebar list drops its card separately).
     if (e.sessionId === this.snapshot.sessionId)
@@ -1824,6 +1878,7 @@ export class SessionStore {
         recapCompacting: false,
         supervisorChecking: false,
         overlay: null,
+        turnCut: true,
         turnFailed: e.error.code !== "AbortError",
         // Whose API it was and what went wrong: the notice row says both
         // (a spent balance, a refused key, …) instead of "connection lost".
@@ -1831,6 +1886,14 @@ export class SessionStore {
           e.error.code !== "AbortError" ? (e.error.provider ?? null) : null,
         turnFailedProviderCode:
           e.error.code !== "AbortError" ? (e.error.providerCode ?? null) : null,
+        // The message is in no record, so it is nowhere on the screen: back
+        // to the composer, with the pictures main has put back too.
+        ...(e.unsent === true && this.snapshot.pendingUser !== null
+          ? {
+              composerDraft: this.snapshot.pendingUser,
+              composerDraftImages: this.snapshot.pendingUserImages,
+            }
+          : {}),
       });
     }
   }

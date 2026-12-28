@@ -21,6 +21,8 @@
 import type { SessionHost } from "@herta/app-server";
 import {
   checkModel,
+  cleanKey,
+  isSendableKey,
   validateDeepSeekKey,
   validateProviderKey,
 } from "@herta/providers";
@@ -40,6 +42,7 @@ import { CMD } from "../preload/channels.js";
 import type {
   AttentionSettings,
   InteractionLanguageChoice,
+  KeyRefusal,
   MiniMaxRefusalState,
   ModelCheckResult,
   ModelConfig,
@@ -175,6 +178,21 @@ export interface VoiceSettingsState {
    *  answers null and types unvoiced. */
   readonly stopSpeech: () => void;
 }
+
+/** A key as it was typed or pasted, without what nobody sees in it. */
+const typedKey = (raw: unknown): string =>
+  typeof raw === "string" ? cleanKey(raw) : "";
+
+/** A key that was not stored. `malformed` is known without a call: checked
+ *  against its provider such a key cannot even be sent, which read as "could
+ *  not verify", was saved, and failed every message after it (ADR 0088
+ *  amendment 2026-12-28). */
+interface KeyRefused {
+  readonly ok: false;
+  readonly reason: KeyRefusal;
+}
+const REJECTED: KeyRefused = { ok: false, reason: "rejected" };
+const MALFORMED: KeyRefused = { ok: false, reason: "malformed" };
 
 export interface SettingsIpcDeps {
   /** The service's owned-channel registrar (dispose removes exactly these). */
@@ -822,10 +840,10 @@ export function registerSettingsHandlers(deps: SettingsIpcDeps): void {
   // that never answers is one (the deadline; the save must not spin for
   // the rest of the session).
   const checkKey = async (
-    key: string,
-  ): Promise<{ trimmed: string; unverified: boolean } | null> => {
-    const trimmed = typeof key === "string" ? key.trim() : "";
-    if (trimmed.length === 0) return null;
+    key: unknown,
+  ): Promise<{ trimmed: string; unverified: boolean } | KeyRefused> => {
+    const trimmed = typedKey(key);
+    if (!isSendableKey(trimmed)) return MALFORMED;
     try {
       await probeHost(
         voice.minimaxFetch,
@@ -837,16 +855,14 @@ export function registerSettingsHandlers(deps: SettingsIpcDeps): void {
       return { trimmed, unverified: false };
     } catch (err) {
       if (err instanceof MiniMaxError && err.reason === "invalid_key") {
-        return null;
+        return REJECTED;
       }
       return { trimmed, unverified: true };
     }
   };
-  handle(CMD.setMiniMaxKey, async (_e, key: string) => {
+  handle(CMD.setMiniMaxKey, async (_e, key: unknown) => {
     const checked = await checkKey(key);
-    if (checked === null) {
-      return { ok: false as const, reason: "rejected" as const };
-    }
+    if ("reason" in checked) return checked;
     // The same key saved again keeps the clone (a fresh one would be a
     // fresh first-use fee, ADR 0062 §1.8); a different key may be another
     // account — forget the clone the old one owned, and make or adopt one
@@ -882,11 +898,9 @@ export function registerSettingsHandlers(deps: SettingsIpcDeps): void {
   // no clone yet it starts a prepare, which may adopt one the account
   // already paid for.
   handle(CMD.getMiniMaxPlanKeyStatus, async () => getMiniMaxPlanKeyStatus());
-  handle(CMD.setMiniMaxPlanKey, async (_e, key: string) => {
+  handle(CMD.setMiniMaxPlanKey, async (_e, key: unknown) => {
     const checked = await checkKey(key);
-    if (checked === null) {
-      return { ok: false as const, reason: "rejected" as const };
-    }
+    if ("reason" in checked) return checked;
     const { encrypted } = await setMiniMaxPlanKey(checked.trimmed);
     const svc = voice.minimaxVoice;
     if (svc !== null && voice.engine === "minimax" && svc.voice() === null) {
@@ -927,16 +941,15 @@ export function registerSettingsHandlers(deps: SettingsIpcDeps): void {
   // NEXT turn uses it with no restart. Only the masked status crosses back to
   // the renderer (the raw key stays in main).
   handle(CMD.getDeepSeekKeyStatus, () => getDeepSeekKeyStatus());
-  handle(CMD.setDeepSeekKey, async (_e, key: string) => {
-    const trimmed = key.trim();
+  handle(CMD.setDeepSeekKey, async (_e, key: unknown) => {
+    const trimmed = typedKey(key);
+    if (!isSendableKey(trimmed)) return MALFORMED;
     // Validate before persisting (a cheap token-free auth check). A rejected
     // key is never stored, so "Connected" stays truthful and no doomed turn
     // ever runs. A check we couldn't complete (offline) saves anyway, flagged
     // `unverified`, rather than blocking the user.
     const verdict = await validateDeepSeekKey(trimmed);
-    if (verdict === "rejected") {
-      return { ok: false as const, reason: "rejected" as const };
-    }
+    if (verdict === "rejected") return REJECTED;
     const { encrypted } = await setDeepSeekKey(trimmed);
     deps.host()?.setDeepSeekKey(trimmed);
     return {
@@ -985,11 +998,10 @@ export function registerSettingsHandlers(deps: SettingsIpcDeps): void {
   );
   handle(CMD.setProviderKey, async (_e, provider: unknown, key: unknown) => {
     const p = providerArg(provider);
-    const trimmed = typeof key === "string" ? key.trim() : "";
+    const trimmed = typedKey(key);
+    if (!isSendableKey(trimmed)) return MALFORMED;
     const verdict = await (deps.validateKey ?? validateProviderKey)(p, trimmed);
-    if (verdict === "rejected") {
-      return { ok: false as const, reason: "rejected" as const };
-    }
+    if (verdict === "rejected") return REJECTED;
     const { encrypted } = await setSecret(p, trimmed);
     await applyProviderKey(p);
     return {

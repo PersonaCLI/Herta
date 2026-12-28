@@ -59,6 +59,7 @@ export type {
   GeminiThinkingLevel,
 } from "./gemini/provider.js";
 export { GeminiProvider, geminiProvider } from "./gemini/provider.js";
+export { cleanKey, isSendableKey } from "./key-text.js";
 export type { OpenAIEffort, OpenAIProviderOpts } from "./openai/provider.js";
 export { OpenAIProvider, openaiProvider } from "./openai/provider.js";
 export type { ApiKey } from "./openai-compat/api-key.js";

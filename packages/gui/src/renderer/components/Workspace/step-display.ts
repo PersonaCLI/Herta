@@ -316,6 +316,12 @@ export function stepDisplayBody(
           );
         }
       }
+      // A text file that is not UTF-8 says what it is written in (ADR 0033
+      // amendment 2026-12-28).
+      if (d.encoding !== undefined) {
+        doc.push(t("activity.attachment.encoding").replace("{e}", d.encoding));
+      }
+      if (d.lossy === true) doc.push(t("activity.attachment.lossy"));
       // An image (ADR 0048) names its format and pixel size where a document
       // names its pages — the facts the row states without reading anything.
       if (d.image !== undefined) {

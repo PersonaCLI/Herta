@@ -204,6 +204,7 @@ export function failureOf(err: unknown, signal?: AbortSignal): ModelCheck {
   if (signal?.aborted === true) return { ok: false, reason: "unreachable" };
   const e = findShape(err);
   if (e.code === "missing-key") return { ok: false, reason: "no_key" };
+  if (e.code === "unusable-key") return { ok: false, reason: "key_rejected" };
   if (
     e.code === "network" ||
     e.code === "network-tls" ||

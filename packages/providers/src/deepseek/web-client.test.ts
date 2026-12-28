@@ -193,6 +193,21 @@ describe("deepseekWebClient.fetchPage", () => {
     });
   });
 
+  it("a key no request can carry fails as auth, with nothing sent (2026-12-28)", async () => {
+    const seen: Seen[] = [];
+    const client = deepseekWebClient({
+      apiKey: "ｓｋ-wide",
+      minIntervalMs: 0,
+      fetchImpl: stubFetch([json(200, {})], seen),
+    });
+    const err = await client
+      .fetchPage("https://example.com/", signal)
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(WebClientError);
+    expect((err as WebClientError).code).toBe("auth");
+    expect(seen).toHaveLength(0);
+  });
+
   it("retries a 429 once, then fails as unavailable", async () => {
     const seen: Seen[] = [];
     const client = deepseekWebClient({

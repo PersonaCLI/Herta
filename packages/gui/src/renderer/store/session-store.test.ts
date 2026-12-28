@@ -2244,6 +2244,44 @@ describe("SessionStore — what a failed turn's notice is told", () => {
     store.dispose();
   });
 
+  it("a message that never reached the record goes back to the composer with its pictures; any other stays in the chat (2026-12-28)", () => {
+    const mock = createMockHertaBridge();
+    const store = new SessionStore();
+    store.connect(mock.bridge);
+    const picture = { id: "p1", name: "a.png", path: "x/a.png" };
+    const failed = (unsent: boolean) =>
+      mock.emitTurn({
+        kind: "failed",
+        turnId: "t1",
+        ...(unsent ? { unsent: true as const } : {}),
+        error: {
+          code: "RecordUnsavedError",
+          message: "the conversation could not be saved",
+          providerCode: "record-unsaved",
+        },
+      });
+    store.markPendingUser("在吗", [picture]);
+    mock.emitTurn({ kind: "started", turnId: "t1" });
+    failed(true);
+    expect(store.getSnapshot()).toMatchObject({
+      pendingUser: null,
+      composerDraft: "在吗",
+      composerDraftImages: [picture],
+      turnFailed: true,
+      turnFailedProviderCode: "record-unsaved",
+    });
+    // The refused submit answers after the event: the words come back once.
+    store.withdrawPendingUser("在吗", [picture]);
+    store.clearComposerDraft();
+    expect(store.getSnapshot().composerDraft).toBeNull();
+
+    store.markPendingUser("再试");
+    mock.emitTurn({ kind: "started", turnId: "t2" });
+    failed(false);
+    expect(store.getSnapshot().composerDraft).toBeNull();
+    store.dispose();
+  });
+
   it("a failure no provider made stays generic; an interrupt carries nothing", () => {
     const mock = createMockHertaBridge();
     const store = new SessionStore();

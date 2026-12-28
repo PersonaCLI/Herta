@@ -168,9 +168,7 @@ function renderStructuredDigest(
       const note =
         d.unreadable !== undefined
           ? text.attachmentUnreadable[d.unreadable]
-          : sawOpeningOnly(block)
-            ? text.attachmentOpeningNotAtHand
-            : text.attachmentNotAtHand;
+          : text[notAtHandNote(block, d)];
       return `附件 ${d.name}${lang === "en" ? ` (${note})` : `（${note}）`}`;
     }
     default:
@@ -475,22 +473,31 @@ function foldAttachmentForPrompt(
       ? { ...rest, body, evidenceDetail: detail }
       : { ...rest, body };
   }
-  if (detail === null) return { ...rest, body: named };
+  const fresh = d.lossy === true ? named + aside(text.attachmentLossy) : named;
+  if (detail === null) return { ...rest, body: fresh };
   if (state === "verbatim") {
-    return { ...rest, body: named, evidenceDetail: detail };
+    return { ...rest, body: fresh, evidenceDetail: detail };
   }
   // Folded, the hinted turns and the later ones read the same (owner,
   // 2026-10-16: 「读过，原文不在手边」 — "not at hand" already says it can
   // be fetched, and she knows 板砖 reads files). What she read was the
   // opening only, when the document ran on: "读过" alone would claim more.
-  return {
-    ...rest,
-    body: `${named}${aside(
-      sawOpeningOnly(block)
-        ? text.attachmentOpeningNotAtHand
-        : text.attachmentNotAtHand,
-    )}`,
-  };
+  return { ...rest, body: `${named}${aside(text[notAtHandNote(block, d)])}` };
+}
+
+/** Which aside a text she has read carries once it is gone from in front of
+ *  her: 「读过」 alone would claim more than she saw. */
+function notAtHandNote(
+  block: SystemBlock,
+  d: Extract<SystemBlockDigest, { kind: "attachment" }>,
+):
+  | "attachmentNotAtHand"
+  | "attachmentOpeningNotAtHand"
+  | "attachmentLossyNotAtHand" {
+  if (d.lossy === true) return "attachmentLossyNotAtHand";
+  return sawOpeningOnly(block)
+    ? "attachmentOpeningNotAtHand"
+    : "attachmentNotAtHand";
 }
 
 /** Whether the head she was shown stopped before the document did. */

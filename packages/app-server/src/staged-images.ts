@@ -31,6 +31,9 @@ import {
  *
  * Everything here is per-session and in-memory: staging is transient state,
  * and a staged image that never gets sent is not part of anything durable.
+ * A session closed because another was opened hands its waiting pictures to
+ * `UnsentPictures`, beside the words the window keeps for it (ADR 0048
+ * amendment 2026-12-28).
  */
 
 /** Most pictures ONE message can carry (owner 2026-08-27). A message is a
@@ -64,8 +67,58 @@ interface Entry {
   readonly block: Promise<SystemBlock>;
 }
 
+/** The pictures a closed session left waiting, and the workspace their
+ *  copies are in. */
+interface LeftPictures {
+  readonly entries: ReadonlyMap<string, Entry>;
+  readonly workspaceRoot: string;
+}
+
+/**
+ * The unsent pictures of the sessions that are not open (ADR 0048 amendment
+ * 2026-12-28). The window keeps a session's unsent words while another is
+ * open, and the pictures put beside them are part of the same message: until
+ * then they were deleted with the switch, and the words came back alone. The
+ * host holds one of these. In memory only, as staging is; the copies go when
+ * the session is deleted or the app quits.
+ */
+export class UnsentPictures {
+  private readonly left = new Map<string, LeftPictures>();
+
+  /** A session closes and may be opened again: its pictures wait here. */
+  put(sessionId: string, left: LeftPictures): void {
+    if (left.entries.size > 0) this.left.set(sessionId, left);
+  }
+
+  /** The session is open again: they are its own from here on. */
+  take(sessionId: string): ReadonlyMap<string, Entry> | null {
+    const left = this.left.get(sessionId);
+    this.left.delete(sessionId);
+    return left?.entries ?? null;
+  }
+
+  /** The session is being deleted: its pictures' copies go. */
+  async drop(sessionId: string): Promise<void> {
+    const left = this.left.get(sessionId);
+    if (left === undefined) return;
+    this.left.delete(sessionId);
+    await Promise.all(
+      [...left.entries.values()].map((e) =>
+        deleteCopy(left.workspaceRoot, e.relPath),
+      ),
+    );
+  }
+
+  /** The app quits: nobody comes back for them. */
+  async dropAll(): Promise<void> {
+    await Promise.all([...this.left.keys()].map((id) => this.drop(id)));
+  }
+}
+
 export class StagedImageStore {
-  private readonly entries = new Map<string, Entry>();
+  private readonly entries: Map<string, Entry>;
+  /** What the last `commit` took, for `putBack`. */
+  private taken: ReadonlyMap<string, Entry> = new Map();
 
   constructor(
     private readonly deps: {
@@ -74,7 +127,11 @@ export class StagedImageStore {
       readonly lang: PageMarkerLang;
       readonly caption: () => ImageCaptioner | null;
     },
-  ) {}
+    /** What the session left waiting when it was last closed. */
+    left: ReadonlyMap<string, Entry> | null = null,
+  ) {
+    this.entries = new Map(left ?? []);
+  }
 
   get size(): number {
     return this.entries.size;
@@ -189,7 +246,7 @@ export class StagedImageStore {
     const entry = this.entries.get(id);
     if (entry === undefined) return false;
     this.entries.delete(id);
-    await this.deleteCopy(entry.relPath);
+    await deleteCopy(this.deps.workspaceRoot(), entry.relPath);
     return true;
   }
 
@@ -201,37 +258,60 @@ export class StagedImageStore {
    * no later moment to fill a caption in).
    */
   async commit(ids: readonly string[]): Promise<readonly SystemBlock[]> {
-    const taken: Entry[] = [];
+    const taken = new Map<string, Entry>();
     for (const id of ids) {
       const entry = this.entries.get(id);
       if (entry === undefined) continue; // already sent, or unstaged
       this.entries.delete(id);
-      taken.push(entry);
+      taken.set(id, entry);
     }
-    return Promise.all(taken.map((e) => e.block));
+    this.taken = taken;
+    return Promise.all([...taken.values()].map((e) => e.block));
+  }
+
+  /** The message these went with never reached the record, and goes back to
+   *  the composer: they wait again, under the ids the strip draws. Only the
+   *  last `commit`'s are taken back; an earlier message's are the record's. */
+  putBack(ids: readonly string[]): void {
+    for (const id of ids) {
+      const entry = this.taken.get(id);
+      if (entry !== undefined) this.entries.set(id, entry);
+    }
+    this.taken = new Map();
   }
 
   /**
    * Abandon everything still staged, deleting the copies. Called when the
-   * session closes: a picture the user never sent should not outlive the
-   * composer it was sitting in.
+   * session closes for good — it is deleted, or the app quits: a picture the
+   * user never sent should not outlive the composer it was sitting in.
    */
   async clear(): Promise<void> {
     const entries = [...this.entries.values()];
     this.entries.clear();
-    await Promise.all(entries.map((e) => this.deleteCopy(e.relPath)));
+    await Promise.all(
+      entries.map((e) => deleteCopy(this.deps.workspaceRoot(), e.relPath)),
+    );
   }
 
-  /** Best-effort: a copy that cannot be deleted is a stray file, never a
-   *  failed user action. */
-  private async deleteCopy(relPath: string): Promise<void> {
-    try {
-      await rm(join(this.deps.workspaceRoot(), ...relPath.split("/")), {
-        force: true,
-      });
-    } catch {
-      // Nothing to do — the file stays; the record never mentioned it.
-    }
+  /** Let go of everything still staged with its copies kept: the session
+   *  closes because another was opened (`UnsentPictures`). */
+  leave(): LeftPictures {
+    const entries = new Map(this.entries);
+    this.entries.clear();
+    return { entries, workspaceRoot: this.deps.workspaceRoot() };
+  }
+}
+
+/** Best-effort: a copy that cannot be deleted is a stray file, never a
+ *  failed user action. */
+async function deleteCopy(
+  workspaceRoot: string,
+  relPath: string,
+): Promise<void> {
+  try {
+    await rm(join(workspaceRoot, ...relPath.split("/")), { force: true });
+  } catch {
+    // Nothing to do — the file stays; the record never mentioned it.
   }
 }
 

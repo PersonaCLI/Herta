@@ -2,6 +2,9 @@ import type { ProviderId } from "./catalog.js";
 
 export type ProviderErrorCode =
   | "missing-key"
+  /** The key holds a character no request can carry (`sendableKey`), so
+   *  nothing was sent. Never retryable. */
+  | "unusable-key"
   | "http"
   | "network"
   /** A certificate or proxy failure (audit S3) — an intercepting corporate
@@ -20,7 +23,8 @@ export type ProviderErrorCode =
   | "stall"
   | "tool-args"
   /** The model declined the request (Claude's `stop_reason: "refusal"`,
-   *  ADR 0088 §18). Never retryable: the same request is declined again. */
+   *  ADR 0088 §18), or GPT's policy check did (`policyRefusalOf`). Never
+   *  retryable: the same request is declined again. */
   | "refusal";
 
 export interface ProviderErrorInit {
@@ -71,12 +75,17 @@ export function nameProvider(err: unknown, provider: ProviderId): void {
 export type ProviderFault =
   | "no-key"
   | "key-rejected"
+  /** The key as stored cannot be sent at all. */
+  | "key-unusable"
   | "no-balance"
   /** A spend limit or a daily quota: waiting a moment does not help. */
   | "limit-reached"
   | "rate-limited"
   /** The account, or the region it is used from, may not make the call. */
   | "no-access"
+  /** The model, or the address it is asked at, is not there: retired,
+   *  renamed, or closed to this account. */
+  | "model-unavailable"
   | "busy"
   | "server-error";
 
@@ -99,8 +108,16 @@ const FAULT_OF_CODE: ReadonlyMap<string, ProviderFault> = new Map([
   ["enforced_spend_limit_reached", "limit-reached"],
   ["quota_exceeded", "limit-reached"],
   ["permission_denied", "no-access"],
+  // OpenAI's, with a 404, or a 403 for a project the model is closed to.
+  ["model_not_found", "model-unavailable"],
   ["server_is_overloaded", "busy"],
 ]);
+
+/** A 400 that says there is no such model, as DeepSeek words it ("Model Not
+ *  Exist", "The supported API model names are …"). A 400 that names the model
+ *  for any other reason is about the request, which is ours. */
+const NO_SUCH_MODEL =
+  /\bmodel\b.{0,120}\b(?:not exist|not found|no longer)\b|\bsupported (?:api )?model names\b/i;
 
 /**
  * What is wrong, from the provider's own code first and the HTTP status
@@ -116,6 +133,7 @@ export function providerFaultOf(err: unknown): ProviderFault | null {
     message?: unknown;
   };
   if (e.code === "missing-key") return "no-key";
+  if (e.code === "unusable-key") return "key-unusable";
   const message = typeof e.message === "string" ? e.message : "";
   // Gemini's 403 for a key it blocked is the one it gives a project with no
   // access; only the sentence tells them apart.
@@ -126,6 +144,9 @@ export function providerFaultOf(err: unknown): ProviderFault | null {
   if (typeof e.status !== "number") return null;
   // Claude has sent a spent balance as a plain 400.
   if (e.status === 400 && /credit balance/i.test(message)) return "no-balance";
+  if (e.status === 400 && NO_SUCH_MODEL.test(message)) {
+    return "model-unavailable";
+  }
   switch (e.status) {
     case 401:
       return "key-rejected";
@@ -133,6 +154,9 @@ export function providerFaultOf(err: unknown): ProviderFault | null {
       return "no-balance";
     case 403:
       return "no-access";
+    case 404:
+    case 410:
+      return "model-unavailable";
     case 429:
       return "rate-limited";
     case 503:
@@ -149,6 +173,7 @@ const LASTING: ReadonlySet<ProviderFault> = new Set([
   "no-balance",
   "limit-reached",
   "no-access",
+  "model-unavailable",
 ]);
 
 /**

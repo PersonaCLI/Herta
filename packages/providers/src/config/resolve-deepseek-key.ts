@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { homedir as osHomedir } from "node:os";
 import { join } from "node:path";
 import { ProviderError } from "../errors.js";
+import { cleanKey } from "../key-text.js";
 
 export interface ResolveOpts {
   cwd?: string;
@@ -14,16 +15,16 @@ export interface ResolveOpts {
 export async function resolveDeepSeekKeyOrNull(
   opts: ResolveOpts = {},
 ): Promise<string | null> {
-  const fromEnv = process.env.DEEPSEEK_API_KEY?.trim();
-  if (fromEnv && fromEnv.length > 0) return fromEnv;
+  const fromEnv = cleanKey(process.env.DEEPSEEK_API_KEY ?? "");
+  if (fromEnv.length > 0) return fromEnv;
 
   const cwd = opts.cwd ?? process.cwd();
   const home = opts.homedir ?? osHomedir();
 
-  const fromRepo = await readTrim(join(cwd, "deepseek-api-key.txt"));
+  const fromRepo = await readKey(join(cwd, "deepseek-api-key.txt"));
   if (fromRepo !== undefined) return fromRepo;
 
-  const fromHome = await readTrim(join(home, ".herta", "keys", "deepseek"));
+  const fromHome = await readKey(join(home, ".herta", "keys", "deepseek"));
   if (fromHome !== undefined) return fromHome;
 
   return null;
@@ -42,13 +43,13 @@ export async function resolveDeepSeekKey(
   });
 }
 
-async function readTrim(path: string): Promise<string | undefined> {
+async function readKey(path: string): Promise<string | undefined> {
   let raw: string;
   try {
     raw = await readFile(path, "utf8");
   } catch {
     return undefined;
   }
-  const trimmed = raw.trim();
-  return trimmed.length > 0 ? trimmed : undefined;
+  const key = cleanKey(raw);
+  return key.length > 0 ? key : undefined;
 }

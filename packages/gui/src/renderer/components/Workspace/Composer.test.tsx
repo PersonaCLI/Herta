@@ -34,6 +34,22 @@ afterEach(() => {
   resetPendingAttachForTest();
 });
 
+/** What a paste carries: the picture files, and the text copied with them. */
+function clipboard(
+  files: readonly unknown[],
+  text: { readonly plain?: string; readonly html?: string } = {},
+) {
+  return {
+    files,
+    getData: (type: string): string =>
+      (type === "text/plain"
+        ? text.plain
+        : type === "text/html"
+          ? text.html
+          : undefined) ?? "",
+  };
+}
+
 /** The provider builds its own SessionStore; a probe beside the Composer
  *  hands it out so a test can read the store's side channels. */
 function StoreProbe(props: { onStore: (s: SessionStore) => void }) {
@@ -593,7 +609,7 @@ describe("Composer", () => {
       arrayBuffer: async () => new Uint8Array([0x89]).buffer,
     };
     await act(async () => {
-      fireEvent.paste(form, { clipboardData: { files: [file] } });
+      fireEvent.paste(form, { clipboardData: clipboard([file]) });
     });
     const busyText =
       "The current turn is still in progress — files cannot be added";
@@ -908,7 +924,7 @@ describe("Composer — a message while 板砖 works (ADR 0063)", () => {
       arrayBuffer: async () => new Uint8Array([0x89]).buffer,
     };
     await act(async () => {
-      fireEvent.paste(form, { clipboardData: { files: [file] } });
+      fireEvent.paste(form, { clipboardData: clipboard([file]) });
     });
     expect(mock.calls.stageImages).toHaveLength(0);
     const notice = screen.getByRole("status");
@@ -1924,7 +1940,7 @@ describe("Composer — attachments (ADR 0033)", () => {
       arrayBuffer: async () => bytes.buffer,
     };
     await act(async () => {
-      fireEvent.paste(form, { clipboardData: { files: [file] } });
+      fireEvent.paste(form, { clipboardData: clipboard([file]) });
     });
     expect(mock.calls.stageImages).toHaveLength(1);
     const [, inputs] = mock.calls.stageImages[0] as [
@@ -1941,9 +1957,74 @@ describe("Composer — attachments (ADR 0033)", () => {
     const { container } = renderAttached(mock);
     const form = container.querySelector(".composer") as HTMLElement;
     await act(async () => {
-      fireEvent.paste(form, { clipboardData: { files: [] } });
+      fireEvent.paste(form, { clipboardData: clipboard([]) });
     });
     expect(mock.calls.stageImages).toHaveLength(0);
+  });
+
+  it("cells copied from a spreadsheet paste as their text, not as the picture beside it (ADR 0048 amendment 2026-12-28)", async () => {
+    const mock = createMockHertaBridge();
+    const { container } = renderAttached(mock);
+    const form = container.querySelector(".composer") as HTMLElement;
+    const drawn = {
+      name: "image.png",
+      type: "image/png",
+      arrayBuffer: async () => new Uint8Array([0x89]).buffer,
+    };
+    const table = (cell: string) =>
+      `<html><body><table><tr><td>${cell}</td></tr></table></body></html>`;
+    const pasted = async (text: {
+      readonly plain?: string;
+      readonly html?: string;
+    }): Promise<boolean> => {
+      let left = true;
+      await act(async () => {
+        left = fireEvent.paste(form, {
+          clipboardData: clipboard([drawn], text),
+        });
+      });
+      return left;
+    };
+    // The browser is left to paste the text itself.
+    expect(
+      await pasted({ plain: "型号\t单价\r\nA1\t120\r\n", html: table("型号") }),
+    ).toBe(true);
+    // One cell that holds an address is still a cell.
+    expect(
+      await pasted({
+        plain: "https://example.com/a.png\r\n",
+        html: table("https://example.com/a.png"),
+      }),
+    ).toBe(true);
+    // Text drawn by another program, with no table to it.
+    expect(await pasted({ plain: "第三季度的结论" })).toBe(true);
+    expect(mock.calls.stageImages).toHaveLength(0);
+  });
+
+  it("a copied picture stays a picture when the text beside it only says which one: a name, a path, an address", async () => {
+    const mock = createMockHertaBridge();
+    const { container } = renderAttached(mock);
+    const form = container.querySelector(".composer") as HTMLElement;
+    const file = {
+      name: "屏幕 截图.png",
+      type: "image/png",
+      arrayBuffer: async () => new Uint8Array([0x89]).buffer,
+    };
+    const beside = [
+      { plain: "屏幕 截图.png" }, // Finder
+      { plain: "/home/u/图片/屏幕 截图.png" }, // a Linux file manager
+      {
+        plain: "https://example.com/cat.png?w=400",
+        html: '<img src="https://example.com/cat.png?w=400">',
+      }, // Safari
+      { html: '<img src="https://example.com/cat.png">' }, // Chrome
+    ];
+    for (const [i, text] of beside.entries()) {
+      await act(async () => {
+        fireEvent.paste(form, { clipboardData: clipboard([file], text) });
+      });
+      expect(mock.calls.stageImages).toHaveLength(i + 1);
+    }
   });
 
   it("staged pictures do not survive a session switch", async () => {

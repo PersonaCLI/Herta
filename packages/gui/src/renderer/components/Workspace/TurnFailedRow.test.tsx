@@ -8,10 +8,12 @@ import { TurnFailedRow, turnFailedMessageKey } from "./TurnFailedRow.js";
 const CAUSES = [
   "no-key",
   "key-rejected",
+  "key-unusable",
   "no-balance",
   "limit-reached",
   "rate-limited",
   "no-access",
+  "model-unavailable",
   "busy",
   "server-error",
   "network-tls",
@@ -50,6 +52,14 @@ describe("turnFailedMessageKey", () => {
     expect(turnFailedMessageKey("prompt-too-large", null)).toBe(
       "workspace.turnFailedTooLarge",
     );
+  });
+
+  it("a conversation that could not be saved names the disk, whoever answered, and asks for no resend (2026-12-28)", () => {
+    expect(turnFailedMessageKey("record-unsaved", null)).toBe(
+      "workspace.turnFailedUnsaved",
+    );
+    expect(zh["workspace.turnFailedUnsaved"]).not.toContain("重新发送");
+    expect(en["workspace.turnFailedUnsaved"]).not.toContain("send again");
   });
 
   it("a declined request is not a lost connection (2026-12-16)", () => {

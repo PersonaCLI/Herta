@@ -276,6 +276,7 @@ export {
 export {
   type ForNewSessionOpts,
   type ForResumeOpts,
+  RecordUnsavedError,
   V2RecordPersister,
 } from "./session-io/v2-record-persister.js";
 export {
@@ -305,6 +306,7 @@ export {
 } from "./text/banzhuan-alias.js";
 export { countDiffLines, countDiffLinesFor } from "./text/diff-lines.js";
 export { estimatePromptTokens } from "./text/estimate-prompt-tokens.js";
+export { iconvNameOf } from "./text/file-encoding.js";
 export {
   composeMarkerSummary,
   type MarkerSummaryLabels,

@@ -1,5 +1,3 @@
-import type { TerminalRecord } from "@herta/core";
-import { pageElementWords } from "@herta/core/page-element";
 import {
   type CSSProperties,
   useCallback,
@@ -15,6 +13,13 @@ import {
 } from "../../hooks/useSessionSelector.js";
 import { useT } from "../../i18n/LocaleProvider.js";
 import { aliasBrickInput } from "../../lib/banzhuan-mention.js";
+import {
+  type ComposerDraft,
+  EMPTY_DRAFT,
+  knownPicksOf,
+  pickLabelIn,
+  withReturned,
+} from "../../lib/composer-draft.js";
 import {
   addChipAt,
   chipify,
@@ -117,27 +122,6 @@ function caretIsFree(form: HTMLElement | null): boolean {
   return active.closest(".approval-panel") !== null;
 }
 
-/** Every element picked on the page this composer knows of (ADR 0083 §4):
- *  the ones it placed and the ones the record's messages carry, by line. */
-function knownPicksOf(
-  placed: ReadonlyMap<string, PagePick>,
-  record: TerminalRecord,
-): PagePick[] {
-  const all = new Map(placed);
-  for (const b of record) {
-    if (b.kind !== "user") continue;
-    for (const p of b.picks ?? []) all.set(p.line, p);
-  }
-  return [...all.values()];
-}
-
-/** A picked element's chip label: the element in the session's words, as
- *  Herta reads it (`按钮「Sign in」`). */
-const pickLabelIn =
-  (lang: "zh" | "en") =>
-  (pick: PagePick): string =>
-    pageElementWords(pick.element, lang);
-
 /** A message coming back into the composer (an edited or returned hold,
  *  ↑ recall, a rewind): its leading quotes become chips again, and the rest
  *  is what goes into the field (ADR 0078 amendment 2026-10-21). */
@@ -157,6 +141,7 @@ export function Composer(): JSX.Element {
     status,
     overlay,
     sessionId,
+    unsent,
     composerDraft,
     composerDraftImages,
     composerNotice,
@@ -174,6 +159,7 @@ export function Composer(): JSX.Element {
       status: s.status,
       overlay: s.overlay,
       sessionId: s.sessionId,
+      unsent: s.unsent,
       composerDraft: s.composerDraft,
       composerDraftImages: s.composerDraftImages,
       composerNotice: s.composerNotice,
@@ -568,14 +554,13 @@ export function Composer(): JSX.Element {
       // straight into the same failure, and the new turn's start wiped the
       // notice for the first. Either way the text comes back into the
       // composer, in front of anything typed since — nothing sent, nothing
-      // lost.
+      // lost. The same where opening another session cut the turn: sent
+      // then, it went to a session already closed and was nowhere (review
+      // 2026-12-28); in the composer, it is kept with the unsent words.
       const pending = heldRef.current;
       const stopped = stopRequested.current;
       stopRequested.current = false;
-      if (
-        pending !== null &&
-        (stopped || sessionStore.getSnapshot().turnFailed)
-      ) {
+      if (pending !== null && (stopped || sessionStore.getSnapshot().turnCut)) {
         sessionStore.clearHeld();
         // Its picked elements come back as chips (ADR 0083 §4).
         const back = chipifyPicks(
@@ -754,18 +739,38 @@ export function Composer(): JSX.Element {
   };
 
   // The Composer stays mounted across session changes and the disconnected
-  // state, so its local draft would otherwise leak into the next session (type
-  // text, delete the session, connect a new one → the old text reappears).
-  // Reset whenever the active session changes — a new/other session starts empty.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: reset is keyed on sessionId; the setters/ref are stable
+  // state, so its words belong to no session by themselves. The store reads
+  // them as another session takes the window, and hands each session back
+  // what it left (ADR 0063 amendment 2026-12-28; until then a switch threw
+  // them away). A message that was waiting, held for the turn's end or in
+  // the no-key card, comes back in front of what was typed, as after Stop.
+  const heldNow = useRef<() => ComposerDraft>(() => EMPTY_DRAFT);
+  heldNow.current = () => {
+    const now = sessionStore.getSnapshot();
+    const picks = knownPicksOf(placedPicks.current, now.record);
+    const typed = { text, chips, quotes: now.composerQuotes };
+    return withReturned(
+      withReturned(typed, now.held, picks, lang),
+      now.needsKeyText,
+      picks,
+      lang,
+    );
+  };
+  useEffect(
+    () => sessionStore.readComposerFrom(() => heldNow.current()),
+    [sessionStore],
+  );
+  // What this session left, taken over at each activation: its own words, or
+  // an empty composer.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: keyed on what the reset brings; the setters/refs are stable
   useEffect(() => {
-    setText("");
-    setChips([]);
+    setText(unsent.text);
+    setChips(unsent.chips);
     setChipMenu(null);
     setHintActive(false);
     escDismissed.current = -1;
     resetMentions();
-  }, [sessionId]);
+  }, [unsent]);
 
   const pickMention = (item: MentionItem): void => {
     if (mention === null) return;

@@ -717,6 +717,30 @@ describe("settings IPC — the other providers' keys (ADR 0088 §20)", () => {
     });
   });
 
+  it("a key with a character no key has is turned away unasked; one with characters nobody sees is cleaned and kept (2026-12-28)", async () => {
+    const { call, keys, checked } = setup("unreachable");
+    for (const [channel, ...args] of [
+      [CMD.setProviderKey, "openai", "ｓｋ-wide-1234"],
+      [CMD.setProviderKey, "openai", "sk-two words"],
+      [CMD.setProviderKey, "openai", "\u200b"],
+      [CMD.setDeepSeekKey, "sk–dash-1234"],
+      [CMD.setMiniMaxKey, "ｓｋ-wide-1234"],
+      [CMD.setMiniMaxPlanKey, "ｓｋ-wide-1234"],
+    ] as const) {
+      expect(await call(channel, ...args)).toEqual({
+        ok: false,
+        reason: "malformed",
+      });
+    }
+    expect(checked).toEqual([]);
+    expect(keys).toEqual([]);
+    expect(
+      await call(CMD.setProviderKey, "openai", "\u200bsk-ab\u200b12\ufeff"),
+    ).toMatchObject({ ok: true, status: { set: true, hint: "ab12" } });
+    expect(checked).toEqual([["openai", "sk-ab12"]]);
+    expect(keys).toEqual([["openai", "sk-ab12"]]);
+  });
+
   it("an unreachable check stores the key, flagged", async () => {
     const { call } = setup("unreachable");
     expect(

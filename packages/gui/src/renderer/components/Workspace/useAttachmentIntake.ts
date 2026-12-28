@@ -27,6 +27,33 @@ function pasteName(mime: string): string {
   return `image.${sub === "jpeg" ? "jpg" : sub.replace(/[^a-z0-9]/gi, "")}`;
 }
 
+/** A line that only says which picture this is: its name, its path, or the
+ *  address it was copied from. */
+function namesAPicture(line: string, names: ReadonlySet<string>): boolean {
+  if (/^(?:https?|file|data):\S*$/iu.test(line)) return true;
+  return names.has(line.split(/[\\/]/u).pop() ?? "");
+}
+
+/**
+ * Whether what was copied is the clipboard's TEXT, and the picture beside it
+ * a drawing of that text (ADR 0048 amendment 2026-12-28). A spreadsheet puts
+ * its cells there as text, as a table and as a picture; the picture used to
+ * win, and the numbers never arrived. A screenshot carries no text. A
+ * picture's own text is no more than which picture it is: a file copied in
+ * Finder brings its name, one copied on Linux its path, an image copied in
+ * Safari its address.
+ */
+function copiedAsText(data: DataTransfer, pictures: readonly File[]): boolean {
+  const text = data.getData("text/plain").trim();
+  if (text.length === 0) return false;
+  // Cells are text whatever they hold, one address in one cell included.
+  if (/<t[dr]\b/iu.test(data.getData("text/html"))) return true;
+  const names = new Set(pictures.map((f) => f.name));
+  return !text
+    .split(/[\r\n]+/u)
+    .every((line) => namesAPicture(line.trim(), names));
+}
+
 export interface AttachmentIntakeDeps {
   readonly bridge: HertaBridge;
   readonly sessionStore: SessionStore;
@@ -218,6 +245,7 @@ export function useAttachmentIntake(
       f.type.startsWith("image/"),
     );
     if (files.length === 0) return; // ordinary text paste: leave it alone
+    if (copiedAsText(e.clipboardData, files)) return; // so is a table's
     e.preventDefault();
     if (busy) {
       refuseForTurn();

@@ -227,7 +227,12 @@ export {
   strReplaceEditorTool,
 } from "./str-replace-editor/index.js";
 export type { StrReplaceEditorInput } from "./str-replace-editor/schema.js";
-export { looksBinary, SNIFF_BYTES } from "./text-sniff.js";
+export {
+  decodeFileText,
+  type FileText,
+  looksBinary,
+  SNIFF_BYTES,
+} from "./text-sniff.js";
 export {
   canonicalWorkspaceRoot,
   validateWorkspaceRoot,

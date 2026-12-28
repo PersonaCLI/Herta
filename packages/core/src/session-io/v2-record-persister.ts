@@ -10,6 +10,7 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { writeFileAtomicSync } from "../atomic-write.js";
+import { errorMessage } from "../errors.js";
 import type { TerminalRecordBlock } from "../types/terminal-record.js";
 import { entryOf } from "./session-entry.js";
 
@@ -43,6 +44,24 @@ export interface ForResumeOpts {
 }
 
 const wallClock = (): string => new Date().toISOString();
+
+/**
+ * A line of the conversation could not be written to its file: the disk is
+ * full, or the folder refuses it. `code` is what a failed turn's notice goes
+ * by: under the system's own (`ENOSPC`, `EPERM`) it read as a lost
+ * connection, and the user was told to send again into the same disk (ADR
+ * 0088 amendment 2026-12-28).
+ */
+export class RecordUnsavedError extends Error {
+  readonly code = "record-unsaved";
+
+  constructor(cause: unknown) {
+    super(`the conversation could not be saved: ${errorMessage(cause)}`, {
+      cause,
+    });
+    this.name = "RecordUnsavedError";
+  }
+}
 
 /*
  * The two rewrites, by bytes (review 2026-11-10, second pass).
@@ -203,10 +222,11 @@ function healTrailingPartialLine(
  *   - `forResume` opens an existing file and appends without rewriting line 1.
  *
  * I/O is synchronous on purpose. Per-call latency is microseconds; ordering
- * must match TerminalRecord order without async interleaving. Exceptions
- * (disk full, permission denied) propagate to the caller — the turn fails
- * loud rather than silently dropping history. This matches the v0.1
- * `createJsonlPersister` precedent.
+ * must match TerminalRecord order without async interleaving. A line that
+ * cannot be written (disk full, permission denied) throws
+ * `RecordUnsavedError` to the caller — the turn fails loud rather than
+ * silently dropping history. This matches the v0.1 `createJsonlPersister`
+ * precedent.
  *
  * SPEC v0.2 Slice 7b §4, §5.
  */
@@ -245,15 +265,15 @@ export class V2RecordPersister {
    * after: the append fails instead, as one that finds no room does.
    */
   private append(line: string): void {
-    if (this.dirty) {
-      healTrailingPartialLine(this.sessionFile, { keepWhole: false });
-      this.dirty = false;
-    }
     try {
+      if (this.dirty) {
+        healTrailingPartialLine(this.sessionFile, { keepWhole: false });
+        this.dirty = false;
+      }
       appendFileSync(this.sessionFile, line, "utf8");
     } catch (err) {
       this.dirty = true;
-      throw err;
+      throw new RecordUnsavedError(err);
     }
   }
 

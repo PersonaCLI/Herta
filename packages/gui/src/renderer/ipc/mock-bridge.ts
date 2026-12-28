@@ -40,6 +40,7 @@ import type {
   DreamConfig,
   HertaBridge,
   InteractionLanguageChoice,
+  KeyRefusal,
   LiveToolSnapshot,
   MiniMaxRefusalState,
   MiniMaxVoiceState,
@@ -305,8 +306,8 @@ export interface MockHertaBridgeOpts {
     Record<OtherProvider, DeepSeekKeyStatus>
   >;
   /** When true, setProviderKey rejects every key, as a key the provider
-   *  refuses. */
-  readonly rejectProviderKey?: boolean;
+   *  refuses; a reason names another one. */
+  readonly rejectProviderKey?: boolean | KeyRefusal;
   /** What a check of a typed model answers (Settings → 模型 → 其他…).
    *  Absent: a stand-in for main's — a name with "nope" in it is a model
    *  the provider does not serve, a Sonnet is not for Herta, anything else
@@ -322,8 +323,8 @@ export interface MockHertaBridgeOpts {
   readonly deepSeekKeyStatus?: DeepSeekKeyStatus;
   /** When true, setDeepSeekKey rejects every key (simulates a wrong key that
    *  fails the validation check) — returns `{ ok: false, reason: "rejected" }`
-   *  and leaves the status unchanged. */
-  readonly rejectDeepSeekKey?: boolean;
+   *  and leaves the status unchanged; a reason names another one. */
+  readonly rejectDeepSeekKey?: boolean | KeyRefusal;
   /** Seed for getCloseToTray (Settings → Window). Default true. */
   readonly closeToTrayResult?: boolean;
   /** When true, setCloseToTray rejects (simulates a failed settings write). */
@@ -574,6 +575,13 @@ const DEFAULT_SNAPSHOT: SessionSnapshot = {
   backendWorkspace: "/mock",
   backendWorkspaceIsDefault: true,
 };
+
+/** A set-key answer that turns the key down: `true` is the provider's own
+ *  refusal. */
+const refusedKey = (why: true | KeyRefusal) => ({
+  ok: false as const,
+  reason: why === true ? ("rejected" as const) : why,
+});
 
 export function createMockHertaBridge(
   opts: MockHertaBridgeOpts = {},
@@ -1253,9 +1261,7 @@ export function createMockHertaBridge(
     },
     setDeepSeekKey: async (key) => {
       calls.setDeepSeekKey.push(key);
-      if (opts.rejectDeepSeekKey) {
-        return { ok: false, reason: "rejected" };
-      }
+      if (opts.rejectDeepSeekKey) return refusedKey(opts.rejectDeepSeekKey);
       const trimmed = key.trim();
       keyStatus =
         trimmed.length === 0
@@ -1285,7 +1291,7 @@ export function createMockHertaBridge(
           setProviderKey: async (provider: OtherProvider, key: string) => {
             calls.setProviderKey.push([provider, key]);
             if (opts.rejectProviderKey) {
-              return { ok: false as const, reason: "rejected" as const };
+              return refusedKey(opts.rejectProviderKey);
             }
             const trimmed = key.trim();
             providerKeys[provider] = {

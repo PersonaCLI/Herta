@@ -388,6 +388,11 @@ export interface MiniMaxState {
   readonly refusal: MiniMaxRefusalState | null;
 }
 
+/** Why a key was not stored: its provider turned it down, or it holds a
+ *  character no key has (a space, a full-width letter), which is known
+ *  without asking (ADR 0088 amendment 2026-12-28). */
+export type KeyRefusal = "rejected" | "malformed";
+
 /** What storing a MiniMax key answers: `rejected` when neither platform
  *  accepts it, `unverified` when the check could not run and the key was
  *  stored anyway. */
@@ -398,7 +403,7 @@ export type SetKeyResult =
       readonly unverified: boolean;
       readonly status: DeepSeekKeyStatus;
     }
-  | { readonly ok: false; readonly reason: "rejected" };
+  | { readonly ok: false; readonly reason: KeyRefusal };
 
 export type VoiceModelPhase = "absent" | "downloading" | "ready" | "failed";
 
@@ -1075,15 +1080,7 @@ export interface HertaBridge {
    *  turn uses it, no restart. A rejected key is NOT stored. `unverified` is
    *  true when the key was stored without confirmation (the check couldn't reach
    *  DeepSeek — offline). */
-  setDeepSeekKey(key: string): Promise<
-    | {
-        readonly ok: true;
-        readonly encrypted: boolean;
-        readonly status: DeepSeekKeyStatus;
-        readonly unverified: boolean;
-      }
-    | { readonly ok: false; readonly reason: "rejected" }
-  >;
+  setDeepSeekKey(key: string): Promise<SetKeyResult>;
   /** Delete the stored DeepSeek key (live — the next send re-prompts). */
   clearDeepSeekKey(): Promise<{
     readonly ok: true;
@@ -1097,18 +1094,7 @@ export interface HertaBridge {
    *  success store it and hand it to the running app: 板砖's next delegation
    *  on that provider uses it. A rejected key is NOT stored; `unverified`
    *  means the check could not reach the provider and it was stored anyway. */
-  setProviderKey?(
-    provider: OtherProvider,
-    key: string,
-  ): Promise<
-    | {
-        readonly ok: true;
-        readonly encrypted: boolean;
-        readonly status: DeepSeekKeyStatus;
-        readonly unverified: boolean;
-      }
-    | { readonly ok: false; readonly reason: "rejected" }
-  >;
+  setProviderKey?(provider: OtherProvider, key: string): Promise<SetKeyResult>;
   /** Delete the stored key. A role on that provider goes back to its
    *  default until a key is there again. */
   clearProviderKey?(provider: OtherProvider): Promise<{

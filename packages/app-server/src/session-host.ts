@@ -65,6 +65,7 @@ import {
 import { cleanUserTitle } from "./session-titler.js";
 import { renameCurrentTopic } from "./session-topics.js";
 import { cachedRecapBoundary } from "./session-wiring.js";
+import { UnsentPictures } from "./staged-images.js";
 import type {
   AppServerConfig,
   CreateSessionOpts,
@@ -135,6 +136,9 @@ class SessionHostImpl implements SessionHost {
    *  not this assignment. A promise-chain mutex makes each lifecycle op
    *  observe the previous one's final state. */
   private readonly serializeLifecycle = makeLifecycleSerializer();
+  /** Pictures waiting unsent in sessions that are not open (ADR 0048
+   *  amendment 2026-12-28). */
+  private readonly unsentPictures = new UnsentPictures();
   /** The previous content search's outcome, so a query that extends it
    *  scans only its hits (see narrowSearchCandidates). */
   private searchMemo: SearchMemo | null = null;
@@ -699,7 +703,7 @@ class SessionHostImpl implements SessionHost {
       // can scope this session by language.
       ...(opts.lang !== undefined ? { lang: opts.lang } : {}),
     });
-    await this.closeActiveInner();
+    await this.closeActiveInner({ keepUnsent: true });
     const session = await SessionImpl.create({
       sessionId,
       workspaceRoot,
@@ -713,6 +717,7 @@ class SessionHostImpl implements SessionHost {
       models: () => this.modelsHolder.current,
       browser: this.browserProvider?.(sessionId) ?? null,
       servers: this.serverProvider?.(sessionId) ?? null,
+      unsentPictures: this.unsentPictures,
       persister,
       ...(opts.lang !== undefined ? { lang: opts.lang } : {}),
     });
@@ -748,7 +753,7 @@ class SessionHostImpl implements SessionHost {
     const mended = reopeningActive
       ? null
       : V2RecordPersister.forResume({ sessionFile });
-    await this.closeActiveInner();
+    await this.closeActiveInner({ keepUnsent: true });
     // Closing can flush an interrupted turn's blocks into this same file, so
     // a self-reopen re-reads to resume from the final on-disk record.
     if (reopeningActive) loaded = await readSessionFileAsync(sessionFile);
@@ -803,6 +808,7 @@ class SessionHostImpl implements SessionHost {
       models: () => this.modelsHolder.current,
       browser: this.browserProvider?.(opts.sessionId) ?? null,
       servers: this.serverProvider?.(opts.sessionId) ?? null,
+      unsentPictures: this.unsentPictures,
       persister,
       initialRecord: record,
       // How the last turn ENDED, when the file recorded it. Its absence is
@@ -943,6 +949,9 @@ class SessionHostImpl implements SessionHost {
     // main thread), and this whole method runs inside the lifecycle
     // serializer, so nothing reopens the session until it is gone.
     if (wasActive) await this.closeActiveInner();
+    // The pictures it left unsent when another session was opened: gone for
+    // good, not into the recycle bin with the folder.
+    else await this.unsentPictures.drop(sessionId);
     // Its dev servers run in the folder and hold it: they stop before it
     // moves, not after a delete that they made fail (review 2026-12-24).
     await opts.release?.().catch((err) => {
@@ -1073,16 +1082,23 @@ class SessionHostImpl implements SessionHost {
   }
 
   closeActiveSession(): Promise<void> {
-    return this.serializeLifecycle(() => this.closeActiveInner());
+    return this.serializeLifecycle(async () => {
+      await this.closeActiveInner();
+      await this.unsentPictures.dropAll();
+    });
   }
 
   /** Unserialized close — for use INSIDE an already-serialized lifecycle op
-   *  (calling the public wrapper there would deadlock on the mutex). */
-  private async closeActiveInner(): Promise<void> {
+   *  (calling the public wrapper there would deadlock on the mutex).
+   *  `keepUnsent`: another session is opening, and this one may be opened
+   *  again with the pictures it had waiting. */
+  private async closeActiveInner(
+    opts: { readonly keepUnsent?: boolean } = {},
+  ): Promise<void> {
     if (this._active === null) return;
     const active = this._active;
     this._active = null;
-    await active.close();
+    await active.close(opts);
   }
 
   dispose(): void {

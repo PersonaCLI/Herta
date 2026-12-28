@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ImageCaptioner } from "./attachments.js";
-import { StagedImageStore } from "./staged-images.js";
+import { StagedImageStore, UnsentPictures } from "./staged-images.js";
 import { makeJpeg, makePng } from "./testing/image-fixtures.js";
 
 let ws: string;
@@ -81,6 +81,25 @@ describe("StagedImageStore", () => {
     expect(await store.commit([r.image.id])).toHaveLength(1);
     expect(await store.commit([r.image.id])).toHaveLength(0);
     expect(store.size).toBe(0);
+  });
+
+  it("a message that never reached the record gives its pictures back, and only its own (ADR 0048 amendment 2026-12-28)", async () => {
+    const store = makeStore();
+    const sent = await store.stage({
+      bytes: makePng(4, 4),
+      displayName: "sent.png",
+    });
+    const lost = await store.stage({
+      bytes: makePng(5, 5),
+      displayName: "lost.png",
+    });
+    if (!sent.ok || !lost.ok) throw new Error("staging failed");
+    await store.commit([sent.image.id]);
+    await store.commit([lost.image.id]);
+    store.putBack([sent.image.id, lost.image.id]);
+    // The first is the record's: it must never be deleted as a waiting one.
+    expect(store.list().map((i) => i.name)).toEqual(["lost.png"]);
+    expect(await store.commit([lost.image.id])).toHaveLength(1);
   });
 
   it("commit preserves the caller's order", async () => {
@@ -167,6 +186,39 @@ describe("StagedImageStore", () => {
     expect(store.size).toBe(0);
     expect(onDisk(a.image.path)).toBe(false);
     expect(onDisk(b.image.path)).toBe(false);
+  });
+
+  it("a store that takes over what another left has the same pictures, their captions paid for once (ADR 0048 amendment 2026-12-28)", async () => {
+    let calls = 0;
+    const counted: ImageCaptioner = async () => {
+      calls += 1;
+      return "一张截图。";
+    };
+    const store = makeStore(counted);
+    const a = await store.stage({ bytes: makePng(2, 2), displayName: "a.png" });
+    if (!a.ok) return;
+
+    const unsent = new UnsentPictures();
+    unsent.put("s1", store.leave());
+    // The closing store no longer owns them: clearing it deletes nothing.
+    await store.clear();
+    expect(onDisk(a.image.path)).toBe(true);
+
+    const again = new StagedImageStore(
+      {
+        workspaceRoot: () => ws,
+        sessionId: "s1",
+        lang: "zh",
+        caption: () => counted,
+      },
+      unsent.take("s1"),
+    );
+    expect(again.list()).toEqual([a.image]);
+    const [block] = await again.commit([a.image.id]);
+    expect(block?.body).toContain("a.png");
+    expect(calls).toBe(1);
+    // Taken once: a second opening finds nothing.
+    expect(unsent.take("s1")).toBeNull();
   });
 
   it("captioning starts at stage time, not at commit", async () => {

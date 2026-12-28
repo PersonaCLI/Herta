@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { chmod, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { cleanKey } from "@herta/providers";
 import { app, safeStorage } from "electron";
 
 /**
@@ -180,7 +181,7 @@ async function readFromDisk(name: SecretName): Promise<Entry> {
       const { result, shouldReEncrypt } = await safeStorage.decryptStringAsync(
         await readFile(encPath(name)),
       );
-      const key = result.trim();
+      const key = cleanKey(result);
       if (key.length === 0) return NONE;
       // Sealed under a key the OS has since rotated, or a weaker one: seal it
       // again under the current one. A refusal keeps the old ciphertext,
@@ -196,9 +197,9 @@ async function readFromDisk(name: SecretName): Promise<Entry> {
   }
   try {
     if (existsSync(txtPath(name))) {
-      const raw = (await readFile(txtPath(name), "utf-8")).trim();
-      if (raw.length === 0) return NONE;
-      return { key: raw, encrypted: await sealPlaintext(name, raw) };
+      const key = cleanKey(await readFile(txtPath(name), "utf-8"));
+      if (key.length === 0) return NONE;
+      return { key, encrypted: await sealPlaintext(name, key) };
     }
   } catch {
     // Unreadable .txt — treat as no key.
@@ -247,8 +248,8 @@ async function sealPlaintext(name: SecretName, key: string): Promise<boolean> {
   }
 }
 
-/** Persist `key` (trimmed). Encrypts via safeStorage when available, else writes
- *  a plaintext fallback. Clears the other file afterwards so the two never
+/** Persist `key` (cleaned, `cleanKey`). Encrypts via safeStorage when available,
+ *  else writes a plaintext fallback. Clears the other file afterwards so the two never
  *  coexist and shadow each other. An empty/whitespace key clears the store
  *  instead. */
 export async function setSecret(
@@ -256,7 +257,7 @@ export async function setSecret(
   key: string,
 ): Promise<{ encrypted: boolean }> {
   await loadSecrets();
-  const trimmed = key.trim();
+  const trimmed = cleanKey(key);
   if (trimmed.length === 0) {
     await clearSecret(name);
     return { encrypted: false };

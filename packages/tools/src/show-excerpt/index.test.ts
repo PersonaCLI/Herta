@@ -283,6 +283,21 @@ describe("show_excerpt", () => {
     expect(r.data?.excerpt).toContain("const port = 4300;");
   });
 
+  it("shows an older Chinese file (GBK) as its text, and tells the model it is not UTF-8 (ADR 0033 amendment 2026-12-28)", async () => {
+    writeFileSync(
+      join(root, "sales.csv"),
+      Buffer.from(
+        "tdrI/by+tsjP+srbu+PX3ArQzbrFLLWlvNsssbjXogpBMSwxMjAs0tG3orv1Cg==",
+        "base64",
+      ),
+    );
+    const r = await run({ path: "sales.csv", fromLine: 1, toLine: 3 });
+    expect(r.data?.excerpt).toBe(
+      "1\t第三季度销售汇总\n2\t型号,单价,备注\n3\tA1,120,已发货",
+    );
+    expect(r.summary).toBe("sales.csv:1-3 (GBK, not UTF-8)");
+  });
+
   it("rejects a binary file", async () => {
     writeFileSync(join(root, "b.bin"), Buffer.from([0x41, 0x00, 0x42]));
     const r = await run({ path: "b.bin", fromLine: 1 });

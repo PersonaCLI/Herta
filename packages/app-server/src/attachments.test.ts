@@ -225,6 +225,70 @@ describe("ingestAttachment", () => {
     expect(serialized).not.toContain("（/我 说）");
   });
 
+  describe("a text file that is not UTF-8 (ADR 0033 amendment 2026-12-28)", () => {
+    const GBK = Buffer.from(
+      "tdrI/by+tsjP+srbu+PX3ArQzbrFLLWlvNsssbjXogpBMSwxMjAs0tG3orv1Cg==",
+      "base64",
+    );
+    const digestOf = (r: Awaited<ReturnType<typeof ingest>>) =>
+      r.block.digest as Extract<
+        NonNullable<typeof r.block.digest>,
+        { kind: "attachment" }
+      >;
+
+    it("an older Chinese file (GBK) reaches Herta as its text, the row says what it is, and the stored copy stays as it came", async () => {
+      const r = await ingest(seed("客户.csv", GBK));
+      expect(r.unreadable).toBeUndefined();
+      expect(r.block.evidenceDetail).toContain("第三季度销售汇总");
+      expect(r.block.evidenceDetail).not.toContain("\uFFFD");
+      expect(r.block.body).toContain("附件 客户.csv · GBK 编码 · 4 行 · ");
+      expect(digestOf(r)).toMatchObject({ encoding: "GBK", lines: 4 });
+      expect(readFileSync(join(ws, ...r.relPath.split("/")))).toEqual(GBK);
+    });
+
+    it("a log written by Windows PowerShell (UTF-16) is text, not a binary", async () => {
+      const text = "error CS0103: 当前上下文中不存在名称“foo”\r\n";
+      const r = await ingest(
+        seed(
+          "build.log",
+          Buffer.concat([
+            Buffer.from([0xff, 0xfe]),
+            Buffer.from(text, "utf16le"),
+          ]),
+        ),
+      );
+      expect(r.unreadable).toBeUndefined();
+      expect(r.block.evidenceDetail).toContain(text.trim());
+      expect(digestOf(r)).toMatchObject({
+        encoding: "UTF-16",
+        chars: text.length,
+      });
+    });
+
+    it("UTF-8 says nothing of itself; where some of the text cannot be read the row says so", async () => {
+      const plain = await ingest(seed("a.txt", "正文\n"));
+      expect(digestOf(plain).encoding).toBeUndefined();
+      expect(digestOf(plain).lossy).toBeUndefined();
+      const damaged = await ingest(
+        seed("b.txt", Buffer.from("正文一二三四\n", "utf8").subarray(1)),
+      );
+      expect(digestOf(damaged).encoding).toBeUndefined();
+      expect(digestOf(damaged).lossy).toBe(true);
+      expect(damaged.block.body).toContain("部分文字无法识别");
+      expect(damaged.block.evidenceDetail).toContain("文一二三四");
+    });
+
+    it("one over the excerpt cap is named by its start, for whoever searches it", async () => {
+      const times = Math.ceil(MAX_ATTACHMENT_BYTES / GBK.length) + 1;
+      const r = await ingest(
+        seed("huge.csv", Buffer.concat(Array(times).fill(GBK))),
+      );
+      expect(r.unreadable).toBe("too_large");
+      expect(digestOf(r).encoding).toBe("GBK");
+      expect(r.block.body).toContain("GBK 编码 · 文件过大");
+    });
+  });
+
   it("reports a binary file rather than storing silence", async () => {
     const r = await ingest(seed("photo.bin", Buffer.from([0x41, 0x00, 0x42])));
     expect(r.unreadable).toBe("binary");

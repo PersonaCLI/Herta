@@ -26,7 +26,7 @@ import {
   type TerminalRecord,
 } from "@herta/core";
 import { type PromptLang, V2ActorDriver } from "@herta/herta";
-import { resolveDeepSeekKey } from "@herta/providers";
+import { cleanKey, resolveDeepSeekKey } from "@herta/providers";
 import type { ProviderId } from "@herta/providers/catalog";
 import { canonicalWorkspaceRoot } from "@herta/tools";
 import { CachingAskResolver } from "../render/caching-ask-resolver.js";
@@ -235,9 +235,9 @@ export async function main(
   // The other providers' keys (ADR 0088 §22): the CLI reads them from the
   // env and has no keys panel.
   const otherKeys = {
-    anthropic: process.env.HERTA_ANTHROPIC_API_KEY?.trim() || undefined,
-    openai: process.env.HERTA_OPENAI_API_KEY?.trim() || undefined,
-    gemini: process.env.HERTA_GEMINI_API_KEY?.trim() || undefined,
+    anthropic: cleanKey(process.env.HERTA_ANTHROPIC_API_KEY ?? "") || undefined,
+    openai: cleanKey(process.env.HERTA_OPENAI_API_KEY ?? "") || undefined,
+    gemini: cleanKey(process.env.HERTA_GEMINI_API_KEY ?? "") || undefined,
   };
   const presentKeys = Object.fromEntries(
     Object.entries(otherKeys).filter(([, v]) => v !== undefined),

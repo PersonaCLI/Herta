@@ -315,6 +315,14 @@ export function stepDisplayBody(
             `${d.pages.toLocaleString()} ${t("activity.attachment.pages")}`,
           );
         }
+        if (d.sheets !== undefined && d.sheets > 1) {
+          doc.push(
+            t("activity.attachment.sheets").replace(
+              "{n}",
+              d.sheets.toLocaleString(),
+            ),
+          );
+        }
       }
       // A text file that is not UTF-8 says what it is written in (ADR 0033
       // amendment 2026-12-28).
@@ -338,9 +346,10 @@ export function stepDisplayBody(
       const head = [`${label} ${name}`, ...doc].join(" · ");
       // The outline count (2026-08-23) shows in both states, as in the
       // canonical body: for an over-cap document it is the one thing the
-      // row can say about what is inside.
+      // row can say about what is inside. A workbook's is its sheets, which
+      // are counted above.
       const outline =
-        d.outline !== undefined
+        d.outline !== undefined && d.format !== "xlsx"
           ? [
               t("activity.attachment.outline").replace(
                 "{n}",
@@ -349,40 +358,9 @@ export function stepDisplayBody(
             ]
           : [];
       if (d.unreadable !== undefined) {
-        const isDoc = d.format !== undefined;
-        const isImage = d.image !== undefined;
-        const stored = d.path.length > 0;
-        const why =
-          d.unreadable === "binary"
-            ? t("activity.attachment.unreadable.binary")
-            : d.unreadable === "no_caption"
-              ? t("activity.attachment.unreadable.noCaption")
-              : d.unreadable === "too_large"
-                ? // Four meanings by context (mirrors app-server's reasonFor):
-                  // an image over the caption ceiling, stored but unread; a
-                  // stored text file over the excerpt cap; a PDF over the page
-                  // cap, refused whole; an extracted document whose text is
-                  // over the char cap, stored in full.
-                  isImage
-                  ? t("activity.attachment.unreadable.imageTooLarge")
-                  : !isDoc
-                    ? t("activity.attachment.unreadable.tooLarge")
-                    : stored
-                      ? t("activity.attachment.unreadable.textTooLong")
-                      : t("activity.attachment.unreadable.tooManyPages")
-                : d.unreadable === "empty"
-                  ? d.format === "pdf"
-                    ? t("activity.attachment.unreadable.scanned")
-                    : t("activity.attachment.unreadable.empty")
-                  : d.unreadable === "denied"
-                    ? t("activity.attachment.unreadable.denied")
-                    : d.unreadable === "removed"
-                      ? t("activity.attachment.unreadable.removed")
-                      : d.unreadable === "encrypted"
-                        ? t("activity.attachment.unreadable.encrypted")
-                        : d.unreadable === "unsupported"
-                          ? t("activity.attachment.unreadable.unsupported")
-                          : t("activity.attachment.unreadable.readError");
+        const why = t(
+          `activity.attachment.unreadable.${unreadKeyOf(d, d.unreadable)}`,
+        );
         return [head, why, ...outline].join(" · ");
       }
       // An image's content line is its CAPTION, not a line/char count it has
@@ -461,6 +439,36 @@ export function stepDisplayBody(
   }
 }
 
+/** Which sentence says why a file has no text (mirrors app-server's
+ *  `reasonFor`). `too_large` is six answers: a picture over the caption
+ *  ceiling, stored and unread; a file over the size an attachment may have,
+ *  of which nothing was kept; a text file over the excerpt cap; an extracted
+ *  text over the char cap, stored in full; and a document refused whole, for
+ *  its pages or for its amount of text. */
+function unreadKeyOf(
+  d: Extract<NonNullable<SystemBlock["digest"]>, { kind: "attachment" }>,
+  why: NonNullable<typeof d.unreadable>,
+) {
+  const stored = d.path.length > 0;
+  switch (why) {
+    case "too_large":
+      if (d.image !== undefined) return "imageTooLarge";
+      if (d.format === undefined) return stored ? "tooLarge" : "overLimit";
+      if (stored) return "textTooLong";
+      return d.pages === undefined ? "tooMuch" : "tooManyPages";
+    case "empty":
+      return d.format === "pdf" ? "scanned" : "empty";
+    case "unsupported":
+      return d.source === undefined ? "unsupported" : "kept";
+    case "no_caption":
+      return "noCaption";
+    case "read_error":
+      return "readError";
+    default:
+      return why;
+  }
+}
+
 /**
  * Display text for a block's evidence detail — the pane behind 展开明细 /
  * "show detail".
@@ -518,7 +526,12 @@ export function stepDisplayDetail(
             s.items.length < s.total
               ? ` ${t("evidence.outline.shown").replace("{n}", String(s.items.length))}`
               : "";
-          return `↳ ${t("evidence.outline").replace("{n}", String(s.total))}${shown}\n${s.items.join("\n")}`;
+          const title =
+            block.digest?.kind === "attachment" &&
+            block.digest.format === "xlsx"
+              ? "evidence.sheets"
+              : "evidence.outline";
+          return `↳ ${t(title).replace("{n}", String(s.total))}${shown}\n${s.items.join("\n")}`;
         }
         case "digest":
           // The "model-generated" label is part of the evidence (ADR 0043):

@@ -49,11 +49,11 @@ export function recapCachePath(
  * `force: true` swallows ENOENT). Other I/O errors propagate. The file list
  * is kept in one place so a future per-session sidecar is a one-line addition.
  *
- * The session's command logs go with it, and its last run's saved tool
- * results, from every workspace the session's file names (owner 2026-11-12,
- * `evidence-retention.ts`). They used to stay for good. The results of its
- * earlier runs are not named anywhere once the journal has moved on; the
- * thirty-day sweep takes those.
+ * The session's command logs go with it, what was attached to it, and its
+ * last run's saved tool results, from every workspace the session's file
+ * names (owner 2026-11-12 and 2026-12-29, `evidence-retention.ts`). They used
+ * to stay for good. The results of its earlier runs are not named anywhere
+ * once the journal has moved on; the thirty-day sweep takes those.
  *
  * Async since 2026-09-03: the managed workspace is where 板砖 clones and
  * installs, so it can hold a `node_modules` of tens of thousands of files —
@@ -75,6 +75,10 @@ export async function deleteSessionFiles(
    *  workspace goes there, and stays put where the bin refuses it (ADR
    *  0091). Without it the folder is removed for good. */
   trashItem?: TrashItem,
+  /** Told of each folder of attached copies that could not be removed,
+   *  because another program holds one. The session is gone all the same,
+   *  and nothing else leads to the folder any more. */
+  onAttachmentsKept?: (dir: string) => void,
 ): Promise<void> {
   // Same containment rule as the workspace-dir guard below (audit 2026-07-13
   // T1.2): the transcript/title joins were the one unguarded id→path sink, so
@@ -117,6 +121,7 @@ export async function deleteSessionFiles(
       ],
       runIds: lastRun?.kind === "start" ? [lastRun.taskId] : [],
       webPages: fetched.filter((page) => !shared.has(page)),
+      ...(onAttachmentsKept !== undefined ? { onAttachmentsKept } : {}),
     });
   }
   // The undo store (ADR 0074 §2): a folder of kept edits per session, in

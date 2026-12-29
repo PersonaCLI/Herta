@@ -352,9 +352,15 @@ describe("stepDisplayBody — attachment rows, incl. PDF / Word (ADR 0038)", () 
     "activity.attachment.extracted": "已提取文本",
     "activity.attachment.format.pdf": "PDF",
     "activity.attachment.format.docx": "Word 文档",
+    "activity.attachment.format.xlsx": "Excel 表格",
+    "activity.attachment.format.pptx": "PPT 演示文稿",
+    "activity.attachment.sheets": "{n} 个工作表",
     "activity.attachment.encoding": "{e} 编码",
     "activity.attachment.lossy": "部分文字无法识别",
     "activity.attachment.unreadable.tooLarge": "文件过大，未取正文",
+    "activity.attachment.unreadable.overLimit": "文件超过 64 MB，未保存",
+    "activity.attachment.unreadable.tooMuch": "内容过多，未提取",
+    "activity.attachment.unreadable.kept": "暂不支持读取此格式，原文件已保存",
     "activity.attachment.unreadable.tooManyPages": "页数过多，未提取",
     "activity.attachment.unreadable.textTooLong": "正文过长，未取正文",
     "activity.attachment.unreadable.empty": "未提取到文本",
@@ -458,7 +464,62 @@ describe("stepDisplayBody — attachment rows, incl. PDF / Word (ADR 0038)", () 
     ).toBe("附件 spec.docx · Word 文档 · 已提取文本 · 20 行 · 900 字");
   });
 
-  it("`too_large` reads three ways by context — text file / page cap / long extraction", () => {
+  it("a workbook counts its sheets where a PDF counts its pages, and not again as an outline (2026-12-29)", () => {
+    const row = (digest: Record<string, unknown>) =>
+      stepDisplayBody(
+        att({
+          name: "报价.xlsx",
+          format: "xlsx",
+          lines: 60,
+          chars: 900,
+          ...digest,
+        }),
+        ta,
+      );
+    expect(
+      row({ sheets: 3, outline: { path: ".herta/o.txt", entries: 3 } }),
+    ).toBe(
+      "附件 报价.xlsx · Excel 表格 · 3 个工作表 · 已提取文本 · 60 行 · 900 字",
+    );
+    // One sheet needs no count.
+    expect(row({ sheets: 1 })).toBe(
+      "附件 报价.xlsx · Excel 表格 · 已提取文本 · 60 行 · 900 字",
+    );
+    expect(row({ path: "", unreadable: "too_large", sheets: 2 })).toBe(
+      "附件 报价.xlsx · Excel 表格 · 2 个工作表 · 内容过多，未提取",
+    );
+    expect(
+      stepDisplayBody(
+        att({
+          name: "计划.pptx",
+          format: "pptx",
+          pages: 12,
+          lines: 90,
+          chars: 1200,
+        }),
+        ta,
+      ),
+    ).toBe(
+      "附件 计划.pptx · PPT 演示文稿 · 12 页 · 已提取文本 · 90 行 · 1,200 字",
+    );
+  });
+
+  it("a file that was kept and one that was not never read alike (2026-12-29)", () => {
+    const row = (digest: Record<string, unknown>) =>
+      stepDisplayBody(att({ name: "旧.xls", path: "", ...digest }), ta);
+    expect(row({ unreadable: "too_large" })).toBe(
+      "附件 旧.xls · 文件超过 64 MB，未保存",
+    );
+    expect(row({ unreadable: "unsupported", source: ".herta/旧.xls" })).toBe(
+      "附件 旧.xls · 暂不支持读取此格式，原文件已保存",
+    );
+    // A record from before originals were kept.
+    expect(row({ unreadable: "unsupported" })).toBe(
+      "附件 旧.xls · 暂不支持的文档格式",
+    );
+  });
+
+  it("`too_large` of a kept file reads three ways by context — text file / page cap / long extraction", () => {
     // Text file over the excerpt cap: stored, no head.
     expect(
       stepDisplayBody(att({ name: "huge.log", unreadable: "too_large" }), ta),

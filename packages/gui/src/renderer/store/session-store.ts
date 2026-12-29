@@ -499,6 +499,10 @@ export class SessionStore {
   /** What sessions left unsent when another was opened, by session. In
    *  memory only (`ComposerDraft`). */
   private readonly unsentBySession = new Map<string, ComposerDraft>();
+  /** Notices of sessions that are not on screen, by session (`noticeFor`). */
+  private readonly awayNotices = new Map<string, string>();
+  /** The one of them on screen now, for as long as the composer shows it. */
+  private fileNotice: string | null = null;
   /** How to read what the composer holds at this moment: its text is its own
    *  state, not the snapshot's. Null while no composer is mounted. */
   private readComposer: (() => ComposerDraft) | null = null;
@@ -787,7 +791,16 @@ export class SessionStore {
    *  2026-12-28; until then the switch threw it away). */
   private keepUnsent(): void {
     const { sessionId } = this.snapshot;
-    if (sessionId === null || this.readComposer === null) return;
+    if (sessionId === null) return;
+    // So is why a file of it was not taken: the refusal of a file dropped a
+    // moment before the switch was on screen for that moment alone.
+    if (
+      this.fileNotice !== null &&
+      this.fileNotice === this.snapshot.composerNotice
+    ) {
+      this.awayNotices.set(sessionId, this.fileNotice);
+    }
+    if (this.readComposer === null) return;
     const draft = this.readComposer();
     if (isEmptyDraft(draft)) this.unsentBySession.delete(sessionId);
     else this.unsentBySession.set(sessionId, draft);
@@ -911,6 +924,25 @@ export class SessionStore {
    *  path would read as a rewind that lost the message. */
   setComposerNotice(notice: string): void {
     this.emit({ ...this.snapshot, composerNotice: notice, rewindUndo: null });
+  }
+
+  /** The same about the files of a session the window may have left, or be
+   *  leaving: they are read on meanwhile (ADR 0033 amendment 2026-12-29).
+   *  Why one was not taken stands in that session until its message is sent,
+   *  as the message's own words do. */
+  noticeFor(sessionId: string, notice: string): void {
+    if (this.snapshot.sessionId !== sessionId) {
+      this.awayNotices.set(sessionId, notice);
+      return;
+    }
+    this.fileNotice = notice;
+    this.setComposerNotice(notice);
+  }
+
+  private takeAwayNotice(sessionId: string): string | null {
+    this.fileNotice = this.awayNotices.get(sessionId) ?? null;
+    this.awayNotices.delete(sessionId);
+    return this.fileNotice;
   }
 
   /** Dismiss the transient composer notice (e.g. on the next keystroke). */
@@ -1360,7 +1392,7 @@ export class SessionStore {
       // The 撤销 chip as main has it for this session (ADR 0074 §4).
       undoable: e.undoable === true,
       rewindUndo: null,
-      composerNotice: null,
+      composerNotice: this.takeAwayNotice(e.sessionId),
       needsKeyText: null,
       needsKeyImages: null,
       bootstrapped: true,

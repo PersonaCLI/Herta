@@ -1,6 +1,7 @@
+import { type Cell, columnLetters } from "@herta/app-server/spreadsheet";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useT } from "../../../i18n/LocaleProvider.js";
-import { type Cell, columnLetters, MAX_SHEET_COLS } from "./xlsx.js";
+import { MAX_SHEET_COLS } from "./xlsx.js";
 
 /**
  * The grid the spreadsheet kinds share (ADR 0054 §4): column letters

@@ -101,6 +101,46 @@ describe("reading a document on a worker (owner 2026-10-16)", () => {
     await reader.close();
   });
 
+  it("a stopped read answers at once; a worker left with nothing to read is ended, one with another document is not", async () => {
+    let started = 0;
+    let ended = 0;
+    /** A worker that reads for ever. */
+    const silent = (): DocumentWorker => {
+      started += 1;
+      const w: DocumentWorker = {
+        postMessage: () => {},
+        on: (() => w) as DocumentWorker["on"],
+        terminate: async () => {
+          ended += 1;
+          return 0;
+        },
+      };
+      return w;
+    };
+    const reader = workerDocumentExtractor(silent);
+    const stopped = { ok: false, reason: "parse_error" };
+    const first = new AbortController();
+    const second = new AbortController();
+    const a = reader.extract("pdf", pdf(), { signal: first.signal });
+    const b = reader.extract("pdf", pdf(), { signal: second.signal });
+    first.abort();
+    expect(await a).toEqual(stopped);
+    expect(ended).toBe(0);
+    second.abort();
+    expect(await b).toEqual(stopped);
+    expect([started, ended]).toEqual([1, 1]);
+
+    // One stopped before it began never reaches a worker.
+    expect(
+      await reader.extract("pdf", pdf(), { signal: first.signal }),
+    ).toEqual(stopped);
+    expect(started).toBe(1);
+    const c = new AbortController();
+    void reader.extract("pdf", pdf(), { signal: c.signal });
+    expect(started).toBe(2);
+    await reader.close();
+  });
+
   it("a worker that dies answers what it held with parse_error, and the next document starts a new one", async () => {
     const started: Array<ReturnType<typeof channelWorker>> = [];
     const reader = workerDocumentExtractor(() => {

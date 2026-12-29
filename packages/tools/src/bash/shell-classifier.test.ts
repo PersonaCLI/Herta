@@ -133,6 +133,14 @@ describe("classifyShellCommand — the harness's own state (.herta) is not comma
     expect(kind("time -p rm -rf /")).toBe("block");
   });
 
+  // The attachment line tells 板砖 how to change a document it was given
+  // (`attachmentTaskLine`, ADR 0038 amendment 2026-12-29).
+  it("an attached document may be copied out by the form its line names; a cp's source counts as written", () => {
+    const original = ".herta/attachments/s1/a1b2c3-报价 (1).xlsx";
+    expect(ask(`cat '${original}' > 报价.xlsx`).code).toBe("command_ask_write");
+    expect(kind(`cp '${original}' 报价.xlsx`)).toBe("block");
+  });
+
   it("leaves the honest shapes alone — no .herta target, or only mentioned in a sed script", () => {
     expect(ask("echo x > out.txt").code).toBe("command_ask_write");
     expect(ask("cp a.json b.json").code).toBe("command_ask_fs");

@@ -56,6 +56,11 @@ export const COMPACTION_TEXT = {
       unsupported: "暂不支持的文档格式，未取正文",
       no_caption: "图片已存，未能读图",
     },
+    /** Two of them, told apart by whether the file is there (2026-12-29):
+     *  over the size an attachment may have, nothing was kept; of a format
+     *  nothing here reads, the file was. */
+    attachmentOverLimit: "文件超过 64 MB，没有收下",
+    attachmentKeptUnread: "文件已存，暂不支持读取这种格式",
     /** An attachment as Herta reads it (ADR 0079): the notes a projected row
      *  carries in place of the store's bookkeeping. Each sits in an aside
      *  after the name — `附件 hw.pdf（读过，原文不在手边）` once the text is
@@ -78,6 +83,11 @@ export const COMPACTION_TEXT = {
       shown < total
         ? `目录（共 ${total} 条，这里是前 ${shown} 条）：`
         : `目录（共 ${total} 条）：`,
+    /** The same, of a workbook. */
+    attachmentSheets: (total: number, shown: number) =>
+      shown < total
+        ? `工作表（共 ${total} 个，这里是前 ${shown} 个）：`
+        : `工作表（共 ${total} 个）：`,
     /** Where a PDF's picture stands in its text: a picture she cannot see. */
     pictureMark: "（图）",
     /** Second line under the newest FOLDED done-marker (E2E 2026-08-11):
@@ -114,6 +124,8 @@ export const COMPACTION_TEXT = {
       unsupported: "unsupported document format, no body taken",
       no_caption: "image stored, not read",
     },
+    attachmentOverLimit: "over 64 MB, not accepted",
+    attachmentKeptUnread: "the file is kept, but its format can't be read",
     attachmentNotAtHand: "read it; the original isn't at hand",
     attachmentOpeningNotAtHand: "read the opening; the original isn't at hand",
     attachmentLossy: "some of the text could not be read",
@@ -124,6 +136,10 @@ export const COMPACTION_TEXT = {
       shown < total
         ? `Contents (${total} entries, the first ${shown} shown):`
         : `Contents (${total} entries):`,
+    attachmentSheets: (total: number, shown: number) =>
+      shown < total
+        ? `Sheets (${total}, the first ${shown} shown):`
+        : `Sheets (${total}):`,
     pictureMark: "(figure)",
     diffRereadHint: "(the diff isn't at hand)",
     noOutput: "板砖 did nothing this time.",

@@ -84,36 +84,63 @@ export function sniffImage(bytes: Buffer): ImageInfo | null {
     return { format: "webp" };
   }
 
-  // BMP: "BM".
-  if (bytes[0] === 0x42 && bytes[1] === 0x4d) return { format: "bmp" };
+  // BMP: "BM", and at byte 14 the length of the header that follows, 12 to
+  // 124. Two letters alone also begin a table whose first column is "BMI".
+  if (
+    bytes[0] === 0x42 &&
+    bytes[1] === 0x4d &&
+    bytes.length >= 18 &&
+    bytes.readUInt32LE(14) < 256
+  ) {
+    return { format: "bmp" };
+  }
 
   return null;
 }
 
+/** One segment of a JPEG: its marker, and where what it holds begins and
+ *  ends. */
+interface JpegSegment {
+  readonly marker: number;
+  readonly start: number;
+  readonly end: number;
+}
+
+/** A JPEG's segments, in order, up to its picture data. Found as a decoder
+ *  finds them: past any stray byte, and past the FFs that may fill up before
+ *  a marker. */
+function* jpegSegments(bytes: Buffer): Generator<JpegSegment> {
+  let i = 2;
+  for (;;) {
+    i = bytes.indexOf(0xff, i);
+    if (i < 0) return;
+    while (bytes[i] === 0xff) i += 1;
+    if (i + 3 > bytes.length) return;
+    const marker = bytes[i] as number;
+    i += 1;
+    // No marker at all, or one that stands alone.
+    if (
+      marker === 0x00 ||
+      marker === 0x01 ||
+      (marker >= 0xd0 && marker <= 0xd8)
+    )
+      continue;
+    // The picture data follows, or the file ends: nothing after is a header.
+    if (marker === 0xd9 || marker === 0xda) return;
+    const length = bytes.readUInt16BE(i);
+    if (length < 2) return;
+    yield { marker, start: i + 2, end: Math.min(i + length, bytes.length) };
+    i += length;
+  }
+}
+
 /**
- * Walk a JPEG's segment chain to the first Start-Of-Frame and read its
- * dimensions. Returns null on anything unexpected — a truncated file, a
- * progressive variant this walk does not reach, an arithmetic-coded frame.
- * Dimensions are a nicety; refusing to guess is the contract.
+ * A JPEG's dimensions, from its first Start-Of-Frame. Null on anything
+ * unexpected — a truncated file, an arithmetic-coded frame. Dimensions are a
+ * nicety; refusing to guess is the contract.
  */
 function jpegSize(bytes: Buffer): { width: number; height: number } | null {
-  let i = 2;
-  while (i + 9 < bytes.length) {
-    if (bytes[i] !== 0xff) return null;
-    const marker = bytes[i + 1] as number;
-    // Standalone markers carry no length payload.
-    if (
-      marker === 0xd8 ||
-      marker === 0x01 ||
-      (marker >= 0xd0 && marker <= 0xd7)
-    ) {
-      i += 2;
-      continue;
-    }
-    // SOS: entropy-coded data follows; no SOF was found before it.
-    if (marker === 0xda) return null;
-    const length = bytes.readUInt16BE(i + 2);
-    if (length < 2) return null;
+  for (const { marker, start, end } of jpegSegments(bytes)) {
     // SOF0-SOF15 except the DHT/JPG/DAC markers interleaved in that range.
     const isSof =
       marker >= 0xc0 &&
@@ -121,14 +148,50 @@ function jpegSize(bytes: Buffer): { width: number; height: number } | null {
       marker !== 0xc4 &&
       marker !== 0xc8 &&
       marker !== 0xcc;
-    if (isSof) {
-      // Payload: precision(1) height(2) width(2)
-      return {
-        height: bytes.readUInt16BE(i + 5),
-        width: bytes.readUInt16BE(i + 7),
-      };
-    }
-    i += 2 + length;
+    if (!isSof) continue;
+    // Payload: precision(1) height(2) width(2)
+    if (start + 5 > end) return null;
+    return {
+      height: bytes.readUInt16BE(start + 1),
+      width: bytes.readUInt16BE(start + 3),
+    };
+  }
+  return null;
+}
+
+/**
+ * How a JPEG asks to be turned before it is shown: EXIF's orientation, 1 to
+ * 8, and 1 (as it lies) where it says nothing readable. A phone held upright
+ * stores the picture lying on its side and says so here, so whatever encodes
+ * it again must turn the pixels itself (ADR 0048 amendment 2026-12-29).
+ */
+export function jpegOrientation(bytes: Buffer): number {
+  for (const { marker, start, end } of jpegSegments(bytes)) {
+    if (marker !== 0xe1) continue; // APP1
+    if (bytes.toString("latin1", start, start + 6) !== "Exif\0\0") continue;
+    return exifOrientation(bytes.subarray(start + 6, end)) ?? 1;
+  }
+  return 1;
+}
+
+/** The orientation in an EXIF block: a small TIFF file, whose first
+ *  directory holds the tag (0x0112). */
+function exifOrientation(tiff: Buffer): number | null {
+  if (tiff.length < 8) return null;
+  const order = tiff.toString("latin1", 0, 2);
+  if (order !== "II" && order !== "MM") return null;
+  const u16 = (at: number): number =>
+    order === "II" ? tiff.readUInt16LE(at) : tiff.readUInt16BE(at);
+  const directory =
+    order === "II" ? tiff.readUInt32LE(4) : tiff.readUInt32BE(4);
+  if (directory + 2 > tiff.length) return null;
+  const count = u16(directory);
+  for (let n = 0; n < count; n += 1) {
+    const entry = directory + 2 + n * 12;
+    if (entry + 12 > tiff.length) return null;
+    if (u16(entry) !== 0x0112) continue;
+    const value = u16(entry + 8);
+    return value >= 1 && value <= 8 ? value : null;
   }
   return null;
 }

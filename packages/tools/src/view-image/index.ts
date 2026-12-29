@@ -10,6 +10,7 @@ import type {
 import { formatInputIssues } from "../input-issues.js";
 import { resolveSafePath } from "../path-safety.js";
 import { viewImageInputSchema, viewImageJsonSchema } from "./schema.js";
+import { type PictureShrinker, pictureToSend } from "./shrink.js";
 
 /**
  * Look at a picture (ADR 0048 slice 3).
@@ -31,10 +32,16 @@ import { viewImageInputSchema, viewImageJsonSchema } from "./schema.js";
  * the 开拓者 handed over, which live under `.herta/attachments/`.
  */
 
-/** Per-image ceiling for a call. Matches the caption sidecar's, and for the
- *  same reason: the bytes are base64'd into the request (≈+33%) and held in
- *  memory while it is in flight. */
+/** Per-image ceiling on what a call SENDS. Matches the caption sidecar's,
+ *  and for the same reason: the bytes are base64'd into the request (≈+33%)
+ *  and held in memory while it is in flight. */
 export const MAX_VIEW_IMAGE_BYTES = 8 * 1024 * 1024;
+
+/** The largest file that is read to be made smaller, where the host can do
+ *  that: what an attachment may be. A photo whose caption was read from its
+ *  smaller copy can then be looked at again (ADR 0048 amendment
+ *  2026-12-29). */
+const MAX_SHRINKABLE_BYTES = 64 * 1024 * 1024;
 
 /** Images per call. A handful is a comparison; a directory is a mistake, and
  *  each one costs a real slice of the context window. */
@@ -53,23 +60,6 @@ function mimeFor(path: string): string | null {
   const ext = /\.([A-Za-z0-9]+)$/.exec(path)?.[1]?.toLowerCase();
   return ext === undefined ? null : (MIME[ext] ?? null);
 }
-
-/**
- * Makes a large picture smaller before it is sent (ADR 0048 amendment
- * 2026-11-20): a host hands one in where it can decode images (the desktop,
- * with Electron's `nativeImage`). Null, or a rejection, means "send it as it
- * is". Measured on DeepSeek: a 4032×3024 photo and the same shrunk to a
- * 2048 long edge cost the same prompt tokens (1 029), and the full one took
- * 54 s to send where the shrunk one took 5 s.
- */
-export type PictureShrinker = (picture: {
-  readonly bytes: Buffer;
-  readonly mime: string;
-}) => Promise<{ readonly bytes: Buffer; readonly mime: string } | null>;
-
-/** Pictures above this are offered to the shrinker; smaller ones go as they
- *  are (a screenshot is 150–300 KB, and its text stays crisper as PNG). */
-export const SHRINK_ABOVE_BYTES = 1024 * 1024;
 
 export interface ViewImageToolOpts {
   /** Translate the model's path spelling before path safety (ADR 0040) —
@@ -170,6 +160,17 @@ export function viewImageTool(opts: ViewImageToolOpts = {}): HertaTool {
             summary: "unsupported image type",
           };
         }
+        const tooLarge: ToolResult<ViewImageData> = {
+          ok: false,
+          error: {
+            code: "too_large",
+            message: `image over ${Math.floor(MAX_VIEW_IMAGE_BYTES / (1024 * 1024))}MB: ${safe.relative || raw}`,
+            retryable: false,
+          },
+          suggestion:
+            "make a smaller copy in the workspace and view that, or work from the caption on the attachment row",
+          summary: "image too large",
+        };
         let bytes: Buffer;
         try {
           const info = await stat(safe.resolved);
@@ -184,16 +185,13 @@ export function viewImageTool(opts: ViewImageToolOpts = {}): HertaTool {
               summary: "not a file",
             };
           }
-          if (info.size > MAX_VIEW_IMAGE_BYTES) {
-            return {
-              ok: false,
-              error: {
-                code: "too_large",
-                message: `image over ${Math.floor(MAX_VIEW_IMAGE_BYTES / (1024 * 1024))}MB: ${safe.relative || raw}`,
-                retryable: false,
-              },
-              summary: "image too large",
-            };
+          if (
+            info.size >
+            (opts.shrink === undefined
+              ? MAX_VIEW_IMAGE_BYTES
+              : MAX_SHRINKABLE_BYTES)
+          ) {
+            return tooLarge;
           }
           bytes = await readFile(safe.resolved);
         } catch (err: unknown) {
@@ -211,16 +209,10 @@ export function viewImageTool(opts: ViewImageToolOpts = {}): HertaTool {
             summary: code === "ENOENT" ? "not found" : "read failed",
           };
         }
-        // A large picture goes smaller where the host can make it so; the
-        // file is untouched, and anything but a smaller result is ignored.
-        let sent = { bytes, mime };
-        if (opts.shrink !== undefined && bytes.length > SHRINK_ABOVE_BYTES) {
-          const smaller = await opts.shrink({ bytes, mime }).catch(() => null);
-          if (smaller !== null && smaller.bytes.length < bytes.length) {
-            sent = smaller;
-            shrunk.push(safe.relative);
-          }
-        }
+        // A large picture goes smaller where the host can make it so.
+        const sent = await pictureToSend({ bytes, mime }, opts.shrink);
+        if (sent.bytes.length > MAX_VIEW_IMAGE_BYTES) return tooLarge;
+        if (sent.shrunk) shrunk.push(safe.relative);
         images.push({
           dataUri: `data:${sent.mime};base64,${sent.bytes.toString("base64")}`,
           path: safe.relative,

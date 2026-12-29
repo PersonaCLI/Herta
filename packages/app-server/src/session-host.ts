@@ -12,6 +12,7 @@ import {
   dreamDirFor,
   ensureHertaGitignore,
   importLegacyReviewChoices,
+  isPathInside,
   managedWorkspaceDir,
   readSessionFileAsync,
   listSessionHeaders as readSessionHeaders,
@@ -20,6 +21,7 @@ import {
   readSessionTopics,
   resolveEffectiveWorkspace,
   type ServerHost,
+  type SystemBlock,
   type TerminalRecord,
   type TerminalRecordBlock,
   V2RecordPersister,
@@ -48,6 +50,7 @@ import {
 } from "@herta/providers";
 import { DEFAULT_DREAM_MODEL, providerOf } from "@herta/providers/catalog";
 import { redactSecrets } from "@herta/tools";
+import { AttachReads } from "./attach-reads.js";
 import {
   reapOrphanedDispatches,
   sealOpenDispatch,
@@ -55,6 +58,7 @@ import {
 import { DreamTrigger } from "./dream-trigger.js";
 import { reapOrphanedServers, ServerJournal } from "./server-recovery.js";
 import { SessionImpl } from "./session.js";
+import type { LateLanding } from "./session-attachments.js";
 import {
   DEFAULT_HIT_LIMIT,
   narrowSearchCandidates,
@@ -139,6 +143,11 @@ class SessionHostImpl implements SessionHost {
   /** Pictures waiting unsent in sessions that are not open (ADR 0048
    *  amendment 2026-12-28). */
   private readonly unsentPictures = new UnsentPictures();
+  /** Folders of attached copies that a delete had to leave, by session. */
+  private readonly copiesLeft = new Map<string, readonly string[]>();
+  /** The files being read right now, whichever session is open (ADR 0033
+   *  amendment 2026-12-29). */
+  private readonly attachReads = new AttachReads();
   /** The previous content search's outcome, so a query that extends it
    *  scans only its hits (see narrowSearchCandidates). */
   private searchMemo: SearchMemo | null = null;
@@ -718,6 +727,8 @@ class SessionHostImpl implements SessionHost {
       browser: this.browserProvider?.(sessionId) ?? null,
       servers: this.serverProvider?.(sessionId) ?? null,
       unsentPictures: this.unsentPictures,
+      attachReads: this.attachReads,
+      landAttached: (id, blocks) => this.landAttached(id, blocks),
       persister,
       ...(opts.lang !== undefined ? { lang: opts.lang } : {}),
     });
@@ -809,6 +820,8 @@ class SessionHostImpl implements SessionHost {
       browser: this.browserProvider?.(opts.sessionId) ?? null,
       servers: this.serverProvider?.(opts.sessionId) ?? null,
       unsentPictures: this.unsentPictures,
+      attachReads: this.attachReads,
+      landAttached: (id, blocks) => this.landAttached(id, blocks),
       persister,
       initialRecord: record,
       // How the last turn ENDED, when the file recorded it. Its absence is
@@ -926,12 +939,15 @@ class SessionHostImpl implements SessionHost {
     sessionId: string,
   ): Promise<({ readonly dir: string } & WorkspaceFileCount) | null> {
     const dir = managedWorkspaceDir(workspacesBaseDir(homedir()), sessionId);
-    if (dir === null) return null;
-    const isDir = await lstat(dir).then(
-      (s) => s.isDirectory(),
-      () => false,
-    );
-    return isDir ? { dir, ...(await countWorkspaceFiles(dir)) } : null;
+    if (dir === null || !(await isFolder(dir))) return null;
+    return { dir, ...(await countWorkspaceFiles(dir)) };
+  }
+
+  async keptCopies(sessionId: string): Promise<string | null> {
+    for (const dir of this.copiesLeft.get(sessionId) ?? []) {
+      if (await isFolder(dir)) return dir;
+    }
+    return null;
   }
 
   private async deleteSessionInner(
@@ -952,6 +968,8 @@ class SessionHostImpl implements SessionHost {
     // The pictures it left unsent when another session was opened: gone for
     // good, not into the recycle bin with the folder.
     else await this.unsentPictures.drop(sessionId);
+    // A document of its still being read writes nothing after this.
+    await this.attachReads.stop(sessionId);
     // Its dev servers run in the folder and hold it: they stop before it
     // moves, not after a delete that they made fail (review 2026-12-24).
     await opts.release?.().catch((err) => {
@@ -962,6 +980,9 @@ class SessionHostImpl implements SessionHost {
     // otherwise stay in the file for good. While the folder is still there,
     // so that its key is the one the choice was stored under.
     this.forgetManagedWorkspaceChoice(sessionId);
+    const copies: string[] = [];
+    let filesIn: string | null = null;
+    let ok = true;
     try {
       await deleteSessionFiles(
         this.config.transcriptDir,
@@ -971,8 +992,10 @@ class SessionHostImpl implements SessionHost {
         // lives outside transcriptDir, so it used to survive every delete.
         this.config.workspaceRoot,
         this.config.trashItem,
+        (dir) => copies.push(dir),
       );
     } catch (err) {
+      ok = false;
       // The transcript goes first; what can fail after it is the managed
       // workspace — a document in it open in Word holds the folder past the
       // retry deadline. The session is then gone with its folder behind.
@@ -987,18 +1010,28 @@ class SessionHostImpl implements SessionHost {
         () => false,
         () => true,
       );
+      if (!removed) return { ok, wasActive, removed };
       // Whatever failed, what 板砖 made may still be there: the workspace
       // goes last. Said only when the session is gone, since then nothing
       // else leads to the folder any more.
-      const left = removed ? await this.managedWorkspace(sessionId) : null;
-      return {
-        ok: false,
-        wasActive,
-        removed,
-        ...(left !== null && left.files > 0 ? { filesKept: true } : {}),
-      };
+      const left = await this.managedWorkspace(sessionId);
+      if (left !== null && left.files > 0) filesIn = left.dir;
     }
-    return { ok: true, wasActive, removed: true };
+    // The copies of what was attached, held by another program. Those in the
+    // folder named above are found there.
+    const kept = filesIn;
+    this.copiesLeft.set(
+      sessionId,
+      copies.filter((dir) => kept === null || !isPathInside(kept, dir)),
+    );
+    const copiesKept = (await this.keptCopies(sessionId)) !== null;
+    return {
+      ok: ok && !copiesKept,
+      wasActive,
+      removed: true,
+      ...(filesIn !== null ? { filesKept: true } : {}),
+      ...(copiesKept ? { copiesKept } : {}),
+    };
   }
 
   /**
@@ -1085,6 +1118,37 @@ class SessionHostImpl implements SessionHost {
     return this.serializeLifecycle(async () => {
       await this.closeActiveInner();
       await this.unsentPictures.dropAll();
+      await this.attachReads.stopAll();
+    });
+  }
+
+  /**
+   * What was read for a session that was closed meanwhile (ADR 0033
+   * amendment 2026-12-29): into the session if it is open again, else into
+   * its file, where the next open finds it. Serialized with the lifecycle
+   * ops, so no open is half-way through the file; and never waited for by one
+   * (`AttachReads` covers the reading alone), which would lock both.
+   */
+  private landAttached(
+    sessionId: string,
+    blocks: readonly SystemBlock[],
+  ): Promise<LateLanding> {
+    return this.serializeLifecycle(async () => {
+      const open = this._active;
+      if (open instanceof SessionImpl && open.sessionId === sessionId) {
+        return open.takeAttached(blocks);
+      }
+      const sessionFile = join(this.config.transcriptDir, `${sessionId}.jsonl`);
+      // Deleted meanwhile: an append would make the file again, with no
+      // header, and no list would show it.
+      const there = await access(sessionFile).then(
+        () => true,
+        () => false,
+      );
+      if (!there) return "gone";
+      const persister = V2RecordPersister.forResume({ sessionFile });
+      for (const block of blocks) persister.appendBlock(block);
+      return "landed";
     });
   }
 
@@ -1208,6 +1272,13 @@ export function wrapSessionForDreamActivity(
       return value;
     },
   });
+}
+
+async function isFolder(dir: string): Promise<boolean> {
+  return lstat(dir).then(
+    (s) => s.isDirectory(),
+    () => false,
+  );
 }
 
 function validateConfig(config: AppServerConfig): void {

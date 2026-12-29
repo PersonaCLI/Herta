@@ -69,10 +69,11 @@ export interface AppServerConfig {
    *  choice holds for the session only and nothing on the machine is
    *  touched, which is what a manually built test config wants. */
   readonly reviewChoicesFile?: string;
-  /** Makes a large view_image picture smaller before it is sent, where the
-   *  host can decode images: the desktop hands one in (Electron's
-   *  `nativeImage`, ADR 0048 amendment 2026-11-20). Absent in the CLI:
-   *  pictures go as they are. */
+  /** Makes a large picture smaller before it is sent — one 板砖 looks at
+   *  with view_image, and one attached to a message, for its caption — where
+   *  the host can decode images: the desktop hands one in (Electron's
+   *  `nativeImage`, ADR 0048 amendments 2026-11-20 and 2026-12-29). Absent
+   *  in the CLI: pictures go as they are. */
   readonly shrinkPicture?: PictureShrinker;
   /** The dream pass stopped on a refusal, or on a 403 saying the model is
    *  suspended (ADR 0088 amendment item 28): the host has put the dream role
@@ -412,12 +413,15 @@ export type AttachResult =
   | {
       readonly ok: false;
       /** `workspace_missing`: the folder the copies go into is not there
-       *  (`workspaceReady`); storing them would have made it again. */
+       *  (`workspaceReady`); storing them would have made it again.
+       *  `stopped`: the session was deleted, or the app is quitting, while
+       *  they were read; nobody is left to tell. */
       readonly reason:
         | "turn_in_progress"
         | "too_many"
         | "no_files"
-        | "workspace_missing";
+        | "workspace_missing"
+        | "stopped";
     };
 
 /** One picture waiting in the composer (ADR 0048 §4). Stored and captioning;
@@ -450,9 +454,13 @@ export type StageImagesResult =
     }
   | {
       readonly ok: false;
+      /** `too_many_images` counts pictures alone, the ones already waiting
+       *  among them; `too_many` counts the files that are not. Either
+       *  refuses the whole batch before anything is stored. */
       readonly reason:
         | "turn_in_progress"
         | "too_many_images"
+        | "too_many"
         | "no_files"
         | "workspace_missing";
     };
@@ -688,6 +696,9 @@ export interface DeleteSessionResult {
   /** The session is gone, and files 板砖 made for it are still in its
    *  folder: the recycle bin did not take them. */
   readonly filesKept?: boolean;
+  /** The session is gone, and copies of what was attached to it are still in
+   *  a workspace: another program holds one. */
+  readonly copiesKept?: boolean;
 }
 
 export interface SessionHost {
@@ -709,7 +720,8 @@ export interface SessionHost {
    *  is removed first; a managed workspace held open by another program can
    *  fail after it) — the caller drops the card only when it is. What 板砖
    *  made in the managed workspace goes to the recycle bin (ADR 0091);
-   *  `filesKept` says that some of it is still in the folder instead. */
+   *  `filesKept` says that some of it is still in the folder instead, and
+   *  `copiesKept` the same of the copies of what was attached. */
   deleteSession(
     sessionId: string,
     opts?: DeleteSessionOpts,
@@ -722,6 +734,9 @@ export interface SessionHost {
   managedWorkspace?(
     sessionId: string,
   ): Promise<({ readonly dir: string } & WorkspaceFileCount) | null>;
+  /** Where the copies are that a delete had to leave (`copiesKept`); null
+   *  when they have gone since. Optional, as above. */
+  keptCopies?(sessionId: string): Promise<string | null>;
   /** Name a session by hand, open or not (ADR 0072 §3). The title is
    *  cleaned (one line, capped); an empty one, an unknown session or a
    *  failed write answers `ok: false`. Optional: a host without the GUI's

@@ -44,8 +44,19 @@ export function useStagedImages(
   sessionId: string | null,
   onRefusal: (message: string) => void,
 ): StagedImagesState {
-  const { bridge } = useHertaBridge();
+  const { bridge, sessionStore } = useHertaBridge();
   const [staged, setStaged] = useSessionScoped<readonly StagedImageInfo[]>([]);
+
+  const restore = useCallback(
+    (infos: readonly StagedImageInfo[]) => {
+      if (infos.length === 0) return;
+      setStaged((prev) => {
+        const have = new Set(prev.map((s) => s.id));
+        return [...prev, ...infos.filter((i) => !have.has(i.id))];
+      });
+    },
+    [setStaged],
+  );
 
   const stage = useCallback(
     async (
@@ -56,21 +67,19 @@ export function useStagedImages(
       }[],
     ): Promise<{ readonly notImages: readonly string[] }> => {
       if (sessionId === null || inputs.length === 0) return { notImages: [] };
-      let reply: Awaited<ReturnType<typeof bridge.stageImages>>;
-      try {
-        reply = await bridge.stageImages(sessionId, inputs);
-      } catch {
-        onRefusal("failed");
-        return { notImages: [] };
-      }
-      if (!reply.ok) {
+      const reply = await bridge
+        .stageImages(sessionId, inputs)
+        .catch(() => null);
+      if (reply === null || !reply.ok) {
         // Refusals are SHOWN, never silent — the same rule the drop target
         // learned in the M6 audit.
-        onRefusal(reply.message ?? "failed");
+        onRefusal(reply?.message ?? "failed");
         return { notImages: [] };
       }
-      if (reply.staged.length > 0) {
-        setStaged((prev) => [...prev, ...reply.staged]);
+      // Another session was opened meanwhile: the pictures wait with their
+      // own, where the host keeps them (ADR 0048 amendment 2026-12-28).
+      if (sessionStore.getSnapshot().sessionId === sessionId) {
+        restore(reply.staged);
       }
       // `not_image` is not an error: documents ingest immediately through the
       // ordinary attach path, so the caller re-routes those rather than
@@ -78,13 +87,16 @@ export function useStagedImages(
       const notImages = reply.rejected
         .filter((r) => r.reason === "not_image")
         .map((r) => r.name);
-      const refused = reply.rejected.filter((r) => r.reason !== "not_image");
-      if (refused.length > 0) {
-        onRefusal(refused[0]?.reason === "denied" ? "denied" : "failed");
+      const refused = reply.rejected.find((r) => r.reason !== "not_image");
+      if (refused !== undefined) {
+        const { reason } = refused;
+        onRefusal(
+          reason === "denied" || reason === "too_large" ? reason : "failed",
+        );
       }
       return { notImages };
     },
-    [bridge, sessionId, setStaged, onRefusal],
+    [bridge, sessionStore, sessionId, restore, onRefusal],
   );
 
   const stagePaths = useCallback(
@@ -96,9 +108,14 @@ export function useStagedImages(
     async (
       items: readonly { readonly name: string; readonly bytes: Uint8Array }[],
     ) => {
-      await stage(items.map((i) => ({ name: i.name, bytes: i.bytes })));
+      const { notImages } = await stage(
+        items.map((i) => ({ name: i.name, bytes: i.bytes })),
+      );
+      // Bytes have no path to read as a document from: a picture of a kind
+      // nothing here reads is refused aloud.
+      if (notImages.length > 0) onRefusal("failed");
     },
-    [stage],
+    [stage, onRefusal],
   );
 
   const unstage = useCallback(
@@ -116,17 +133,6 @@ export function useStagedImages(
     setStaged([]);
     return staged;
   }, [staged, setStaged]);
-
-  const restore = useCallback(
-    (infos: readonly StagedImageInfo[]) => {
-      if (infos.length === 0) return;
-      setStaged((prev) => {
-        const have = new Set(prev.map((s) => s.id));
-        return [...prev, ...infos.filter((i) => !have.has(i.id))];
-      });
-    },
-    [setStaged],
-  );
 
   return { staged, stagePaths, stageBytes, unstage, take, restore };
 }

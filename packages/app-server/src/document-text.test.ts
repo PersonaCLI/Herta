@@ -1,13 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   extractDocumentText,
-  MAX_OUTLINE_DEPTH,
-  MAX_OUTLINE_ENTRIES,
   MAX_PDF_PAGES,
   sniffDocumentFormat,
-  textOfWordprocessingXml,
-  walkWordprocessingXml,
 } from "./document-text.js";
+import {
+  MAX_OUTLINE_DEPTH,
+  MAX_OUTLINE_ENTRIES,
+} from "./extracted-document.js";
+import { walkWordprocessingXml } from "./office/word-text.js";
 import {
   MAX_PDF_PICTURES,
   MAX_PICTURE_DECODE_PIXELS,
@@ -64,15 +65,45 @@ describe("sniffDocumentFormat — extension AND magic (ADR 0038 §2)", () => {
     });
   });
 
-  it("legacy Office and sibling OOXML extensions are unsupported regardless of bytes", () => {
-    for (const name of [
-      "a.doc",
-      "a.xls",
-      "a.ppt",
-      "a.xlsx",
-      "a.pptx",
-      "A.DOC",
-    ]) {
+  it("every name a new Office file goes by is read as its kind (2026-12-29)", () => {
+    const zip = makeDocx("");
+    for (const [kind, names] of Object.entries({
+      docx: ["a.docx", "a.docm", "a.dotx", "A.DOCX"],
+      xlsx: ["a.xlsx", "a.xlsm", "a.xltx"],
+      pptx: ["a.pptx", "a.pptm", "a.ppsx", "a.potx"],
+    })) {
+      for (const name of names)
+        expect(sniffDocumentFormat(name, zip), name).toEqual({ kind });
+    }
+  });
+
+  it("an old Office name says little: a new file under it is read, an old one is not, and a page of HTML is text", () => {
+    for (const name of ["a.doc", "a.xls", "a.ppt", "A.XLS"]) {
+      expect(sniffDocumentFormat(name, makeOleBytes())).toEqual({
+        kind: "unsupported",
+      });
+      expect(sniffDocumentFormat(name, Buffer.from("<html><table>"))).toEqual({
+        kind: "none",
+      });
+    }
+    expect(sniffDocumentFormat("export.xls", makeDocx(""))).toEqual({
+      kind: "xlsx",
+    });
+  });
+
+  it("a password on an Office file is told from an old format", () => {
+    const locked = Buffer.concat([
+      makeOleBytes(),
+      Buffer.from("EncryptedPackage", "utf16le"),
+    ]);
+    expect(sniffDocumentFormat("报价.xlsx", locked)).toEqual({
+      kind: "encrypted",
+      format: "xlsx",
+    });
+  });
+
+  it("documents of other programs are unsupported regardless of bytes", () => {
+    for (const name of ["a.xlsb", "a.odt", "a.ods", "a.odp", "a.wps", "a.et"]) {
       expect(sniffDocumentFormat(name, Buffer.from("anything"))).toEqual({
         kind: "unsupported",
       });
@@ -362,42 +393,6 @@ describe("extractDocumentText — docx", () => {
       ok: false,
       reason: "parse_error",
     });
-  });
-});
-
-describe("textOfWordprocessingXml — the walk", () => {
-  it("emits tabs for w:tab and cell boundaries, newlines for w:br/w:cr, hyphen for w:noBreakHyphen", () => {
-    const xml =
-      "<w:p><w:r><w:t>a</w:t></w:r><w:r><w:tab/></w:r><w:r><w:t>b</w:t><w:br/><w:t>c</w:t></w:r></w:p>" +
-      "<w:tbl><w:tr><w:tc><w:p><w:r><w:t>r1c1</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>r1c2</w:t></w:r></w:p></w:tc></w:tr></w:tbl>" +
-      "<w:p><w:r><w:t>non</w:t><w:noBreakHyphen/><w:t>breaking</w:t></w:r></w:p>";
-    expect(textOfWordprocessingXml(xml)).toBe(
-      "a\tb\nc\nr1c1\n\tr1c2\n\tnon-breaking",
-    );
-  });
-
-  it("does not confuse w:t with w:tab/w:tbl/w:tc, nor w:p with w:pPr/w:pStyle", () => {
-    const xml =
-      '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t xml:space="preserve">Title </w:t></w:r></w:p>' +
-      "<w:tbl><w:tblPr/><w:tr><w:tc><w:tcPr/><w:p><w:r><w:t>cell</w:t></w:r></w:p></w:tc></w:tr></w:tbl>";
-    expect(textOfWordprocessingXml(xml)).toBe("Title \ncell\n\t");
-  });
-
-  it("ignores field codes, tracked deletions and every non-w:t element", () => {
-    const xml =
-      "<w:p><w:r><w:instrText>PAGE</w:instrText></w:r><w:del><w:r><w:delText>gone</w:delText></w:r></w:del><w:r><w:t>kept</w:t></w:r></w:p>";
-    expect(textOfWordprocessingXml(xml)).toBe("kept");
-  });
-
-  it("decodes numeric references and refuses out-of-range code points", () => {
-    const xml =
-      "<w:p><w:r><w:t>&#x4E2D;&#25991;&amp;lt;&#x110000;</w:t></w:r></w:p>";
-    expect(textOfWordprocessingXml(xml)).toBe("中文&lt;");
-  });
-
-  it("a self-closing w:t emits nothing and does not swallow what follows", () => {
-    const xml = "<w:p><w:r><w:t/></w:r><w:r><w:t>after</w:t></w:r></w:p>";
-    expect(textOfWordprocessingXml(xml)).toBe("after");
   });
 });
 

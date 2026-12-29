@@ -167,7 +167,7 @@ function renderStructuredDigest(
       }
       const note =
         d.unreadable !== undefined
-          ? text.attachmentUnreadable[d.unreadable]
+          ? unreadableNote(d, d.unreadable, lang)
           : text[notAtHandNote(block, d)];
       return `附件 ${d.name}${lang === "en" ? ` (${note})` : `（${note}）`}`;
     }
@@ -468,7 +468,7 @@ function foldAttachmentForPrompt(
   if (d.unreadable !== undefined) {
     // A document too long to take keeps its outline preview while fresh —
     // for it, the one thing the row can say about what is inside.
-    const body = `${named}${aside(text.attachmentUnreadable[d.unreadable])}`;
+    const body = `${named}${aside(unreadableNote(d, d.unreadable, lang))}`;
     return state === "verbatim" && detail !== null
       ? { ...rest, body, evidenceDetail: detail }
       : { ...rest, body };
@@ -483,6 +483,22 @@ function foldAttachmentForPrompt(
   // be fetched, and she knows 板砖 reads files). What she read was the
   // opening only, when the document ran on: "读过" alone would claim more.
   return { ...rest, body: `${named}${aside(text[notAtHandNote(block, d)])}` };
+}
+
+/** Why a file has no text, in her words. Whether the file itself is there is
+ *  a different answer for the two states where it decides what can still be
+ *  done about it. */
+function unreadableNote(
+  d: Extract<SystemBlockDigest, { kind: "attachment" }>,
+  why: NonNullable<typeof d.unreadable>,
+  lang: PromptLang,
+): string {
+  const text = COMPACTION_TEXT[lang];
+  const kept = d.path.length > 0 || d.source !== undefined;
+  if (why === "unsupported" && kept) return text.attachmentKeptUnread;
+  if (why === "too_large" && !kept && d.format === undefined)
+    return text.attachmentOverLimit;
+  return text.attachmentUnreadable[why];
 }
 
 /** Which aside a text she has read carries once it is gone from in front of
@@ -545,8 +561,10 @@ function attachmentDetailForHerta(
     );
   }
   if (outline?.kind === "outline") {
+    const list =
+      d.format === "xlsx" ? text.attachmentSheets : text.attachmentContents;
     sections.push(
-      `${text.attachmentContents(outline.total, outline.items.length)}\n${outline.items.join("\n")}`,
+      `${list(outline.total, outline.items.length)}\n${outline.items.join("\n")}`,
     );
   }
   if (sections.length > 0) return sections.join("\n");

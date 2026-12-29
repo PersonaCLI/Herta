@@ -138,6 +138,26 @@ const IMAGE_EXTENSIONS = new Set([
   "svg",
 ]);
 
+/** The three Office files under all their extensions: the plain one, the one
+ *  with macros (nothing here runs them), the template, and the deck that
+ *  opens as a show. The attachment ingest reads the same ones. */
+const OFFICE_KINDS: Readonly<Record<string, "docx" | "xlsx" | "pptx">> = {
+  docx: "docx",
+  docm: "docx",
+  dotx: "docx",
+  dotm: "docx",
+  xlsx: "xlsx",
+  xlsm: "xlsx",
+  xltx: "xlsx",
+  xltm: "xlsx",
+  pptx: "pptx",
+  pptm: "pptx",
+  potx: "pptx",
+  potm: "pptx",
+  ppsx: "pptx",
+  ppsm: "pptx",
+};
+
 /** Bare file names that are code without an extension. */
 const CODE_BASENAMES: Readonly<Record<string, string>> = {
   dockerfile: "dockerfile",
@@ -161,9 +181,8 @@ export function viewerKindFor(path: string): ViewerKindInfo {
   const ext = name.slice(dot + 1);
   if (ext === "md" || ext === "markdown") return { kind: "markdown" };
   if (ext === "pdf") return { kind: "pdf" };
-  if (ext === "docx") return { kind: "docx" };
-  if (ext === "xlsx" || ext === "xlsm") return { kind: "xlsx" };
-  if (ext === "pptx") return { kind: "pptx" };
+  const office = OFFICE_KINDS[ext];
+  if (office !== undefined) return { kind: office };
   if (ext === "csv" || ext === "tsv") return { kind: "csv" };
   // SVG is listed as code above (xml) for the source view, but as a FILE it
   // is a picture first; the image check runs before the code map.

@@ -134,7 +134,7 @@ function takeBack(store: SessionStore, message: string): string {
 export function Composer(): JSX.Element {
   const t = useT();
   const { bridge, sessionStore } = useHertaBridge();
-  const { composerRef, sendButtonRef } = useWorkspaceRefs();
+  const { composerRef, sendButtonRef, dropTarget } = useWorkspaceRefs();
   // Selector-based: the composer needs a handful of cold fields; the whole-
   // snapshot subscription re-rendered it (and its highlight overlay) per delta.
   const {
@@ -332,26 +332,34 @@ export function Composer(): JSX.Element {
   }, [sessionStore, t]);
 
   // Staged pictures (ADR 0048 §4). Refusals go through the same notice lane
-  // every other composer refusal uses.
+  // every other composer refusal uses, in the session the files were dropped
+  // on: another may be open by now.
   const onStageRefusal = useCallback(
     (reason: string) => {
-      if (reason === "a turn is in progress") {
+      if (sessionId === null) return;
+      if (
+        reason === "a turn is in progress" &&
+        sessionStore.getSnapshot().sessionId === sessionId
+      ) {
         refuseForTurn();
         return;
       }
-      sessionStore.setComposerNotice(
+      sessionStore.noticeFor(
+        sessionId,
         reason === "too many files at once"
           ? t("composer.attach.tooMany")
           : reason === "five images per message"
             ? t("composer.attach.imageLimit")
             : reason === "denied"
               ? t("composer.attach.denied")
-              : reason === "workspace missing"
-                ? t("composer.attach.noWorkspace")
-                : t("composer.attach.failed"),
+              : reason === "too_large"
+                ? t("composer.attach.overLimit")
+                : reason === "workspace missing"
+                  ? t("composer.attach.noWorkspace")
+                  : t("composer.attach.failed"),
       );
     },
-    [sessionStore, t, refuseForTurn],
+    [sessionStore, sessionId, t, refuseForTurn],
   );
   const images = useStagedImages(sessionId, onStageRefusal);
   const openLightbox = useLightbox();
@@ -359,16 +367,13 @@ export function Composer(): JSX.Element {
   // a drop, a pasted picture. Pictures stage; documents are read at once.
   const {
     pickerOpen,
-    reading,
+    isReading,
     readingDoc,
     showReadingNotice,
     dragOver,
     onPickAttachments,
     onPaste,
-    onDragEnter,
-    onDragOver,
-    onDragLeave,
-    onDrop,
+    drop,
   } = useAttachmentIntake({
     bridge,
     sessionStore,
@@ -377,9 +382,12 @@ export function Composer(): JSX.Element {
     images,
     refuseForTurn,
     busy,
+    suppressed,
     taRef,
     setFocusWithin,
   });
+  // A drop lands anywhere on the chat's pane (WorkspaceRefs.tsx).
+  dropTarget.current = drop;
 
   // Shared submit path for the ↑ button (form submit) and Enter-to-send.
   const doSubmit = (): void => {
@@ -469,7 +477,7 @@ export function Composer(): JSX.Element {
       }
       return;
     }
-    if (reading.current) {
+    if (isReading()) {
       // See `reading`: a turn started now would cost the attach in flight.
       // The words stay in the field for when the read is done.
       showReadingNotice(t("composer.attach.waitToSend"));
@@ -1042,10 +1050,6 @@ export function Composer(): JSX.Element {
           setFocusWithin(false);
         }}
         onPaste={onPaste}
-        onDragEnter={onDragEnter}
-        onDragOver={onDragOver}
-        onDragLeave={onDragLeave}
-        onDrop={onDrop}
       >
         {/* Herta's tide wave living at the composer's floor (glass-wave merge,
           2026-07-05): inside the composer it tracks the composer's width when

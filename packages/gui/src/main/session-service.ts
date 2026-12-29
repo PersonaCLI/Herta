@@ -1082,8 +1082,9 @@ export function createSessionService(
         // path needs Electron's `app`, so it is set here, not in the pure
         // `buildConfig`.
         usageLogPath: join(userDataPath, "usage.jsonl"),
-        // A large view_image picture goes smaller (ADR 0048 amendment
-        // 2026-11-20): Electron decodes it, so it is set here too.
+        // A large picture goes smaller, for view_image and for an attached
+        // photo's caption (ADR 0048 amendments 2026-11-20 and 2026-12-29):
+        // Electron decodes it, so it is set here too.
         shrinkPicture: shrinkPictureWithNativeImage,
         // A deleted session's files go to the recycle bin (ADR 0091). It
         // refuses rather than deletes where there is no bin to go to

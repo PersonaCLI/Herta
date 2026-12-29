@@ -65,10 +65,64 @@ describe("the attach in flight as placeholder rows (2026-10-01)", () => {
       kind: "attachment",
       name: "a.pdf",
     });
-    expect(pendingAttachIndex(placeholder)).toBe(0);
+    expect(pendingAttachIndex(placeholder)).toBeDefined();
     // Another session never sees it.
     rerender({ sid: "s2" });
     expect(result.current).toBe(record);
+  });
+
+  it("two sessions may each have one: neither takes the other's row down, or its progress (2026-12-29)", () => {
+    vi.useFakeTimers();
+    const first = showPending(["long.pdf"]);
+    startPendingAttach({ sessionId: "s2", names: ["b.pdf"], baseAbs: 1 });
+    act(() => {
+      vi.advanceTimersByTime(ATTACH_PROGRESS_DEFAULTS.showAfterMs);
+    });
+    const { result, rerender } = renderHook(
+      ({ sid }: { sid: string }) => usePendingAttachRecord(sid, [herta], 0),
+      { initialProps: { sid: "s1" } },
+    );
+    const names = (): unknown[] =>
+      result.current.slice(1).map((b) => (b as SystemBlock).body);
+    const labelsIn = (): string[] => {
+      const view = renderWithLocale(
+        <ActivityBlock
+          blocks={result.current.slice(1) as SystemBlock[]}
+          lang="en"
+        />,
+      );
+      const labels = [
+        ...view.container.querySelectorAll(".activity-step__progress-label"),
+      ].map((e) => e.textContent ?? "");
+      view.unmount();
+      return labels;
+    };
+    act(() => {
+      for (const [sessionId, done] of [
+        ["s1", 6],
+        ["s2", 2],
+      ] as const) {
+        reportAttachProgress({
+          sessionId,
+          index: 0,
+          stage: "pages",
+          done,
+          total: 9,
+        });
+      }
+      vi.advanceTimersByTime(50);
+    });
+    expect(names()).toEqual(["long.pdf"]);
+    expect(labelsIn()).toEqual(["page 7 of 9"]);
+    rerender({ sid: "s2" });
+    expect(names()).toEqual(["b.pdf"]);
+    expect(labelsIn()).toEqual(["page 3 of 9"]);
+    act(() => {
+      endPendingAttach(first, false);
+    });
+    expect(names()).toEqual(["b.pdf"]);
+    expect(peekPendingAttachForTest("s1")).toBeNull();
+    expect(peekPendingAttachForTest("s2")).not.toBeNull();
   });
 
   it("the real blocks take the placeholders' place, are marked for the hairline's fade, and the attach ends", () => {

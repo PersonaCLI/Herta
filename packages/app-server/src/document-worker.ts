@@ -1,9 +1,6 @@
-import {
-  type DocumentFormat,
-  type ExtractedDocument,
-  type ExtractOptions,
-  extractDocumentText,
-} from "./document-text.js";
+import type { DocumentFormat } from "@herta/core";
+import { type ExtractOptions, extractDocumentText } from "./document-text.js";
+import type { ExtractedDocument } from "./extracted-document.js";
 
 /**
  * Reading a document off the main thread (owner, 2026-10-16). pdfjs runs on
@@ -132,6 +129,8 @@ export const DOCUMENT_STALL_MS = 60_000;
  *   one: it is ended, what it held answers `parse_error`, and the next
  *   document starts a new one. Before, every later document waited behind
  *   it until the app quit.
+ * - A read that is stopped (`signal`) answers `parse_error` at once, and a
+ *   worker left with nothing else to read is ended: nobody waits for it.
  */
 export function workerDocumentExtractor(
   start: () => DocumentWorker,
@@ -237,6 +236,9 @@ export function workerDocumentExtractor(
     return w;
   };
   const extract: DocumentExtractor = (format, bytes, opts) => {
+    if (opts.signal?.aborted === true) {
+      return Promise.resolve({ ok: false, reason: "parse_error" });
+    }
     if (broken) return inProcess(format, bytes, opts);
     let w: DocumentWorker;
     try {
@@ -253,6 +255,19 @@ export function workerDocumentExtractor(
     return new Promise<ExtractedDocument>((resolve) => {
       pending.set(id, { resolve, format, bytes, opts });
       watch();
+      opts.signal?.addEventListener(
+        "abort",
+        () => {
+          if (!pending.delete(id)) return; // answered already
+          resolve({ ok: false, reason: "parse_error" });
+          if (pending.size > 0 || worker === null) return;
+          const idle = worker;
+          worker = null;
+          quiet();
+          void idle.terminate().catch(() => undefined);
+        },
+        { once: true },
+      );
       const req: ExtractRequest = {
         id,
         format,

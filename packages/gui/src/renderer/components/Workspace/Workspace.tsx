@@ -18,7 +18,11 @@ import { LightboxProvider } from "./ImageLightbox.js";
 import { SendArrowIcon } from "./SendArrowIcon.js";
 import { useConnectMorph } from "./useConnectMorph.js";
 import { useReconnectMorph } from "./useReconnectMorph.js";
-import { useWorkspaceRefs, WorkspaceRefsProvider } from "./WorkspaceRefs.js";
+import {
+  useWorkspaceRefs,
+  WorkspacePane,
+  WorkspaceRefsProvider,
+} from "./WorkspaceRefs.js";
 
 function WorkspaceInner(): JSX.Element {
   const t = useT();
@@ -57,7 +61,7 @@ function WorkspaceInner(): JSX.Element {
   const paneT = useMemo(() => makeT(paneLang), [paneLang]);
   const cls = `workspace${morphing ? " is-morphing" : ""}${reconnect.reconnecting ? " is-reconnecting" : ""}${reconnect.revealing ? " is-revealing" : ""}`;
   return (
-    <main className={cls} data-testid="workspace">
+    <WorkspacePane className={cls}>
       <LocaleProvider locale={paneLang} onLocaleChange={app.setLocale}>
         <Conversation />
         <div className="workspace-footer">
@@ -131,7 +135,7 @@ function WorkspaceInner(): JSX.Element {
           </div>,
           overlayRef.current,
         )}
-    </main>
+    </WorkspacePane>
   );
 }
 

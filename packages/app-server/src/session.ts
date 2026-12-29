@@ -71,9 +71,11 @@ import type {
   GitReadTimeout,
   LogPage,
   LogQuery,
+  PictureShrinker,
   RepoContextOutcome,
   WorkingDiff,
 } from "@herta/tools";
+import type { AttachReads } from "./attach-reads.js";
 import { type ImageCaptioner, migrateAttachments } from "./attachments.js";
 import {
   AutoReviewer,
@@ -89,7 +91,7 @@ import {
 import { OverlayAskResolver } from "./overlay-ask-resolver.js";
 import { recordTail } from "./record-window.js";
 import type { RepoWatcher } from "./repo-watch.js";
-import { SessionAttachments } from "./session-attachments.js";
+import { type LateLanding, SessionAttachments } from "./session-attachments.js";
 import { SessionEventProjector } from "./session-event-projector.js";
 import {
   SessionRepo,
@@ -544,6 +546,9 @@ export class SessionImpl implements Session {
   /** The session's documents and pictures — ingest, take-back, the composer's
    *  staged images, the rewind GC (session-attachments.ts). */
   private readonly attachments: SessionAttachments;
+  /** `close()` was called: a document still being read goes through the host
+   *  from here on. */
+  private closed = false;
 
   private constructor(opts: {
     sessionId: string;
@@ -567,7 +572,14 @@ export class SessionImpl implements Session {
     lastTurnEnd?: LastTurnEnd;
     pendingContractNote: string | null;
     captionImage: ImageCaptioner | null;
+    shrinkPicture?: PictureShrinker;
     unsentPictures?: UnsentPictures;
+    attachReads?: AttachReads;
+    /** Puts what was read for this session into it after `close()`. */
+    landAttached?: (
+      sessionId: string,
+      blocks: readonly SystemBlock[],
+    ) => Promise<LateLanding>;
     /** The user's PDF-picture transcription switch, live (2026-10-01). */
     transcribePdfPictures: () => boolean;
     /** The composer-prediction switch, live (2026-10-10). */
@@ -635,10 +647,17 @@ export class SessionImpl implements Session {
       lang: opts.lang,
       wsHolder: this.wsHolder,
       captionImage: opts.captionImage,
+      ...(opts.shrinkPicture !== undefined
+        ? { shrinkPicture: opts.shrinkPicture }
+        : {}),
       transcribePdfPictures: opts.transcribePdfPictures,
       ...(opts.unsentPictures !== undefined
         ? { unsentPictures: opts.unsentPictures }
         : {}),
+      ...(opts.attachReads !== undefined ? { reads: opts.attachReads } : {}),
+      closed: () => this.closed,
+      land: async (blocks) =>
+        (await opts.landAttached?.(this.sessionId, blocks)) ?? "gone",
       turnInFlight: () => this.recordHeld,
       driver: this.driver,
       onAppended: () => {
@@ -2025,6 +2044,18 @@ export class SessionImpl implements Session {
     return result;
   }
 
+  /** Blocks of files whose read began before this session was closed and
+   *  opened again (ADR 0033 amendment 2026-12-29): the host hands them
+   *  over. */
+  takeAttached(blocks: readonly SystemBlock[]): LateLanding {
+    const landed = this.attachments.append(blocks);
+    const readable = blocks.some(
+      ({ digest: d }) => d?.kind === "attachment" && d.unreadable === undefined,
+    );
+    if (landed === "landed" && readable) this.onDocumentAttached?.();
+    return landed;
+  }
+
   /** Take back an attached document (ADR 0033, owner 2026-08-10) — see
    *  SessionAttachments.removeAttachment. */
   removeAttachment(path: string): Promise<RemoveAttachmentResult> {
@@ -2156,6 +2187,11 @@ export class SessionImpl implements Session {
   }
 
   async close(opts: { readonly keepUnsent?: boolean } = {}): Promise<void> {
+    this.closed = true;
+    // A document being read goes on when another session was opened, and
+    // stops with a session closed for good (ADR 0033 amendment 2026-12-29).
+    const reads =
+      opts.keepUnsent === true ? null : this.attachments.stopReads();
     // The repository watcher first: nothing below should be able to start
     // a probe against a session that is going away.
     this.repository.stopRepoTracking();
@@ -2195,6 +2231,8 @@ export class SessionImpl implements Session {
         if (timer !== undefined) clearTimeout(timer);
       }
     }
+
+    await reads;
 
     // Pictures still sitting in the composer: deleted with a session closed
     // for good, left with the host when another session was opened (ADR 0048
@@ -2252,6 +2290,14 @@ export class SessionImpl implements Session {
     /** The host's keeping of unsent pictures (ADR 0048 amendment
      *  2026-12-28). Absent = they go when the session closes. */
     unsentPictures?: UnsentPictures;
+    /** The host's reads in flight, and where what they bring goes once this
+     *  session object is closed (ADR 0033 amendment 2026-12-29). Absent = a
+     *  read ends with the object (tests, the CLI). */
+    attachReads?: AttachReads;
+    landAttached?: (
+      sessionId: string,
+      blocks: readonly SystemBlock[],
+    ) => Promise<LateLanding>;
     /** Live getter for the composer-prediction switch (from the host's
      *  holder, 2026-10-10). Absent = off: a host that offers no switch
      *  (tests, the CLI) makes no prediction calls. */
@@ -2872,8 +2918,17 @@ export class SessionImpl implements Session {
         deps.providerOverrides === undefined
           ? deepseekVisionCaptioner({ apiKey, ...baseUrl })
           : null,
+      ...(config.shrinkPicture !== undefined
+        ? { shrinkPicture: config.shrinkPicture }
+        : {}),
       ...(opts.unsentPictures !== undefined
         ? { unsentPictures: opts.unsentPictures }
+        : {}),
+      ...(opts.attachReads !== undefined
+        ? { attachReads: opts.attachReads }
+        : {}),
+      ...(opts.landAttached !== undefined
+        ? { landAttached: opts.landAttached }
         : {}),
       transcribePdfPictures: opts.transcribePdfPictures ?? (() => true),
       composerPredictions: opts.composerPredictions ?? (() => false),

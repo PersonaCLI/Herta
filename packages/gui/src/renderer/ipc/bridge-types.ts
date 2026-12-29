@@ -836,14 +836,16 @@ export interface HertaBridge {
   createSession(opts: CreateSessionOpts): Promise<SessionSnapshot | null>;
   /** `removed: false`: the session is still there. `filesKept`: it is gone,
    *  and what 板砖 made for it is still in its folder, because the recycle
-   *  bin did not take it (ADR 0091). */
+   *  bin did not take it (ADR 0091). `copiesKept`: the same of its copies of
+   *  attached files, which another program holds. */
   deleteSession(sessionId: string): Promise<DeleteSessionResult>;
   /** How many files in the session's managed workspace a delete would move
    *  to the recycle bin; null when it has none (a folder the user picked is
    *  never touched). OPTIONAL: without it the card names no files. */
   sessionFiles?(sessionId: string): Promise<SessionFileCount | null>;
-  /** Show that folder in the file manager; false when it is not there. */
-  openSessionFolder?(sessionId: string): Promise<boolean>;
+  /** Show that folder in the file manager, or with `copies` the folder of
+   *  attached copies a delete had to leave; false when it is not there. */
+  openSessionFolder?(sessionId: string, what?: "copies"): Promise<boolean>;
   /** Name a session by hand, open or not (ADR 0072 §3). Resolves the title
    *  as kept (cleaned: one line, capped), or `ok: false`. OPTIONAL — the
    *  sidebar's menu offers no rename without it. */

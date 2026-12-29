@@ -296,6 +296,9 @@ export type UndoFileResult =
   /** It should have been restored and the write failed: left as it was. */
   | "failed";
 
+/** The document formats whose text the ingest reads (ADR 0038). */
+export type DocumentFormat = "pdf" | "docx" | "xlsx" | "pptx";
+
 export type SystemBlockDigest =
   | {
       /** A workflow step ("Reading foo.ts") — verb from workflowLabel,
@@ -447,20 +450,22 @@ export type SystemBlockDigest =
       /** The ORIGINAL document's stored copy (ADR 0038 amendment, 2026-09-03):
        *  `report-<hash>.pdf` beside the `.pdf.txt` above, kept so the file
        *  viewer (ADR 0054) can show the PDF / Word / spreadsheet / deck
-       *  itself. USER-ONLY: it never enters the block body, a task line or a
-       *  compaction line — 板砖 is never pointed at bytes no tool reads.
-       *  Present for every document the ingest could store, extraction
-       *  outcome aside (a scanned PDF, an .xlsx); absent for text and image
+       *  itself. It never enters the block body or a compaction line; the
+       *  task line names it to 板砖 (amendment 2026-12-29), who otherwise
+       *  took a file no text came from for one that is not there. Present
+       *  for every document the ingest could store, extraction outcome aside
+       *  (a scanned PDF, an old `.xls`); absent for text and image
        *  attachments and on records persisted before it. */
       readonly source?: string;
       readonly lines: number;
       readonly chars: number;
-      /** Set when the stored file is TEXT EXTRACTED from a PDF or Word
-       *  document (ADR 0038): `path` then ends in `.pdf.txt` / `.docx.txt`,
-       *  and the row and 板砖's citation say the text was extracted rather
-       *  than letting a `.txt` path imply the user typed it. Absent for a
-       *  plain text attachment and on records persisted before ADR 0038. */
-      readonly format?: "pdf" | "docx";
+      /** Set when the stored file is TEXT EXTRACTED from a document (ADR
+       *  0038; spreadsheets and decks since 2026-12-29): `path` then ends in
+       *  `.pdf.txt` / `.xlsx.txt`, and the row and 板砖's citation say the
+       *  text was extracted rather than letting a `.txt` path imply the user
+       *  typed it. Absent for a plain text attachment and on records
+       *  persisted before ADR 0038. */
+      readonly format?: DocumentFormat;
       /** What a TEXT file's stored bytes are written in, where that is not
        *  UTF-8 (ADR 0033 amendment 2026-12-28), by the name people use:
        *  `GBK`, `UTF-16`, `Big5`…. The copy on disk stays as it came, so
@@ -471,10 +476,12 @@ export type SystemBlockDigest =
       /** Some of a text file's bytes read as nothing in any encoding the
        *  harness knows: U+FFFD stands for them in the excerpt. */
       readonly lossy?: true;
-      /** PDF page count, when the document opened far enough to know it —
-       *  present on the ordinary path and on `too_large` (page cap) /
-       *  `empty` (scanned) outcomes. */
+      /** A PDF's page count or a deck's slide count, when the document
+       *  opened far enough to know it — present on the ordinary path and on
+       *  `too_large` (page cap) / `empty` (scanned) outcomes. */
       readonly pages?: number;
+      /** A workbook's sheet count, by the same rule (2026-12-29). */
+      readonly sheets?: number;
       /** An IMAGE attachment (ADR 0048): the stored file is the picture
        *  itself, and `caption` below — not an excerpt — is what the record
        *  says about it. Absent for every text/document attachment. */
@@ -521,12 +528,14 @@ export type SystemBlockDigest =
        *  her own words referring to something that never happened. The file
        *  is gone from disk; the record still says one arrived and then went.
        *
-       *  `encrypted` and `unsupported` arrived with ADR 0038: a
-       *  password-protected PDF, and a document format we recognize but do
-       *  not decode (legacy .doc/.xls/.ppt, .xlsx/.pptx, an OLE package named
-       *  .docx). Both are actionable by the user in a way `read_error` /
-       *  `binary` are not, which is why they are named. Nothing is stored for
-       *  either.
+       *  `encrypted` and `unsupported` arrived with ADR 0038: a document
+       *  under a password, and a format we recognize but do not decode (the
+       *  old .doc/.xls/.ppt, OpenDocument, WPS). Both are actionable by the
+       *  user in a way `read_error` / `binary` are not, which is why they are
+       *  named. No text is stored for either; `source` holds the original.
+       *
+       *  `too_large` with neither a `path` nor a `source` is a file over the
+       *  64 MB an attachment may be, of which nothing was kept.
        *
        *  `no_caption` is an IMAGE that was stored but not read (ADR 0048):
        *  no key, the instrument errored or timed out, or the picture is over
@@ -546,17 +555,20 @@ export type SystemBlockDigest =
         | "no_caption";
       /** The exact page-marker line shape the stored text carries, with `N`
        *  for the number (`── 第 N 页 ──` / `── page N ──`; `pageMarkerShape`
-       *  in core). PDF only, 2026-08-23: the ingest opens every page with
-       *  that line so a page is a greppable, citable location rather than an
-       *  estimate. Recorded here — not re-derived from the session language
-       *  — so 板砖's citation quotes the shape the FILE has. Absent for
-       *  Word/text attachments and on records persisted before it existed. */
+       *  in core). A PDF's pages (2026-08-23) and a deck's slides
+       *  (2026-12-29): the ingest opens every page with that line so a page
+       *  is a greppable, citable location rather than an estimate. Of a
+       *  workbook, the shape of the line that opens a sheet. Recorded here —
+       *  not re-derived from the session language — so 板砖's citation
+       *  quotes the shape the FILE has. Absent for Word/text attachments and
+       *  on records persisted before it existed. */
       readonly pageMarker?: string;
       /** A deterministic outline stored beside the text (2026-08-23): PDF
-       *  bookmarks (`getOutline`) or Word heading styles, one line per entry
-       *  with the page (PDF) and the line it starts at. Absent when the
-       *  document carries none — Chrome-printed PDFs, plain letters — so its
-       *  presence is itself a fact about the file, never a guess. */
+       *  bookmarks (`getOutline`), Word heading styles, a deck's slide titles
+       *  or a workbook's sheets, one line per entry with the page (PDF, deck)
+       *  and the line it starts at. Absent when the document carries none —
+       *  Chrome-printed PDFs, plain letters — so its presence is itself a
+       *  fact about the file, never a guess. */
       readonly outline?: {
         /** Workspace-relative sidecar path (`…pdf.outline.txt`). */
         readonly path: string;

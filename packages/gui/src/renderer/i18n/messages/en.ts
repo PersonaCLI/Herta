@@ -167,6 +167,8 @@ export const en = {
   "session.deleteFailed": "Delete failed",
   "session.filesKept":
     "The session is deleted, but the files in its workspace could not be moved to the {bin} and are still in their folder. If you no longer need them, open the folder and delete them there.",
+  "session.copiesKept":
+    "The session is deleted, but the copies of its attached files could not be removed and are still in the workspace. Close any program that is using them, then open the folder and delete them there.",
   "session.filesKeptDismiss": "Dismiss",
   "bin.windows": "Recycle Bin",
   "bin.mac": "Trash",
@@ -530,7 +532,7 @@ export const en = {
   "composer.stop": "Interrupt the current turn",
   "composer.attach": "Add files",
   "composer.attach.formats":
-    "Images .png .jpg, documents .pdf .docx, plus .md .txt .csv .json .py .ts and other text",
+    "Images .png .jpg, documents .pdf .docx .xlsx .pptx, plus .md .txt .csv .json .py .ts and other text",
   // The composer-notice pill (owner 2026-08-27): terse, formal, and NO
   // trailing period — a pill is a label, not a sentence. Settings-row prose
   // keeps its periods; these do not.
@@ -538,6 +540,7 @@ export const en = {
     "The current turn is still in progress — files cannot be added",
   "composer.attach.tooMany": "Ten files at most",
   "composer.attach.failed": "Adding files failed",
+  "composer.attach.overLimit": "Over 64 MB — not added",
   "composer.attach.noWorkspace":
     "The workspace folder cannot be opened. Set it again",
   // While a document is read (2026-09-30): the read itself shows as the
@@ -780,16 +783,22 @@ export const en = {
   "activity.attachment.unreadable.readError": "could not be read",
   "activity.attachment.unreadable.denied": "credential-shaped — refused",
   "activity.attachment.unreadable.removed": "removed",
+  "activity.attachment.unreadable.overLimit": "over 64 MB, not kept",
   "activity.attachment.unreadable.encrypted":
     "password-protected, no body taken",
   "activity.attachment.unreadable.unsupported": "unsupported document format",
+  "activity.attachment.unreadable.kept":
+    "this format cannot be read; the file is kept",
   "activity.attachment.unreadable.scanned":
     "no text extracted — probably a scan",
   "activity.attachment.unreadable.tooManyPages":
     "too many pages, not extracted",
+  "activity.attachment.unreadable.tooMuch": "too much text, not extracted",
   "activity.attachment.unreadable.textTooLong": "text too long, no head taken",
   "activity.attachment.format.pdf": "PDF",
   "activity.attachment.format.docx": "Word document",
+  "activity.attachment.format.xlsx": "Excel workbook",
+  "activity.attachment.format.pptx": "PowerPoint presentation",
   "activity.attachment.encoding": "{e} encoding",
   "activity.attachment.lossy": "some text could not be read",
   // Images (ADR 0048). `{f}` is the format token (PNG/JPEG) — data, not
@@ -798,6 +807,7 @@ export const en = {
   "activity.attachment.unreadable.imageTooLarge": "too large to read",
   "activity.attachment.unreadable.noCaption": "stored, not read",
   "activity.attachment.pages": "pages",
+  "activity.attachment.sheets": "{n} sheets",
   "activity.attachment.extracted": "text extracted",
   "activity.attachment.outline": "outline · {n} entries",
   // The pending row of an attach in flight (2026-10-01).
@@ -992,6 +1002,7 @@ export const en = {
   "evidence.attachment": "attachment",
   "evidence.attachment.clipped": "(head only — the file continues)",
   "evidence.outline": "outline · {n} entries",
+  "evidence.sheets": "{n} sheets",
   "evidence.outline.shown": "(first {n})",
   "evidence.matches": "matches",
   "evidence.webResults": "web results",

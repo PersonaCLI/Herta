@@ -1,14 +1,13 @@
 /**
  * What the composer takes in (ADR 0033, ADR 0048 §4): the file picker, a
- * drop, a pasted picture. Pictures stage in the strip for the message they
- * belong to; documents are read at once, one batch at a time. Split out of
- * Composer.tsx (review 2026-11-10, moved 2026-11-27). The hook holds no
- * effect, so where the composer calls it changes nothing in the order its
- * effects run.
+ * drop anywhere on the chat, a pasted picture. Pictures stage in the strip
+ * for the message they belong to; documents are read at once, one batch at a
+ * time. Split out of Composer.tsx (review 2026-11-10, moved 2026-11-27). The
+ * hook holds no effect, so where the composer calls it changes nothing in
+ * the order its effects run.
  */
 import {
   type ClipboardEvent,
-  type DragEvent,
   type MutableRefObject,
   type RefObject,
   useRef,
@@ -19,6 +18,7 @@ import type { HertaBridge } from "../../ipc/bridge-types.js";
 import type { SessionStore } from "../../store/session-store.js";
 import { endPendingAttach, startPendingAttach } from "./pending-attach.js";
 import type { StagedImagesState } from "./useStagedImages.js";
+import type { DropTarget } from "./WorkspaceRefs.js";
 
 /** Filename extension for a pasted image whose File carries no name. The
  *  MIME subtype is the only thing the clipboard tells us. */
@@ -64,6 +64,8 @@ export interface AttachmentIntakeDeps {
   /** The refusal about a turn in progress, which goes when the turn does. */
   readonly refuseForTurn: () => void;
   readonly busy: boolean;
+  /** The composer is out of the way for an approval: it takes no drop. */
+  readonly suppressed: boolean;
   /** The caret goes back to the input after a pick or a drop. */
   readonly taRef: RefObject<HTMLTextAreaElement>;
   readonly setFocusWithin: (engaged: boolean) => void;
@@ -72,18 +74,16 @@ export interface AttachmentIntakeDeps {
 export interface AttachmentIntake {
   /** The OS file picker is up: the composer's height holds still. */
   readonly pickerOpen: MutableRefObject<boolean>;
-  /** A document read is in flight: a send waits for it. */
-  readonly reading: MutableRefObject<boolean>;
+  /** A document of this session is being read: a send waits for it. The
+   *  function answers for this very moment, the value for this render. */
+  readonly isReading: () => boolean;
   readonly readingDoc: boolean;
   readonly showReadingNotice: (text: string) => void;
-  /** A file is being dragged over the composer. */
+  /** A file is being dragged over the chat. */
   readonly dragOver: boolean;
   readonly onPickAttachments: () => void;
   readonly onPaste: (e: ClipboardEvent<HTMLFormElement>) => void;
-  readonly onDragEnter: (e: DragEvent<HTMLFormElement>) => void;
-  readonly onDragOver: (e: DragEvent<HTMLFormElement>) => void;
-  readonly onDragLeave: () => void;
-  readonly onDrop: (e: DragEvent<HTMLFormElement>) => void;
+  readonly drop: DropTarget;
 }
 
 export function useAttachmentIntake(
@@ -97,9 +97,18 @@ export function useAttachmentIntake(
     images,
     refuseForTurn,
     busy,
+    suppressed,
     taRef,
     setFocusWithin,
   } = deps;
+  /** The window still shows the session this was asked for. */
+  const shown = (): boolean =>
+    sessionStore.getSnapshot().sessionId === sessionId;
+  /** Why files were not taken, in the session they were dropped on: at once,
+   *  or when it is opened again. */
+  const tell = (text: string): void => {
+    if (sessionId !== null) sessionStore.noticeFor(sessionId, text);
+  };
   // While the OS file picker is up it steals WINDOW focus, firing
   // focusout/focusin churn that says nothing about the user's intent —
   // freeze the height until the picker resolves (then the caret handoff
@@ -113,11 +122,22 @@ export function useAttachmentIntake(
   // While a read is in flight a second batch is refused rather than queued,
   // and the SEND waits: `attachFiles` is idle-only, so a turn started
   // meanwhile makes main refuse the whole attach once it has read it,
-  // transcripts already paid for (review on #6). The refusal notices are
+  // transcripts already paid for (review on #6). In its own session only: a
+  // read goes on when another is opened (ADR 0033 amendment 2026-12-29), and
+  // that one's composer used to wait for it too. The refusal notices are
   // remembered like `turnNotice`, so the answer clears its own notice and
   // never a newer one.
-  const reading = useRef(false);
-  const [readingDoc, setReadingDoc] = useState(false);
+  const reading = useRef<ReadonlySet<string>>(new Set());
+  const [readingIn, setReadingIn] = useState(reading.current);
+  const markReading = (id: string, on: boolean): void => {
+    const next = new Set(reading.current);
+    if (on) next.add(id);
+    else next.delete(id);
+    reading.current = next;
+    setReadingIn(next);
+  };
+  const isReading = (): boolean =>
+    sessionId !== null && reading.current.has(sessionId);
   const readingNotice = useRef<string | null>(null);
   const showReadingNotice = (text: string): void => {
     readingNotice.current = text;
@@ -132,10 +152,6 @@ export function useAttachmentIntake(
   };
 
   // ── Attachments (ADR 0033) ────────────────────────────────────────────────
-  // `dragDepth` counts enter/leave rather than using a boolean: dragging over a
-  // child element fires leave-then-enter, and a boolean flickers the highlight
-  // off on every internal boundary crossing.
-  const dragDepth = useRef(0);
   const [dragOver, setDragOver] = useState(false);
 
   /**
@@ -151,7 +167,12 @@ export function useAttachmentIntake(
   const sendAttachments = (paths: readonly string[]): void => {
     if (paths.length === 0 || sessionId === null) return;
     void images.stagePaths(paths).then(({ notImages }) => {
-      if (notImages.length > 0) ingestDocuments(paths, notImages);
+      if (notImages.length === 0) return;
+      // Main begins a read for the session that is open and no other. One
+      // opened before the pictures were told from the documents leaves these
+      // unread, and that is said.
+      if (shown()) ingestDocuments(paths, notImages);
+      else tell(t("composer.attach.failed"));
     });
   };
 
@@ -165,12 +186,11 @@ export function useAttachmentIntake(
     const names = new Set(notImages);
     const docs = paths.filter((p) => names.has(p.split(/[\\/]/).at(-1) ?? p));
     if (docs.length === 0) return;
-    if (reading.current) {
+    if (isReading()) {
       showReadingNotice(t("composer.attach.stillReading"));
       return;
     }
-    reading.current = true;
-    setReadingDoc(true);
+    markReading(sessionId, true);
     // The read shows as the files' own rows, with a hairline (2026-10-01,
     // pending-attach.ts) — placed where the record blocks will land.
     const snap = sessionStore.getSnapshot();
@@ -182,17 +202,21 @@ export function useAttachmentIntake(
     void bridge
       .attachFiles(sessionId, docs)
       .then((r) => {
-        endPendingAttach(pendingId, r.ok);
-        clearReadingNotice();
+        // With another session shown there is no row to hand over to: the
+        // blocks are in the record when this one is opened again.
+        endPendingAttach(pendingId, r.ok && shown());
+        if (shown()) clearReadingNotice();
         // Refusals are SHOWN. `attachFiles` is idle-only, and a drop that
         // silently did nothing mid-turn would read as a broken drop target
         // (the same no-op-silently failure the M6 audit found on setWorkspace).
         if (!r.ok) {
-          if (r.message === "a turn is in progress") {
+          // The session is being deleted: nobody is left to tell.
+          if (r.message === "stopped") return;
+          if (r.message === "a turn is in progress" && shown()) {
             refuseForTurn();
             return;
           }
-          sessionStore.setComposerNotice(
+          tell(
             r.message === "too many files at once"
               ? t("composer.attach.tooMany")
               : r.message === "workspace missing"
@@ -205,13 +229,23 @@ export function useAttachmentIntake(
       // as an unhandled rejection with a drop that looked like it worked.
       .catch(() => {
         endPendingAttach(pendingId, false);
-        clearReadingNotice();
-        sessionStore.setComposerNotice(t("composer.attach.failed"));
+        if (shown()) clearReadingNotice();
+        tell(t("composer.attach.failed"));
       })
-      .finally(() => {
-        reading.current = false;
-        setReadingDoc(false);
-      });
+      .finally(() => markReading(sessionId, false));
+  };
+
+  /** Pictures that are bytes and no file on disk: pasted, or dragged out of
+   *  the viewer. */
+  const stageBytesOf = (files: readonly File[]): void => {
+    void Promise.all(
+      files.map(async (f) => ({
+        // A pasted screenshot's File carries a generic name ("image.png")
+        // or none; the fallback keeps the record row readable.
+        name: f.name.length > 0 ? f.name : `pasted-${pasteName(f.type)}`,
+        bytes: new Uint8Array(await f.arrayBuffer()),
+      })),
+    ).then((items) => images.stageBytes(items));
   };
 
   const onPickAttachments = (): void => {
@@ -251,59 +285,62 @@ export function useAttachmentIntake(
       refuseForTurn();
       return;
     }
-    void Promise.all(
-      files.map(async (f) => ({
-        // A pasted screenshot's File carries a generic name ("image.png")
-        // or none; the fallback keeps the record row readable.
-        name: f.name.length > 0 ? f.name : `pasted-${pasteName(f.type)}`,
-        bytes: new Uint8Array(await f.arrayBuffer()),
-      })),
-    ).then((items) => images.stageBytes(items));
+    stageBytesOf(files);
   };
-  const onDragEnter = (e: DragEvent<HTMLFormElement>): void => {
-    if (!e.dataTransfer.types.includes("Files")) return;
-    dragDepth.current += 1;
-    setDragOver(true);
-  };
-  const onDragOver = (e: DragEvent<HTMLFormElement>): void => {
-    // Without preventDefault the browser navigates to the dropped file and
-    // the drop handler never runs — the classic silent-nothing-happens.
-    if (e.dataTransfer.types.includes("Files")) e.preventDefault();
-  };
-  const onDragLeave = (): void => {
-    dragDepth.current = Math.max(0, dragDepth.current - 1);
-    if (dragDepth.current === 0) setDragOver(false);
-  };
-  const onDrop = (e: DragEvent<HTMLFormElement>): void => {
-    if (!e.dataTransfer.types.includes("Files")) return;
-    e.preventDefault();
-    dragDepth.current = 0;
-    setDragOver(false);
-    // Electron 43 removed File.path; only the preload can resolve a real
-    // path (webUtils), so the File objects never leave this handler.
-    const paths = Array.from(e.dataTransfer.files)
-      .map((f) => bridge.pathForFile(f))
-      .filter((p) => p.length > 0);
-    sendAttachments(paths);
-    // Same caret handoff as the picker: after a drop you type the
-    // message that goes with the files. Busy drops surface a refusal
-    // notice instead — a disabled textarea can't take the caret.
-    if (!busy) {
-      taRef.current?.focus({ preventScroll: true });
-      setFocusWithin(true);
-    }
+
+  /** Files, and a composer to take them: with none on screen (no session, an
+   *  approval) the pointer says a drop does nothing. */
+  const takes = (data: DataTransfer): boolean =>
+    data.types.includes("Files") && sessionId !== null && !suppressed;
+  const drop: DropTarget = {
+    onDragEnter: (e) => {
+      if (takes(e.dataTransfer)) setDragOver(true);
+    },
+    onDragOver: (e) => {
+      // Without preventDefault the browser navigates to the dropped file and
+      // the drop handler never runs — the classic silent-nothing-happens.
+      if (takes(e.dataTransfer)) e.preventDefault();
+    },
+    onDragLeave: (e) => {
+      // Crossing from one part of the chat into another leaves nothing: only
+      // where the pointer goes to counts. Enters and leaves were counted
+      // while the composer alone took a drop, and rows that go from under
+      // the pointer, as they do in a chat, never leave.
+      if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+      setDragOver(false);
+    },
+    onDrop: (e) => {
+      setDragOver(false);
+      if (!takes(e.dataTransfer)) return;
+      e.preventDefault();
+      // Electron 43 removed File.path; only the preload can resolve a real
+      // path (webUtils), so the File objects never leave this handler.
+      const paths: string[] = [];
+      const pathless: File[] = [];
+      for (const file of Array.from(e.dataTransfer.files)) {
+        const path = bridge.pathForFile(file);
+        if (path.length > 0) paths.push(path);
+        else pathless.push(file);
+      }
+      sendAttachments(paths);
+      if (pathless.length > 0) stageBytesOf(pathless);
+      // Same caret handoff as the picker: after a drop you type the
+      // message that goes with the files. Busy drops surface a refusal
+      // notice instead — a disabled textarea can't take the caret.
+      if (!busy) {
+        taRef.current?.focus({ preventScroll: true });
+        setFocusWithin(true);
+      }
+    },
   };
   return {
     pickerOpen,
-    reading,
-    readingDoc,
+    isReading,
+    readingDoc: sessionId !== null && readingIn.has(sessionId),
     showReadingNotice,
     dragOver,
     onPickAttachments,
     onPaste,
-    onDragEnter,
-    onDragOver,
-    onDragLeave,
-    onDrop,
+    drop,
   };
 }

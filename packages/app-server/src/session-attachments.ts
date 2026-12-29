@@ -2,12 +2,14 @@ import { rm } from "node:fs/promises";
 import { basename, join } from "node:path";
 import type { SystemBlock, TerminalRecord } from "@herta/core";
 import type { PromptLang, V2ActorDriver } from "@herta/herta";
-import { digestSidecarFor } from "@herta/tools";
+import { digestSidecarFor, type PictureShrinker } from "@herta/tools";
+import { AttachReads, within } from "./attach-reads.js";
 import {
   attachmentDirFor,
   type ImageCaptioner,
   ingestAttachment,
   MAX_ATTACHMENTS_PER_ACTION,
+  sourceKind,
   storedPicturesOf,
 } from "./attachments.js";
 import {
@@ -21,6 +23,7 @@ import type {
   AttachProgress,
   AttachResult,
   RemoveAttachmentResult,
+  Session,
   StageImagesResult,
 } from "./types.js";
 import { workspaceReady } from "./workspace-ready.js";
@@ -51,6 +54,9 @@ export interface SessionAttachmentsDeps {
   /** The image-captioning instrument (ADR 0048); null = images are stored
    *  but not read (no key, tests, a failed call). */
   readonly captionImage: ImageCaptioner | null;
+  /** Makes a large photo smaller before the instrument is sent it, where the
+   *  host can (ADR 0048 amendment 2026-12-29). Absent = it goes as it is. */
+  readonly shrinkPicture?: PictureShrinker;
   /** Whether an attached PDF's pictures are transcribed (the user's switch,
    *  2026-10-01), read at each attach so a change applies to the next one.
    *  Absent = on. */
@@ -59,6 +65,17 @@ export interface SessionAttachmentsDeps {
    *  (ADR 0048 amendment 2026-12-28): taken from here at open, left there at
    *  a switch. Absent = they go with the session (tests, the CLI). */
   readonly unsentPictures?: UnsentPictures;
+  /** The host's reads in flight (`AttachReads`): a read goes on when another
+   *  session is opened, and the host stops it when this one is deleted.
+   *  Absent = the session's own (tests, the CLI). */
+  readonly reads?: AttachReads;
+  /** The session object is closed: what a read brings is no longer its to
+   *  append. */
+  readonly closed?: () => boolean;
+  /** Puts blocks into this session after the session object is closed: into
+   *  the one that is open again, or into its file. Absent = they are lost
+   *  with the object. */
+  readonly land?: (blocks: readonly SystemBlock[]) => Promise<LateLanding>;
   readonly turnInFlight: () => boolean;
   readonly driver: Pick<
     V2ActorDriver,
@@ -71,12 +88,28 @@ export interface SessionAttachmentsDeps {
   readonly onReplaced: () => void;
 }
 
+/** One file the composer took in: a path (picker, drop) or its bytes
+ *  (paste). */
+type StageInput = Parameters<NonNullable<Session["stageImages"]>>[0][number];
+
+/** How long closing a session waits for a picture being stored: a copy on
+ *  the local disk. */
+const STAGING_SETTLE_CAP_MS = 5_000;
+
+/** What became of blocks whose session was closed while they were read:
+ *  `gone` when it was deleted. */
+export type LateLanding = "landed" | "turn_in_progress" | "gone";
+
 export class SessionAttachments {
   /** Pictures waiting in the composer (ADR 0048 §4) — stored and captioning,
    *  but not in the record until the message they belong to is sent. */
   private readonly staged: StagedImageStore;
+  private readonly reads: AttachReads;
+  /** Settles when what the composer is staging right now is in `staged`. */
+  private staging: Promise<unknown> = Promise.resolve();
 
   constructor(private readonly deps: SessionAttachmentsDeps) {
+    this.reads = deps.reads ?? new AttachReads();
     this.staged = new StagedImageStore(
       {
         // Reads the holder fresh: a workspace change between staging and send
@@ -85,6 +118,9 @@ export class SessionAttachments {
         sessionId: deps.sessionId,
         lang: deps.lang,
         caption: () => deps.captionImage,
+        ...(deps.shrinkPicture !== undefined
+          ? { shrink: deps.shrinkPicture }
+          : {}),
       },
       deps.unsentPictures?.take(deps.sessionId) ?? null,
     );
@@ -98,37 +134,54 @@ export class SessionAttachments {
    * same reason: nothing is appended here, but a staged image is meant to
    * ride the NEXT message, and mid-turn there is no next message to ride.
    *
-   * Non-images come back as `not_image` rather than being stored — documents
-   * ingest immediately through `attachFiles`, which is their own UX and stays
-   * unchanged (ADR 0048 §4).
+   * Every picked or dropped file comes here first, since only its bytes say
+   * what it is. What is not a picture comes back as `not_image`, not stored
+   * and not read — documents ingest immediately through `attachFiles`, which
+   * is their own UX and stays unchanged (ADR 0048 §4).
    */
-  async stageImages(
-    inputs: readonly {
-      readonly path?: string;
-      readonly bytes?: Uint8Array;
-      readonly name?: string;
-    }[],
+  stageImages(inputs: readonly StageInput[]): Promise<StageImagesResult> {
+    const stage = this.stage(inputs);
+    this.staging = Promise.allSettled([this.staging, stage]);
+    return stage;
+  }
+
+  private async stage(
+    inputs: readonly StageInput[],
   ): Promise<StageImagesResult> {
     if (this.deps.turnInFlight()) {
       return { ok: false, reason: "turn_in_progress" };
     }
     if (inputs.length === 0) return { ok: false, reason: "no_files" };
+    // What each is, before anything is counted (ADR 0048 amendment
+    // 2026-12-29): the picture cap used to count documents too, and six of
+    // them dropped at once were refused as too many pictures.
+    const kinds = await Promise.all(inputs.map((input) => sourceKind(input)));
+    const count = (kind: (typeof kinds)[number]): number =>
+      kinds.filter((k) => k === kind).length;
     // The per-MESSAGE picture cap (owner 2026-08-27): what is already staged
-    // plus this batch. Tighter than the per-action attachment cap, so it is
-    // the only ceiling staging can hit.
-    if (inputs.length + this.staged.size > MAX_STAGED_IMAGES) {
+    // plus this batch's pictures.
+    if (count("picture") + this.staged.size > MAX_STAGED_IMAGES) {
       return { ok: false, reason: "too_many_images" };
+    }
+    // `attachFiles`' own cap, asked here too: past it that call refuses, and
+    // the pictures beside them would already be waiting.
+    if (count("file") > MAX_ATTACHMENTS_PER_ACTION) {
+      return { ok: false, reason: "too_many" };
     }
     if (!(await this.hasWorkspace())) {
       return { ok: false, reason: "workspace_missing" };
     }
     const staged: StagedImage[] = [];
     const rejected: { readonly name: string; readonly reason: string }[] = [];
-    for (const input of inputs) {
+    for (const [i, input] of inputs.entries()) {
       const displayName =
         input.name ?? (input.path !== undefined ? basename(input.path) : "");
       if (displayName === "") {
         rejected.push({ name: "", reason: "read_error" });
+        continue;
+      }
+      if (kinds[i] === "file") {
+        rejected.push({ name: displayName, reason: "not_image" });
         continue;
       }
       const result = await this.staged.stage({
@@ -187,6 +240,9 @@ export class SessionAttachments {
    * broken session.
    */
   async closeStaged(keepUnsent: boolean): Promise<void> {
+    // One being stored right now belongs with the rest: left behind, it was
+    // a file nothing knew of.
+    await within(this.staging, STAGING_SETTLE_CAP_MS);
     if (keepUnsent && this.deps.unsentPictures !== undefined) {
       this.deps.unsentPictures.put(this.deps.sessionId, this.staged.leave());
       return;
@@ -220,16 +276,17 @@ export class SessionAttachments {
       return { ok: false, reason: "workspace_missing" };
     }
 
-    // Phase 1 — ingest (async, disk only, no record mutation). Phase 2 —
-    // guard + append, all synchronous. The first cut appended inside the
-    // await loop, which reopened exactly the hazard the idle-only guard
-    // exists for: every await yields the event loop, submitText can start a
-    // turn in that window, and an out-of-turn append lands MID-turn (dropped
-    // note / rewound sink cursor / duplicate JSONL — audit 2026-07-10,
-    // finding 13). setWorkspace never had this problem only because its
-    // guard-to-append path contains no await; with ingest I/O in between,
-    // the guard must be re-checked on the far side.
-    const ingested = [];
+    // Phase 1 — ingest (async, disk only, no record mutation), which a
+    // delete of this session stops (`AttachReads`).
+    // Phase 2 — guard + append, all synchronous. The first cut appended
+    // inside the await loop, which reopened exactly the hazard the idle-only
+    // guard exists for: every await yields the event loop, submitText can
+    // start a turn in that window, and an out-of-turn append lands MID-turn
+    // (dropped note / rewound sink cursor / duplicate JSONL — audit
+    // 2026-07-10, finding 13). setWorkspace never had this problem only
+    // because its guard-to-append path contains no await; with ingest I/O in
+    // between, the guard must be re-checked on the far side.
+
     // Read once per attach: one batch, one answer.
     const transcribePdfPictures = this.deps.transcribePdfPictures?.() ?? true;
     // The pending row's progress (2026-10-01). A listener is display only:
@@ -241,44 +298,70 @@ export class SessionAttachments {
         // A display hook failing is not an attach failing.
       }
     };
-    for (const [index, sourcePath] of paths.entries()) {
-      // This file is being read now (the files after it are still waiting).
-      report({ index, stage: "pages", done: 0, total: 0 });
-      ingested.push({
-        sourcePath,
-        result: await ingestAttachment({
-          sourcePath,
-          workspaceRoot: this.deps.wsHolder.current,
-          sessionId: this.deps.sessionId,
-          lang: this.deps.lang,
-          captionImage: this.deps.captionImage,
-          transcribePdfPictures,
-          onProgress: (p) => report({ index, ...p }),
-        }),
-      });
-      report({ index, stage: "done", done: 0, total: 0 });
-    }
+    const ingested = await this.reads.run(
+      this.deps.sessionId,
+      async (signal) => {
+        const read = [];
+        for (const [index, sourcePath] of paths.entries()) {
+          // This file is being read now (the ones after it still wait).
+          report({ index, stage: "pages", done: 0, total: 0 });
+          const result = await ingestAttachment({
+            sourcePath,
+            workspaceRoot: this.deps.wsHolder.current,
+            sessionId: this.deps.sessionId,
+            lang: this.deps.lang,
+            captionImage: this.deps.captionImage,
+            ...(this.deps.shrinkPicture !== undefined
+              ? { shrinkPicture: this.deps.shrinkPicture }
+              : {}),
+            transcribePdfPictures,
+            onProgress: (p) => report({ index, ...p }),
+            signal,
+          });
+          if (signal.aborted) return null;
+          read.push({ sourcePath, result });
+          report({ index, stage: "done", done: 0, total: 0 });
+        }
+        return read;
+      },
+    );
+    if (ingested === null) return { ok: false, reason: "stopped" };
 
-    if (this.deps.turnInFlight()) {
-      // A turn started while the files were being copied. The copies stay on
-      // disk — harmless, content-hashed, and a retry of the same drop reuses
-      // them byte-for-byte — but no record blocks may be appended now.
-      return { ok: false, reason: "turn_in_progress" };
-    }
-
-    const files: AttachedFile[] = [];
-    for (const { sourcePath, result } of ingested) {
-      this.deps.driver.appendSystemBlock(result.block);
-      files.push({
-        name: basename(sourcePath),
-        path: result.relPath,
-        ...(result.unreadable !== undefined
-          ? { unreadable: result.unreadable }
-          : {}),
-      });
-    }
-    this.deps.onAppended();
+    const files: AttachedFile[] = ingested.map(({ sourcePath, result }) => ({
+      name: basename(sourcePath),
+      path: result.relPath,
+      ...(result.unreadable !== undefined
+        ? { unreadable: result.unreadable }
+        : {}),
+    }));
+    const blocks = ingested.map(({ result }) => result.block);
+    // Another session was opened while these were read: this object is closed,
+    // and the host puts them where they belong (ADR 0033 amendment
+    // 2026-12-29).
+    const landed =
+      this.deps.closed?.() === true
+        ? ((await this.deps.land?.(blocks)) ?? "gone")
+        : this.append(blocks);
+    // A turn started while the files were being copied. The copies stay on
+    // disk — harmless, content-hashed, and a retry of the same drop reuses
+    // them byte-for-byte — but no record blocks may be appended now.
+    if (landed === "turn_in_progress") return { ok: false, reason: landed };
+    if (landed === "gone") return { ok: false, reason: "stopped" };
     return { ok: true, files };
+  }
+
+  /** Append what a read brought, between turns: all of it, with no await in
+   *  between, or none. */
+  append(blocks: readonly SystemBlock[]): LateLanding {
+    if (this.deps.turnInFlight()) return "turn_in_progress";
+    for (const block of blocks) this.deps.driver.appendSystemBlock(block);
+    this.deps.onAppended();
+    return "landed";
+  }
+
+  /** Stop what is being read for this session: it is closed for good. */
+  stopReads(): Promise<void> {
+    return this.reads.stop(this.deps.sessionId);
   }
 
   /**
@@ -305,7 +388,7 @@ export class SessionAttachments {
     const record = this.deps.driver.getRecord();
     const targets: Array<{ index: number; block: SystemBlock }> = [];
     // A block is addressed by its text path, or — for a document whose
-    // original was kept but whose text was not (a scanned PDF, an .xlsx;
+    // original was kept but whose text was not (a scanned PDF, an old .xls;
     // ADR 0038 amendment) — by its source path, the only path the row has.
     const isTarget = (d: { path: string; source?: string }): boolean =>
       path.length > 0 && (d.path === path || d.source === path);

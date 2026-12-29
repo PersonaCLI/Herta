@@ -9,6 +9,7 @@ import {
 } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { isPathInside } from "../path-containment.js";
+import { rmTreeWithRetry } from "./managed-workspace.js";
 
 /**
  * How long a workspace keeps what its commands left (owner 2026-11-12).
@@ -24,6 +25,10 @@ import { isPathInside } from "../path-containment.js";
  *     (`removeSessionEvidence`, from `deleteSessionFiles`);
  *   - whatever is older than `EVIDENCE_KEEP_DAYS` goes at a sweep, made when
  *     a session opens the workspace (`sweepEvidence`).
+ *
+ * What was attached to a session goes with it too (2026-12-29), and at no
+ * sweep: its text is what 板砖 reads for as long as the session is there. In
+ * a project folder of the user's own these copies stayed for good.
  *
  * The record is not touched: it keeps its excerpts, and a row whose full log
  * has gone says so when it is opened.
@@ -46,6 +51,9 @@ const RESULTS = [".herta", "tool-results"] as const;
  *  same rule (owner 2026-11-16): with their session, and after thirty days.
  *  A second fetch of a URL rewrites its file, so a page in use stays new. */
 const WEB = [".herta", "web"] as const;
+/** What was attached, a folder per session (`attachmentDirFor` in
+ *  app-server): the originals, their text, the pictures. */
+const ATTACHMENTS = [".herta", "attachments"] as const;
 const MARK = [".herta", "retention.json"] as const;
 
 /** A page's file name as web_fetch writes it (`<host>-<8 hex>.md`). */
@@ -194,9 +202,11 @@ export async function webPagesNamedElsewhere(
 }
 
 /**
- * Remove one session's command logs, the saved results of the runs named,
- * and the saved web pages named, from the workspaces given. Returns how many
- * entries went. Never throws: what cannot be removed now is the sweep's.
+ * Remove one session's command logs, what was attached to it, the saved
+ * results of the runs named, and the saved web pages named, from the
+ * workspaces given. Returns how many entries went. Never throws: what cannot
+ * be removed now is the sweep's, except what was attached, which no sweep
+ * takes; `onAttachmentsKept` is told of it.
  */
 export async function removeSessionEvidence(opts: {
   readonly sessionId: string;
@@ -205,6 +215,8 @@ export async function removeSessionEvidence(opts: {
   readonly runIds?: readonly string[];
   /** Page file names (`<host>-<hash>.md`) this session alone named. */
   readonly webPages?: readonly string[];
+  /** A folder of attached copies is still there: another program holds one. */
+  readonly onAttachmentsKept?: (dir: string) => void;
 }): Promise<number> {
   let removed = 0;
   const roots = [...new Set(opts.workspaceRoots.map((r) => resolve(r)))];
@@ -221,6 +233,16 @@ export async function removeSessionEvidence(opts: {
           removed += 1;
         } catch {
           // held by another program: the sweep takes it later
+        }
+      }
+      const attached = join(root, ...ATTACHMENTS, opts.sessionId);
+      if (await isRealDir(attached)) {
+        try {
+          // Tried again for a second: no sweep comes for these.
+          await rmTreeWithRetry(attached, { deadlineMs: 1_000 });
+          removed += 1;
+        } catch {
+          opts.onAttachmentsKept?.(attached);
         }
       }
     }

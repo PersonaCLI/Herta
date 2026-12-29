@@ -84,6 +84,42 @@ export function makeGif(width: number, height: number): Buffer {
   return Buffer.concat([head, Buffer.from([0x3b])]);
 }
 
+/** The segment in which a camera says how its picture is to be turned: EXIF
+ *  with the orientation tag, in either byte order. Goes after the SOI. */
+export function exifOrientationSegment(
+  orientation: number,
+  order: "II" | "MM" = "MM",
+): Buffer {
+  const u16 = (value: number): Buffer => {
+    const b = Buffer.alloc(2);
+    if (order === "II") b.writeUInt16LE(value);
+    else b.writeUInt16BE(value);
+    return b;
+  };
+  const u32 = (value: number): Buffer => {
+    const b = Buffer.alloc(4);
+    if (order === "II") b.writeUInt32LE(value);
+    else b.writeUInt32BE(value);
+    return b;
+  };
+  const entry = (tag: number, value: number): Buffer =>
+    Buffer.concat([u16(tag), u16(3), u32(1), u16(value), u16(0)]);
+  const body = Buffer.concat([
+    Buffer.from("Exif\0\0", "latin1"),
+    Buffer.from(order, "latin1"),
+    u16(42),
+    u32(8),
+    u16(2),
+    entry(0x0100, 640), // another tag in front
+    entry(0x0112, orientation),
+    u32(0),
+  ]);
+  const head = Buffer.alloc(4);
+  head.writeUInt16BE(0xffe1, 0);
+  head.writeUInt16BE(body.length + 2, 2);
+  return Buffer.concat([head, body]);
+}
+
 /** A baseline JPEG: SOI, SOF0 carrying the dimensions, EOI. */
 export function makeJpeg(width: number, height: number): Buffer {
   const sof = Buffer.alloc(4 + 6);

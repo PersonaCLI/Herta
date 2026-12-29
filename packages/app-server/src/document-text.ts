@@ -1,6 +1,21 @@
 import { extname } from "node:path";
-import { type PageMarkerLang, pageMarkerLine } from "@herta/core";
-import { strFromU8, unzipSync } from "fflate";
+import {
+  type DocumentFormat,
+  type PageMarkerLang,
+  pageMarkerLine,
+} from "@herta/core";
+import { strFromU8 } from "fflate";
+import {
+  cleanOutlineTitle,
+  type ExtractedDocument,
+  MAX_OUTLINE_DEPTH,
+  MAX_OUTLINE_ENTRIES,
+  type OutlineEntry,
+} from "./extracted-document.js";
+import { extractDeckText } from "./office/deck-text.js";
+import { extractWorkbookText } from "./office/sheet-text.js";
+import { extractWordText } from "./office/word-text.js";
+import { PartTooLargeError } from "./office/zip.js";
 import {
   type BaselinedLine,
   collectPagePictures,
@@ -12,100 +27,79 @@ import {
 } from "./pdf-pictures.js";
 
 /**
- * Text extraction for the two document formats people actually hand over
- * (ADR 0038): PDF and Word `.docx`. Both fell through `looksBinary` before
- * this — stored, cited, and unreadable by every tool that would be pointed at
- * them. The ingest calls `sniffDocumentFormat` first and, for a recognized
- * format, stores the EXTRACTED TEXT as the attachment (ADR 0038 §1); nothing
- * downstream learns a new file type.
+ * Text extraction for the document formats people actually hand over (ADR
+ * 0038): PDF, and Office's Word, Excel and PowerPoint. All of them fell
+ * through `looksBinary` before this — stored, cited, and unreadable by every
+ * tool that would be pointed at them. The ingest calls `sniffDocumentFormat`
+ * first and, for a recognized format, stores the EXTRACTED TEXT as the
+ * attachment (ADR 0038 §1); nothing downstream learns a new file type.
  *
  * Boundaries this module keeps on purpose:
  * - It never touches the record. It returns text or a reason; `attachments.ts`
  *   turns either into a block that says what happened (ADR 0033 §5).
  * - pdfjs is loaded lazily and only here (§3): the GUI main bundle keeps it as
  *   its own chunk, and app startup never parses 3 MB of PDF engine.
- * - The docx walk is our own ~80 lines over fflate rather than a Word library:
- *   byte-equal to mammoth on real files, without its ten transitive packages.
+ * - The Office readers are our own (`office/`), over fflate: a ZIP of XML asks
+ *   for a walk and not for a library with ten transitive packages.
  */
-
-export type DocumentFormat = "pdf" | "docx";
 
 /** Where the ingest should send a file, decided by extension AND magic bytes.
  *  `none` means "not ours — take the ordinary text path"; `unsupported` means
  *  a document format we recognize and cannot decode, which deserves a better
- *  answer than `非文本文件`. */
+ *  answer than `非文本文件`; `encrypted` is an Office file under a password,
+ *  which its owner can take off. */
 export type DocumentSniff =
   | { readonly kind: DocumentFormat }
+  | { readonly kind: "encrypted"; readonly format: DocumentFormat }
   | { readonly kind: "unsupported" }
   | { readonly kind: "none" };
 
 /**
- * One entry of a document's own outline (2026-08-23): a PDF bookmark or a
- * Word heading. `line` is where it starts in the EXTRACTED text — for a PDF
- * that is the page marker's line (the bookmark points at a page, not a line),
- * for Word the heading paragraph's own line — so 板砖 can `sed -n` straight to
- * it. Deterministic: read from the file's structure, never inferred from its
- * prose, so an absent outline is a fact about the document.
- */
-export interface OutlineEntry {
-  /** 1-based nesting depth. */
-  readonly level: number;
-  readonly title: string;
-  /** PDF only; 1-based. */
-  readonly page?: number;
-  /** 1-based line in the extracted text. */
-  readonly line: number;
-}
-
-export type ExtractedDocument =
-  | {
-      readonly ok: true;
-      readonly text: string;
-      /** PDF only. */
-      readonly pages?: number;
-      /** Present only when the document carries one (see OutlineEntry). */
-      readonly outline?: readonly OutlineEntry[];
-      /** PDF only, when `pictures` was asked for and the document draws any:
-       *  the pictures, each standing in `text` as its `pictureToken` line. */
-      readonly pictures?: readonly PdfPicture[];
-    }
-  | {
-      readonly ok: false;
-      readonly reason:
-        | "empty"
-        | "encrypted"
-        | "too_many_pages"
-        | "unsupported"
-        | "parse_error";
-      /** PDF only, when the document opened far enough to count. */
-      readonly pages?: number;
-    };
-
-/**
- * Page ceiling for PDF extraction (ADR 0038 §4). Refused WHOLE above it, on
- * ADR 0033's own no-silent-prefix rule; the number is a main-process time
- * bound (≈10–15 s at the measured ~10–20 ms/page), and a book-length PDF is
- * the edge, not the use.
+ * Page ceiling, a PDF's and a deck's (ADR 0038 §4). Refused WHOLE above it,
+ * on ADR 0033's own no-silent-prefix rule; the number is a time bound (≈10–15
+ * s at the measured ~10–20 ms a PDF page), and a book-length PDF is the edge,
+ * not the use.
  */
 export const MAX_PDF_PAGES = 1000;
 
-/** Outline ceiling, entries and depth. A textbook's bookmarks run to a few
- *  hundred; past this the sidecar stops being a map and becomes a second
- *  document. Depth 4 keeps chapter/section/subsection/item; deeper bookmark
- *  trees are index-grade detail 板砖 finds faster by grep. */
-export const MAX_OUTLINE_ENTRIES = 400;
-export const MAX_OUTLINE_DEPTH = 4;
-const MAX_OUTLINE_TITLE_CHARS = 120;
+/** The Office formats read here, by extension: the plain file, the one with
+ *  macros, the template, and the deck that opens as a show. */
+const OFFICE_FORMATS: Readonly<Record<string, DocumentFormat>> = {
+  ".docx": "docx",
+  ".docm": "docx",
+  ".dotx": "docx",
+  ".dotm": "docx",
+  ".xlsx": "xlsx",
+  ".xlsm": "xlsx",
+  ".xltx": "xlsx",
+  ".xltm": "xlsx",
+  ".pptx": "pptx",
+  ".pptm": "pptx",
+  ".potx": "pptx",
+  ".potm": "pptx",
+  ".ppsx": "pptx",
+  ".ppsm": "pptx",
+};
 
-/** Legacy binary Office and the sibling OOXML formats this slice does not
- *  decode. Listed by extension so a `.doc` gets `暂不支持` rather than
- *  `非文本文件` — the second is true and useless. */
+/** What came before each of them. The extension outlived the format: a
+ *  system's 「导出 Excel」 is as often a new file, or a page of HTML, under the
+ *  old name. */
+const LEGACY_OFFICE_FORMATS: Readonly<Record<string, DocumentFormat>> = {
+  ".doc": "docx",
+  ".xls": "xlsx",
+  ".ppt": "pptx",
+};
+
+/** Documents of other programs, and Excel's binary workbook: recognized, so
+ *  that they get `暂不支持` and not `非文本文件`, which is true and useless. */
 const UNSUPPORTED_DOCUMENT_EXTS: ReadonlySet<string> = new Set([
-  ".doc",
-  ".xls",
-  ".ppt",
-  ".xlsx",
-  ".pptx",
+  ".xlsb",
+  ".odt",
+  ".ods",
+  ".odp",
+  ".wps",
+  ".et",
+  ".dps",
 ]);
 
 const PDF_MAGIC = "%PDF-";
@@ -113,9 +107,12 @@ const PDF_MAGIC = "%PDF-";
  *  tolerates leading junk up to that, so the sniff matches it. */
 const PDF_MAGIC_WINDOW = 1024;
 const ZIP_MAGIC = [0x50, 0x4b, 0x03, 0x04] as const;
-/** OLE compound file — a legacy `.doc`, or an encrypted OOXML package (which
- *  is stored as an OLE container). Either way not a zip we can read. */
+/** OLE compound file: Office's format before the ZIP one, and the container a
+ *  password puts a new file in. Either way not a zip we can read. */
 const OLE_MAGIC = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1] as const;
+/** The stream that holds a new file under a password; the container spells
+ *  its streams' names in UTF-16. */
+const ENCRYPTED_STREAM = Buffer.from("EncryptedPackage", "utf16le");
 
 function startsWith(bytes: Uint8Array, magic: readonly number[]): boolean {
   if (bytes.length < magic.length) return false;
@@ -134,8 +131,9 @@ function hasPdfHeader(bytes: Uint8Array): boolean {
 /**
  * Extension AND magic (ADR 0038 §2). Extension alone would send a renamed
  * binary into a parser; magic alone would treat every zip as Word. A `.pdf`
- * without the header, or a `.docx` that is neither zip nor OLE, falls to
- * `none` — the text path then does what it always did with those bytes.
+ * without the header, or an Office name over bytes that are neither zip nor
+ * OLE, falls to `none` — the text path then does what it always did with
+ * those bytes, and reads the HTML or the CSV that such a name often covers.
  */
 export function sniffDocumentFormat(
   displayName: string,
@@ -145,10 +143,14 @@ export function sniffDocumentFormat(
   if (ext === ".pdf") {
     return hasPdfHeader(bytes) ? { kind: "pdf" } : { kind: "none" };
   }
-  if (ext === ".docx") {
-    if (startsWith(bytes, ZIP_MAGIC)) return { kind: "docx" };
-    if (startsWith(bytes, OLE_MAGIC)) return { kind: "unsupported" };
-    return { kind: "none" };
+  const format = OFFICE_FORMATS[ext] ?? LEGACY_OFFICE_FORMATS[ext];
+  if (format !== undefined) {
+    if (startsWith(bytes, ZIP_MAGIC)) return { kind: format };
+    if (!startsWith(bytes, OLE_MAGIC)) return { kind: "none" };
+    const held = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    return held.includes(ENCRYPTED_STREAM)
+      ? { kind: "encrypted", format }
+      : { kind: "unsupported" };
   }
   if (UNSUPPORTED_DOCUMENT_EXTS.has(ext)) return { kind: "unsupported" };
   return { kind: "none" };
@@ -156,17 +158,21 @@ export function sniffDocumentFormat(
 
 export interface ExtractOptions {
   readonly maxPages?: number;
-  /** Language of the page-marker lines a PDF's text is opened with (the
-   *  session's interaction language, ADR 0016). Default zh. */
+  /** Language of the lines the harness puts into the text: a page's marker, a
+   *  sheet's (the session's interaction language, ADR 0016). Default zh. */
   readonly lang?: PageMarkerLang;
   /** PDF only: also collect the pictures the pages draw (see
    *  `pdf-pictures.ts`) and mark each one's place in the text. Off by default
    *  — a caller that asks must also put something where each token stands. */
   readonly pictures?: boolean;
-  /** PDF only: called with 0 once the document is open and with each page
-   *  number as that page is done — the pending row's progress (2026-10-01).
-   *  Display only; whatever it throws is swallowed. */
+  /** Called with 0 once a PDF or a deck is open and with each page number as
+   *  that page is done — the pending row's progress (2026-10-01). A workbook
+   *  has no pages: it calls with a total of 0, to say it is at work. Display
+   *  only; whatever it throws is swallowed. */
   readonly onPage?: (done: number, total: number) => void;
+  /** Stops waiting for the document (`workerDocumentExtractor`): the answer
+   *  is a failure at once. The in-process reader reads on. */
+  readonly signal?: AbortSignal;
 }
 
 export async function extractDocumentText(
@@ -174,9 +180,35 @@ export async function extractDocumentText(
   bytes: Uint8Array,
   opts: ExtractOptions = {},
 ): Promise<ExtractedDocument> {
-  return format === "pdf"
-    ? extractPdfText(bytes, opts)
-    : extractDocxText(bytes);
+  if (format === "pdf") return extractPdfText(bytes, opts);
+  const lang = opts.lang ?? "zh";
+  // Display only, so a listener that throws costs nothing here.
+  const onPage = (done: number, total: number): void => {
+    try {
+      opts.onPage?.(done, total);
+    } catch {
+      // A display hook failing is not an extraction failing.
+    }
+  };
+  try {
+    switch (format) {
+      case "docx":
+        return extractWordText(bytes, { lang });
+      case "xlsx":
+        return extractWorkbookText(bytes, { lang, onStep: () => onPage(0, 0) });
+      case "pptx":
+        return extractDeckText(bytes, {
+          lang,
+          maxPages: opts.maxPages ?? MAX_PDF_PAGES,
+          onPage,
+        });
+    }
+  } catch (err) {
+    return {
+      ok: false,
+      reason: err instanceof PartTooLargeError ? "too_large" : "parse_error",
+    };
+  }
 }
 
 // ───── PDF ─────
@@ -470,11 +502,6 @@ async function pageOfDest(
   return undefined;
 }
 
-function cleanOutlineTitle(raw: unknown): string {
-  if (typeof raw !== "string") return "";
-  return raw.replace(/\s+/g, " ").trim().slice(0, MAX_OUTLINE_TITLE_CHARS);
-}
-
 /** pdfjs hands back a flat item list per page; `hasEOL` marks where the
  *  layout engine saw a line end, and it emits explicit whitespace items for
  *  gaps, so joining `str`s and breaking on `hasEOL` reproduces reading order
@@ -520,162 +547,4 @@ function isNamedError(err: unknown, name: string): boolean {
     "name" in err &&
     (err as { name?: unknown }).name === name
   );
-}
-
-// ───── DOCX ─────
-
-const DOCX_MAIN_PART = "word/document.xml";
-
-/**
- * A `.docx` is a zip; the body text lives in `word/document.xml` as `w:t`
- * runs inside `w:p` paragraphs. Only that one entry is inflated — images,
- * fonts and the rest of the package are skipped by fflate's filter without
- * decompression. The walk emits: a newline per paragraph, a tab per `w:tab`
- * and per table-cell boundary, a newline per explicit break. Field codes
- * (`w:instrText`), tracked deletions (`w:delText`) and every other element
- * are ignored — a reader wants the visible text, nothing else.
- */
-function extractDocxText(bytes: Uint8Array): ExtractedDocument {
-  let xml: string;
-  try {
-    const parts = unzipSync(bytes, {
-      filter: (file) => file.name === DOCX_MAIN_PART,
-    });
-    const main = parts[DOCX_MAIN_PART];
-    // A zip without the Word main part is some other OOXML (or any zip) that
-    // happens to be named .docx.
-    if (main === undefined) return { ok: false, reason: "unsupported" };
-    xml = strFromU8(main);
-  } catch {
-    return { ok: false, reason: "parse_error" };
-  }
-  const { text, outline } = walkWordprocessingXml(xml);
-  if (text.trim().length === 0) return { ok: false, reason: "empty" };
-  return { ok: true, text, ...(outline.length > 0 ? { outline } : {}) };
-}
-
-/** Structural tags the walk reacts to. `w:t` opens/closes a text run; the
- *  others are pure emitters. Matched by name followed by whitespace, `/` or
- *  `>` so `w:tab` cannot match `w:table`… (nor `w:t` match `w:tab`).
- *  `w:pStyle` / `w:outlineLvl` (2026-08-23) are the paragraph's heading
- *  evidence, read for the outline and emitting nothing. */
-const WORD_TAG =
-  /<(\/?)(w:t|w:tab|w:br|w:cr|w:p|w:tc|w:noBreakHyphen|w:pStyle|w:outlineLvl)(?=[\s/>])([^>]*)>/g;
-
-const W_VAL = /\bw:val="([^"]*)"/;
-
-/**
- * Heading level from a paragraph's style id, or undefined for body text.
- * Word (English) names them `Heading1`…`Heading9`; Chinese Word's built-in
- * 标题 N styles carry the bare id `1`…`9`; LibreOffice and Google Docs export
- * the English ids. Anchored, so `TOC1` / `Heading1Char` never match. An
- * explicit `w:outlineLvl` on the paragraph (0-based) wins over the style name
- * when both are present — it is what Word's own navigation pane reads.
- */
-function headingLevelOf(
-  style: string | undefined,
-  outlineLvl: number | undefined,
-): number | undefined {
-  if (outlineLvl !== undefined && outlineLvl >= 0 && outlineLvl < 9) {
-    return outlineLvl + 1;
-  }
-  if (style === undefined) return undefined;
-  const m = /^(?:heading|h)?\s*([1-9])$/i.exec(style.trim());
-  if (m !== null) return Number(m[1]);
-  if (/^title$/i.test(style.trim())) return 1;
-  return undefined;
-}
-
-export function textOfWordprocessingXml(xml: string): string {
-  return walkWordprocessingXml(xml).text;
-}
-
-export function walkWordprocessingXml(xml: string): {
-  text: string;
-  outline: OutlineEntry[];
-} {
-  const paragraphs: string[] = [];
-  const outline: OutlineEntry[] = [];
-  let para = "";
-  let inText = false;
-  let textStart = 0;
-  // Heading evidence for the paragraph being walked, and the 1-based line
-  // the NEXT paragraph will start at (paragraphs join with "\n"; a paragraph
-  // spans one line plus one per explicit break inside it).
-  let paraStyle: string | undefined;
-  let paraOutlineLvl: number | undefined;
-  let nextLine = 1;
-  WORD_TAG.lastIndex = 0;
-  let m: RegExpExecArray | null = WORD_TAG.exec(xml);
-  while (m !== null) {
-    const closing = m[1] === "/";
-    const tag = m[2];
-    const selfClosing = (m[3] ?? "").trimEnd().endsWith("/");
-    if (tag === "w:pStyle" || tag === "w:outlineLvl") {
-      if (!closing) {
-        const val = W_VAL.exec(m[3] ?? "")?.[1];
-        if (tag === "w:pStyle") paraStyle = val;
-        else if (val !== undefined && /^\d+$/.test(val)) {
-          paraOutlineLvl = Number(val);
-        }
-      }
-    } else if (tag === "w:t") {
-      if (closing) {
-        if (inText) {
-          para += decodeXmlEntities(xml.slice(textStart, m.index));
-          inText = false;
-        }
-      } else if (!selfClosing) {
-        inText = true;
-        textStart = m.index + m[0].length;
-      }
-    } else if (!closing) {
-      // Emitters — a closing form is not meaningful for these, and w:tab /
-      // w:br / w:cr are self-closing in practice.
-      if (tag === "w:tab") para += "\t";
-      else if (tag === "w:br" || tag === "w:cr") para += "\n";
-      else if (tag === "w:noBreakHyphen") para += "-";
-    } else if (tag === "w:p") {
-      const level = headingLevelOf(paraStyle, paraOutlineLvl);
-      const title = cleanOutlineTitle(para.split("\n")[0]);
-      if (
-        level !== undefined &&
-        title.length > 0 &&
-        outline.length < MAX_OUTLINE_ENTRIES
-      ) {
-        outline.push({ level, title, line: nextLine });
-      }
-      paragraphs.push(para);
-      nextLine += 1 + (para.match(/\n/g)?.length ?? 0);
-      para = "";
-      paraStyle = undefined;
-      paraOutlineLvl = undefined;
-    } else if (tag === "w:tc") {
-      para += "\t";
-    }
-    m = WORD_TAG.exec(xml);
-  }
-  if (para.length > 0) paragraphs.push(para);
-  return { text: paragraphs.join("\n"), outline };
-}
-
-/** The five XML entities plus numeric references — all that `w:t` content
- *  can legally carry. `&amp;` last, so `&amp;lt;` decodes to `&lt;` and not
- *  to `<`. An out-of-range code point (a corrupt file) becomes nothing rather
- *  than a throw out of the middle of a walk. */
-function decodeXmlEntities(s: string): string {
-  const cp = (n: number): string =>
-    Number.isInteger(n) && n >= 0 && n <= 0x10ffff
-      ? String.fromCodePoint(n)
-      : "";
-  return s
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex: string) =>
-      cp(Number.parseInt(hex, 16)),
-    )
-    .replace(/&#(\d+);/g, (_, dec: string) => cp(Number(dec)))
-    .replace(/&amp;/g, "&");
 }

@@ -9,6 +9,9 @@ describe("viewerKindFor (ADR 0054 §1)", () => {
     expect(viewerKindFor("a/b/c.docx").kind).toBe("docx");
     expect(viewerKindFor("data.xlsx").kind).toBe("xlsx");
     expect(viewerKindFor("macro.xlsm").kind).toBe("xlsx");
+    expect(viewerKindFor("contract.docm").kind).toBe("docx");
+    expect(viewerKindFor("budget.xltx").kind).toBe("xlsx");
+    expect(viewerKindFor("talk.ppsx").kind).toBe("pptx");
     expect(viewerKindFor("deck.pptx").kind).toBe("pptx");
     expect(viewerKindFor("rows.csv").kind).toBe("csv");
     expect(viewerKindFor("rows.tsv").kind).toBe("csv");

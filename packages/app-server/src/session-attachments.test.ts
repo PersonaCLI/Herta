@@ -1,4 +1,11 @@
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  truncateSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { TerminalRecord, TerminalRecordBlock } from "@herta/core";
@@ -6,6 +13,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { attachmentDirFor, type ImageCaptioner } from "./attachments.js";
 import { SessionAttachments } from "./session-attachments.js";
 import { makePdf } from "./testing/document-fixtures.js";
+import { makePng } from "./testing/image-fixtures.js";
 import { removeTmpDir } from "./testing/tmp-workspace.js";
 
 const dirs: string[] = [];
@@ -179,5 +187,103 @@ describe("SessionAttachments — a removal whose record write fails (review 2026
     expect(record[1]?.kind === "system" && record[1].body).toBe(
       "附件 notes.md",
     );
+  });
+});
+
+describe("SessionAttachments — what the composer is handed (ADR 0048 amendment 2026-12-29)", () => {
+  function setup() {
+    const ws = mkdtempSync(join(tmpdir(), "herta-stage-"));
+    const src = mkdtempSync(join(tmpdir(), "herta-stage-src-"));
+    dirs.push(ws, src);
+    const attachments = new SessionAttachments({
+      sessionId: "s1",
+      lang: "zh",
+      wsHolder: { current: ws },
+      captionImage: null,
+      turnInFlight: () => false,
+      driver: {} as never,
+      onAppended: () => {},
+      onReplaced: () => {},
+    });
+    const file = (name: string, content: string | Buffer) => {
+      writeFileSync(join(src, name), content);
+      return { path: join(src, name) };
+    };
+    const files = (n: number, ext: string, content: string | Buffer) =>
+      Array.from({ length: n }, (_, i) => file(`f${i}.${ext}`, content));
+    const stored = join(ws, ".herta", "attachments", "s1");
+    return { attachments, file, files, stored };
+  }
+
+  it("counts pictures alone against the five, and keeps the documents' own ten", async () => {
+    const { attachments, file, files, stored } = setup();
+    const docs = files(6, "md", "# notes\n");
+    // Six documents were refused as more than five pictures.
+    const six = await attachments.stageImages(docs);
+    expect(six).toEqual({
+      ok: true,
+      staged: [],
+      rejected: docs.map((_, i) => ({ name: `f${i}.md`, reason: "not_image" })),
+    });
+    expect(existsSync(stored)).toBe(false);
+
+    const png = file("shot.png", makePng(4, 4));
+    const mixed = await attachments.stageImages([...docs, png]);
+    if (!mixed.ok) throw new Error(mixed.reason);
+    expect(mixed.staged.map((s) => s.name)).toEqual(["shot.png"]);
+    expect(mixed.rejected).toHaveLength(6);
+
+    // Eleven would be refused by the attach that follows: the picture beside
+    // them is not left waiting.
+    const eleven = await attachments.stageImages([
+      ...files(11, "txt", "x\n"),
+      file("other.png", makePng(5, 4)),
+    ]);
+    expect(eleven).toEqual({ ok: false, reason: "too_many" });
+    expect(attachments.stagedImageList).toHaveLength(1);
+
+    // Four more fit beside the one that waits; five do not.
+    const pics = files(5, "png", makePng(6, 4));
+    expect(await attachments.stageImages([...docs, ...pics])).toEqual({
+      ok: false,
+      reason: "too_many_images",
+    });
+    expect((await attachments.stageImages(pics.slice(1))).ok).toBe(true);
+    expect(readdirSync(stored)).toHaveLength(5);
+  });
+
+  it("tells a document over 64 MB from a picture over it, reading neither whole", async () => {
+    const { attachments, file, stored } = setup();
+    const over = 64 * 1024 * 1024 + 1;
+    const doc = file("scan.pdf", "%PDF-1.7\n");
+    const picture = file("wall.png", makePng(4, 4));
+    truncateSync(doc.path, over);
+    truncateSync(picture.path, over);
+    const r = await attachments.stageImages([doc, picture]);
+    // The document goes on to the attach, whose row says it was too large.
+    expect(r).toEqual({
+      ok: true,
+      staged: [],
+      rejected: [
+        { name: "scan.pdf", reason: "not_image" },
+        { name: "wall.png", reason: "too_large" },
+      ],
+    });
+    expect(existsSync(stored)).toBe(false);
+  });
+
+  it("does not open a file named like a credential, and says so of one it cannot read", async () => {
+    const { attachments, file } = setup();
+    const r = await attachments.stageImages([
+      file("id_rsa", makePng(4, 4)),
+      { path: join(tmpdir(), "herta-not-there.png") },
+    ]);
+    expect(r).toMatchObject({
+      ok: true,
+      rejected: [
+        { name: "id_rsa", reason: "denied" },
+        { name: "herta-not-there.png", reason: "read_error" },
+      ],
+    });
   });
 });

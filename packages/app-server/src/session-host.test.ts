@@ -3,6 +3,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   utimesSync,
@@ -16,10 +17,12 @@ import {
   readSessionFile,
   readSessionTitle,
   readSessionTopics,
+  type TerminalRecordBlock,
   V2RecordPersister,
   writeSessionTitle,
 } from "@herta/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { setDocumentExtractor } from "./document-worker.js";
 import {
   createSessionHost,
   makeLifecycleSerializer,
@@ -546,6 +549,117 @@ describe("a picture waiting unsent in the composer (ADR 0048 amendment 2026-12-2
     await host.createSession({});
     await host.closeActiveSession();
     expect(existsSync(file)).toBe(false);
+  });
+});
+
+describe("a document still being read when its session is closed (ADR 0033 amendment 2026-12-29)", () => {
+  /** A host with a home of its own, one session, and a PDF of it whose read
+   *  ends when `finish` is called. */
+  async function hostReading() {
+    const cfg = mkConfig();
+    vi.stubEnv("USERPROFILE", cfg.workspaceRoot);
+    vi.stubEnv("HOME", cfg.workspaceRoot);
+    const signals: (AbortSignal | undefined)[] = [];
+    let finish: () => void = () => {};
+    setDocumentExtractor((_format, _bytes, opts) => {
+      signals.push(opts.signal);
+      return new Promise((resolve) => {
+        finish = () => resolve({ ok: true, text: "Page one.", pages: 1 });
+        opts.signal?.addEventListener("abort", () =>
+          resolve({ ok: false, reason: "parse_error" }),
+        );
+      });
+    });
+    const host = createSessionHost(cfg);
+    const a = await host.createSession({});
+    const id = a.sessionId;
+    const source = join(cfg.workspaceRoot, "report.pdf");
+    writeFileSync(source, "%PDF-1.7\n");
+    const attached = a.attachFiles?.([source]);
+    await vi.waitFor(() => expect(signals).toHaveLength(1));
+    const file = join(cfg.transcriptDir, `${id}.jsonl`);
+    const folder = join(a.backendWorkspace, ".herta", "attachments", id);
+    return { host, id, file, folder, attached, finish: () => finish() };
+  }
+  const documentsIn = (record: readonly TerminalRecordBlock[]) =>
+    record.filter((b) => b.kind === "system" && b.digest?.kind === "attachment")
+      .length;
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    setDocumentExtractor(null);
+  });
+
+  it("opening another session does not stop it: it lands in its own session's file", async () => {
+    const { host, id, file, attached, finish } = await hostReading();
+    const b = await host.createSession({});
+    finish();
+    expect(await attached).toMatchObject({ ok: true });
+    expect(documentsIn(b.record)).toBe(0);
+    expect(documentsIn(readSessionFile(file).record)).toBe(1);
+    const a = await host.openSession({ sessionId: id });
+    expect(documentsIn(a.record)).toBe(1);
+    await host.closeActiveSession();
+  });
+
+  it("with its own session open again, it lands there and not behind its back", async () => {
+    const { host, id, file, attached, finish } = await hostReading();
+    await host.createSession({});
+    const a = await host.openSession({ sessionId: id });
+    finish();
+    expect(await attached).toMatchObject({ ok: true });
+    expect(documentsIn(a.record)).toBe(1);
+    expect(documentsIn(readSessionFile(file).record)).toBe(1);
+    await host.closeActiveSession();
+  });
+
+  it("deleting its session stops it, open or not, and nothing of it comes back", async () => {
+    for (const open of [true, false]) {
+      const { host, id, file, folder, attached } = await hostReading();
+      if (!open) await host.createSession({});
+      expect(existsSync(folder)).toBe(true); // the original is kept first
+      const r = await host.deleteSession(id);
+      expect(r).toMatchObject({ ok: true, removed: true });
+      expect(await attached).toEqual({ ok: false, reason: "stopped" });
+      expect(existsSync(file)).toBe(false);
+      expect(existsSync(folder)).toBe(false);
+      await host.closeActiveSession();
+    }
+  });
+
+  it("deleting a session takes what was attached to it out of the user's own folder", async () => {
+    const { host, id, folder, attached, finish } = await hostReading();
+    finish();
+    await attached;
+    const project = mkdtempSync(join(tmpdir(), "herta-own-project-"));
+    tmpDirs.push(project);
+    writeFileSync(join(project, "main.ts"), "export {};\n");
+    const moved = await host.activeSession?.setWorkspace?.(project);
+    expect(moved?.ok).toBe(true);
+    const copies = join(project, ".herta", "attachments", id);
+    expect(existsSync(folder)).toBe(false); // they moved along
+    expect(readdirSync(copies)).toHaveLength(2); // the original, its text
+    await host.deleteSession(id);
+    expect(existsSync(copies)).toBe(false);
+    expect(existsSync(join(project, "main.ts"))).toBe(true);
+  });
+
+  it("a read that ended just before the delete does not make the session's file again", async () => {
+    const { host, id, file, attached, finish } = await hostReading();
+    await host.createSession({});
+    const deleted = host.deleteSession(id);
+    finish();
+    await deleted;
+    expect(await attached).toEqual({ ok: false, reason: "stopped" });
+    expect(existsSync(file)).toBe(false);
+    await host.closeActiveSession();
+  });
+
+  it("the app quitting stops it, whichever session is open", async () => {
+    const { host, file, attached } = await hostReading();
+    await host.createSession({});
+    await host.closeActiveSession();
+    expect(await attached).toEqual({ ok: false, reason: "stopped" });
+    expect(documentsIn(readSessionFile(file).record)).toBe(0);
   });
 });
 

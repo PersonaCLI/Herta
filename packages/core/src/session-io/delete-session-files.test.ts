@@ -18,14 +18,34 @@ describe("rmTreeWithRetry — the managed workspace while a child still holds it
   it("retries a busy directory until the remove succeeds", async () => {
     // Windows: the repository probe's `git` or the backend's shell can still
     // have the workspace as its cwd for a moment after close(); the first
-    // rmdir answers EBUSY and rm's own maxRetries never engage.
+    // rmdir answers EBUSY.
+    const calls: unknown[] = [];
+    const rmImpl = (async (_path: unknown, options: unknown) => {
+      calls.push(options);
+      if (calls.length < 3) throw busy("EBUSY");
+    }) as unknown as typeof import("node:fs/promises").rm;
+    await rmTreeWithRetry("X:/never/used", { rmImpl, pauseMs: 1 });
+    // Node's own retries stay out: on a held file they multiply with every
+    // folder above it, and a delete took minutes to say so (2026-12-29).
+    const once = { recursive: true, force: true };
+    expect(calls).toEqual([once, once, once]);
+  });
+
+  it("the time to try again counts from the first refusal, not from the start", async () => {
     let calls = 0;
     const rmImpl = (async () => {
       calls += 1;
-      if (calls < 3) throw busy("EBUSY");
+      if (calls > 1) return;
+      // A large tree: the first pass outlasts the deadline and then stumbles.
+      await new Promise((r) => setTimeout(r, 60));
+      throw busy("EBUSY");
     }) as unknown as typeof import("node:fs/promises").rm;
-    await rmTreeWithRetry("X:/never/used", { rmImpl, pauseMs: 1 });
-    expect(calls).toBe(3);
+    await rmTreeWithRetry("X:/never/used", {
+      rmImpl,
+      deadlineMs: 20,
+      pauseMs: 1,
+    });
+    expect(calls).toBe(2);
   });
 
   it("gives up at the deadline with the last error, never silently", async () => {

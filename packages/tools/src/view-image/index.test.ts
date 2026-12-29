@@ -6,10 +6,9 @@ import { mkToolContext } from "../testing/tool-context.js";
 import {
   MAX_VIEW_IMAGE_BYTES,
   MAX_VIEW_IMAGES,
-  type PictureShrinker,
-  SHRINK_ABOVE_BYTES,
   viewImageTool,
 } from "./index.js";
+import { type PictureShrinker, SHRINK_ABOVE_BYTES } from "./shrink.js";
 
 /** A PNG signature is all this tool needs — it never decodes, it forwards. */
 const PNG = Buffer.from([
@@ -208,6 +207,28 @@ describe("view_image — a large picture goes smaller where the host can make it
         paths: ["big.png", "small.png"],
         shrunk: ["big.png"],
       });
+    } finally {
+      await ws.cleanup();
+    }
+  });
+
+  it("a photo over the ceiling is seen from its smaller copy, and refused where it cannot be made one (2026-12-29)", async () => {
+    // Its caption was read from the smaller copy: a second look must not say
+    // that the picture is too large.
+    const huge = Buffer.concat([PNG, Buffer.alloc(MAX_VIEW_IMAGE_BYTES + 1)]);
+    const ws = await mkTmpWorkspace({ "big.png": huge, "small.png": PNG });
+    try {
+      const seen = await runWith(ws, async () => ({
+        bytes: Buffer.from("smaller"),
+        mime: "image/jpeg",
+      }));
+      expect(seen.data).toEqual({
+        paths: ["big.png", "small.png"],
+        shrunk: ["big.png"],
+      });
+      const refused = await runWith(ws, async () => null);
+      expect(refused.error?.code).toBe("too_large");
+      expect(refused.suggestion).toContain("smaller copy");
     } finally {
       await ws.cleanup();
     }

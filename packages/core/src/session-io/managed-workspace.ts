@@ -25,6 +25,15 @@ const PAUSE_MS = 250;
  *  Electron's `shell.trashItem`. */
 export type TrashItem = (path: string) => Promise<void>;
 
+/** What a later try may not meet again. */
+const TRANSIENT: ReadonlySet<string> = new Set([
+  "EBUSY",
+  "ENOTEMPTY",
+  "EPERM",
+  "EMFILE",
+  "ENFILE",
+]);
+
 interface RetryOpts {
   readonly deadlineMs?: number;
   readonly pauseMs?: number;
@@ -47,12 +56,15 @@ export function managedWorkspaceDir(
  *
  * Windows: a process's cwd holds its directory. `close()` does not await the
  * repository probe's `git` or the backend's shell, so the managed workspace
- * can still be some child's cwd for a moment after the session closes — and
- * `rm({ maxRetries })` alone does not cover that: Node tries `rmdir` first,
- * a busy directory answers EBUSY at once, and the retries never engage
- * (2026-09-16, the test-suite leftovers had exactly that shape). The whole
- * remove is retried until the deadline; the last error propagates so a
+ * can still be some child's cwd for a moment after the session closes. The
+ * whole remove is retried until the deadline, counted from the first refusal
+ * (a large tree takes its time before one); the last error propagates so a
  * delete that truly cannot happen is still reported, never swallowed.
+ *
+ * Node's own `maxRetries` stays out of it. On a busy directory it never
+ * engages (2026-09-16), and on a held file it tries again in every folder
+ * above the file, each time all over: a delete with an attached copy open in
+ * Word went on for minutes before it said so (2026-12-29).
  *
  * `opts` exists for the unit test: the remove and the deadline are
  * injectable so a busy directory can be simulated without holding one.
@@ -63,21 +75,15 @@ export async function rmTreeWithRetry(
 ): Promise<void> {
   const rmImpl = opts.rmImpl ?? rm;
   const pauseMs = opts.pauseMs ?? PAUSE_MS;
-  const deadline = Date.now() + (opts.deadlineMs ?? DEADLINE_MS);
+  let deadline: number | null = null;
   for (;;) {
     try {
-      await rmImpl(target, {
-        recursive: true,
-        force: true,
-        maxRetries: 5,
-        retryDelay: 100,
-      });
+      await rmImpl(target, { recursive: true, force: true });
       return;
     } catch (err) {
-      const code = (err as { code?: string }).code;
-      const transient =
-        code === "EBUSY" || code === "ENOTEMPTY" || code === "EPERM";
-      if (!transient || Date.now() > deadline) throw err;
+      const { code } = err as { code?: string };
+      deadline ??= Date.now() + (opts.deadlineMs ?? DEADLINE_MS);
+      if (!TRANSIENT.has(code ?? "") || Date.now() > deadline) throw err;
       await new Promise((r) => setTimeout(r, pauseMs));
     }
   }

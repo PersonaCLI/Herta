@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ImageCaptioner } from "./attachments.js";
 import { StagedImageStore, UnsentPictures } from "./staged-images.js";
-import { makeJpeg, makePng } from "./testing/image-fixtures.js";
+import { makeJpeg, makePng, makePngOfSize } from "./testing/image-fixtures.js";
 
 let ws: string;
 
@@ -52,6 +52,33 @@ describe("StagedImageStore", () => {
     expect(r.image.path).toMatch(/^\.herta\/attachments\/s1\/shot-/);
     expect(onDisk(r.image.path)).toBe(true);
     expect(store.size).toBe(1);
+  });
+
+  it("a photo waiting in the composer is made smaller for its caption, after the strip has it (ADR 0048 amendment 2026-12-29)", async () => {
+    const order: string[] = [];
+    const sent: string[] = [];
+    const store = new StagedImageStore({
+      workspaceRoot: () => ws,
+      sessionId: "s1",
+      lang: "zh",
+      caption: () => async (req) => {
+        sent.push(req.imageDataUri);
+        return "一张照片。";
+      },
+      shrink: async () => {
+        order.push("shrunk");
+        return { bytes: Buffer.from("smaller"), mime: "image/jpeg" };
+      },
+    });
+    const r = await store.stage({
+      bytes: makePngOfSize(2 * 1024 * 1024),
+      displayName: "photo.png",
+    });
+    order.push("staged");
+    if (!r.ok) throw new Error("not staged");
+    await store.commit([r.image.id]);
+    expect(order).toEqual(["staged", "shrunk"]);
+    expect(sent[0]?.startsWith("data:image/jpeg;base64,")).toBe(true);
   });
 
   it("nothing reaches the record until commit", async () => {
@@ -232,6 +259,7 @@ describe("StagedImageStore", () => {
     };
     const store = makeStore(slow);
     await store.stage({ bytes: makePng(8, 8), displayName: "a.png" });
+    await new Promise((resolve) => setImmediate(resolve));
     // Already called, before anyone asked to commit.
     expect(calledAt).toBe(1);
   });

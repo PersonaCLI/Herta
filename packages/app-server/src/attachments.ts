@@ -2,7 +2,9 @@ import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import {
   cp,
+  type FileHandle,
   mkdir,
+  open,
   readdir,
   readFile,
   rm,
@@ -10,7 +12,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { basename, dirname, extname, join } from "node:path";
-import type { PageMarkerLang, SystemBlock } from "@herta/core";
+import type { DocumentFormat, PageMarkerLang, SystemBlock } from "@herta/core";
 import { ensureHertaGitignore, pageMarkerShape } from "@herta/core";
 import { sanitizeSystemBlock } from "@herta/herta";
 import {
@@ -20,15 +22,15 @@ import {
   isSensitiveSegment,
   MAX_EXCERPT_CHARS,
   MAX_EXCERPT_LINES,
+  type PictureShrinker,
+  pictureToSend,
   redactSecrets,
 } from "@herta/tools";
-import {
-  type DocumentFormat,
-  type OutlineEntry,
-  sniffDocumentFormat,
-} from "./document-text.js";
+import { sniffDocumentFormat } from "./document-text.js";
 import { extractDocument } from "./document-worker.js";
+import type { OutlineEntry } from "./extracted-document.js";
 import { type ImageInfo, imageMimeType, sniffImage } from "./image.js";
+import { sheetMarkerShape } from "./office/sheet-text.js";
 import { type PdfPicture, PICTURE_TOKEN } from "./pdf-pictures.js";
 
 /**
@@ -41,9 +43,9 @@ import { type PdfPicture, PICTURE_TOKEN } from "./pdf-pictures.js";
  * already, and ADR 0025 slice 2's persistence layer survived a 347K-char read.
  * A 200-page document is a file.
  *
- * PDF and Word (ADR 0038) keep that shape by being decoded ONCE, here: what
- * lands on disk is the extracted text (`report-<hash>.pdf.txt`), so the tools
- * still only ever read text. See `document-text.ts`.
+ * PDF and Office files (ADR 0038) keep that shape by being decoded ONCE,
+ * here: what lands on disk is the extracted text (`report-<hash>.pdf.txt`), so
+ * the tools still only ever read text. See `document-text.ts`.
  *
  * All I/O is async: this runs on the Electron MAIN process, and a synchronous
  * multi-megabyte copy there freezes the whole window for its duration.
@@ -73,10 +75,11 @@ const ENCODING_START_BYTES = 64 * 1024;
 export const MAX_ATTACHMENTS_PER_ACTION = 10;
 
 /**
- * Caption ceiling for an image (ADR 0048 §2). Well under the API's 32 MiB
- * per-image limit, and deliberately so: the bytes are base64'd into the
- * request (≈+33%) and held in memory on the Electron main process while the
- * call is in flight. A screenshot is ~1 MB; a phone photo ~5 MB. Above this
+ * Caption ceiling for an image (ADR 0048 §2), on what is SENT: a photo the
+ * host made smaller counts as the smaller one (amendment 2026-12-29). Well
+ * under the API's 32 MiB per-image limit, and deliberately so: the bytes are
+ * base64'd into the request (≈+33%) and held in memory on the Electron main
+ * process while the call is in flight. A screenshot is ~1 MB. Above this
  * the picture is still STORED and still citable — a vision-capable 板砖 can
  * be sent to look at it — it just is not read here.
  */
@@ -123,10 +126,10 @@ export const OUTLINE_PREVIEW_ENTRIES = 40;
 export const OUTLINE_PREVIEW_CHARS = 2000;
 
 /** Where a session's attachments live, relative to the backend workspace.
- *  Session-scoped so deleting a session (managed workspace) takes its
- *  documents with it, a rewind can GC exactly the withdrawn blocks' copies
- *  (2026-08-26), and the path class in `resolveSafePath` stays a fixed
- *  prefix. */
+ *  Session-scoped so deleting a session takes its documents with it, in
+ *  whichever workspace it worked (core's `removeSessionEvidence`), a rewind
+ *  can GC exactly the withdrawn blocks' copies (2026-08-26), and the path
+ *  class in `resolveSafePath` stays a fixed prefix. */
 export function attachmentDirFor(sessionId: string): string {
   return `.herta/attachments/${sessionId}`;
 }
@@ -431,11 +434,18 @@ function formatCount(n: number): string {
   return n >= 1000 ? `${Math.round(n / 100) / 10}K` : String(n);
 }
 
+const FORMAT_NAMES: Readonly<Record<DocumentFormat, string>> = {
+  pdf: "PDF",
+  docx: "Word 文档",
+  xlsx: "Excel 表格",
+  pptx: "PPT 演示文稿",
+};
+
 /**
  * The reason phrase for an unreadable state. Two states read differently for
  * an extracted document than for a text file, and the difference is the
  * point: `too_large` on a stored text file means "no head, still searchable",
- * on a PDF over the page cap it means "refused, nothing on disk"; `empty` on
+ * on a PDF over the page cap it means "refused, no text taken"; `empty` on
  * a PDF is almost always a scan, which the user can act on (OCR it, find the
  * source) — "未提取到文本" alone would send them checking the file.
  */
@@ -444,7 +454,9 @@ function reasonFor(
   ctx: {
     readonly format?: DocumentFormat;
     readonly image?: boolean;
+    readonly pages?: number;
     readonly relPath: string | null;
+    readonly source?: string;
   },
 ): string {
   switch (unreadable) {
@@ -454,8 +466,14 @@ function reasonFor(
       // An image over the CAPTION ceiling is stored and citable; only the
       // reading did not happen. Distinct from a document's two size states.
       if (ctx.image === true) return "图片过大，未能读图";
-      if (ctx.format === undefined) return "文件过大，未取正文";
-      return ctx.relPath === null ? "页数过多，未提取" : "正文过长，未取正文";
+      if (ctx.format === undefined) {
+        return ctx.relPath === null
+          ? "文件超过 64 MB，未保存"
+          : "文件过大，未取正文";
+      }
+      if (ctx.relPath !== null) return "正文过长，未取正文";
+      // A page count is known where the pages were what stopped it.
+      return ctx.pages === undefined ? "内容过多，未提取" : "页数过多，未提取";
     case "no_caption":
       return "已存图片，未能读图";
     case "empty":
@@ -469,7 +487,9 @@ function reasonFor(
     case "encrypted":
       return "文档已加密，未取正文";
     case "unsupported":
-      return "暂不支持的文档格式，未取正文";
+      return ctx.source === undefined
+        ? "暂不支持的文档格式，未取正文"
+        : "暂不支持读取此格式，原文件已保存";
   }
 }
 
@@ -483,6 +503,7 @@ function notStored(
   doc: {
     readonly format?: DocumentFormat;
     readonly pages?: number;
+    readonly sheets?: number;
     /** The original was kept even though no text was — the viewer can still
      *  show a scanned PDF or a spreadsheet (ADR 0038 amendment). */
     readonly source?: string;
@@ -513,7 +534,11 @@ async function storeBytes(opts: {
   readonly sessionId: string;
   readonly storedName: string;
   readonly bytes: Uint8Array;
+  /** A stopped read writes nothing more: its session was deleted, and its
+   *  folder with it. */
+  readonly signal: AbortSignal | undefined;
 }): Promise<string | null> {
+  if (opts.signal?.aborted === true) return null;
   const dir = attachmentDirFor(opts.sessionId);
   try {
     const absDir = join(opts.workspaceRoot, ...dir.split("/"));
@@ -530,17 +555,18 @@ async function storeBytes(opts: {
 }
 
 /**
- * The PDF / Word path (ADR 0038): decode once, store the TEXT. The stored
+ * The document path (ADR 0038): decode once, store the TEXT. The stored
  * name keeps the source extension visible (`report-<hash>.pdf.txt`), hashed
  * over the ORIGINAL bytes so re-attaching the same document is idempotent.
- * Every failure is a not-stored block that says which failure — there is no
- * text to store, and the block never cites a file no tool can read.
+ * Every failure is a block that says which failure — there is no text to
+ * store, and its body never cites a file no tool can read.
  *
  * The ORIGINAL is kept too (amendment 2026-09-03), as `report-<hash>.pdf`
  * beside the text, extraction outcome aside: the file viewer (ADR 0054)
- * draws the PDF / Word file from it. It rides the digest as `source`, for
- * the renderer only — the body, the task line and the compaction line
- * still name the text, so 板砖's world is unchanged.
+ * draws the document from it. It rides the digest as `source`: the body and
+ * the compaction line name the text, and the task line names both, so that
+ * 板砖 knows where the document itself is when the text will not do
+ * (amendment 2026-12-29).
  */
 async function ingestDocument(opts: {
   readonly format: DocumentFormat;
@@ -553,24 +579,29 @@ async function ingestDocument(opts: {
    *  untranscribed. */
   readonly caption: ImageCaptioner | null;
   readonly onProgress?: (progress: DocumentProgress) => void;
+  readonly signal: AbortSignal | undefined;
 }): Promise<IngestedAttachment> {
-  const { format, displayName } = opts;
+  const { format, displayName, signal } = opts;
   const baseName = safeStoredName(displayName, opts.bytes);
   const source = await storeSource({
     workspaceRoot: opts.workspaceRoot,
     sessionId: opts.sessionId,
     storedName: baseName,
     bytes: opts.bytes,
+    signal,
   });
   const onProgress = opts.onProgress;
   // The host's reader — a worker thread in the desktop app — or in-process.
   const extracted = await extractDocument(format, opts.bytes, {
     lang: opts.lang,
     pictures: format === "pdf",
+    ...(signal !== undefined ? { signal } : {}),
     ...(onProgress !== undefined
       ? {
-          onPage: (done: number, total: number) =>
-            onProgress({ stage: "pages", done, total }),
+          onPage: (done: number, total: number) => {
+            // A workbook has no pages to count: it only says it is at work.
+            if (total > 0) onProgress({ stage: "pages", done, total });
+          },
         }
       : {}),
   });
@@ -578,6 +609,7 @@ async function ingestDocument(opts: {
     const doc = {
       format,
       ...(extracted.pages !== undefined ? { pages: extracted.pages } : {}),
+      ...(extracted.sheets !== undefined ? { sheets: extracted.sheets } : {}),
       ...source,
     };
     switch (extracted.reason) {
@@ -586,6 +618,7 @@ async function ingestDocument(opts: {
       case "encrypted":
         return notStored(displayName, "encrypted", doc);
       case "too_many_pages":
+      case "too_large":
         return notStored(displayName, "too_large", doc);
       case "unsupported":
         return notStored(displayName, "unsupported", doc);
@@ -601,6 +634,7 @@ async function ingestDocument(opts: {
           sessionId: opts.sessionId,
           lang: opts.lang,
           caption: opts.caption,
+          signal,
           ...(onProgress !== undefined
             ? {
                 onTranscript: (done: number, total: number) =>
@@ -612,9 +646,17 @@ async function ingestDocument(opts: {
   const doc = {
     format,
     ...(extracted.pages !== undefined ? { pages: extracted.pages } : {}),
-    // A PDF's text is opened per page with the marker line (2026-08-23);
-    // the digest records the exact shape the file carries.
-    ...(format === "pdf" ? { pageMarker: pageMarkerShape(opts.lang) } : {}),
+    ...(extracted.sheets !== undefined ? { sheets: extracted.sheets } : {}),
+    // The text is opened per page (2026-08-23), slide or sheet with a marker
+    // line; the digest records the exact shape the file carries.
+    ...(format === "docx"
+      ? {}
+      : {
+          pageMarker:
+            format === "xlsx"
+              ? sheetMarkerShape(opts.lang)
+              : pageMarkerShape(opts.lang),
+        }),
     ...source,
   };
   const storedName = `${baseName}.txt`;
@@ -623,6 +665,7 @@ async function ingestDocument(opts: {
     sessionId: opts.sessionId,
     storedName,
     bytes: Buffer.from(text, "utf8"),
+    signal,
   });
   if (relPath === null) return notStored(displayName, "read_error", doc);
 
@@ -636,6 +679,7 @@ async function ingestDocument(opts: {
           sessionId: opts.sessionId,
           storedName: `${baseName}.outline.txt`,
           entries: extracted.outline,
+          signal,
         })
       : undefined;
 
@@ -748,6 +792,7 @@ async function storePictures(
     readonly sessionId: string;
     readonly lang: PageMarkerLang;
     readonly caption: ImageCaptioner | null;
+    readonly signal: AbortSignal | undefined;
     /** Each finished transcript, counted (success or not): the pending
      *  row's progress (2026-10-01). */
     readonly onTranscript?: (done: number, total: number) => void;
@@ -774,6 +819,7 @@ async function storePictures(
           picture.index,
         ),
         bytes: picture.png,
+        signal: opts.signal,
       });
       entry = { relPath, png: picture.png };
       byHash.set(hash, entry);
@@ -785,7 +831,10 @@ async function storePictures(
   const caption = opts.caption;
   if (caption !== null && written.length > 0) {
     const prompt = pictureTranscriptPrompt(opts.lang);
-    const budget = AbortSignal.timeout(CAPTION_TIMEOUT_MS);
+    const budget = AbortSignal.any([
+      AbortSignal.timeout(CAPTION_TIMEOUT_MS),
+      ...(opts.signal !== undefined ? [opts.signal] : []),
+    ]);
     const queue = written
       .filter((entry) => entry.png.length <= MAX_CAPTION_IMAGE_BYTES)
       .slice(0, MAX_PICTURE_TRANSCRIPTS);
@@ -874,6 +923,7 @@ async function storeSource(opts: {
   readonly sessionId: string;
   readonly storedName: string;
   readonly bytes: Uint8Array;
+  readonly signal: AbortSignal | undefined;
 }): Promise<{ readonly source?: string }> {
   const rel = await storeBytes(opts);
   return rel === null ? {} : { source: rel };
@@ -917,6 +967,7 @@ export async function storeImage(opts: {
   readonly sessionId: string;
   /** Per-copy uniqueness for the STAGED path — see safeStoredName. */
   readonly disambiguator?: string;
+  readonly signal?: AbortSignal;
 }): Promise<StoreImageResult> {
   const relPath = await storeBytes({
     workspaceRoot: opts.workspaceRoot,
@@ -927,6 +978,7 @@ export async function storeImage(opts: {
       opts.disambiguator,
     ),
     bytes: opts.bytes,
+    signal: opts.signal,
   });
   if (relPath === null) {
     return { ok: false, failed: notStored(opts.displayName, "read_error") };
@@ -952,6 +1004,10 @@ export async function captionStoredImage(
   opts: {
     readonly lang: PageMarkerLang;
     readonly caption: ImageCaptioner | null;
+    /** Makes a large photo smaller before it is sent, where the host can
+     *  (ADR 0048 amendment 2026-12-29): a 5 MB photo took 54 s to send,
+     *  past the instrument's time limit, and the same made smaller took 5. */
+    readonly shrink?: PictureShrinker;
     readonly signal?: AbortSignal;
   },
 ): Promise<IngestedAttachment> {
@@ -973,7 +1029,11 @@ export async function captionStoredImage(
   });
 
   if (opts.caption === null) return block("no_caption");
-  if (stored.bytes.length > MAX_CAPTION_IMAGE_BYTES) return block("too_large");
+  const sent = await pictureToSend(
+    { bytes: stored.bytes, mime: imageMimeType(stored.image.format) },
+    opts.shrink,
+  );
+  if (sent.bytes.length > MAX_CAPTION_IMAGE_BYTES) return block("too_large");
 
   const prompt = captionPrompt(opts.lang);
   try {
@@ -981,9 +1041,12 @@ export async function captionStoredImage(
       {
         system: prompt.system,
         user: prompt.user,
-        imageDataUri: `data:${imageMimeType(stored.image.format)};base64,${stored.bytes.toString("base64")}`,
+        imageDataUri: `data:${sent.mime};base64,${sent.bytes.toString("base64")}`,
       },
-      opts.signal ?? AbortSignal.timeout(CAPTION_TIMEOUT_MS),
+      AbortSignal.any([
+        AbortSignal.timeout(CAPTION_TIMEOUT_MS),
+        ...(opts.signal !== undefined ? [opts.signal] : []),
+      ]),
     );
     const caption = boundCaption(raw);
     // An instrument that answered with nothing but whitespace (or with a
@@ -995,11 +1058,51 @@ export async function captionStoredImage(
   }
 }
 
+/** How much of a file is read to tell a picture from anything else. */
+const PICTURE_HEAD_BYTES = 32;
+
+/**
+ * What a picked or dropped file is, from its first bytes (ADR 0048 amendment
+ * 2026-12-29): a picture, which waits in the composer, or a file, which is
+ * read at once. `refused` is one that staging has a reason for — a name that
+ * is a credential's, which is never opened, or one that cannot be read.
+ */
+export async function sourceKind(source: {
+  readonly path?: string;
+  readonly bytes?: Uint8Array;
+  readonly name?: string;
+}): Promise<"picture" | "file" | "refused"> {
+  const kindOf = (head: Buffer) =>
+    sniffImage(head) !== null ? "picture" : "file";
+  if (source.bytes !== undefined) {
+    return kindOf(Buffer.from(source.bytes.subarray(0, PICTURE_HEAD_BYTES)));
+  }
+  const { path } = source;
+  if (
+    path === undefined ||
+    isCredentialShapedSource(path) ||
+    (source.name !== undefined && isCredentialShapedSource(source.name))
+  ) {
+    return "refused";
+  }
+  let file: FileHandle | undefined;
+  try {
+    file = await open(path, "r");
+    const head = Buffer.alloc(PICTURE_HEAD_BYTES);
+    const { bytesRead } = await file.read(head, 0, head.length, 0);
+    return kindOf(head.subarray(0, bytesRead));
+  } catch {
+    return "refused";
+  } finally {
+    await file?.close().catch(() => undefined);
+  }
+}
+
 export type StageImageResult =
   | { readonly ok: true; readonly stored: StoredImage }
-  /** `not_image` is not a failure — the caller routes those to the ordinary
-   *  attach path (documents ingest immediately and do not stage, ADR 0048
-   *  §4). The rest are refusals the user must be told about. */
+  /** `not_image` is not a failure — those go the ordinary attach path
+   *  (documents ingest immediately and do not stage, ADR 0048 §4). The rest
+   *  are refusals the user must be told about. */
   | {
       readonly ok: false;
       readonly reason: "not_image" | "denied" | "too_large" | "read_error";
@@ -1079,12 +1182,16 @@ async function ingestImage(opts: {
   readonly sessionId: string;
   readonly lang: PageMarkerLang;
   readonly caption: ImageCaptioner | null;
+  readonly shrink?: PictureShrinker;
+  readonly signal?: AbortSignal;
 }): Promise<IngestedAttachment> {
   const result = await storeImage(opts);
   if (!result.ok) return result.failed;
   return captionStoredImage(result.stored, {
     lang: opts.lang,
     caption: opts.caption,
+    ...(opts.shrink !== undefined ? { shrink: opts.shrink } : {}),
+    ...(opts.signal !== undefined ? { signal: opts.signal } : {}),
   });
 }
 
@@ -1115,6 +1222,7 @@ async function storeOutline(opts: {
   readonly sessionId: string;
   readonly storedName: string;
   readonly entries: readonly OutlineEntry[];
+  readonly signal: AbortSignal | undefined;
 }): Promise<StoredOutline | undefined> {
   const lines = opts.entries.map(formatOutlineEntry);
   const path = await storeBytes({
@@ -1122,6 +1230,7 @@ async function storeOutline(opts: {
     sessionId: opts.sessionId,
     storedName: opts.storedName,
     bytes: Buffer.from(`${lines.join("\n")}\n`, "utf8"),
+    signal: opts.signal,
   });
   if (path === null) return undefined;
   return { path, lines, total: opts.entries.length };
@@ -1156,6 +1265,8 @@ export async function ingestAttachment(opts: {
    *  reading them — the state under test, without a key, and whenever the
    *  call fails. */
   readonly captionImage?: ImageCaptioner | null;
+  /** The host's shrinker, for a photo attached on its own. */
+  readonly shrinkPicture?: PictureShrinker;
   /** Whether a PDF's pictures go to the instrument for transcription
    *  (2026-10-01, the user's switch; default on). Off, they are still stored
    *  and cited — each line says it was not transcribed and names the file
@@ -1166,7 +1277,11 @@ export async function ingestAttachment(opts: {
   /** How far a document has got (2026-10-01): its pages as they are read,
    *  then its pictures' transcripts as each finishes. Display only. */
   readonly onProgress?: (progress: DocumentProgress) => void;
+  /** Stops the read: nothing is written after it fires, and what comes back
+   *  is not to be appended (ADR 0033 amendment 2026-12-29). */
+  readonly signal?: AbortSignal;
 }): Promise<IngestedAttachment> {
+  const { signal } = opts;
   const displayName = opts.displayName ?? basename(opts.sourcePath);
 
   // Credential guard first — before any read, and on BOTH names (they are the
@@ -1197,20 +1312,23 @@ export async function ingestAttachment(opts: {
     return notStored(displayName, "read_error");
   }
 
-  // PDF / Word go through extraction (ADR 0038); a recognized-but-undecodable
-  // document format gets its own answer; everything else is the text path.
+  // A document goes through extraction (ADR 0038); one that is recognized and
+  // cannot be decoded gets its own answer; everything else is the text path.
   const sniff = sniffDocumentFormat(displayName, bytes);
-  if (sniff.kind === "unsupported") {
-    // No text for 板砖 — but the file itself is kept for the viewer (ADR 0038
-    // amendment): a spreadsheet or a deck is exactly what the user wants to
-    // LOOK at, and ADR 0054 draws both.
+  if (sniff.kind === "unsupported" || sniff.kind === "encrypted") {
+    // No text — but the file itself is kept (ADR 0038 amendment), for the
+    // viewer and for 板砖, whose own programs may read what this does not.
     const source = await storeSource({
       workspaceRoot: opts.workspaceRoot,
       sessionId: opts.sessionId,
       storedName: safeStoredName(displayName, bytes),
       bytes,
+      signal,
     });
-    return notStored(displayName, "unsupported", source);
+    return notStored(displayName, sniff.kind, {
+      ...(sniff.kind === "encrypted" ? { format: sniff.format } : {}),
+      ...source,
+    });
   }
   if (sniff.kind !== "none") {
     return ingestDocument({
@@ -1226,6 +1344,7 @@ export async function ingestAttachment(opts: {
           ? null
           : (opts.captionImage ?? null),
       ...(opts.onProgress !== undefined ? { onProgress: opts.onProgress } : {}),
+      signal,
     });
   }
 
@@ -1243,6 +1362,10 @@ export async function ingestAttachment(opts: {
       sessionId: opts.sessionId,
       lang: opts.lang ?? "zh",
       caption: opts.captionImage ?? null,
+      ...(opts.shrinkPicture !== undefined
+        ? { shrink: opts.shrinkPicture }
+        : {}),
+      ...(signal !== undefined ? { signal } : {}),
     });
   }
 
@@ -1251,6 +1374,7 @@ export async function ingestAttachment(opts: {
     sessionId: opts.sessionId,
     storedName: safeStoredName(displayName, bytes),
     bytes,
+    signal,
   });
   if (relPath === null) {
     // The write failed, so nothing is at the path — same truth as read_error:
@@ -1353,12 +1477,12 @@ function buildBlock(a: {
   head?: { text: string; clipped: boolean };
   format?: DocumentFormat;
   pages?: number;
+  sheets?: number;
   pageMarker?: string;
   outline?: StoredOutline;
   image?: ImageInfo;
   caption?: string;
-  /** The original's stored copy — digest only, never the body (the body is
-   *  what 板砖 and Herta read; the viewer is the user's). */
+  /** The original's stored copy — digest only, never the body. */
   source?: string;
   /** What a text file was read as. */
   written?: Pick<FileText, "encoding" | "lossy"> | null;
@@ -1368,8 +1492,11 @@ function buildBlock(a: {
   // along never reads as a text file the user typed (ADR 0038 §1). The page
   // count sits with it: "a 40-page PDF" is what the user knows the file as.
   if (a.format !== undefined) {
-    parts.push(a.format === "pdf" ? "PDF" : "Word 文档");
+    parts.push(FORMAT_NAMES[a.format]);
     if (a.pages !== undefined) parts.push(`${formatCount(a.pages)} 页`);
+    if (a.sheets !== undefined && a.sheets > 1) {
+      parts.push(`${formatCount(a.sheets)} 个工作表`);
+    }
   }
   // An image names itself and its size the way a document names its pages —
   // the facts the row can state without reading anything.
@@ -1388,9 +1515,11 @@ function buildBlock(a: {
   if (a.unreadable !== undefined) {
     parts.push(
       reasonFor(a.unreadable, {
-        format: a.format,
         image: a.image !== undefined,
         relPath: a.relPath,
+        ...(a.format !== undefined ? { format: a.format } : {}),
+        ...(a.pages !== undefined ? { pages: a.pages } : {}),
+        ...(a.source !== undefined ? { source: a.source } : {}),
       }),
     );
   } else if (a.image !== undefined) {
@@ -1403,8 +1532,9 @@ function buildBlock(a: {
     parts.push(`${formatCount(a.lines)} 行`, `${formatCount(a.chars)} 字`);
   }
   // The outline count sits before the path in both states: for an over-cap
-  // document it is the one thing the row can say about what is inside.
-  if (a.outline !== undefined && a.relPath !== null) {
+  // document it is the one thing the row can say about what is inside. A
+  // workbook's is its sheets, which the row has counted.
+  if (a.outline !== undefined && a.relPath !== null && a.format !== "xlsx") {
     parts.push(`目录 ${a.outline.total} 条`);
   }
   if (a.relPath !== null) parts.push(a.relPath);
@@ -1433,9 +1563,11 @@ function buildBlock(a: {
     const preview = outlinePreview(a.outline.lines);
     const shown =
       preview.length < a.outline.total ? `（前 ${preview.length} 条）` : "";
-    sections.push(
-      `↳ 目录 ${a.outline.total} 条${shown}\n${preview.join("\n")}`,
-    );
+    const title =
+      a.format === "xlsx"
+        ? `工作表 ${a.outline.total} 个`
+        : `目录 ${a.outline.total} 条`;
+    sections.push(`↳ ${title}${shown}\n${preview.join("\n")}`);
     evidence.push({
       kind: "outline",
       name: a.displayName,
@@ -1463,6 +1595,7 @@ function buildBlock(a: {
       ...(encoding !== undefined ? { encoding } : {}),
       ...(lossy ? { lossy: true as const } : {}),
       ...(a.pages !== undefined ? { pages: a.pages } : {}),
+      ...(a.sheets !== undefined ? { sheets: a.sheets } : {}),
       ...(a.image !== undefined ? { image: a.image } : {}),
       ...(a.caption !== undefined ? { caption: a.caption } : {}),
       ...(a.unreadable !== undefined ? { unreadable: a.unreadable } : {}),

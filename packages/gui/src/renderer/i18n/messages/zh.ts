@@ -150,6 +150,8 @@ export const zh = {
   "session.deleteFailed": "删除失败",
   "session.filesKept":
     "会话已删除，但工作区内的文件未能移到{bin}，仍保留在原文件夹中。如不再需要，请打开文件夹自行删除。",
+  "session.copiesKept":
+    "会话已删除，但附件的副本未能删除，仍保留在工作区中。请关闭正在使用这些文件的程序，然后打开文件夹自行删除。",
   "session.filesKeptDismiss": "关闭提示",
   "bin.windows": "回收站",
   "bin.mac": "废纸篓",
@@ -497,18 +499,21 @@ export const zh = {
   /** The tooltip's muted second line. Extensions, not kinds (owner
    *  2026-08-10): a reader scans `.md .txt .csv` faster than a sentence about
    *  categories. Images lead since they are the newest capability and the
-   *  one the old line never mentioned; `.pdf .docx` next (ADR 0038); the
+   *  one the old line never mentioned; the documents next (ADR 0038); the
    *  trailing 等 keeps it honest — the sniff accepts any text file, so the
-   *  list is representative, not exhaustive. Not listed on purpose:
-   *  `.ppt .pptx .xls .xlsx .doc` are refused as 暂不支持 (document-text.ts). */
+   *  list is representative, not exhaustive. Not listed on purpose: the old
+   *  `.doc .xls .ppt`, which are kept and cannot be read. */
   "composer.attach.formats":
-    "图片 .png .jpg、文档 .pdf .docx，以及 .md .txt .csv .json .py .ts 等文本文件",
+    "图片 .png .jpg、文档 .pdf .docx .xlsx .pptx，以及 .md .txt .csv .json .py .ts 等文本文件",
   // The composer-notice pill (owner 2026-08-27): terse, formal, and NO
   // trailing 。 — a pill is a label, not a sentence. Settings-row prose keeps
   // its periods; these do not.
   "composer.attach.busy": "当前回合尚未结束，无法添加文件",
   "composer.attach.tooMany": "最多十个文件",
   "composer.attach.failed": "文件加载失败",
+  // A picture past the size any file is taken at (2026-12-29); a document
+  // past it says so on its own row.
+  "composer.attach.overLimit": "文件超过 64 MB，无法添加",
   // The workspace was moved or its drive is not connected (2026-12-25).
   "composer.attach.noWorkspace": "工作区不存在或无法打开，请重新设置工作区",
   // While a document is read (2026-09-30): the read itself shows as the
@@ -751,16 +756,22 @@ export const zh = {
   "activity.attachment.unreadable.readError": "读取失败",
   "activity.attachment.unreadable.denied": "涉及密钥或凭据，已拒收",
   "activity.attachment.unreadable.removed": "已移除",
-  // ADR 0038 — PDF / Word. Two more reasons the user can act on (unlock the
-  // file; re-save as .docx/.pdf), plus the extraction facts the row shows so
-  // a `.pdf.txt` path never reads as a text file the user typed.
+  // Over what an attachment may be: nothing of it was kept (2026-12-29).
+  "activity.attachment.unreadable.overLimit": "文件超过 64 MB，未保存",
+  // ADR 0038 — documents. Two more reasons the user can act on (unlock the
+  // file; re-save it in today's format), plus the extraction facts the row
+  // shows so a `.pdf.txt` path never reads as a text file the user typed.
   "activity.attachment.unreadable.encrypted": "文档已加密，未取正文",
   "activity.attachment.unreadable.unsupported": "暂不支持的文档格式",
+  "activity.attachment.unreadable.kept": "暂不支持读取此格式，原文件已保存",
   "activity.attachment.unreadable.scanned": "未提取到文本，可能是扫描件",
   "activity.attachment.unreadable.tooManyPages": "页数过多，未提取",
+  "activity.attachment.unreadable.tooMuch": "内容过多，未提取",
   "activity.attachment.unreadable.textTooLong": "正文过长，未取正文",
   "activity.attachment.format.pdf": "PDF",
   "activity.attachment.format.docx": "Word 文档",
+  "activity.attachment.format.xlsx": "Excel 表格",
+  "activity.attachment.format.pptx": "PPT 演示文稿",
   "activity.attachment.encoding": "{e} 编码",
   "activity.attachment.lossy": "部分文字无法识别",
   // Images (ADR 0048). `{f}` is the format token (PNG/JPEG) — data, not
@@ -769,6 +780,7 @@ export const zh = {
   "activity.attachment.unreadable.imageTooLarge": "图片过大，未能读图",
   "activity.attachment.unreadable.noCaption": "已存图片，未能读图",
   "activity.attachment.pages": "页",
+  "activity.attachment.sheets": "{n} 个工作表",
   "activity.attachment.extracted": "已提取文本",
   /** The document's own outline, stored beside the text (2026-08-23). */
   "activity.attachment.outline": "目录 {n} 条",
@@ -974,6 +986,7 @@ export const zh = {
   "evidence.attachment.clipped": "（仅开头部分，正文更长）",
   /** The outline pane (2026-08-23): `↳ 目录 N 条（前 M 条）` + one line per entry. */
   "evidence.outline": "目录 {n} 条",
+  "evidence.sheets": "工作表 {n} 个",
   "evidence.outline.shown": "（前 {n} 条）",
   /** The search-hit pane (2026-08-17): `↳ 匹配 /pattern/:` + one line per hit. */
   "evidence.matches": "匹配",

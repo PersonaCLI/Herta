@@ -1537,6 +1537,70 @@ describe("an attachment as Herta reads it (ADR 0079, owner 2026-10-16)", () => {
     );
   });
 
+  it("a file of a format nothing here reads is kept, and one over the size limit is not: she is told which (2026-12-29)", () => {
+    const row = (more: Record<string, unknown>): SystemBlock => ({
+      kind: "system",
+      label: "系统",
+      body: "附件 旧报价.xls · …",
+      digest: {
+        kind: "attachment",
+        name: "旧报价.xls",
+        path: "",
+        lines: 0,
+        chars: 0,
+        ...more,
+      } as SystemBlock["digest"],
+    });
+    const said = (block: SystemBlock): string => {
+      const out = foldAttachments([block], new Map())[0];
+      return out?.kind === "system" ? out.body : "";
+    };
+    const kept = row({ unreadable: "unsupported", source: ".herta/a.xls" });
+    expect(said(kept)).toBe(
+      "附件 旧报价.xls（文件已存，暂不支持读取这种格式）",
+    );
+    expect(digestSystemBlock(kept, "en")).toBe(
+      "附件 旧报价.xls (the file is kept, but its format can't be read)",
+    );
+    // A record from before originals were kept.
+    expect(said(row({ unreadable: "unsupported" }))).toBe(
+      "附件 旧报价.xls（暂不支持的文档格式，未取正文）",
+    );
+    expect(said(row({ unreadable: "too_large" }))).toBe(
+      "附件 旧报价.xls（文件超过 64 MB，没有收下）",
+    );
+  });
+
+  it("a workbook's list of sheets is called that", () => {
+    const book: SystemBlock = {
+      kind: "system",
+      label: "系统",
+      body: "附件 报价.xlsx · …",
+      evidence: [
+        {
+          kind: "outline",
+          name: "报价.xlsx",
+          path: ".herta/报价.xlsx.outline.txt",
+          items: ["报价 (L1)", "备注 (L40)"],
+          total: 2,
+        },
+      ],
+      digest: {
+        kind: "attachment",
+        name: "报价.xlsx",
+        path: ".herta/报价.xlsx.txt",
+        lines: 60,
+        chars: 900,
+        format: "xlsx",
+        sheets: 2,
+      },
+    };
+    const fresh = foldAttachments([book], new Map())[0];
+    expect(fresh?.kind === "system" ? fresh.evidenceDetail : "").toBe(
+      "工作表（共 2 个）：\n报价 (L1)\n备注 (L40)",
+    );
+  });
+
   it("a document too long to take keeps its outline preview while fresh, and says why in every state", () => {
     const book: SystemBlock = {
       kind: "system",

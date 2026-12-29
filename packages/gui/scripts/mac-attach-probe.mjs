@@ -297,9 +297,8 @@ try {
       () => has("locked.pdf", "文档已加密", "password-protected"),
     ],
     [
-      "legacy .doc → unsupported",
-      () =>
-        has("legacy.doc", "暂不支持的文档格式", "unsupported document format"),
+      "legacy .doc → unsupported, and kept",
+      () => has("legacy.doc", "原文件已保存", "the file is kept"),
     ],
     [
       "pdf head excerpt visible",

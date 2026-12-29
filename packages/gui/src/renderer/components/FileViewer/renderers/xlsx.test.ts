@@ -1,16 +1,21 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import {
+  type Cell,
+  columnLetters,
+  openWorkbook,
+  PartTooLargeError,
+  type SheetBatch,
+  type Workbook,
+} from "@herta/app-server/spreadsheet";
 import { strToU8, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
+import type { GridData } from "./GridView.js";
 import {
-  columnIndex,
-  columnLetters,
-  dateKindOfFormat,
-  formatNumber,
-  formatSerial,
   MAX_SHEET_COLS,
   MAX_SHEET_ROWS,
-  parseWorkbook,
+  SheetReading,
+  type SheetState,
 } from "./xlsx.js";
 
 // import.meta.dirname, not a file URL: under the jsdom environment
@@ -19,20 +24,44 @@ const fixture = new Uint8Array(
   readFileSync(join(import.meta.dirname, "__fixtures__", "fixture.xlsx")),
 );
 
-describe("xlsx reader (ADR 0054 §4) — an openpyxl-written workbook", () => {
-  const wb = parseWorkbook(fixture);
-  const sales = wb.sheets[0];
+/** To its end, as a tab left open reads it. */
+function toEnd(reading: SheetReading): SheetState {
+  let state = reading.read(50);
+  while (state.kind === "reading") state = reading.read(50);
+  return state;
+}
+
+function gridOf(book: Workbook, sheet: number): GridData {
+  const ref = book.sheets[sheet];
+  if (ref === undefined) throw new Error("no such sheet");
+  const state = toEnd(new SheetReading(book, ref));
+  if (state.kind !== "read") throw new Error(`the sheet is ${state.kind}`);
+  return state.grid;
+}
+
+function open(bytes: Uint8Array): Workbook {
+  const book = openWorkbook(bytes);
+  if (book === null) throw new Error("not a workbook");
+  return book;
+}
+
+const textsOf = (grid: GridData, row: number): (string | undefined)[] =>
+  Array.from(grid.rows[row] ?? [], (c) => (c as Cell | undefined)?.text);
+
+describe("a sheet for the grid (ADR 0054 §4) — an openpyxl-written workbook", () => {
+  const book = open(fixture);
+  const sales = gridOf(book, 0);
 
   it("lists the sheets in workbook order, empty ones included", () => {
-    expect(wb.sheets.map((s) => s.name)).toEqual(["Sales", "Empty", "Wide"]);
-    expect(wb.sheets[1]?.rowCount).toBe(0);
-    expect(wb.sheets[2]?.colCount).toBe(30);
-    expect(wb.sheets[2]?.rowCount).toBe(3);
-    expect(wb.sheets[2]?.rows[2]?.[29]?.text).toBe("r3c30");
+    expect(book.sheets.map((s) => s.name)).toEqual(["Sales", "Empty", "Wide"]);
+    expect(gridOf(book, 1).rowCount).toBe(0);
+    const wide = gridOf(book, 2);
+    expect([wide.rowCount, wide.colCount]).toEqual([3, 30]);
+    expect(textsOf(wide, 2)[29]).toBe("r3c30");
   });
 
   it("reads shared strings (CJK included), numbers without float noise, booleans, and dates by style", () => {
-    expect(sales?.rows[0]?.map((c) => c?.text)).toEqual([
+    expect(textsOf(sales, 0)).toEqual([
       "Region",
       "Units",
       "Price",
@@ -40,106 +69,139 @@ describe("xlsx reader (ADR 0054 §4) — an openpyxl-written workbook", () => {
       "Ok",
       "Note",
     ]);
-    const r1 = sales?.rows[1]?.map((c) => c?.text);
-    expect(r1).toEqual(["North", "12", "3.5", "2026-09-03", "TRUE", "plain"]);
-    const r2 = sales?.rows[2]?.map((c) => c?.text);
-    expect(r2?.[0]).toBe("South 南区");
-    expect(r2?.[2]).toBe("0.3"); // 0.1 + 0.2 — no 0.30000000000000004
-    expect(r2?.[3]).toBe("2026-01-02 13:45:00");
-    expect(r2?.[4]).toBe("FALSE");
-    expect(r2?.[5]).toBe("mixed 中文");
-    expect(sales?.rows[3]?.[1]?.text).toBe("1000000");
-    expect(sales?.rows[3]?.[2]?.text).toBe("1234567.891");
-    expect(sales?.rows[3]?.[3]?.text).toBe("1999-12-31");
-    expect(sales?.rows[1]?.[1]?.type).toBe("n");
-    expect(sales?.rows[1]?.[3]?.type).toBe("d");
-    expect(sales?.rows[1]?.[4]?.type).toBe("b");
+    expect(textsOf(sales, 1)).toEqual([
+      "North",
+      "12",
+      "3.5",
+      "2026-09-03",
+      "TRUE",
+      "plain",
+    ]);
+    // 0.1 + 0.2 — no 0.30000000000000004
+    expect(textsOf(sales, 2)).toEqual([
+      "South 南区",
+      expect.any(String),
+      "0.3",
+      "2026-01-02 13:45:00",
+      "FALSE",
+      "mixed 中文",
+    ]);
+    expect(textsOf(sales, 3).slice(1, 4)).toEqual([
+      "1000000",
+      "1234567.891",
+      "1999-12-31",
+    ]);
+    const types = Array.from(
+      sales.rows[1] ?? [],
+      (c) => (c as Cell | undefined)?.type,
+    );
+    expect(types).toEqual(["s", "n", "n", "d", "b", "s"]);
   });
 
   it("a formula without a cached value shows nothing rather than the formula text", () => {
-    const cell = sales?.rows[4]?.[1];
-    expect(cell === undefined || cell.text === "").toBe(true);
+    expect(textsOf(sales, 4)[1] ?? "").toBe("");
   });
 
   it("custom number formats: a percent is a number, a date format is a date, a time format is a time", () => {
-    expect(sales?.rows[7]?.[3]?.text).toBe("0.5");
-    expect(sales?.rows[7]?.[4]?.text).toBe("2023-03-15");
-    expect(sales?.rows[7]?.[5]?.text).toBe("18:00:00");
+    expect(textsOf(sales, 7).slice(3, 6)).toEqual([
+      "0.5",
+      "2023-03-15",
+      "18:00:00",
+    ]);
   });
 
-  it("carries merged ranges and column widths for the grid", () => {
-    expect(sales?.merges).toContainEqual({ r1: 6, c1: 0, r2: 6, c2: 2 });
-    expect(sales?.rows[6]?.[0]?.text).toBe("merged title");
-    expect(sales?.colWidths[0]).toBe(18 * 7 + 5);
-    expect(sales?.colWidths[5]).toBe(30 * 7 + 5);
-    expect(sales?.colWidths[1]).toBeUndefined();
+  it("a merged range shows its anchor's value; column widths come in pixels", () => {
+    expect(textsOf(sales, 6)[0]).toBe("merged title");
+    expect(sales.colWidths?.[0]).toBe(18 * 7 + 5);
+    expect(sales.colWidths?.[5]).toBe(30 * 7 + 5);
+    expect(sales.colWidths?.[1]).toBeUndefined();
   });
 });
 
-describe("xlsx reader — bounds and helpers", () => {
-  it("column letters round-trip", () => {
-    expect(columnLetters(0)).toBe("A");
-    expect(columnLetters(25)).toBe("Z");
-    expect(columnLetters(26)).toBe("AA");
-    expect(columnLetters(701)).toBe("ZZ");
-    expect(columnIndex("AA")).toBe(26);
-    expect(columnIndex("zz")).toBe(701);
-    expect(columnIndex("A1")).toBe(-1);
-  });
+const R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
-  it("judges format codes: date letters outside quotes and brackets", () => {
-    expect(dateKindOfFormat("yyyy-mm-dd")).toBe("date");
-    expect(dateKindOfFormat("h:mm:ss")).toBe("time");
-    expect(dateKindOfFormat("yyyy-mm-dd h:mm")).toBe("datetime");
-    expect(dateKindOfFormat("0.00%")).toBeNull();
-    expect(dateKindOfFormat("#,##0.00")).toBeNull();
-    expect(dateKindOfFormat("General")).toBeNull();
-    expect(dateKindOfFormat('"Day: "0')).toBeNull();
-    expect(dateKindOfFormat("[Red]0.0")).toBeNull();
-    expect(dateKindOfFormat("[$-409]mmm d, yyyy")).toBe("date");
-    expect(dateKindOfFormat("@")).toBeNull();
-  });
-
-  it("formats serials on both epochs", () => {
-    expect(formatSerial(45000, "date", false)).toBe("2023-03-15");
-    expect(formatSerial(0.75, "time", false)).toBe("18:00:00");
-    expect(formatSerial(1, "date", true)).toBe("1904-01-02");
-    expect(formatNumber(0.1 + 0.2)).toBe("0.3");
-    expect(formatNumber(1e21)).toBe("1e+21");
-  });
-
-  it("caps rows and columns and says so", () => {
-    const rows: string[] = [];
-    for (let r = 1; r <= MAX_SHEET_ROWS + 3; r++) {
-      rows.push(`<row r="${r}"><c r="A${r}"><v>${r}</v></c></row>`);
-    }
-    const wideCells: string[] = [];
-    for (let c = 0; c < MAX_SHEET_COLS + 2; c++) {
-      wideCells.push(`<c r="${columnLetters(c)}1"><v>${c}</v></c>`);
-    }
-    const pkg = zipSync({
+/** A workbook of one sheet of the given rows. */
+function bookOf(rows: string): Workbook {
+  return open(
+    zipSync({
       "xl/workbook.xml": strToU8(
-        `<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Tall" sheetId="1" r:id="rId1"/><sheet name="Wide" sheetId="2" r:id="rId2"/></sheets></workbook>`,
+        `<workbook xmlns:r="${R}"><sheets><sheet name="A" sheetId="1" r:id="rId1"/></sheets></workbook>`,
       ),
       "xl/_rels/workbook.xml.rels": strToU8(
-        `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="/xl/worksheets/sheet2.xml"/></Relationships>`,
+        `<Relationships><Relationship Id="rId1" Type="${R}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`,
       ),
       "xl/worksheets/sheet1.xml": strToU8(
-        `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${rows.join("")}</sheetData></worksheet>`,
+        `<worksheet><sheetData>${rows}</sheetData></worksheet>`,
       ),
-      "xl/worksheets/sheet2.xml": strToU8(
-        `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1">${wideCells.join("")}</row></sheetData></worksheet>`,
+    }),
+  );
+}
+
+const rowsUpTo = (n: number): string =>
+  Array.from(
+    { length: n },
+    (_, r) => `<row r="${r + 1}"><c r="A${r + 1}"><v>${r * 7919}</v></c></row>`,
+  ).join("");
+
+describe("a sheet for the grid — its bounds and its turns", () => {
+  it("stops at the first row past the cap that holds something, and says so", () => {
+    const grid = gridOf(bookOf(rowsUpTo(MAX_SHEET_ROWS + 3)), 0);
+    expect([grid.rowCount, grid.rowsCapped]).toEqual([MAX_SHEET_ROWS, true]);
+    // Rows that are only dressed, as Excel writes them to the sheet's end.
+    const dressed = gridOf(
+      bookOf(
+        `${rowsUpTo(2)}<row r="${MAX_SHEET_ROWS + 9}" s="1"><c r="A${MAX_SHEET_ROWS + 9}" s="1"/></row>`,
       ),
-    });
-    const wb = parseWorkbook(pkg);
-    expect(wb.sheets[0]?.rowCount).toBe(MAX_SHEET_ROWS);
-    expect(wb.sheets[0]?.rowsCapped).toBe(true);
-    expect(wb.sheets[1]?.colCount).toBe(MAX_SHEET_COLS);
-    expect(wb.sheets[1]?.colsCapped).toBe(true);
+      0,
+    );
+    expect([dressed.rowCount, dressed.rowsCapped]).toEqual([2, false]);
   });
 
-  it("refuses a package that is not a workbook", () => {
-    const pkg = zipSync({ "hello.txt": strToU8("hi") });
-    expect(() => parseWorkbook(pkg)).toThrow();
+  it("stops at the last column of the cap, and says so", () => {
+    const cells = Array.from(
+      { length: MAX_SHEET_COLS + 2 },
+      (_, c) => `<c r="${columnLetters(c)}1"><v>${c}</v></c>`,
+    ).join("");
+    const grid = gridOf(bookOf(`<row r="1">${cells}</row>`), 0);
+    expect([grid.colCount, grid.colsCapped]).toEqual([MAX_SHEET_COLS, true]);
+  });
+
+  it("a turn takes a little and the next goes on from there", () => {
+    const book = bookOf(rowsUpTo(MAX_SHEET_ROWS));
+    const sheet = book.sheets[0];
+    if (sheet === undefined) throw new Error("no sheet");
+    const reading = new SheetReading(book, sheet);
+    const counts: number[] = [];
+    let state = reading.read(0);
+    while (state.kind === "reading") {
+      counts.push(state.grid.rowCount);
+      state = reading.read(0);
+    }
+    expect(counts.length).toBeGreaterThan(2);
+    expect(counts).toEqual([...counts].sort((a, b) => a - b));
+    expect(state.kind === "read" && state.grid.rowCount).toBe(MAX_SHEET_ROWS);
+    // Read, it stays read.
+    expect(reading.read(0)).toEqual(state);
+  });
+
+  it("a part that is damaged, or too large, says which", () => {
+    const failing = (err: Error): Workbook => ({
+      sheets: [{ name: "A", part: "a.xml", hidden: false }],
+      // biome-ignore lint/correctness/useYield: it fails before its first batch.
+      *rowsOf(): Generator<SheetBatch, void, void> {
+        throw err;
+      },
+    });
+    const state = (book: Workbook): SheetState => {
+      const sheet = book.sheets[0];
+      if (sheet === undefined) throw new Error("no sheet");
+      return toEnd(new SheetReading(book, sheet));
+    };
+    expect(state(failing(new Error("damaged zip: a.xml")))).toEqual({
+      kind: "failed",
+    });
+    expect(state(failing(new PartTooLargeError("a.xml")))).toEqual({
+      kind: "too_large",
+    });
   });
 });

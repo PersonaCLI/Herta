@@ -175,7 +175,8 @@ export function SessionItem(props: SessionItemProps): JSX.Element {
       setConfirming(false);
       // Gone: the card leaves on main's event. What the bin did not take is
       // said in the sidebar, since this card can no longer say it.
-      if (r.filesKept === true) sessionListStore.addFilesKept(id);
+      if (r.copiesKept === true) sessionListStore.addLeftover(id, "copies");
+      if (r.filesKept === true) sessionListStore.addLeftover(id, "files");
       // Only a host that says the session is still there: the website's
       // demo keeps its own sessions and says nothing about it.
       if (r.removed === false) showNotice("deleteFailed");

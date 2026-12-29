@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { PageMarkerLang, SystemBlock } from "@herta/core";
+import type { PictureShrinker } from "@herta/tools";
 import {
   captionStoredImage,
   type ImageCaptioner,
@@ -126,6 +127,9 @@ export class StagedImageStore {
       readonly sessionId: string;
       readonly lang: PageMarkerLang;
       readonly caption: () => ImageCaptioner | null;
+      /** The host's shrinker, if it has one (ADR 0048 amendment
+       *  2026-12-29). */
+      readonly shrink?: PictureShrinker;
     },
     /** What the session left waiting when it was last closed. */
     left: ReadonlyMap<string, Entry> | null = null,
@@ -188,6 +192,7 @@ export class StagedImageStore {
     const block = captionStoredImage(stored, {
       lang: this.deps.lang,
       caption: this.deps.caption(),
+      ...(this.deps.shrink !== undefined ? { shrink: this.deps.shrink } : {}),
     })
       .then((r) => r.block)
       .catch(() => captionlessBlock(stored));

@@ -43,11 +43,13 @@ export function GalaxyTravelRow(props: GalaxyTravelRowProps): JSX.Element {
           className="transfer-icon transfer-icon--day"
           src={stationIcon}
           alt=""
+          draggable={false}
         />
         <img
           className="transfer-icon transfer-icon--night"
           src={stationIconNight}
           alt=""
+          draggable={false}
         />
         <span className="transfer-text is-shimmer">
           {t("workspace.sending")}
@@ -56,11 +58,13 @@ export function GalaxyTravelRow(props: GalaxyTravelRowProps): JSX.Element {
           className="transfer-icon transfer-icon--day"
           src={earthIcon}
           alt=""
+          draggable={false}
         />
         <img
           className="transfer-icon transfer-icon--night"
           src={earthIconNight}
           alt=""
+          draggable={false}
         />
       </div>
     </div>

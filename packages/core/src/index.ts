@@ -340,6 +340,7 @@ export type * from "./types/provider.js";
 export {
   type CutoffOutcome,
   type CutoffStep,
+  type DocumentFormat,
   type DoneMarkerSummary,
   type EvidenceSection,
   type HertaBlock,

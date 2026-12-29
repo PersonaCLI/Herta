@@ -2,6 +2,7 @@ import type { AgentEvent } from "@herta/app-server";
 import {
   act,
   cleanup,
+  createEvent,
   fireEvent,
   screen,
   waitFor,
@@ -12,6 +13,7 @@ import {
   useHertaBridge,
 } from "../../context/HertaBridgeContext.js";
 import { renderWithLocale } from "../../i18n/test-util.js";
+import type { StageImagesReply } from "../../ipc/bridge-types.js";
 import { createMockHertaBridge } from "../../ipc/mock-bridge.js";
 import { OVERLAY_Z, popOverlay, pushOverlay } from "../../lib/overlay-stack.js";
 import type { SessionStore } from "../../store/session-store.js";
@@ -27,7 +29,7 @@ import {
   peekPendingAttachForTest,
   resetPendingAttachForTest,
 } from "./pending-attach.js";
-import { WorkspaceRefsProvider } from "./WorkspaceRefs.js";
+import { WorkspacePane, WorkspaceRefsProvider } from "./WorkspaceRefs.js";
 
 afterEach(() => {
   cleanup();
@@ -67,7 +69,11 @@ function renderComposer(mock = createMockHertaBridge()) {
             store = s;
           }}
         />
-        <Composer />
+        {/* The chat's pane is what takes a drop (WorkspaceRefs.tsx). */}
+        <WorkspacePane className="workspace">
+          <div data-testid="chat" />
+          <Composer />
+        </WorkspacePane>
       </HertaBridgeProvider>
     </WorkspaceRefsProvider>,
   );
@@ -1543,7 +1549,13 @@ describe("Composer @板砖 hint — extra coverage", () => {
 describe("Composer — attachments (ADR 0033)", () => {
   /** A drop event carrying files. jsdom's DataTransfer is not constructible
    *  with files, so hand fireEvent the shape the handler actually reads. */
-  function fileDrop(files: Array<{ name: string }>): Record<string, unknown> {
+  function fileDrop(
+    files: ReadonlyArray<{
+      name: string;
+      type?: string;
+      arrayBuffer?: () => Promise<ArrayBuffer>;
+    }>,
+  ): Record<string, unknown> {
     return {
       dataTransfer: { types: ["Files"], files },
     };
@@ -1627,21 +1639,77 @@ describe("Composer — attachments (ADR 0033)", () => {
     expect(mock.calls.attachFiles[0]?.[1]).toEqual(["a.md", "b.csv"]);
   });
 
-  it("highlights on drag enter and clears on leave", () => {
-    const { container } = renderComposer();
+  it("a file dropped on the chat, not on the message box, is taken too, and the box says where it goes (2026-12-29)", async () => {
+    const mock = createMockHertaBridge();
+    const { container } = renderAttached(mock);
     const form = container.querySelector(".composer") as HTMLElement;
-    fireEvent.dragEnter(form, { dataTransfer: { types: ["Files"] } });
+    const chat = screen.getByTestId("chat");
+    const files = { dataTransfer: { types: ["Files"] } };
+    fireEvent.dragEnter(chat, files);
     expect(form.className).toContain("is-dragover");
-    fireEvent.dragLeave(form, { dataTransfer: { types: ["Files"] } });
+    // Without this the browser would open the file in the window's place.
+    expect(fireEvent.dragOver(chat, files)).toBe(false);
+    /** jsdom has no DragEvent, so where the pointer went is put on by hand. */
+    const leave = (from: HTMLElement, to: HTMLElement | null): void => {
+      const e = createEvent.dragLeave(from, files);
+      Object.defineProperty(e, "relatedTarget", { value: to });
+      fireEvent(from, e);
+    };
+    // From the chat into the box, which is still inside the pane…
+    leave(chat, form);
+    expect(form.className).toContain("is-dragover");
+    // …and out of the window.
+    leave(form, null);
     expect(form.className).not.toContain("is-dragover");
+
+    fireEvent.dragEnter(chat, files);
+    await act(async () => {
+      fireEvent.drop(chat, fileDrop([{ name: "spec.md" }]));
+    });
+    expect(form.className).not.toContain("is-dragover");
+    expect(mock.calls.attachFiles).toEqual([["s-1", ["spec.md"]]]);
   });
 
   it("ignores a drag that carries no files", () => {
     // Dragging selected text across the composer must not arm the drop UI.
-    const { container } = renderComposer();
+    const { container } = renderAttached();
     const form = container.querySelector(".composer") as HTMLElement;
     fireEvent.dragEnter(form, { dataTransfer: { types: ["text/plain"] } });
     expect(form.className).not.toContain("is-dragover");
+  });
+
+  it("with no session open a drop is not taken, and the pointer says so", async () => {
+    const { mock, container } = renderComposer();
+    const form = container.querySelector(".composer") as HTMLElement;
+    const chat = screen.getByTestId("chat");
+    const files = { dataTransfer: { types: ["Files"] } };
+    fireEvent.dragEnter(chat, files);
+    expect(form.className).not.toContain("is-dragover");
+    expect(fireEvent.dragOver(chat, files)).toBe(true);
+    await act(async () => {
+      fireEvent.drop(chat, fileDrop([{ name: "spec.md" }]));
+    });
+    expect(mock.calls.stageImages).toHaveLength(0);
+  });
+
+  it("a picture dragged out of the viewer has no path: its bytes are staged", async () => {
+    const { mock } = renderAttached();
+    const bytes = new Uint8Array([1, 2, 3]);
+    await act(async () => {
+      fireEvent.drop(
+        screen.getByTestId("chat"),
+        fileDrop([
+          {
+            name: "",
+            type: "image/png",
+            arrayBuffer: async () => bytes.buffer,
+          },
+        ]),
+      );
+    });
+    expect(mock.calls.stageImages).toEqual([
+      ["s-1", [{ name: "pasted-image.png", bytes }]],
+    ]);
   });
 
   it("surfaces a refusal instead of no-opping silently", async () => {
@@ -1792,6 +1860,150 @@ describe("Composer — attachments (ADR 0033)", () => {
     expect(store().getSnapshot().composerNotice).toBe(
       "Files 板砖 edited stay edited",
     );
+  });
+
+  it("a document being read holds back its own session's message, not another's (2026-12-29)", async () => {
+    const { mock, answer } = heldAttach();
+    const { container, store } = renderAttached(mock);
+    const form = container.querySelector(".composer") as HTMLFormElement;
+    const open = (sessionId: string): void =>
+      act(() =>
+        mock.emitReset({
+          sessionId,
+          workspaceRoot: "/r",
+          record: [],
+          overlay: null,
+          backendWorkspace: "/r",
+          backendWorkspaceIsDefault: true,
+        }),
+      );
+    const type = (value: string): void => {
+      fireEvent.change(screen.getByPlaceholderText("Message Herta…"), {
+        target: { value },
+      });
+    };
+    await act(async () => {
+      fireEvent.drop(form, fileDrop([{ name: "handout.pdf" }]));
+    });
+    open("s-2");
+    type("hello");
+    expect(screen.getByLabelText("Send message")).not.toBeDisabled();
+    await act(async () => {
+      fireEvent.submit(form);
+    });
+    expect(mock.calls.submitText).toEqual(["hello"]);
+
+    // Back where the read is: this one's message waits.
+    open("s-1");
+    type("solve question 3");
+    expect(screen.getByLabelText("Send message")).toBeDisabled();
+
+    // Its refusal, coming while another session is shown, says nothing there
+    // and waits for its own to be opened again.
+    open("s-2");
+    await act(async () => {
+      answer({ ok: false, message: "workspace missing" });
+    });
+    expect(store().getSnapshot().composerNotice).toBeNull();
+    expect(peekPendingAttachForTest("s-1")).toBeNull();
+    open("s-1");
+    expect(screen.getByLabelText("Send message")).not.toBeDisabled();
+    expect(store().getSnapshot().composerNotice).toMatch(/workspace/i);
+    // It stands there until the message goes, as the message's words do.
+    open("s-2");
+    expect(store().getSnapshot().composerNotice).toBeNull();
+    open("s-1");
+    expect(store().getSnapshot().composerNotice).toMatch(/workspace/i);
+    await act(async () => {
+      fireEvent.submit(form);
+    });
+    open("s-2");
+    open("s-1");
+    expect(store().getSnapshot().composerNotice).toBeNull();
+  });
+
+  it("a file refused a moment before another session opens is still said on return", async () => {
+    // Main had gone over to the other session already; the window had not.
+    const mock = createMockHertaBridge({
+      attachFilesResult: { ok: false, message: "no matching active session" },
+    });
+    const { container, store } = renderAttached(mock);
+    const open = (sessionId: string): void =>
+      act(() =>
+        mock.emitReset({
+          sessionId,
+          workspaceRoot: "/r",
+          record: [],
+          overlay: null,
+          backendWorkspace: "/r",
+          backendWorkspaceIsDefault: true,
+        }),
+      );
+    await act(async () => {
+      fireEvent.drop(
+        container.querySelector(".composer") as HTMLElement,
+        fileDrop([{ name: "report.docx" }]),
+      );
+    });
+    expect(store().getSnapshot().composerNotice).toBe("Adding files failed");
+    open("s-2");
+    expect(store().getSnapshot().composerNotice).toBeNull();
+    open("s-1");
+    expect(store().getSnapshot().composerNotice).toBe("Adding files failed");
+  });
+
+  it("documents dropped with a picture, and another session opened before main told them apart: said where they were dropped", async () => {
+    let answer: (reply: StageImagesReply) => void = () => {};
+    const mock = createMockHertaBridge({
+      stageImagesResult: new Promise<StageImagesReply>((resolve) => {
+        answer = resolve;
+      }),
+    });
+    const { container, store } = renderAttached(mock);
+    const open = (sessionId: string): void =>
+      act(() =>
+        mock.emitReset({
+          sessionId,
+          workspaceRoot: "/r",
+          record: [],
+          overlay: null,
+          backendWorkspace: "/r",
+          backendWorkspaceIsDefault: true,
+        }),
+      );
+    await act(async () => {
+      fireEvent.drop(
+        container.querySelector(".composer") as HTMLElement,
+        fileDrop([{ name: "photo.jpg" }, { name: "report.docx" }]),
+      );
+    });
+    open("s-2");
+    await act(async () => {
+      answer({
+        ok: true,
+        staged: [],
+        rejected: [{ name: "report.docx", reason: "not_image" }],
+      });
+    });
+    // Main reads for the session that is open: nothing is asked of it here.
+    expect(mock.calls.attachFiles).toEqual([]);
+    expect(store().getSnapshot().composerNotice).toBeNull();
+    open("s-1");
+    expect(store().getSnapshot().composerNotice).toBe("Adding files failed");
+  });
+
+  it("a read stopped with its session says nothing", async () => {
+    const { mock, answer } = heldAttach();
+    const { container, store } = renderAttached(mock);
+    const form = container.querySelector(".composer") as HTMLElement;
+    await act(async () => {
+      fireEvent.drop(form, fileDrop([{ name: "handout.pdf" }]));
+    });
+    await act(async () => {
+      answer({ ok: false, message: "stopped" });
+    });
+    expect(store().getSnapshot().composerNotice).toBeNull();
+    expect(peekPendingAttachForTest()).toBeNull();
   });
 
   // ── Staged images (ADR 0048 §4) ─────────────────────────────────────────
@@ -2055,6 +2267,56 @@ describe("Composer — attachments (ADR 0033)", () => {
     );
   });
 
+  it("a picture still being stored at a session switch does not land in the other session's strip", async () => {
+    let answer: (r: StageImagesReply) => void = () => {};
+    const mock = createMockHertaBridge({
+      stageImagesResult: new Promise((resolve) => {
+        answer = resolve;
+      }),
+    });
+    const { container } = renderAttached(mock);
+    const form = container.querySelector(".composer") as HTMLElement;
+    await act(async () => {
+      fireEvent.drop(form, fileDrop([{ name: "shot.png" }]));
+    });
+    act(() =>
+      mock.emitReset({
+        sessionId: "s-2",
+        workspaceRoot: "/r",
+        record: [],
+        overlay: null,
+        backendWorkspace: "/r",
+        backendWorkspaceIsDefault: true,
+      }),
+    );
+    await act(async () => {
+      answer({
+        ok: true,
+        staged: [{ id: "one", name: "shot.png", path: "a/shot.png" }],
+        rejected: [],
+      });
+    });
+    expect(container.querySelectorAll(".composer-staged__item")).toHaveLength(
+      0,
+    );
+  });
+
+  it("a picture over 64 MB is refused with its reason", async () => {
+    const mock = createMockHertaBridge({
+      stageImagesResult: {
+        ok: true,
+        staged: [],
+        rejected: [{ name: "wall.png", reason: "too_large" }],
+      },
+    });
+    const { container } = renderAttached(mock);
+    const form = container.querySelector(".composer") as HTMLElement;
+    await act(async () => {
+      fireEvent.drop(form, fileDrop([{ name: "wall.png" }]));
+    });
+    expect(screen.getByText("Over 64 MB — not added")).toBeInTheDocument();
+  });
+
   it("surfaces a staging refusal instead of failing silently", async () => {
     const mock = createMockHertaBridge({
       stageImagesResult: { ok: false, message: "a turn is in progress" },
@@ -2068,6 +2330,17 @@ describe("Composer — attachments (ADR 0033)", () => {
     expect(container.querySelectorAll(".composer-staged__item")).toHaveLength(
       0,
     );
+  });
+
+  it("six documents are six documents, not six pictures (2026-12-29)", async () => {
+    const mock = createMockHertaBridge();
+    const { container } = renderAttached(mock);
+    const form = container.querySelector(".composer") as HTMLElement;
+    const docs = Array.from({ length: 6 }, (_, i) => ({ name: `d${i}.pdf` }));
+    await act(async () => {
+      fireEvent.drop(form, fileDrop(docs));
+    });
+    expect(mock.calls.attachFiles[0]?.[1]).toHaveLength(6);
   });
 
   it("a message carries at most five pictures — the refusal names the cap (owner 2026-08-27)", async () => {

@@ -33,6 +33,107 @@ describe("attachmentTaskLine — a text file that is not UTF-8 (ADR 0033 amendme
   });
 });
 
+describe("attachmentTaskLine — a document (ADR 0038 amendment 2026-12-29)", () => {
+  const SOURCE = ".herta/attachments/s/报价-ab12cd34.xlsx";
+  const book = (more: Record<string, unknown> = {}) => ({
+    name: "报价.xlsx",
+    path: `${SOURCE}.txt`,
+    source: SOURCE,
+    format: "xlsx" as const,
+    sheets: 3,
+    pageMarker: "── 工作表 N：名称 ──",
+    outline: { path: `${SOURCE}.outline.txt`, entries: 3 },
+    ...more,
+  });
+
+  it("a workbook: its text, how its rows read, its list of sheets, and where the file itself is", () => {
+    const zh = attachmentTaskLine(book(), "zh");
+    expect(zh).toContain("报价.xlsx（Excel 表格，3 个工作表）");
+    expect(zh).toContain(`存于 ${SOURCE}.txt（相对工作区根目录）。`);
+    expect(zh).toContain("单元格以制表符分隔");
+    expect(zh).toContain(`工作表清单（每行形如「名称 (L行)」）存于`);
+    expect(zh).toContain(`文档本身在 ${SOURCE}`);
+    expect(zh).not.toContain("没有另外的");
+    const en = attachmentTaskLine(book({ sheets: 1 }), "en");
+    expect(en).toContain("(Excel workbook, 1 sheet)");
+    expect(en).toContain(`The document itself is at ${SOURCE}`);
+    // The way of copying that the shell guard does not refuse
+    // (`shell-classifier.test.ts`).
+    expect(zh).toContain("`cat 原件 > 副本`");
+    expect(en).toContain("`cat <original> > <copy>`");
+  });
+
+  it("a deck's slides are pages, as a PDF's are", () => {
+    const zh = attachmentTaskLine(
+      book({
+        name: "计划.pptx",
+        format: "pptx",
+        sheets: undefined,
+        pages: 12,
+        pageMarker: "── 第 N 页 ──",
+      }),
+      "zh",
+    );
+    expect(zh).toContain("计划.pptx（PPT 演示文稿，12 页）");
+    expect(zh).toContain("即得页码→行号表");
+  });
+
+  it("a record from before the original was kept still says there is only the text", () => {
+    const zh = attachmentTaskLine(
+      { name: "a.pdf", path: ".herta/a.pdf.txt", format: "pdf" },
+      "zh",
+    );
+    expect(zh).toContain("没有另外的 PDF 文件");
+    expect(zh).not.toContain("文档本身在");
+  });
+
+  it("a document no text came from is named where it is, never called missing", () => {
+    for (const [why, says] of [
+      ["unsupported", "框架不支持读取这种格式"],
+      ["empty", "未提取到文本（内容为空，或只有图片）"],
+      ["too_large", "内容超过上限，整份未提取"],
+      ["read_error", "解析失败"],
+      ["encrypted", "文档已加密，无法打开"],
+    ] as const) {
+      const zh = attachmentTaskLine(
+        book({
+          path: "",
+          unreadable: why,
+          pageMarker: undefined,
+          outline: undefined,
+        }),
+        "zh",
+      );
+      expect(zh, why).toContain(says);
+      expect(zh, why).toContain(`文件本身存于 ${SOURCE}（相对工作区根目录）`);
+      expect(zh, why).not.toContain("不要去找它");
+      // No program reads a document without its password.
+      expect(zh.includes("请开拓者提供未加密的版本"), why).toBe(
+        why === "encrypted",
+      );
+    }
+    expect(
+      attachmentTaskLine(
+        {
+          name: "旧.xls",
+          path: "",
+          source: ".herta/旧.xls",
+          unreadable: "unsupported",
+        },
+        "en",
+      ),
+    ).toContain("The file itself is at .herta/旧.xls");
+  });
+
+  it("a file over the size limit is said to be over it, and not to be there", () => {
+    const d = { name: "备份.zip", path: "", unreadable: "too_large" };
+    const zh = attachmentTaskLine(d, "zh");
+    expect(zh).toContain("超过附件 64 MB 的上限，没有保存");
+    expect(zh).toContain("不要去找它");
+    expect(attachmentTaskLine(d, "en")).toContain("over the 64 MB");
+  });
+});
+
 describe("extractUserMessages — what 板砖 is told the user asked", () => {
   it("a 继续 block is the harness's own turn, not a task the user set (review 2026-09-30)", () => {
     const record = [

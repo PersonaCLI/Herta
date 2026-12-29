@@ -86,6 +86,34 @@ describe("removeSessionEvidence", () => {
     expect(existsSync(result(ws, "task-bbb"))).toBe(true);
   });
 
+  it("takes what was attached to the session, in every workspace, and no other session's", async () => {
+    const [ws, moved] = [join(base, "ws"), join(base, "moved")];
+    const attached = (root: string, ...rest: string[]): string =>
+      join(root, ".herta", "attachments", ...rest);
+    put(attached(ws, SID, "report-1a2b.pdf"));
+    put(attached(ws, SID, "report-1a2b.pdf.txt"));
+    put(attached(ws, OTHER, "notes-3c4d.md"));
+    put(attached(moved, SID, "plan-5e6f.docx"));
+    put(join(ws, "report.pdf"));
+    // A link in it is removed, never what it leads to.
+    symlinkSync(join(ws, "src"), attached(ws, SID, "link"), "junction");
+    put(join(ws, "src", "main.ts"));
+
+    const removed = await removeSessionEvidence({
+      sessionId: SID,
+      workspaceRoots: [ws, moved],
+    });
+    expect(removed).toBe(2);
+    expect(existsSync(attached(ws, SID))).toBe(false);
+    expect(existsSync(attached(moved, SID))).toBe(false);
+    expect(existsSync(attached(ws, OTHER, "notes-3c4d.md"))).toBe(true);
+    expect(existsSync(join(ws, "report.pdf"))).toBe(true);
+    expect(existsSync(join(ws, "src", "main.ts"))).toBe(true);
+    // An id that is no plain name never becomes a path.
+    await removeSessionEvidence({ sessionId: "..", workspaceRoots: [ws] });
+    expect(existsSync(attached(ws, OTHER, "notes-3c4d.md"))).toBe(true);
+  });
+
   it("an id that is a prefix of another's is not that other's", async () => {
     const ws = join(base, "ws");
     put(log(ws, "abc-call_1.log"));

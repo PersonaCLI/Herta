@@ -11,7 +11,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { resolveSafePath } from "@herta/tools";
+import { type PictureShrinker, resolveSafePath } from "@herta/tools";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   attachmentDirFor,
@@ -43,6 +43,12 @@ import {
   makePng,
   makePngOfSize,
 } from "./testing/image-fixtures.js";
+import {
+  gridXml,
+  makeDeck,
+  makeWorkbook,
+  shape,
+} from "./testing/office-fixtures.js";
 
 let ws: string;
 let src: string;
@@ -171,6 +177,8 @@ describe("ingestAttachment", () => {
     expect(r.unreadable).toBe("too_large");
     expect(r.relPath).toBe("");
     expect(existsSync(join(ws, ".herta", "attachments", "s1"))).toBe(false);
+    // Not the words of a file that was kept (2026-12-29).
+    expect(r.block.body).toBe("附件 huge.iso · 文件超过 64 MB，未保存");
   });
 
   it("writes the BL6 gitignore beside what it stores", async () => {
@@ -680,34 +688,103 @@ describe("document attachments — PDF / Word (ADR 0038)", {
     expect(r.block.evidenceDetail).toContain("small text");
   });
 
-  it("legacy .doc / .xls / .ppt / .xlsx / .pptx are `unsupported`, not `binary` — no text, but the file is kept for the viewer", async () => {
-    for (const name of ["old.doc", "sheet.xlsx", "deck.pptx"]) {
+  it("a workbook's cells and a deck's slides are read, each under its own marker (2026-12-29)", async () => {
+    const book = await ingest(
+      seed(
+        "报价.xlsx",
+        makeWorkbook({
+          sheets: [
+            {
+              name: "报价",
+              xml: gridXml([
+                ["型号", "单价"],
+                ["A1", 120],
+              ]),
+            },
+            { name: "备注", xml: gridXml([["含税"]]) },
+          ],
+        }),
+      ),
+    );
+    expect(book.unreadable).toBeUndefined();
+    expect(book.relPath).toMatch(/\.xlsx\.txt$/);
+    // Its sheets are counted once: the row has no outline beside them.
+    expect(book.block.body).toMatch(
+      /^附件 报价\.xlsx · Excel 表格 · 2 个工作表 · 已提取文本 · 6 行 · \d+ 字 · \.herta/,
+    );
+    expect(book.block.evidenceDetail).toBe(
+      "↳ 附件 报价.xlsx\n── 工作表 1：报价 ──\n型号\t单价\nA1\t120\n\n── 工作表 2：备注 ──\n含税\n↳ 工作表 2 个\n报价 (L1)\n备注 (L5)",
+    );
+    expect(book.block.digest).toMatchObject({
+      format: "xlsx",
+      sheets: 2,
+      pageMarker: "── 工作表 N：名称 ──",
+      source: book.source,
+      outline: { entries: 2 },
+    });
+
+    const deck = await ingest(
+      seed(
+        "计划.pptx",
+        makeDeck([{ shapes: shape(["年度计划"], "title") + shape(["三项"]) }]),
+      ),
+    );
+    expect(deck.block.body).toMatch(
+      /^附件 计划\.pptx · PPT 演示文稿 · 1 页 · 已提取文本 · 3 行 · \d+ 字 · 目录 1 条 · /,
+    );
+    expect(deck.block.digest).toMatchObject({
+      format: "pptx",
+      pages: 1,
+      pageMarker: "── 第 N 页 ──",
+    });
+  });
+
+  it("an old Office format is `unsupported`, not `binary`: the row says the file is kept, and it is", async () => {
+    for (const name of ["old.doc", "sheet.xls", "deck.ppt"]) {
       const r = await ingest(seed(name, makeOleBytes()));
       expect(r.unreadable, name).toBe("unsupported");
       expect(r.relPath, name).toBe("");
-      expect(r.block.body, name).toContain("暂不支持的文档格式");
-      // ADR 0038 amendment: a spreadsheet or a deck is what the user wants to
-      // LOOK at, and ADR 0054's viewer draws both — the original is stored
-      // and cited to the renderer only.
+      expect(r.block.body, name).toBe(
+        `附件 ${name} · 暂不支持读取此格式，原文件已保存`,
+      );
+      // ADR 0038 amendment: the original is stored, for the viewer and for
+      // 板砖, whose own programs may read it.
       expect(r.source, name).toMatch(
         new RegExp(
           `/${name.split(".")[0]}-[0-9a-f]{8}\\.${name.split(".")[1]}$`,
         ),
       );
+      expect(existsSync(join(ws, ...(r.source ?? "").split("/")))).toBe(true);
       expect(r.block.digest, name).toMatchObject({
         path: "",
         source: r.source,
       });
-      expect(r.block.body, name).not.toContain("-");
     }
-    // A .docx whose bytes are an OLE package (legacy .doc renamed, or an
-    // encrypted OOXML container) — same answer.
+    // A .docx whose bytes are an OLE package without a password: a .doc
+    // under today's name.
     const ole = await ingest(seed("renamed.docx", makeOleBytes()));
     expect(ole.unreadable).toBe("unsupported");
     // A zip that is not Word (an .xlsx renamed .docx).
     const zip = await ingest(seed("really-xlsx.docx", makeNonWordZip()));
     expect(zip.unreadable).toBe("unsupported");
     expect(zip.block.digest).toMatchObject({ format: "docx" });
+  });
+
+  it("an Office file under a password is `encrypted`, and kept", async () => {
+    const r = await ingest(
+      seed(
+        "locked.xlsx",
+        Buffer.concat([
+          makeOleBytes(),
+          Buffer.from("EncryptedPackage", "utf16le"),
+        ]),
+      ),
+    );
+    expect(r.unreadable).toBe("encrypted");
+    expect(r.block.body).toBe(
+      "附件 locked.xlsx · Excel 表格 · 文档已加密，未取正文",
+    );
+    expect(r.block.digest).toMatchObject({ format: "xlsx", source: r.source });
   });
 
   it("a .pdf that is really a text file takes the ordinary text path", async () => {
@@ -859,6 +936,7 @@ describe("ingestAttachment — images", () => {
     bytes: Buffer,
     captionImage: ImageCaptioner | null,
     lang: "zh" | "en" = "zh",
+    shrinkPicture?: PictureShrinker,
   ) =>
     ingestAttachment({
       sourcePath: seed(name, bytes),
@@ -866,6 +944,7 @@ describe("ingestAttachment — images", () => {
       sessionId: "s1",
       lang,
       captionImage,
+      ...(shrinkPicture !== undefined ? { shrinkPicture } : {}),
     });
 
   it("stores the picture and puts the caption in the BODY, not the detail", async () => {
@@ -1018,6 +1097,51 @@ describe("ingestAttachment — images", () => {
     expect(r.block.body).toContain("图片过大，未能读图");
     expect(existsSync(join(ws, ...r.relPath.split("/")))).toBe(true);
     expect(caption.calls).toHaveLength(0);
+  });
+
+  it("a large photo is read from its smaller copy; the file kept is the user's own (ADR 0048 amendment 2026-12-29)", async () => {
+    // Over the ceiling as it is, so without a host that makes it smaller it
+    // is stored and not read (the test above).
+    const photo = makePngOfSize(MAX_CAPTION_IMAGE_BYTES + 1024);
+    const caption = stubCaptioner("白板上的流程图。");
+    const small = Buffer.from("smaller");
+    const r = await ingestImage(
+      "IMG_0042.png",
+      photo,
+      caption,
+      "zh",
+      async (p) => {
+        expect(p.mime).toBe("image/png");
+        return { bytes: small, mime: "image/jpeg" };
+      },
+    );
+    expect(r.unreadable).toBeUndefined();
+    expect(r.block.body).toContain("白板上的流程图。");
+    expect(caption.calls[0]?.imageDataUri).toBe(
+      `data:image/jpeg;base64,${small.toString("base64")}`,
+    );
+    expect(readFileSync(join(ws, ...r.relPath.split("/"))).equals(photo)).toBe(
+      true,
+    );
+  });
+
+  it("a small picture goes as it is, and so does one the host could not make smaller", async () => {
+    let offered = 0;
+    const declines = async () => {
+      offered += 1;
+      return null;
+    };
+    const caption = stubCaptioner("一张截图。");
+    const shot = makePng(1920, 1080);
+    await ingestImage("shot.png", shot, caption, "zh", declines);
+    expect(offered).toBe(0);
+    const large = makePngOfSize(2 * 1024 * 1024);
+    await ingestImage("large.png", large, caption, "zh", declines);
+    expect(offered).toBe(1);
+    expect(caption.calls.map((c) => c.imageDataUri)).toEqual([
+      `data:image/png;base64,${shot.toString("base64")}`,
+      `data:image/png;base64,${large.toString("base64")}`,
+    ]);
   });
 
   it("leaves formats the vision API cannot read on the old binary path", async () => {

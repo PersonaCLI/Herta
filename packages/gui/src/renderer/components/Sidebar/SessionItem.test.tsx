@@ -261,7 +261,7 @@ describe("SessionItem delete — the files that go with it (ADR 0091)", () => {
       "Workspace files (12) go to the Recycle Bin",
     );
     await press("Open folder");
-    expect(mock.calls.openSessionFolder).toEqual([SESSION.sessionId]);
+    expect(mock.calls.openSessionFolder).toEqual([[SESSION.sessionId]]);
     // Looking is neither a delete nor an open.
     expect(mock.calls.deleteSession).toEqual([]);
     expect(mock.calls.openSession).toEqual([]);
@@ -417,7 +417,35 @@ describe("SessionItem delete — the files that go with it (ADR 0091)", () => {
     );
     expect(screen.queryByText("Delete failed")).toBeNull();
     await press("Open folder");
-    expect(mock.calls.openSessionFolder).toEqual([SESSION.sessionId]);
+    expect(mock.calls.openSessionFolder).toEqual([[SESSION.sessionId]]);
+    await press("Dismiss");
+    expect(screen.queryByTestId("files-kept")).toBeNull();
+  });
+
+  it("copies of attached files another program holds: said the same way, with their own folder (2026-12-29)", async () => {
+    const mock = setup("other", {
+      deleteSessionResult: {
+        ok: false,
+        wasActive: false,
+        removed: true,
+        filesKept: true,
+        copiesKept: true,
+      },
+    });
+    await press("Delete session");
+    await press("Confirm delete");
+    // Both were left: one note at a time.
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "could not be moved to the Recycle Bin",
+    );
+    await press("Dismiss");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "the copies of its attached files could not be removed",
+    );
+    await press("Open folder");
+    expect(mock.calls.openSessionFolder).toEqual([
+      [SESSION.sessionId, "copies"],
+    ]);
     await press("Dismiss");
     expect(screen.queryByTestId("files-kept")).toBeNull();
   });

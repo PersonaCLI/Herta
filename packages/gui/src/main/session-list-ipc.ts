@@ -264,11 +264,16 @@ export function registerSessionListHandlers(deps: SessionListIpcDeps): void {
     return ws === null ? null : { files: ws.files, more: ws.more };
   });
   // That folder, in the file manager: before a delete to look, and after one
-  // whose files could not go. The path is the host's, never the window's.
-  handle(CMD.openSessionFolder, async (_e, id: string) => {
+  // whose files could not go; or the folder of attached copies such a delete
+  // left. The path is the host's, never the window's.
+  handle(CMD.openSessionFolder, async (_e, id: string, what: unknown) => {
     if (!isSafeSessionId(id)) return false;
-    const ws = (await host()?.managedWorkspace?.(id)) ?? null;
-    return ws !== null && (await shell.openPath(ws.dir)) === "";
+    const dir =
+      what === "copies"
+        ? await host()?.keptCopies?.(id)
+        : (await host()?.managedWorkspace?.(id))?.dir;
+    if (dir === undefined || dir === null) return false;
+    return (await shell.openPath(dir)) === "";
   });
   // Rename and export (ADR 0072 §3), from the sidebar's session menu —
   // any session, open or not. Same id gate: both join transcript paths.

@@ -285,7 +285,7 @@ export interface MockHertaBridgeOpts {
   readonly removeAttachmentResult?: { ok: boolean; message?: string };
   /** Seed for stageImages (ADR 0048 §4). Default: every input stages, with a
    *  synthetic id/path — enough for the composer strip to render. */
-  readonly stageImagesResult?: StageImagesReply;
+  readonly stageImagesResult?: StageImagesReply | Promise<StageImagesReply>;
   readonly unstageImageResult?: boolean;
   readonly getDreamConfigResult?: DreamConfig;
   /** Seed for getBackendConfig (Settings → Coprocessor). Default
@@ -449,7 +449,7 @@ export interface MockHertaBridge {
     openSession: string[];
     createSession: CreateSessionOpts[];
     deleteSession: string[];
-    openSessionFolder: string[];
+    openSessionFolder: Array<readonly [id: string, what?: "copies"]>;
     resolveApproval: ResolveApprovalOpts[];
     getAutoReview: number;
     setAutoReview: Array<boolean | null>;
@@ -1137,8 +1137,8 @@ export function createMockHertaBridge(
       return opts.deleteSessionResult ?? { ok: true, wasActive: false };
     },
     sessionFiles: async () => opts.sessionFiles ?? null,
-    openSessionFolder: async (id) => {
-      calls.openSessionFolder.push(id);
+    openSessionFolder: async (id, what) => {
+      calls.openSessionFolder.push(what === undefined ? [id] : [id, what]);
       return true;
     },
     resolveApproval: async (o) => {
@@ -1209,13 +1209,6 @@ export function createMockHertaBridge(
     stageImages: async (sid, inputs) => {
       calls.stageImages.push([sid, inputs]);
       if (opts.stageImagesResult !== undefined) return opts.stageImagesResult;
-      // The per-message picture cap, whole-batch like the real handler. The
-      // real one also counts what is ALREADY staged; this mock is stateless
-      // across calls, so a cross-call accumulation test seeds
-      // `stageImagesResult` instead.
-      if (inputs.length > 5) {
-        return { ok: false, message: "five images per message" };
-      }
       // Default: split by EXTENSION. The real main process decides by magic
       // bytes — a mock cannot, and must not pretend to — but it does have to
       // route documents to `not_image` the way the real one does, or every
@@ -1240,6 +1233,13 @@ export function createMockHertaBridge(
           height: 600,
         });
       });
+      // The per-message picture cap, whole-batch like the real handler, which
+      // counts pictures alone. The real one also counts what is ALREADY
+      // staged; this mock is stateless across calls, so a cross-call
+      // accumulation test seeds `stageImagesResult` instead.
+      if (staged.length > 5) {
+        return { ok: false, message: "five images per message" };
+      }
       return { ok: true, staged, rejected };
     },
     unstageImage: async (sid, id) => {

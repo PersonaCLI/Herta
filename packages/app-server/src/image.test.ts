@@ -1,7 +1,39 @@
 import { deflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { imageMimeType, sniffImage } from "./image.js";
-import { makeGif, makeJpeg, makePng } from "./testing/image-fixtures.js";
+import { imageMimeType, jpegOrientation, sniffImage } from "./image.js";
+import {
+  exifOrientationSegment,
+  makeGif,
+  makeJpeg,
+  makePng,
+} from "./testing/image-fixtures.js";
+
+describe("jpegOrientation — which way up a photo is (ADR 0048 amendment 2026-12-29)", () => {
+  const photo = (...segments: Buffer[]) => {
+    const jpeg = makeJpeg(4032, 3024);
+    return Buffer.concat([jpeg.subarray(0, 2), ...segments, jpeg.subarray(2)]);
+  };
+
+  it("reads the tag in either byte order, behind another segment", () => {
+    const jfif = Buffer.from([0xff, 0xe0, 0x00, 0x04, 0x4a, 0x46]);
+    expect(jpegOrientation(photo(exifOrientationSegment(6, "MM")))).toBe(6);
+    expect(jpegOrientation(photo(exifOrientationSegment(8, "II")))).toBe(8);
+    expect(jpegOrientation(photo(jfif, exifOrientationSegment(3)))).toBe(3);
+  });
+
+  it("a photo that says nothing, or nothing readable, is shown as it lies", () => {
+    expect(jpegOrientation(photo())).toBe(1);
+    expect(jpegOrientation(photo(exifOrientationSegment(0)))).toBe(1);
+    expect(jpegOrientation(photo(exifOrientationSegment(9)))).toBe(1);
+    const tag = exifOrientationSegment(6);
+    // Cut off inside the tag, and a directory that points past the end.
+    expect(jpegOrientation(photo(tag).subarray(0, 30))).toBe(1);
+    const lost = Buffer.from(tag);
+    lost.writeUInt32BE(0xffffff, 14);
+    expect(jpegOrientation(photo(lost))).toBe(1);
+    expect(jpegOrientation(Buffer.from([0xff, 0xd8, 0xff]))).toBe(1);
+  });
+});
 
 describe("sniffImage", () => {
   it("reads a PNG's dimensions from IHDR", () => {
@@ -47,6 +79,25 @@ describe("sniffImage", () => {
     });
   });
 
+  it("goes on past what a decoder goes on past: a filled-up marker, a stray byte", () => {
+    const jpeg = makeJpeg(4032, 3024);
+    const exif = exifOrientationSegment(6);
+    for (const between of [[0xff], [0xff, 0xff, 0xff], [0x00], [0xff, 0x00]]) {
+      const filled = Buffer.concat([
+        jpeg.subarray(0, 2),
+        exif,
+        Buffer.from(between),
+        jpeg.subarray(2),
+      ]);
+      expect(sniffImage(filled)).toEqual({
+        format: "jpeg",
+        width: 4032,
+        height: 3024,
+      });
+      expect(jpegOrientation(filled)).toBe(6);
+    }
+  });
+
   it("identifies WebP and BMP without claiming dimensions", () => {
     const webp = Buffer.concat([
       Buffer.from("RIFF", "ascii"),
@@ -56,8 +107,16 @@ describe("sniffImage", () => {
     ]);
     expect(sniffImage(webp)).toEqual({ format: "webp" });
 
-    const bmp = Buffer.concat([Buffer.from("BM", "ascii"), Buffer.alloc(40)]);
+    const bmp = Buffer.alloc(54);
+    bmp.write("BM", 0, "ascii");
+    bmp.writeUInt32LE(40, 14); // the header that follows is 40 bytes long
     expect(sniffImage(bmp)).toEqual({ format: "bmp" });
+  });
+
+  it("a table whose first column is BMI is not a BMP", () => {
+    const csv = Buffer.from("BMI,height,weight\n21.5,1.70,62\n", "ascii");
+    expect(sniffImage(csv)).toBeNull();
+    expect(sniffImage(Buffer.from("BMW, two of them", "ascii"))).toBeNull();
   });
 
   it("sniffs by magic bytes, not by extension", () => {

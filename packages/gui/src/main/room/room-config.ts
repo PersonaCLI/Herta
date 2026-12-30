@@ -95,6 +95,10 @@ const ENGINE_PARAMS: Readonly<Record<string, string>> = {
   // could be taken). The room's page decides it by the scene's own pick;
   // nothing of it reaches main.
   hand: "1",
+  // She breathes (the owner, 2026-12-30), in the rest view and in the
+  // touchable scene, by one clock, so nothing jumps where one gives way to
+  // the other. The still mode does not, nor does the picture-only form.
+  breath: "1",
   ticks: "clock",
   events: "dom",
   vcwin: "1",

@@ -224,7 +224,7 @@ export async function createRest(ctx, { device, be, prm, events = [], mark = () 
       mark("rest clock");   // VD
     }   // VD
     // ---- the presenter (vc_hair 2678-2679)
-    const P = await createPresenter(device, { errors });   // VD
+    const P = await createPresenter(device, { errors, breath: prm.breath === "1" }), BR = P.breath; let wall = false;   /* WE: her breath; wall: by the page's clock, else by the frames' own times */   // VD
     mark("rest presenter");   // VD
     built = true;   // VD
     const e1 = await device.popErrorScope(), e2 = await device.popErrorScope();   // VD
@@ -255,7 +255,8 @@ export async function createRest(ctx, { device, be, prm, events = [], mark = () 
       if (wCh) WCUR = Lw.slice();   // VD
       const ps = CLK ? CLK.at(p) : null;   // VD: the clock's positions at the feed's time
       const ck = ps ? ps.tags.p + ps.tags.h + ps.tags.m : "";   // VD
-      const need = always || p === 0 || wCh || ck !== lastClk || forcePresent;   // VD
+      const brNew = BR ? (wall ? BR.beat() : BR.step(lastMs / 1000)) : false;   // WE
+      const need = always || p === 0 || wCh || ck !== lastClk || forcePresent || brNew;   // VD
       lastClk = ck;   // VD
       if (!need) { st.idle++; return { wCh, drew: false, ps }; }   // VD
       const enc = device.createCommandEncoder({ label: "vd-rest" });   // VD
@@ -305,6 +306,7 @@ export async function createRest(ctx, { device, be, prm, events = [], mark = () 
       runClock({ restms, sched = "t60" }) {   // VD
         if (p !== 0) throw new Error("VD rest: runClock after frames");   // VD
         const beats = [];   // VD: the intervals between heartbeats (ms)
+        wall = true;   // WE
         const t0c = performance.now();   // VD: the page's clock (vc_hair 2933: tClock0 at frame 0)
         tickFeed(0); drawFrame(false); p++; st.frames++;   // VD: frame 0
         R.beats = beats; R.t0c = t0c;   // VD stage 3: the live list of intervals and the clock's origin (the staged page reads them while the clock runs)
@@ -329,7 +331,7 @@ export async function createRest(ctx, { device, be, prm, events = [], mark = () 
             try { tickFeed(ms); drawFrame(false); p++; st.frames++; } catch (e) { fail(e); return; }   // VD
             next();   // VD
           };   // VD
-          R._resumeLoop = () => { lastBeat = performance.now(); forcePresent = true; next(); };   // VD
+          R._resumeLoop = () => { lastBeat = performance.now(); forcePresent = true; beat(); };   // WE: drawn at once, not after a timer: the canvas is shown in the same task, and its last picture may be a whole breath old   // VD
           if (mode === "raf") setTimeout(() => { if (!rafSeen && !R._stopped) { mode = "timeout(4ms): no animation frame in 500 ms"; next(); } }, 500);   // VD: a hidden window may give no animation frames
           next();   // VD
         });   // VD
@@ -347,6 +349,7 @@ export async function createRest(ctx, { device, be, prm, events = [], mark = () 
         const enc = device.createCommandEncoder({ label: "vd-rest still" });   // VJ
         wrm.encode(enc, WCUR, hold0); st.remakes++;   // VJ
         if (CLK) { CLK.encode(enc, p, WCUR, hold0); st.clockPasses++; }   // VJ
+        if (BR) BR.hold();   // WE: the still mode does not breathe
         P.encode(enc, hold0); device.queue.submit([enc.finish()]); st.draws++; st.stills = (st.stills || 0) + 1;   // VJ
         lastClk = ps ? ps.tags.p + ps.tags.h + ps.tags.m : "";   // VJ
         if (p === 0) { cnt.stop(); firstDone = device.queue.onSubmittedWorkDone().then(() => { mark("first picture"); resolveFirst(performance.now()); }); await firstDone; }   // VJ

@@ -1,8 +1,8 @@
 {
  "what": "The room's files (ADR 0090): the code in room/code, the data beside the app's archive, and the files rebuilt at load. Written by scripts/room-code.mjs; never edited by hand.",
  "from": {
-  "manifestSha256": "68864f2eb6381ce20ef38194e7a5f0512523b538ce400d940c528f8801f423eb",
-  "provenanceUnit": "VZ"
+  "manifestSha256": "95e974e2e2148b7c272bb18c4d45373591fd121a133febfe335e2dcea625151a",
+  "provenanceUnit": "WE"
  },
  "layout": "as <engine>: her_3d/tail_live/..., her_3d/..., stage2/..., combined1/...",
  "hostParams": {
@@ -33,8 +33,8 @@
   },
   {
    "path": "her_3d/tail_live/gpu2/present.mjs",
-   "bytes": 5769,
-   "sha256": "61a0dcf8198c85be04ef25cb43c0567823f33a2b6d0285eedba00a259e62be50",
+   "bytes": 6109,
+   "sha256": "d507ef8e234fa9cdecee19e452d790aa5d5743d52b6817b4fd9baba55574330e",
    "tiers": [
     "rest",
     "live"
@@ -378,8 +378,8 @@
   },
   {
    "path": "her_3d/tail_live/vd_stage/vd_hair.mjs",
-   "bytes": 138680,
-   "sha256": "0da453947732bbd298ea9e46c24a20fb64916fe7d48e17c3796d160996eab39c",
+   "bytes": 138912,
+   "sha256": "2e20f2f144b6261ff68fb77954771fb4087ec4c147875c366f68dfb2dda6ddab",
    "tiers": [
     "live"
    ],
@@ -397,8 +397,8 @@
   },
   {
    "path": "her_3d/tail_live/vd_stage/vd_rest.mjs",
-   "bytes": 32232,
-   "sha256": "a66e6c8c10b61329b98b17f6dafd83919c0b2bf01c1dfce502c08d3da5fa0b53",
+   "bytes": 32694,
+   "sha256": "ea9b2e9d055e6fc12c549eb31f715c4e73bdaa53f366923b0d0cc4d4d1782207",
    "tiers": [
     "rest",
     "live"
@@ -984,6 +984,26 @@
    "bytes": 41007,
    "sha256": "f520f4137c34b02c6cc17bca0bc7c5b8d3d33c38b293744a21c5284ff669d39c",
    "tiers": [
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/we_breath/breath.mjs",
+   "bytes": 9351,
+   "sha256": "fb3ec98595467cd18ffc82047cb8b567ea9912a0d0792e285ba89a11ed72d71d",
+   "tiers": [
+    "rest",
+    "live"
+   ],
+   "kind": "code"
+  },
+  {
+   "path": "her_3d/tail_live/we_breath/field.mjs",
+   "bytes": 6834,
+   "sha256": "0ab621afaf1603d8b3bac4102f0de5f3544173d03c7fc67ed152e1d71fa2a966",
+   "tiers": [
+    "rest",
     "live"
    ],
    "kind": "code"

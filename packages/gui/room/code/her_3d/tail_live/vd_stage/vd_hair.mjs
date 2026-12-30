@@ -1046,7 +1046,7 @@ export const SLEEP = { SLEEP_V: 1e-6, SLEEP_N: 30, WAKE_D: 0.1 };
 async function runSleep(ctx, { device, be, res, N, tail, LM, R, ST, prm, readBuffer, dispBuf, read8, crop8, cloth, rdm, readLin }) {   // RD: cloth, rdm   // VB r2: readLin (vbcov)
   const { createGpuTimer, INSTRUMENT_VERSION } = await import("/s2/engine/fast2/pace/instrument_pace2.mjs");
   const { createPresenter } = await import("/live/gpu2/present.mjs");
-  const P = await createPresenter(device, { errors: be.errors });
+  const P = await createPresenter(device, { errors: be.errors, breath: prm.breath === "1" }), breathe = () => { if (P.breath) P.breath.beat(!qbMoved); };   // WE: her breath; the ponytail's part only while it hangs where it was at the start
   VDS.canvas = P.canvas; if (VDS.ctxvd && VDS.ctxvd.onCanvas) VDS.ctxvd.onCanvas(P.canvas); await VDM("presenter made");   // VD
   if (prm.last === undefined) throw new Error("VB: mode live needs --param last");   // VB
   const last = Number(prm.last);
@@ -1498,7 +1498,7 @@ async function runSleep(ctx, { device, be, res, N, tail, LM, R, ST, prm, readBuf
         if (LEG && DISP && curTex === DISP.T.hold0) { curTex = LEG.encodeHeld(enc, p, WCUR, curTex, vbTag()); if (curTex !== DISP.T.hold0) row.legPath = "held"; }   /* VB: vbTag */   // XC: the asleep frame remade inside B
         if (ZCP) curTex = ZCP.encode(enc, WCUR, curTex, curTex === out8 ? "live" : "held");   // VY: laid over the picture (after the leg, before the clock)
         if (CLK) { const ps = CLK.encode(enc, p, WCUR, curTex); row.clk = { m: ps.m, h: ps.h, p: ps.p }; }   // WB: the clock swings asleep too
-        P.encode(enc, curTex);
+        breathe(); P.encode(enc, curTex);   // WE
         if (held) {
           copyCloth(enc,slots[0]);
           heldValidation(enc,slots[0],wCh);
@@ -1552,7 +1552,7 @@ async function runSleep(ctx, { device, be, res, N, tail, LM, R, ST, prm, readBuf
         curTex = out8;
         if (ZCP) curTex = ZCP.encode(enc, WCUR, curTex, "live");
         if (CLK) { const ps = CLK.encode(enc, p, WCUR, curTex); row.clk = { m: ps.m, h: ps.h, p: ps.p }; }
-        P.encode(enc, curTex);
+        breathe(); P.encode(enc, curTex);   // WE
         shownPrev = curTex;
         device.queue.submit([enc.finish()]);
         timer.endFrame(); row.a1Submit = performance.now();
@@ -1608,7 +1608,7 @@ async function runSleep(ctx, { device, be, res, N, tail, LM, R, ST, prm, readBuf
         else if (LEG && DISP && curTex === DISP.T.hold0) { curTex = LEG.encodeHeld(enc, p, WCUR, curTex, vbTag()); if (curTex !== DISP.T.hold0) row.legPath = "held"; }   /* VB: vbTag */   // XC: level A shows HOLD0 (the hair unmoved)
         if (ZCP) curTex = ZCP.encode(enc, WCUR, curTex, curTex === out8 ? "live" : "held");   // ZC
         if (CLK) { const ps = CLK.encode(enc, p, WCUR, curTex); row.clk = { m: ps.m, h: ps.h, p: ps.p }; }   // WB
-        P.encode(enc, curTex);
+        breathe(); P.encode(enc, curTex);   // WE
         shownPrev = curTex;
         const packed = slots[p % slots.length];
         const prior = flight;

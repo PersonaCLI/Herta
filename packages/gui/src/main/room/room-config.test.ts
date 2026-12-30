@@ -80,6 +80,8 @@ describe("roomPageConfig", () => {
       swingmin: "40000",
       swingmax: "90000",
       swingpress: "hold",
+      // She sat still in the measured sessions; in the app she breathes.
+      breath: "1",
       // The measured sessions had no picture-only form; in the app its
       // day runs with the clock.
       flatrate: "1",

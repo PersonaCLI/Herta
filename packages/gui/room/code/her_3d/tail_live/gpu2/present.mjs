@@ -6,6 +6,7 @@
 //   [kx CW, (kx + 1) CW) x [ky CH, (ky + 1) CH); acc = sum code x overlap_x x overlap_y (integers);
 //   out = floor((2 acc + W H) / (2 W H)), written as out / 255.
 // For 2048 x 1152 -> 1920 x 1080 every canvas px reads at most 2 x 2 source px; 32-bit unsigned arithmetic is exact.
+import { createBreath } from "../we_breath/breath.mjs";   // WE: breath: true draws her box a second time in the same pass (we_breath/breath.mjs)
 export const PRESENT_VERSION = "l3c-present-1";
 
 const WGSL = /* wgsl */ `
@@ -36,7 +37,7 @@ struct PU { src: vec4u, }
 }
 `;
 
-export async function createPresenter(device, { width = 1920, height = 1080, srcW = 2048, srcH = 1152, errors = [] } = {}) {
+export async function createPresenter(device, { width = 1920, height = 1080, srcW = 2048, srcH = 1152, errors = [], breath = false } = {}) {
   if (width > 1920 || height > 1080) throw new Error(`present: ${width} x ${height} is over 1920 x 1080`);
   const canvas = document.createElement("canvas");
   canvas.width = width;
@@ -66,6 +67,7 @@ export async function createPresenter(device, { width = 1920, height = 1080, src
   });
   const ubuf = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST, label: "da_present-u" });
   device.queue.writeBuffer(ubuf, 0, new Uint32Array([srcW, srcH, width, height]));
+  const BR = breath ? await createBreath(device, { format, width, height, srcW, srcH, errors }) : null;   // WE
   const e = await device.popErrorScope();
   if (e) errors.push({ source: "popErrorScope:validation", pass: "da_present", message: String(e.message) });
   let bound = null;
@@ -80,6 +82,7 @@ export async function createPresenter(device, { width = 1920, height = 1080, src
     rp.setPipeline(pipeline);
     rp.setBindGroup(0, bind);
     rp.draw(3);
+    if (BR) BR.draw(rp, img);   // WE
     rp.end();
     return tex;
   }
@@ -108,5 +111,5 @@ export async function createPresenter(device, { width = 1920, height = 1080, src
       return out;
     };
   }
-  return { canvas, format, width, height, encode, encodeWithCheck, bytes: width * height * 4 };
+  return { canvas, format, width, height, encode, encodeWithCheck, bytes: width * height * 4, breath: BR };   // WE: breath
 }

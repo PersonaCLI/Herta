@@ -532,6 +532,87 @@ describe("createBackendStack", () => {
     expect(existsSync(moved)).toBe(false);
   });
 
+  it("what 板砖 saves belongs to the folder it works in: a run elsewhere is not given it, and one there is, in any session (ADR 0060 amendment 2026-12-30)", async () => {
+    // What the installed app has: one record store, a folder per project.
+    const anchor = mkWorkspace();
+    const [a, b] = [mkWorkspace(), mkWorkspace()];
+    const given: (string | undefined)[] = [];
+    const done = [
+      { type: "text-delta" as const, text: "ok" },
+      { type: "finish" as const, reason: "stop" as const },
+    ];
+    const stackIn = (
+      wsHolder: { current: string },
+      sessionId: string,
+      runs: number,
+    ) =>
+      createBackendStack({
+        wsHolder,
+        workspaceRoot: anchor,
+        sessionId,
+        lang: "en",
+        backendProvider: new FakeProvider({
+          turns: Array.from({ length: runs }, () => (frame) => {
+            given.push((frame as { scopedMemory?: string }).scopedMemory);
+            return done;
+          }),
+        }),
+        backendModel: "deepseek-v4-pro",
+        digestModel: null,
+        makeAsk: () => noAsk,
+      });
+    const run = (stack: ReturnType<typeof stackIn>) =>
+      stack
+        .runtimeFactory()
+        .runBrief({ taskId: "t" }, { userMessages: [{ text: "go" }] });
+
+    const saver = createBackendStack({
+      wsHolder: { current: a },
+      workspaceRoot: anchor,
+      sessionId: "s-1",
+      lang: "en",
+      backendProvider: new FakeProvider({
+        turns: [
+          [
+            {
+              type: "tool-call-request",
+              call: {
+                id: "c1",
+                tool: "memory_save",
+                input: {
+                  kind: "test_command",
+                  text: "node --test",
+                  why: "npm test is broken here",
+                },
+              },
+            },
+            { type: "finish", reason: "tool_calls" },
+          ],
+          done,
+        ],
+      }),
+      backendModel: "deepseek-v4-pro",
+      digestModel: null,
+      makeAsk: () => noAsk,
+    });
+    await run(saver);
+    const store = (folder: string): boolean =>
+      existsSync(join(folder, ".herta", "memory", "project.jsonl"));
+    expect([store(a), store(b), store(anchor)]).toEqual([true, false, false]);
+
+    // Another session, first in the other project, then moved to this one.
+    const holder = { current: b };
+    const other = stackIn(holder, "s-2", 2);
+    await run(other);
+    holder.current = a;
+    await run(other);
+    expect(given[0] ?? "").toBe("");
+    expect(given[1]).toContain("node --test");
+    expect((await other.memory().recall({})).map((it) => it.text)).toEqual([
+      "node --test",
+    ]);
+  });
+
   it("mounts view_image from the MODEL NAME — one vision rule for both hosts (2026-09-03); the flash itself sees since the 2026-09 API", () => {
     const names = (model: string): string[] =>
       createBackendStack({

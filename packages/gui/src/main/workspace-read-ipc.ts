@@ -195,6 +195,24 @@ export function registerWorkspaceReadHandlers(
       ? { ok: false as const, reason: "not_found" as const }
       : { ok: true as const, branches };
   });
+  // What 板砖 keeps of the session's folder (ADR 0077 amendment 2026-12-30),
+  // and a fact the owner takes out, by the key the list gave it. Both reject
+  // where the store cannot be read or written.
+  handle(CMD.readWorkspaceMemory, async (_e, sessionId: string) => {
+    const s = host()?.activeSession ?? null;
+    if (s === null || s.sessionId !== sessionId) return null;
+    return (await s.workspaceMemory?.()) ?? null;
+  });
+  handle(
+    CMD.forgetWorkspaceFact,
+    async (_e, sessionId: string, key: unknown) => {
+      const s = host()?.activeSession ?? null;
+      if (s === null || s.sessionId !== sessionId) return false;
+      if (typeof key !== "string") return false;
+      await s.forgetWorkspaceFact?.(key);
+      return true;
+    },
+  );
   // A web page the session's record names (ADR 0080 §5): opened in the OS
   // browser only when it appears in THIS session's web rows — the
   // renderer is not trusted with an "open any URL" door.

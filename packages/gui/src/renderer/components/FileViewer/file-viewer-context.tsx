@@ -45,13 +45,22 @@ export interface ViewerAnchor {
  *  from a finding cite. */
 /** What a non-file tab shows (ADR 0059): a commit by id, a path's
  *  working-tree diff against HEAD, or the repository's history (§6); the
- *  page (ADR 0083); a run's full record (ADR 0085 §9). Absent = the file
- *  itself. */
-export type ViewerTabKind = "commit" | "diff" | "log" | "page" | "run";
+ *  page (ADR 0083); a run's full record (ADR 0085 §9); what 板砖 keeps of
+ *  the folder (ADR 0077). Absent = the file itself. */
+export type ViewerTabKind =
+  | "commit"
+  | "diff"
+  | "log"
+  | "page"
+  | "run"
+  | "memory";
 
 /** The page tab's path: a page tab is not a file, and there is one per
  *  session (ADR 0083 §2). */
 export const PAGE_TAB_PATH = "page:";
+
+/** The 工作区记忆 tab's path: one per session, no file. */
+export const MEMORY_TAB_PATH = "memory:";
 
 /** A run's 完整记录 tab (ADR 0085 §9): one per run, named by its first
  *  block — the block's absolute record index and its stamp, so a rewind

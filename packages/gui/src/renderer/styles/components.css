@@ -65,6 +65,18 @@
 .btn--pill {
   border-radius: 999px;
 }
+/* A button whose label changes in place keeps one width: every label sits
+   in the same cell, the others hidden (owner 2026-10-24). */
+.btn__labels {
+  display: inline-grid;
+}
+.btn__labels > span {
+  grid-area: 1 / 1;
+  text-align: center;
+}
+.btn__labels > .is-off {
+  visibility: hidden;
+}
 .btn--primary {
   background: var(--action);
   color: var(--on-action);

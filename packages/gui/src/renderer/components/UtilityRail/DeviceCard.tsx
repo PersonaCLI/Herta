@@ -19,7 +19,11 @@ import {
 } from "../../hooks/useSessionSelector.js";
 import { useT } from "../../i18n/LocaleProvider.js";
 import { afterLaunch } from "../../lib/launch-gate.js";
-import { useRailParked } from "../FileViewer/file-viewer-context.js";
+import {
+  MEMORY_TAB_PATH,
+  useFileViewerOpen,
+  useRailParked,
+} from "../FileViewer/file-viewer-context.js";
 import { useRoomCovered } from "../Room/room-store.js";
 import { CardMenu } from "./CardMenu.js";
 import { DeviceGlow } from "./DeviceGlow.js";
@@ -277,8 +281,25 @@ export function DeviceCard(
       if (!ok) fail();
     }, fail);
   };
+  // What 板砖 keeps of the folder (ADR 0077 amendment 2026-12-30): the menu
+  // has its count, a viewer tab has the list. No row without the bridge's
+  // surface or a viewer (the demo).
+  const openFile = useFileViewerOpen();
+  const memorySupported =
+    bridge.readWorkspaceMemory !== undefined && openFile !== null;
+  const [memoryCount, setMemoryCount] = useSessionScoped<number | undefined>(
+    undefined,
+  );
+  const refreshMemory = (): void => {
+    if (!memorySupported || snap.sessionId === null) return;
+    void bridge.readWorkspaceMemory?.(snap.sessionId).then(
+      (memory) => setMemoryCount(memory?.facts.length),
+      () => setMemoryCount(undefined),
+    );
+  };
   const refreshMenu = (): void => {
     refreshReview();
+    refreshMemory();
   };
   const handleReset = async () => {
     if (snap.sessionId === null) return;
@@ -343,6 +364,16 @@ export function DeviceCard(
         errorText={wsError ?? undefined}
         review={reviewSupported && review !== null ? review : undefined}
         onSetAutoReview={handleSetAutoReview}
+        onOpenMemory={
+          memorySupported && snap.sessionId !== null
+            ? () =>
+                openFile?.(MEMORY_TAB_PATH, {
+                  kind: "memory",
+                  label: t("card.memory"),
+                })
+            : undefined
+        }
+        memoryCount={memoryCount}
         onOpen={refreshMenu}
         onHide={() => setRailCardHidden("device", true)}
       />

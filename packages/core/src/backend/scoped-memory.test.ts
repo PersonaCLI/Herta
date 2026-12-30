@@ -1,10 +1,15 @@
 import { describe, expect, it } from "vitest";
-import type { MemoryItem, MemoryKind } from "../memory-manager.js";
+import {
+  type MemoryItem,
+  type MemoryKind,
+  memoryConfirmedAt,
+} from "../memory-manager.js";
 import {
   type RenderScopedMemoryOptions,
   renderScopedMemory,
   SCOPED_MEMORY_MAX_CHARS,
   SCOPED_MEMORY_MAX_ITEMS,
+  scopedMemory,
 } from "./scoped-memory.js";
 
 /** The clock every case reads ages against: the items below were all saved
@@ -290,5 +295,54 @@ describe("renderScopedMemory — the store is data, not instructions (ADR 0060 �
         "- [test_command · today] pnpm test",
       );
     }
+  });
+});
+
+describe("scopedMemory — which facts a run is given (ADR 0077 amendment 2026-12-30)", () => {
+  const facts = (count: number, chars = 10): MemoryItem[] =>
+    Array.from({ length: count }, (_, i) =>
+      item({
+        id: `id-${i}`,
+        text: `${i}`.padEnd(chars, "x"),
+        createdAt: new Date(Date.UTC(2026, 7, 1 + i)).toISOString(),
+      }),
+    );
+
+  it("names the ones its text holds, and those that did not fit are the oldest", () => {
+    const all = facts(5);
+    const few = scopedMemory(all, "en", { now: NOW, maxItems: 3 });
+    expect(few.items).toEqual(all.slice(2));
+    expect(few.text).toBe(render(all, "en", { maxItems: 3 }));
+
+    const long = facts(5, 400);
+    const short = scopedMemory(long, "en", { now: NOW, maxChars: 1_500 });
+    expect(short.items.length).toBeGreaterThan(0);
+    expect(short.items.length).toBeLessThan(5);
+    expect(short.items).toEqual(long.slice(5 - short.items.length));
+    for (const it of long) {
+      expect(short.text.includes(it.text)).toBe(short.items.includes(it));
+    }
+  });
+
+  it("an empty store gives nothing", () => {
+    expect(scopedMemory([], "zh")).toEqual({ text: "", items: [] });
+  });
+
+  it("the header says whose facts they are: this workspace's, whichever session saved them", () => {
+    expect(render([item()], "zh").split("\n")[0]).toContain(
+      "此前在本工作区保存的事实",
+    );
+    expect(render([item()], "en").split("\n")[0]).toContain(
+      "facts saved earlier in this workspace",
+    );
+  });
+
+  it("a date that is no string, which a file edited by hand may hold, is no date: the fact counts as the oldest", () => {
+    const odd = item({ id: "odd", text: "odd", lastSeen: 5 as never });
+    expect(memoryConfirmedAt(odd)).toBe("");
+    expect(memoryConfirmedAt(item({ lastSeen: "2026-09-02" }))).toBe(
+      "2026-09-02",
+    );
+    expect(scopedMemory([item(), odd], "en", { now: NOW }).items[0]).toBe(odd);
   });
 });

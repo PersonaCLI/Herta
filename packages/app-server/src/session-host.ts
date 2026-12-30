@@ -69,6 +69,7 @@ import {
 import { cleanUserTitle } from "./session-titler.js";
 import { renameCurrentTopic } from "./session-topics.js";
 import { cachedRecapBoundary } from "./session-wiring.js";
+import { sortSharedMemory } from "./sort-shared-memory.js";
 import { UnsentPictures } from "./staged-images.js";
 import type {
   AppServerConfig,
@@ -645,6 +646,20 @@ class SessionHostImpl implements SessionHost {
       }
     } catch (err) {
       console.error("[herta] reaping interrupted runs failed:", err);
+    }
+  }
+
+  async sortSharedMemory(): Promise<void> {
+    try {
+      const placed = await sortSharedMemory({
+        root: this.config.workspaceRoot,
+        transcriptDir: this.config.transcriptDir,
+      });
+      if (placed > 0) {
+        console.log(`[herta] project memory sorted into folders: ${placed}`);
+      }
+    } catch (err) {
+      console.error("[herta] sorting project memory failed:", err);
     }
   }
 

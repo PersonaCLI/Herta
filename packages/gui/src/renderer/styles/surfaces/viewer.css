@@ -647,6 +647,69 @@ button.commit-view__path:hover {
     transition: none;
   }
 }
+/* ── The memory tab (ADR 0077 amendment 2026-12-30) ──────────────────────
+   What 板砖 keeps of the folder: each fact with its reason and its time, the
+   removal at its right. A row comes and goes as the rail cards' rows do. */
+.memory-view__say {
+  margin: 0 0 12px;
+  font-size: var(--type-caption);
+  line-height: var(--leading-ui);
+  color: var(--muted-slate);
+}
+.memory-view__say--older {
+  margin-top: 20px;
+}
+.memory-view__list {
+  --card-row-gap: 0px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.memory-view__fact.is-entering,
+.memory-view__fact.is-leaving {
+  interpolate-size: allow-keywords;
+  overflow: hidden;
+}
+.memory-view__fact.is-entering {
+  animation: card-row-in var(--dur-slow) var(--ease-out) both;
+}
+.memory-view__fact.is-leaving {
+  animation: card-row-out var(--dur-base) var(--ease-in) both;
+  pointer-events: none;
+}
+.memory-view__row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--hairline);
+}
+.memory-view__said {
+  flex: 1;
+  min-width: 0;
+}
+.memory-view__text,
+.memory-view__why,
+.memory-view__failed {
+  margin: 0;
+  line-height: var(--leading-ui);
+  overflow-wrap: anywhere;
+}
+.memory-view__why,
+.memory-view__failed {
+  margin-top: 4px;
+  font-size: var(--type-caption);
+}
+.memory-view__why {
+  color: var(--muted-slate);
+}
+.memory-view__failed {
+  color: var(--danger);
+}
+.memory-view__meta {
+  align-items: center;
+  margin-top: 4px;
+}
 /* The picker while it is on (ADR 0083 §4, the owner's pick B): the accent. */
 .file-viewer__action.is-picking,
 .file-viewer__action.is-picking:hover {

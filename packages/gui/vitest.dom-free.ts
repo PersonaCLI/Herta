@@ -56,6 +56,7 @@ export const DOM_FREE_TESTS = [
   "src/main/voice-path.test.ts",
   "src/main/win-path.test.ts",
   "src/main/workspace-files.test.ts",
+  "src/main/workspace-read-ipc.test.ts",
   // Shared between main and renderer — pure functions.
   "src/shared/agent-event-wire.test.ts",
   "src/shared/browser-page.test.ts",

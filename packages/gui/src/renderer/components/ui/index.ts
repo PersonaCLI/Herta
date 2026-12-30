@@ -12,7 +12,7 @@ export type {
   IconButtonProps,
   IconButtonSize,
 } from "./Button.js";
-export { Button, IconButton } from "./Button.js";
+export { Button, ButtonLabels, IconButton } from "./Button.js";
 export type { ChipButtonProps, ChipProps, ChipTone } from "./Chip.js";
 export { Chip, ChipButton } from "./Chip.js";
 export { cx } from "./cx.js";

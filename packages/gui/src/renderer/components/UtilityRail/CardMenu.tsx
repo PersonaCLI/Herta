@@ -135,9 +135,14 @@ export interface CardMenuProps {
    *  HertaBridgeProvider, which its own test file relies on (CI 2026-08-04). */
   readonly review?: AutoReviewState;
   readonly onSetAutoReview?: (on: boolean) => void;
-  /** Fired when the menu OPENS — DeviceCard re-fetches the review state on
-   *  it, so a choice made on a card mid-commission shows up without a
-   *  remount. */
+  /** Open the list of what 板砖 keeps of this folder (ADR 0077 amendment
+   *  2026-12-30). `undefined` hides the row. */
+  readonly onOpenMemory?: () => void;
+  /** How many facts it holds; unset until they are read. */
+  readonly memoryCount?: number;
+  /** Fired when the menu OPENS — DeviceCard re-fetches the review state and
+   *  the facts on it, so a choice made on a card mid-commission shows up
+   *  without a remount. */
   readonly onOpen?: () => void;
   /** Hide this card (owner 2026-12-04): the menu's last row. Its icon then
    *  stands in the top bar until a click brings the card back. */
@@ -372,6 +377,26 @@ export function CardMenu(props: CardMenuProps): JSX.Element {
               >
                 {t("card.resetDefault")}
               </button>
+              {props.onOpenMemory !== undefined && (
+                <>
+                  <div className="card-menu-divider" />
+                  <button
+                    type="button"
+                    className="card-menu-item card-menu-item--counted"
+                    onClick={() => {
+                      setOpen(false);
+                      props.onOpenMemory?.();
+                    }}
+                  >
+                    {t("card.memory")}
+                    {props.memoryCount !== undefined && (
+                      <span className="card-menu-count">
+                        {t("card.memoryCount", { n: props.memoryCount })}
+                      </span>
+                    )}
+                  </button>
+                </>
+              )}
               {props.review !== undefined && (
                 <>
                   <div className="card-menu-divider" />

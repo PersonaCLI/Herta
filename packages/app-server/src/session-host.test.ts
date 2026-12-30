@@ -1233,3 +1233,118 @@ describe("the automatic-review choice is kept outside the workspace", () => {
     expect(Object.values(left)).toEqual([{ autoReview: true }]);
   });
 });
+
+describe("what 板砖 keeps of the folder a session works in (ADR 0060 and 0077 amendments 2026-12-30)", () => {
+  function folder(): string {
+    const d = mkdtempSync(join(tmpdir(), "herta-memory-ws-"));
+    tmpDirs.push(d);
+    return d;
+  }
+  /** Facts as 板砖 saved them, under `root`. */
+  function saved(root: string, texts: string[], sessionId: string): void {
+    mkdirSync(join(root, ".herta", "memory"), { recursive: true });
+    writeFileSync(
+      join(root, ".herta", "memory", "project.jsonl"),
+      texts
+        .map(
+          (text, i) =>
+            `${JSON.stringify({
+              id: `id-${i}`,
+              scope: "repo",
+              kind: "repo_fact",
+              text,
+              why: "said so",
+              sourceSession: `${sessionId}-0a1b2c3d`,
+              createdAt: `2026-12-0${9 - i}T00:00:00.000Z`,
+              lastSeen: `2026-12-0${9 - i}T00:00:00.000Z`,
+              confidence: 1,
+            })}\n`,
+        )
+        .join(""),
+    );
+  }
+
+  it("the list is the folder's: every session there shares it, a removal is for all of them, and it follows a move to the session's own folder", async () => {
+    const cfg = mkConfig();
+    // The home the managed folder lies under: this test's own.
+    vi.stubEnv("HOME", cfg.workspaceRoot);
+    vi.stubEnv("USERPROFILE", cfg.workspaceRoot);
+    try {
+      const project = folder();
+      const host = createSessionHost(cfg);
+      const first = await host.createSession({ backendWorkspace: project });
+      saved(project, ["one", "two"], first.sessionId);
+      const mine = await first.workspaceMemory?.();
+      expect(mine?.ownFolder).toBe(false);
+      expect(mine?.facts.map((f) => [f.text, f.ownSession])).toEqual([
+        ["one", true],
+        ["two", true],
+      ]);
+
+      const other = await host.createSession({ backendWorkspace: project });
+      const theirs = await other.workspaceMemory?.();
+      expect(theirs?.facts.map((f) => [f.text, f.ownSession])).toEqual([
+        ["one", false],
+        ["two", false],
+      ]);
+      await other.forgetWorkspaceFact?.(theirs?.facts[0]?.key as string);
+      // Again, and one that never was: gone is gone.
+      await other.forgetWorkspaceFact?.(theirs?.facts[0]?.key as string);
+      const left = await other.workspaceMemory?.();
+      expect(left?.facts.map((f) => f.text)).toEqual(["two"]);
+
+      // Its own folder is not made until its first run: nothing saved yet.
+      await other.resetWorkspace();
+      expect(await other.workspaceMemory?.()).toEqual({
+        ownFolder: true,
+        facts: [],
+      });
+      // A project that is not there is no project with nothing saved.
+      await other.setWorkspace(join(project, "moved-away"));
+      await expect(other.workspaceMemory?.()).rejects.toMatchObject({
+        code: "ENOENT",
+      });
+      await host.closeActiveSession();
+      host.dispose();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("the host sorts what sessions once shared by the records it keeps, and says nothing where there is nothing", async () => {
+    const cfg = mkConfig();
+    const project = folder();
+    const host = createSessionHost(cfg);
+    const session = await host.createSession({ backendWorkspace: project });
+    await host.closeActiveSession();
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await host.sortSharedMemory?.();
+      expect(log).not.toHaveBeenCalled();
+      saved(cfg.workspaceRoot, ["node --test"], session.sessionId);
+      await host.sortSharedMemory?.();
+      expect(log).toHaveBeenCalledTimes(1);
+      expect(
+        readFileSync(
+          join(project, ".herta", "memory", "project.jsonl"),
+          "utf8",
+        ),
+      ).toContain("node --test");
+      // One it cannot do is told to the log, and stops nothing.
+      const shared = join(
+        cfg.workspaceRoot,
+        ".herta",
+        "memory",
+        "project.jsonl",
+      );
+      mkdirSync(shared);
+      await host.sortSharedMemory?.();
+      expect(error).toHaveBeenCalledTimes(1);
+    } finally {
+      log.mockRestore();
+      error.mockRestore();
+      host.dispose();
+    }
+  });
+});

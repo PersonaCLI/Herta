@@ -38,6 +38,7 @@ import type {
   VoiceCueEvent,
   WorkingDiff,
   WorkspaceEvent,
+  WorkspaceMemory,
 } from "@herta/app-server";
 import type { BackupState, BackupStep } from "../../shared/backup-state.js";
 import type {
@@ -994,6 +995,14 @@ export interface HertaBridge {
   readWorkspaceBranches?(
     sessionId: string,
   ): Promise<ReadWorkspaceBranchesReply>;
+  /** What 板砖 keeps of the session's folder (ADR 0077 amendment
+   *  2026-12-30): the ⋯ menu's 工作区记忆 row and its tab. Null when another
+   *  session is open; rejects when the store cannot be read. Optional like
+   *  its siblings; the menu has no such row without it. */
+  readWorkspaceMemory?(sessionId: string): Promise<WorkspaceMemory | null>;
+  /** Take one fact out, by its key: true once it is not there. Rejects when
+   *  the store cannot be written. Optional with the above. */
+  forgetWorkspaceFact?(sessionId: string, key: string): Promise<boolean>;
   /** The viewer's 打开 button: open the jailed path with the OS default
    *  application (shell.openPath). A file the OS would run when opened — a
    *  program, a script, a shortcut — is shown in its folder instead, and

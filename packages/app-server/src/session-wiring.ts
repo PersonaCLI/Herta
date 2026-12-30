@@ -585,7 +585,7 @@ export interface BackendStackOpts {
   /** Where the owner's automatic-review choices are kept
    *  (`reviewChoicesFileFor(home)`). Absent → in memory, for this stack. */
   readonly reviewChoicesFile?: string | null;
-  /** Record-store anchor (project memory lives under it). */
+  /** Record-store anchor: her 废案 and the dream's drafts lie under it. */
   readonly workspaceRoot: string;
   readonly lang: PromptLang;
   /** 板砖's provider, or a getter for the live one (ADR 0081): resolved when
@@ -690,7 +690,9 @@ export interface BackendStack {
   readonly permissions: RulePermissionEngine;
   readonly backendTools: InMemoryToolRegistry;
   readonly backendBuilder: BackendContextBuilder;
-  readonly memory: FileMemoryManager;
+  /** What 板砖 keeps of the folder it works in, as that folder is now
+   *  (`<folder>/.herta/memory/project.jsonl`). */
+  readonly memory: () => FileMemoryManager;
   /** Per-invocation `CodingAgentRuntime` (per ADR 0007): each `@板砖`
    *  dispatch gets a fresh one, reading the workspace holder at call time. */
   readonly runtimeFactory: () => CodingAgentRuntime;
@@ -770,7 +772,13 @@ export function createBackendStack(opts: BackendStackOpts): BackendStack {
   const ask = opts.makeAsk({ cache: approvalCache, workspacePermissions });
   const permissions = new RulePermissionEngine({ ask });
 
-  const memory = new FileMemoryManager({ workspaceRoot: opts.workspaceRoot });
+  // The facts belong to the folder 板砖 works in (ADR 0060 amendment
+  // 2026-12-30). They lay under the record-store anchor, which in the
+  // installed app is one folder for every session: what was saved in one
+  // project was given to 板砖 in all of them. One manager per use costs
+  // nothing: writes queue per file, process-wide.
+  const memory = (): FileMemoryManager =>
+    new FileMemoryManager({ workspaceRoot: wsHolder.current });
 
   const bus = new InMemoryEventBus<AgentEvent>();
   // Task-scope approval lifetime (ADR 0026): the remember cache clears when
@@ -918,7 +926,7 @@ export function createBackendStack(opts: BackendStackOpts): BackendStack {
           throw new WorkspaceMissingError(lang, root);
         }
       },
-      memory,
+      memory: memory(),
       // The dispatch baseline (2026-08-25). INJECTED because the probe needs
       // git and core cannot import `@herta/tools` — tools already depends on
       // core, so importing the other way would close a cycle. Without it the

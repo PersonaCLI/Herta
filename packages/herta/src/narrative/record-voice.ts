@@ -519,6 +519,21 @@ const REMEMBERED = "↳ remembered: ";
  *  amendment 2026-11-09). */
 export const REMEMBERED_REPLACES = " · replaces: ";
 
+/** The body of a memory-save row: the fact, and the one a correction took
+ *  out, each on one line and bounded (a fact is one sentence by schema). The
+ *  sorting of the old shared facts knows a fact's row by it. */
+export function rememberedRowBody(fact: string, replaced?: string): string {
+  const bounded = (text: string, max: number): string =>
+    (text.length > max ? `${text.slice(0, max)}…` : text)
+      .replace(/\s+/g, " ")
+      .trim();
+  const old =
+    replaced === undefined
+      ? ""
+      : `${REMEMBERED_REPLACES}${bounded(replaced, 120)}`;
+  return `${REMEMBERED}${bounded(fact, 200)}${old}`;
+}
+
 /** A memory-save row's fact in her words, the fact a correction took out
  *  after it. */
 function voicedRemembered(fact: string, t: Texts): string {

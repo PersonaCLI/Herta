@@ -28,6 +28,7 @@ import {
   sanitizeLogQuery,
   snapshot,
   startForwarders,
+  storeIsAppData,
 } from "./session-service.js";
 
 describe("countsAsUserActivity — what tells a running dream pass the user is back (dream review 2026-09-22, finding 12)", () => {
@@ -630,6 +631,21 @@ describe("resolveWorkspaceRoot", () => {
     }
     vi.stubEnv("HERTA_WORKSPACE_ROOT", link);
     expect(resolveWorkspaceRoot()).toBe(real);
+  });
+});
+
+describe("storeIsAppData — where 板砖's old shared facts are sorted (ADR 0060 amendment 2026-12-30)", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+  it("is the installed app on its own data folder: a project somebody pointed it at has facts of its own there", () => {
+    vi.stubEnv("HERTA_WORKSPACE_ROOT", undefined);
+    expect(storeIsAppData(true)).toBe(true);
+    expect(storeIsAppData(false)).toBe(false);
+    vi.stubEnv("HERTA_WORKSPACE_ROOT", "");
+    expect(storeIsAppData(true)).toBe(true);
+    vi.stubEnv("HERTA_WORKSPACE_ROOT", "D:\\work\\project");
+    expect(storeIsAppData(true)).toBe(false);
   });
 });
 

@@ -90,7 +90,11 @@ export {
   type RenderScopedMemoryOptions,
   renderScopedMemory,
   SCOPED_MEMORY_MAX_CHARS,
+  SCOPED_MEMORY_MAX_ITEM_CHARS,
   SCOPED_MEMORY_MAX_ITEMS,
+  SCOPED_MEMORY_MAX_WHY_CHARS,
+  type ScopedMemory,
+  scopedMemory,
 } from "./backend/scoped-memory.js";
 export {
   type ModelInferenceResult,
@@ -164,6 +168,7 @@ export type {
 export {
   MEMORY_HANDLE_LENGTH,
   MEMORY_KINDS,
+  memoryConfirmedAt,
   memoryHandle,
   NoopMemoryManager,
   normalizeMemoryHandle,
@@ -267,6 +272,7 @@ export {
   type SessionFileErrorCode,
   type SessionMeta,
 } from "./session-io/read-session-file.js";
+export { entryOf } from "./session-io/session-entry.js";
 export {
   readSessionTitle,
   readSessionTopics,

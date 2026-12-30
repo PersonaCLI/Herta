@@ -151,6 +151,7 @@ const USER_ACTION_CHANNELS: ReadonlySet<string> = new Set([
   CMD.pickAttachments,
   CMD.attachFiles,
   CMD.removeAttachment,
+  CMD.forgetWorkspaceFact,
   CMD.serversStart,
   CMD.serversStop,
   CMD.stageImages,
@@ -178,7 +179,7 @@ export function countsAsUserActivity(channel: string): boolean {
  *   1. HERTA_WORKSPACE_ROOT (explicit override),
  *   2. `packagedUserDataDir` when provided — an INSTALLED app anchors its
  *      workspace at the per-user data dir (its cwd is the install dir,
- *      typically unwritable Program Files; transcripts/memory/dream all
+ *      typically unwritable Program Files; transcripts, settings and dreams
  *      live under `<workspaceRoot>/.herta`, so cwd would break first run),
  *   3. the auto-detected project root (nearest ancestor with .git),
  *   4. the process cwd.
@@ -209,6 +210,12 @@ export function appWorkspaceRoot(): string {
   return resolveWorkspaceRoot(
     installMode().installed ? app.getPath("userData") : undefined,
   );
+}
+
+/** Whether the record store lies in the installed app's own data folder, and
+ *  not in a project the user or a developer pointed it at. */
+export function storeIsAppData(installed: boolean): boolean {
+  return installed && (process.env.HERTA_WORKSPACE_ROOT ?? "") === "";
 }
 
 /** A key as a config field: trimmed, and absent when blank. */
@@ -654,7 +661,18 @@ export function createSessionService(
     },
     send: (state) => send(EVT.backup, state),
     sessionsAdded: (sessionIds) => send(EVT.sessionsAdded, { sessionIds }),
+    // An older backup holds 板砖's facts in one file.
+    restored: sortSharedMemory,
   });
+
+  /** What the installed app's sessions once shared of 板砖's facts goes to the
+   *  folders they were saved in (ADR 0060 amendment 2026-12-30). Not waited
+   *  for: a run begun in the meantime is given what is there. */
+  function sortSharedMemory(): void {
+    if (storeIsAppData(installMode().installed)) {
+      void host?.sortSharedMemory?.();
+    }
+  }
 
   // Interaction language (slice 4): resolved FRESH here per activation (like
   // the theme setting reads per call) — stored choice, else follow the UI locale.
@@ -1135,6 +1153,7 @@ export function createSessionService(
       // it reads is empty unless a run was cut off, so this costs a file read;
       // the process query it may spawn runs off this thread.
       void host.reapOrphanedProcesses();
+      sortSharedMemory();
       // Flow's clock (ADR 0084 §6): its first tick a minute from now.
       void flow.start().catch(() => undefined);
     } catch (err) {

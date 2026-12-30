@@ -6,7 +6,7 @@ import type { MessageKey } from "../../i18n/keys.js";
 import { useLocale, useT } from "../../i18n/LocaleProvider.js";
 import type { BackendThinking } from "../../ipc/bridge-types.js";
 import { BanzhuanDemoCard } from "../UtilityRail/BanzhuanDemoCard.js";
-import { Button, Toggle } from "../ui/index.js";
+import { Button, ButtonLabels, Toggle } from "../ui/index.js";
 import { Select } from "./Select.js";
 import { SettingRow } from "./SettingRow.js";
 import { useRememberedSetting } from "./settings-snapshot.js";
@@ -156,20 +156,11 @@ function ClearBrowserData(props: {
         );
       }}
     >
-      {/* Every label in one cell, the others hidden: the button keeps the
-          widest one's width, so the row's text beside it does not re-wrap
-          as the label changes (owner 2026-10-24). */}
-      <span className="settings-btn__stack">
-        {(["idle", "armed", "done", "failed"] as const).map((k) => (
-          <span
-            key={k}
-            className={k === shown ? undefined : "is-off"}
-            aria-hidden={k === shown ? undefined : true}
-          >
-            {t(LABEL[k])}
-          </span>
-        ))}
-      </span>
+      <ButtonLabels
+        of={["idle", "armed", "done", "failed"]}
+        shown={shown}
+        text={(k) => t(LABEL[k])}
+      />
     </Button>
   );
 }

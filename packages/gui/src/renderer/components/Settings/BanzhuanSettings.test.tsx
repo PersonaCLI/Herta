@@ -301,9 +301,7 @@ describe("BanzhuanSettings", () => {
         </HertaBridgeProvider>,
       );
       const button = screen.getByRole("button", { name: "Clear" });
-      const labels = [
-        ...button.querySelectorAll(".settings-btn__stack > span"),
-      ];
+      const labels = [...button.querySelectorAll(".btn__labels > span")];
       expect(labels.map((l) => l.textContent)).toEqual([
         "Clear",
         "Confirm clear",

@@ -143,6 +143,8 @@ export {
 } from "./narrative/recap-cache.js";
 export {
   foldedRunLine,
+  REMEMBERED_REPLACES,
+  rememberedRowBody,
   systemRowForHerta,
 } from "./narrative/record-voice.js";
 export {

@@ -53,6 +53,29 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
   },
 );
 
+/** The labels a button changes between in place: all in one cell, the others
+ *  hidden, so it keeps the widest one's width and the text beside it does not
+ *  re-wrap as the label changes (owner 2026-10-24). */
+export function ButtonLabels<K extends string>(props: {
+  readonly of: readonly K[];
+  readonly shown: K;
+  readonly text: (label: K) => string;
+}): JSX.Element {
+  return (
+    <span className="btn__labels">
+      {props.of.map((k) => (
+        <span
+          key={k}
+          className={k === props.shown ? undefined : "is-off"}
+          aria-hidden={k === props.shown ? undefined : true}
+        >
+          {props.text(k)}
+        </span>
+      ))}
+    </span>
+  );
+}
+
 export type IconButtonSize = "xs" | "sm" | "md" | "lg";
 
 export interface IconButtonProps

@@ -695,18 +695,6 @@
 .settings-btn {
   flex: none;
 }
-/* A button whose label changes in place keeps one width: every label sits
-   in the same cell, the others hidden (owner 2026-10-24). */
-.settings-btn__stack {
-  display: inline-grid;
-}
-.settings-btn__stack > span {
-  grid-area: 1 / 1;
-  text-align: center;
-}
-.settings-btn__stack > .is-off {
-  visibility: hidden;
-}
 /* The voice model's download progress (ADR 0061): a hairline under the
    model row, LED-filled like the volume slider's track. It exists only
    while a download runs — the settings pane's motion rule (2026-07-27):

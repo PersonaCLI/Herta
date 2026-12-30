@@ -27,6 +27,7 @@ import type {
   UndoTurnEditsResult,
   VoiceCueEvent,
   WorkspaceEvent,
+  WorkspaceMemory,
 } from "@herta/app-server";
 import { jumpRange, pageEnd, pageStart } from "@herta/core/record-window";
 import type { BackupState, BackupStep } from "../../shared/backup-state.js";
@@ -272,6 +273,9 @@ export interface MockHertaBridgeOpts {
   /** Seed for getAutoReview (ADR 0075); setAutoReview mutates it so tests
    *  observe the round-trip. Default: a real project, off. */
   readonly autoReview?: AutoReviewState;
+  /** Seed for readWorkspaceMemory; forgetWorkspaceFact takes a fact out of
+   *  it. Default: nothing saved, in the session's own folder. */
+  readonly workspaceMemory?: WorkspaceMemory;
   readonly pickWorkspaceResult?: string | null;
   readonly setWorkspaceResult?: { ok: boolean; message?: string };
   /** Seed for the attachment picker (ADR 0033). Null = cancelled. */
@@ -453,6 +457,8 @@ export interface MockHertaBridge {
     resolveApproval: ResolveApprovalOpts[];
     getAutoReview: number;
     setAutoReview: Array<boolean | null>;
+    readWorkspaceMemory: string[];
+    forgetWorkspaceFact: Array<[string, string]>;
     resyncRecord: number;
     checkForUpdate: number;
     restartAndInstall: number;
@@ -628,6 +634,8 @@ export function createMockHertaBridge(
     resolveApproval: [],
     getAutoReview: 0,
     setAutoReview: [],
+    readWorkspaceMemory: [],
+    forgetWorkspaceFact: [],
     resyncRecord: 0,
     checkForUpdate: 0,
     restartAndInstall: 0,
@@ -761,6 +769,12 @@ export function createMockHertaBridge(
     on: false,
     explicit: null,
     isDefaultWorkspace: false,
+  };
+
+  // What 板砖 keeps of the folder, seeded then mutated by a removal.
+  let workspaceMemory: WorkspaceMemory = opts.workspaceMemory ?? {
+    ownFolder: true,
+    facts: [],
   };
 
   // Live real-time-voice state (ADR 0042), seeded then mutated by
@@ -1157,6 +1171,18 @@ export function createMockHertaBridge(
         on: on ?? autoReview.isDefaultWorkspace,
       };
       return autoReview;
+    },
+    readWorkspaceMemory: async (sessionId) => {
+      calls.readWorkspaceMemory.push(sessionId);
+      return workspaceMemory;
+    },
+    forgetWorkspaceFact: async (sessionId, key) => {
+      calls.forgetWorkspaceFact.push([sessionId, key]);
+      workspaceMemory = {
+        ...workspaceMemory,
+        facts: workspaceMemory.facts.filter((f) => f.key !== key),
+      };
+      return true;
     },
     resyncRecord: async () => {
       calls.resyncRecord += 1;

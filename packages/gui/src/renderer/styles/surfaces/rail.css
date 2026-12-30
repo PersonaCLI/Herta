@@ -538,6 +538,16 @@ button.agent-preview {
   cursor: default;
   background: transparent;
 }
+/* A row with its count at the right: what 板砖 keeps of the folder. */
+.card-menu-item--counted {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.card-menu-count {
+  color: var(--muted-3);
+  font-variant-numeric: tabular-nums;
+}
 .card-menu-error {
   padding: 6px 12px 8px;
   font-size: var(--type-micro);

@@ -1077,6 +1077,25 @@ export const zh = {
   "card.autoReviewOff": "关闭",
   "card.autoReviewEnable": "开启自动审核",
   "card.autoReviewDisable": "关闭自动审核",
+  // What 板砖 keeps of the folder (ADR 0077 amendment 2026-12-30): the row in
+  // its card's menu, and the list it opens.
+  "card.memory": "工作区记忆",
+  "card.memoryCount": "{n} 条",
+  "memory.ofSession":
+    "板砖在本会话的工作区中保存的记忆，仅供本会话使用，删除会话时一并删除。",
+  "memory.ofProject":
+    "板砖在此工作区中保存的记忆，由使用此工作区的所有会话共用，删除会话后仍会保留。",
+  "memory.older":
+    "以下记忆保存较早，已超出每次任务可提供的数量，不再提供给板砖。",
+  "memory.empty":
+    "板砖尚未在此工作区中保存记忆。它会保存仅凭代码无法得知的信息，例如你指定的测试命令或代码风格。",
+  "memory.unreadable": "无法读取工作区记忆，请检查工作区文件夹是否可以访问。",
+  "memory.why": "缘由：{why}",
+  "memory.savedAt": "保存时间：{when}",
+  "memory.thisSession": "本会话",
+  "memory.remove": "删除",
+  "memory.removeConfirm": "确认删除",
+  "memory.removeFailed": "未能删除该条记忆，请稍后重试。",
   "card.deviceInfoAria": "设备卡片信息",
   // The device and repository cards can be hidden from their ⋯ menus;
   // the top bar's icon brings one back (owner 2026-12-04).

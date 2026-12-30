@@ -15,7 +15,7 @@ import { isPathInsideWith } from "@herta/core";
  * attachments/<id>/…           what was attached, for a session that worked
  *                              in the app's own folder
  * workspaces/<id>/…            the workspace the app made for it
- * memory/…                     facts saved for the app's own folder
+ * memory/…                     facts all sessions once shared (ADR 0060)
  * dreams/<zh|en>/pages/…       her 废案 and her page on the Trailblazer
  * dreams/<zh|en>/ledger/…      which sessions were dreamed, the archive
  * ```

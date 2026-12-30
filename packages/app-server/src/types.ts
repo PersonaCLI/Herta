@@ -57,8 +57,8 @@ export interface AppServerConfig {
    *  it, prompt-cache hits included; numbers only — is appended to this
    *  JSONL file (`usage-log.ts`). Unset: nothing is recorded. */
   readonly usageLogPath?: string;
-  /** Absolute. Project-scoped memory dir. Typically
-   *  `<workspaceRoot>/.herta/memory`. */
+  /** Absolute. `<workspaceRoot>/.herta/memory`. Nothing reads it: what 板砖
+   *  saves lies in the folder it works in (ADR 0060 amendment 2026-12-30). */
   readonly projectMemoryDir: string;
   /** Absolute. User-scoped memory dir. Typically `~/.herta/memory`. */
   readonly userMemoryDir: string;
@@ -291,6 +291,31 @@ export interface AutoReviewState {
   /** The backend workspace is the session's managed sandbox — on by
    *  default; nothing of the user's lives there. */
   readonly isDefaultWorkspace: boolean;
+}
+
+/** One fact 板砖 keeps of the folder it works in, as the owner is shown it
+ *  (ADR 0077 amendment 2026-12-30). */
+export interface WorkspaceMemoryFact {
+  /** Names the fact in `forgetWorkspaceFact`. */
+  readonly key: string;
+  readonly text: string;
+  /** Why it was saved. Facts saved before 2026-10-12 have no reason. */
+  readonly why: string | null;
+  /** When it was last saved; null where the file holds no date. */
+  readonly savedAt: string | null;
+  /** This session saved it. */
+  readonly ownSession: boolean;
+  /** Among those a run is given when it starts: the most recently saved, as
+   *  many as fit. */
+  readonly recalled: boolean;
+}
+
+export interface WorkspaceMemory {
+  /** The folder is the session's own: no other session has these facts, and
+   *  they go when it is deleted. */
+  readonly ownFolder: boolean;
+  /** The most recently saved first. */
+  readonly facts: readonly WorkspaceMemoryFact[];
 }
 
 /**
@@ -818,6 +843,14 @@ export interface SessionHost {
    *  pid, same start time), and each outcome goes into its run's journal.
    *  Call once after launch, off the startup path. Never rejects. */
   reapOrphanedProcesses(): Promise<void>;
+  /**
+   * Take the facts the installed app's sessions once shared to the folders
+   * they were saved in (ADR 0060 amendment 2026-12-30), at its start and
+   * after a restore. To be called only where `workspaceRoot` is the app's own
+   * data folder: anywhere else it is a project, and its facts are that
+   * project's. Finds nothing to do once it has run. Never throws.
+   */
+  sortSharedMemory?(): Promise<void>;
   readonly activeSession: Session | null;
 }
 
@@ -1031,6 +1064,14 @@ export interface Session {
   /** Record the owner's choice for this workspace; null clears it back to
    *  the default. Resolves with the state after the change. */
   setAutoReview?(on: boolean | null): Promise<AutoReviewState>;
+  /** What 板砖 keeps of the folder it works in now, for the owner's list.
+   *  Rejects when the store cannot be read. User-only, as the choices above
+   *  are: nothing of it enters the record. Optional: only the GUI
+   *  SessionImpl implements the pair. */
+  workspaceMemory?(): Promise<WorkspaceMemory>;
+  /** Take a fact out by its key. A run in progress has been given the facts
+   *  already: the next one is without it. */
+  forgetWorkspaceFact?(key: string): Promise<void>;
   /** Set the effective backend (板砖) workspace. Trusts its caller —
    *  validation happens at the GUI/CLI boundary. Persisted + broadcast.
    *  Idle-only (audit 2026-07-10, finding 13): refused with

@@ -1088,6 +1088,24 @@ export const en = {
   "card.autoReviewOff": "Off",
   "card.autoReviewEnable": "Turn on auto-review",
   "card.autoReviewDisable": "Turn off auto-review",
+  "card.memory": "Workspace memory",
+  "card.memoryCount": "{n}",
+  "memory.ofSession":
+    "What Brick has saved in this session's workspace. Only this session uses it, and it is deleted with the session.",
+  "memory.ofProject":
+    "What Brick has saved in this workspace. Every session that works here shares it, and it stays when a session is deleted.",
+  "memory.older":
+    "Saved earlier than what fits into one task: Brick is no longer given these.",
+  "memory.empty":
+    "Brick has saved nothing in this workspace yet. It saves what the code alone cannot tell, such as the test command or the code style you asked for.",
+  "memory.unreadable":
+    "The workspace memory could not be read. Check that the workspace folder can be opened.",
+  "memory.why": "Why: {why}",
+  "memory.savedAt": "Saved {when}",
+  "memory.thisSession": "This session",
+  "memory.remove": "Delete",
+  "memory.removeConfirm": "Confirm delete",
+  "memory.removeFailed": "This could not be deleted. Try again in a moment.",
   "card.deviceInfoAria": "device card info",
   // The device and repository cards can be hidden from their ⋯ menus;
   // the top bar's icon brings one back (owner 2026-12-04).

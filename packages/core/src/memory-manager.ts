@@ -33,6 +33,16 @@ export interface MemoryItem {
   confidence: number;
 }
 
+/**
+ * When a fact was last saved: `lastSeen`, or `createdAt` for an item written
+ * without one. The store is a file in a folder of the user's, which may hold
+ * anything there: what is no string is no date, and reads as `""`.
+ */
+export function memoryConfirmedAt(item: MemoryItem): string {
+  const at: unknown = item.lastSeen ?? item.createdAt;
+  return typeof at === "string" ? at : "";
+}
+
 export interface MemoryQuery {
   scope?: "repo" | "user";
   kind?: MemoryKind;

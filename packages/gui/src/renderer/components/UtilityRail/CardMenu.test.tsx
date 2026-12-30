@@ -317,6 +317,37 @@ describe("CardMenu", () => {
     expect(onSetAutoReview).toHaveBeenCalledWith(false);
   });
 
+  it("the row for what 板砖 keeps of the folder has its count, opens the list and closes the menu (ADR 0077 amendment 2026-12-30)", async () => {
+    const onOpenMemory = vi.fn();
+    const menu = (memoryCount?: number, open = true) => (
+      <CardMenu
+        cardKind="device"
+        activeWorkspace="/p"
+        isDefault={false}
+        onSetWorkspace={vi.fn()}
+        onResetWorkspace={vi.fn()}
+        onOpenMemory={open ? onOpenMemory : undefined}
+        memoryCount={memoryCount}
+      />
+    );
+    const { rerender } = renderWithLocale(menu());
+    fireEvent.click(screen.getByLabelText("device card info"));
+    const row = () => screen.queryByRole("button", { name: /^Workspace mem/ });
+    // Before the facts are read there is no number, and none is guessed.
+    expect(row()?.textContent).toBe("Workspace memory");
+    rerender(menu(0));
+    expect(row()?.textContent).toBe("Workspace memory0");
+    rerender(menu(12));
+    expect(row()?.textContent).toBe("Workspace memory12");
+    fireEvent.click(row() as HTMLElement);
+    expect(onOpenMemory).toHaveBeenCalledTimes(1);
+    await waitForElementToBeRemoved(() => screen.queryByRole("menu"));
+
+    rerender(menu(12, false));
+    fireEvent.click(screen.getByLabelText("device card info"));
+    expect(row()).toBeNull();
+  });
+
   it("fires onOpen on each OPEN edge only (the parent's refresh trigger)", () => {
     const onOpen = vi.fn();
     renderWithLocale(<CardMenu {...menuProps} onOpen={onOpen} />);

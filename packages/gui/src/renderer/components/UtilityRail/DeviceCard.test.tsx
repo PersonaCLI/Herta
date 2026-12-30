@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { HertaBridgeProvider } from "../../context/HertaBridgeContext.js";
 import { renderWithLocale } from "../../i18n/test-util.js";
 import { createMockHertaBridge } from "../../ipc/mock-bridge.js";
+import { FileViewerPanel } from "../FileViewer/FileViewerPanel.js";
+import { FileViewerProvider } from "../FileViewer/file-viewer-context.js";
 import { DeviceCard } from "./DeviceCard.js";
 import { resetDeviceSceneBackendForTest } from "./device-scene/capability.js";
 import { resetDeviceScenePrefForTest } from "./device-scene/device-scene-prefs.js";
@@ -450,6 +452,82 @@ describe("DeviceCard", () => {
       ).toBeTruthy(),
     );
     expect(mock.calls.setAutoReview).toEqual([false, true]);
+  });
+
+  it("⋯ menu counts what 板砖 keeps of the folder on every open, and its row opens the list beside the chat (ADR 0077 amendment 2026-12-30)", async () => {
+    const mock = createMockHertaBridge({
+      workspaceMemory: {
+        ownFolder: false,
+        facts: [
+          {
+            key: "k1",
+            text: "node --test",
+            why: null,
+            savedAt: null,
+            ownSession: true,
+            recalled: true,
+          },
+        ],
+      },
+    });
+    const card = (bridge: typeof mock.bridge) => (
+      <HertaBridgeProvider bridge={bridge}>
+        <FileViewerProvider>
+          <DeviceCard />
+          <FileViewerPanel />
+        </FileViewerProvider>
+      </HertaBridgeProvider>
+    );
+    const readWorkspaceFile = async () =>
+      ({ ok: false, reason: "not_found" }) as const;
+    const first = renderWithLocale(card({ ...mock.bridge, readWorkspaceFile }));
+    const open = (): void =>
+      act(() => {
+        mock.emitReset({
+          sessionId: "s-1",
+          workspaceRoot: "/r",
+          record: [],
+          overlay: null,
+          title: null,
+          backendWorkspace: "/home/u/project",
+          backendWorkspaceIsDefault: false,
+        });
+      });
+    const row = () => screen.queryByRole("button", { name: /^Workspace mem/ });
+    // Found anew each time: the menu is remounted with its session.
+    const toggle = (): void => {
+      fireEvent.click(screen.getByLabelText("device card info"));
+    };
+    // No session, nothing to list.
+    toggle();
+    expect(row()).toBeNull();
+    toggle();
+    open();
+    toggle();
+    await waitFor(() => expect(row()?.textContent).toBe("Workspace memory1"));
+    toggle();
+    toggle();
+    await waitFor(() =>
+      expect(mock.calls.readWorkspaceMemory).toEqual(["s-1", "s-1"]),
+    );
+    fireEvent.click(row() as HTMLElement);
+    await waitFor(() =>
+      expect(screen.getByTestId("memory-view")).toHaveTextContent(
+        "node --test",
+      ),
+    );
+    expect(
+      screen.getByRole("tab", { name: /Workspace memory/ }),
+    ).toHaveAttribute("aria-selected", "true");
+
+    // A bridge without the pair has no such row.
+    first.unmount();
+    const { readWorkspaceMemory: _r, ...without } = mock.bridge;
+    renderWithLocale(card({ ...without, readWorkspaceFile }));
+    open();
+    toggle();
+    expect(screen.getByRole("button", { name: /Set workspace/ })).toBeTruthy();
+    expect(row()).toBeNull();
   });
 
   it("⋯ menu hides the review row when the bridge lacks the surface", async () => {

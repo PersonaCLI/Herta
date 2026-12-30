@@ -95,6 +95,10 @@ const bridge: Required<HertaBridge> = {
     ipcRenderer.invoke(CMD.readWorkspaceLog, sessionId, opts),
   readWorkspaceBranches: (sessionId) =>
     ipcRenderer.invoke(CMD.readWorkspaceBranches, sessionId),
+  readWorkspaceMemory: (sessionId) =>
+    ipcRenderer.invoke(CMD.readWorkspaceMemory, sessionId),
+  forgetWorkspaceFact: (sessionId, key) =>
+    ipcRenderer.invoke(CMD.forgetWorkspaceFact, sessionId, key),
   openWorkspaceFile: (sessionId, path) =>
     ipcRenderer.invoke(CMD.openWorkspaceFile, sessionId, path),
   revealWorkspaceFile: (sessionId, path) =>

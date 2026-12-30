@@ -26,7 +26,9 @@ export type ViewerKind =
   /** The browser page (ADR 0083 §2): not a file at all. */
   | "page"
   /** A run's full record (ADR 0085 §9): the session's own rows. */
-  | "run";
+  | "run"
+  /** What 板砖 keeps of the folder (ADR 0077 amendment 2026-12-30). */
+  | "memory";
 
 export interface ViewerKindInfo {
   readonly kind: ViewerKind;

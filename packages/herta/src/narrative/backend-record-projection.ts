@@ -34,7 +34,7 @@ import { sanitizeActorText } from "./escape.js";
 import type { GitOutcome } from "./git-outcome.js";
 import { projectPageResult } from "./page-record-projection.js";
 import { isPageDigest } from "./page-voice.js";
-import { REMEMBERED_REPLACES } from "./record-voice.js";
+import { rememberedRowBody } from "./record-voice.js";
 import { projectServerResult } from "./server-record-projection.js";
 
 /** system-body sanitize for one string field (see `sanitizeSystemBlock`). */
@@ -631,19 +631,14 @@ export function projectBackendEventUnsanitized(
             | { text?: unknown; replaced?: { text?: unknown } }
             | undefined;
           if (typeof data?.text !== "string") return null;
-          const bounded = (text: string, max: number): string =>
-            (text.length > max ? `${text.slice(0, max)}…` : text)
-              .replace(/\s+/g, " ")
-              .trim();
           const old = data.replaced?.text;
           return {
             kind: "system",
             label: "差分协处理器",
-            body: `↳ remembered: ${bounded(data.text, 200)}${
-              typeof old === "string"
-                ? `${REMEMBERED_REPLACES}${bounded(old, 120)}`
-                : ""
-            }`,
+            body: rememberedRowBody(
+              data.text,
+              typeof old === "string" ? old : undefined,
+            ),
           };
         }
         // The web (ADR 0080): what a search found and what a page says ride

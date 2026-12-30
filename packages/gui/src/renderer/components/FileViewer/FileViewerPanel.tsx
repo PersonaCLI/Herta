@@ -46,6 +46,7 @@ import {
   type ViewerKindInfo,
   viewerKindFor,
 } from "./viewer-kind.js";
+import { WorkspaceMemoryView } from "./WorkspaceMemoryView.js";
 
 /**
  * The file-viewer panel (ADR 0050): read-only evidence beside the record.
@@ -147,6 +148,7 @@ export function FileViewerPanel(): JSX.Element | null {
   const isLog = target?.kind === "log";
   const isPage = target?.kind === "page";
   const isRun = target?.kind === "run";
+  const isMemory = target?.kind === "memory";
   const kindInfo: ViewerKindInfo =
     path === null
       ? { kind: "text" }
@@ -160,7 +162,9 @@ export function FileViewerPanel(): JSX.Element | null {
               ? { kind: "diff" }
               : isLog
                 ? { kind: "log" }
-                : viewerKindFor(path);
+                : isMemory
+                  ? { kind: "memory" }
+                  : viewerKindFor(path);
   const [load, setLoad] = useState<LoadState>({ kind: "loading" });
   const [copied, setCopied] = useState<"idle" | "copied" | "failed">("idle");
   const [modes, setModes] = useState<Readonly<Record<string, ViewMode>>>({});
@@ -195,11 +199,12 @@ export function FileViewerPanel(): JSX.Element | null {
     if (
       kindInfo.kind === "log" ||
       kindInfo.kind === "page" ||
-      kindInfo.kind === "run"
+      kindInfo.kind === "run" ||
+      kindInfo.kind === "memory"
     ) {
-      // The log tab pages itself (LogView), the page tab is not a file (ADR
-      // 0083 §2), and a run's record is the session's own (ADR 0085 §9):
-      // nothing to load here.
+      // The log and memory tabs read for themselves, the page tab is not a
+      // file (ADR 0083 §2), and a run's record is the session's own (ADR 0085
+      // §9): nothing to load here.
       setLoad({ kind: "loading" });
     } else if (kindInfo.kind === "diff") {
       if (readDiff === undefined) {
@@ -537,8 +542,9 @@ export function FileViewerPanel(): JSX.Element | null {
               </IconButton>
             </Tooltip>
           )}
-          {/* The history tab has nothing to copy; nor has a run's record. */}
-          {!isLog && !isPage && !isRun && (
+          {/* The history tab has nothing to copy; nor has a run's record, or
+              what 板砖 keeps. */}
+          {!isLog && !isPage && !isRun && !isMemory && (
             <Tooltip
               label={
                 copied === "copied"
@@ -584,8 +590,8 @@ export function FileViewerPanel(): JSX.Element | null {
             </Tooltip>
           )}
           {/* A commit is not a file the OS could open; neither is history,
-              nor a run's record. */}
-          {!isCommit && !isLog && !isPage && !isRun && (
+              nor a run's record, nor what 板砖 keeps. */}
+          {!isCommit && !isLog && !isPage && !isRun && !isMemory && (
             <Tooltip
               label={t("viewer.openExternal")}
               placement="bottom"
@@ -699,13 +705,13 @@ function FileViewerBody({
   readonly piece?: PieceQuoting | undefined;
 }): JSX.Element {
   const t = useT();
-  if (kindInfo.kind === "log") {
+  if (kindInfo.kind === "log" || kindInfo.kind === "memory") {
     return (
       <ViewerErrorBoundary
-        key="log"
+        key={kindInfo.kind}
         fallback={<Notice text={t("viewer.renderFailed")} />}
       >
-        <LogView />
+        {kindInfo.kind === "log" ? <LogView /> : <WorkspaceMemoryView />}
       </ViewerErrorBoundary>
     );
   }

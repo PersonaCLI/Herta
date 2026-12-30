@@ -1,6 +1,17 @@
-import { join } from "node:path";
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import type { MemoryItem } from "@herta/core";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { FileMemoryManager, type FsShim } from "./file-memory-manager.js";
 
 interface InMemoryFs {
@@ -475,5 +486,187 @@ describe("FileMemoryManager", () => {
       const texts = (await m.recall({})).map((it) => it.text).sort();
       expect(texts).toEqual(["corrected", "saved alongside", "tabs"]);
     });
+  });
+});
+
+/** A store holding `lines`, as they are on disk. */
+function storeOf(...lines: string[]): {
+  m: FileMemoryManager;
+  state: InMemoryFs;
+} {
+  const { shim, state } = makeShim();
+  state.files.set(FILE_PATH, lines.map((l) => `${l}\n`).join(""));
+  return { m: new FileMemoryManager({ workspaceRoot: ROOT, fs: shim }), state };
+}
+const linesOf = (state: InMemoryFs): string[] =>
+  (state.files.get(FILE_PATH) ?? "").split("\n").filter((l) => l.length > 0);
+
+describe("a line that holds no fact (review 2026-12-24)", () => {
+  const good = JSON.stringify(mkItem({ id: "good", text: "pnpm build" }));
+  const also = JSON.stringify(mkItem({ id: "also", text: "pnpm test" }));
+
+  it.each([
+    ["null", "null"],
+    ["a number", "7"],
+    ["an object with no text", '{"id":"x","kind":"repo_fact"}'],
+    ["a text that is no string", '{"kind":"repo_fact","text":5}'],
+    ["a mistyped line", '{"kind":"repo_fact","text":"half'],
+  ])("%s: the facts around it are read, a save goes through, and the line stays as it was", async (_name, bad) => {
+    const { m, state } = storeOf(good, bad, also);
+    expect((await m.recall({})).map((it) => it.id)).toEqual(["good", "also"]);
+    await m.save(mkItem({ id: "new", text: "tabs" }));
+    expect((await m.recall({})).map((it) => it.id)).toEqual([
+      "good",
+      "also",
+      "new",
+    ]);
+    expect(linesOf(state)).toContain(bad);
+  });
+
+  it("a byte-order mark at the head of the file does not cost the first fact, nor do CRLF breaks", async () => {
+    const { m, state } = storeOf();
+    state.files.set(FILE_PATH, `\uFEFF${good}\r\n\r\n${also}\r\n`);
+    expect((await m.recall({})).map((it) => it.id)).toEqual(["good", "also"]);
+    await m.save(mkItem({ id: "new", text: "tabs" }));
+    expect(linesOf(state)).toHaveLength(3);
+  });
+});
+
+describe("remove — the owner takes a fact out (ADR 0077 amendment 2026-12-30)", () => {
+  it("the named fact goes, the rest stay, and a line that could not be read too", async () => {
+    const { m, state } = storeOf(
+      JSON.stringify(mkItem({ id: "a", text: "one" })),
+      "null",
+      JSON.stringify(mkItem({ id: "b", text: "two" })),
+    );
+    expect(await m.remove((it) => it.text === "one")).toBe(true);
+    expect((await m.recall({})).map((it) => it.id)).toEqual(["b"]);
+    expect(linesOf(state)).toContain("null");
+  });
+
+  it("the last fact leaves an empty store, not a missing one", async () => {
+    const { m, state } = storeOf(JSON.stringify(mkItem()));
+    expect(await m.remove(() => true)).toBe(true);
+    expect(state.files.get(FILE_PATH)).toBe("");
+    expect(await m.recall({})).toEqual([]);
+  });
+
+  it("one that is not there is false, and nothing is written", async () => {
+    const { m, state } = storeOf(JSON.stringify(mkItem()));
+    const before = state.files.get(FILE_PATH);
+    expect(await m.remove((it) => it.text === "elsewhere")).toBe(false);
+    expect(state.files.get(FILE_PATH)).toBe(before);
+    expect(state.dirs.size).toBe(0);
+  });
+});
+
+describe("merge — facts another store held (ADR 0060 amendment 2026-12-30)", () => {
+  it("they come in as they were, and one that is here already stays as it is", async () => {
+    const here = mkItem({ id: "here", text: "same", why: "the newer reason" });
+    const { m, state } = storeOf(JSON.stringify(here));
+    const came = mkItem({
+      id: "came",
+      text: "other",
+      sourceSession: "s9-aa",
+      lastSeen: "2026-06-01T00:00:00.000Z",
+    });
+    await m.merge([mkItem({ id: "older", text: "same" }), came, came]);
+    expect(await m.recall({})).toEqual([here, came]);
+
+    const before = state.files.get(FILE_PATH);
+    await m.merge([came]);
+    expect(state.files.get(FILE_PATH)).toBe(before);
+  });
+
+  /** `count` facts of one store, a day apart, the oldest first. */
+  const facts = (from: string, count: number): MemoryItem[] =>
+    Array.from({ length: count }, (_, day) => {
+      const at = new Date(Date.UTC(2026, 0, 1 + day)).toISOString();
+      return mkItem({
+        id: `${from}-${day}`,
+        text: `${from} ${day}`,
+        createdAt: at,
+        lastSeen: at,
+      });
+    });
+
+  it("a store with little room takes the most recently saved, gives none of its own away, and hands back the rest", async () => {
+    const here = facts("here", 150);
+    const { m } = storeOf(...here.map((it) => JSON.stringify(it)));
+    const came = facts("came", 60);
+    // One that is here already is not handed back.
+    const left = await m.merge([...came, here[0] as MemoryItem]);
+    expect(left).toEqual(came.slice(0, 10));
+    expect(await m.recall({})).toEqual([...here, ...came.slice(10)]);
+    expect(await m.merge(came.slice(0, 1))).toEqual(came.slice(0, 1));
+    expect(await m.recall({})).toHaveLength(200);
+  });
+
+  it("no more than the cap is read of a file that holds more: it was not saved here", async () => {
+    const { m } = storeOf(
+      ...facts("brought", 260).map((it) => JSON.stringify(it)),
+    );
+    const read = await m.recall({});
+    expect(read).toHaveLength(200);
+    expect(read[0]?.text).toBe("brought 60");
+  });
+});
+
+describe("on a real disk", () => {
+  const dirs: string[] = [];
+  const folder = (): string => {
+    const d = mkdtempSync(join(tmpdir(), "herta-memory-"));
+    dirs.push(d);
+    return d;
+  };
+  afterEach(() => {
+    for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+  });
+
+  it("the first fact of a project keeps `.herta` out of its commits", async () => {
+    const ws = folder();
+    const m = new FileMemoryManager({ workspaceRoot: ws });
+    await m.save(mkItem());
+    expect(readFileSync(join(ws, ".herta", ".gitignore"), "utf8")).toMatch(
+      /^\*$/m,
+    );
+    expect(await m.recall({})).toHaveLength(1);
+  });
+
+  it("a folder that was moved away is not made again to hold a fact (ADR 0094)", async () => {
+    const gone = join(folder(), "project");
+    const m = new FileMemoryManager({ workspaceRoot: gone });
+    await expect(m.save(mkItem())).rejects.toMatchObject({ code: "ENOENT" });
+    expect(existsSync(gone)).toBe(false);
+    expect(await m.recall({})).toEqual([]);
+  });
+
+  it("a link under the store's name is neither read nor written through: its lines would land in the project", async () => {
+    const ws = folder();
+    const outside = join(folder(), "credentials");
+    writeFileSync(outside, "aws_secret = 1\n");
+    mkdirSync(join(ws, ".herta", "memory"), { recursive: true });
+    const file = join(ws, ".herta", "memory", "project.jsonl");
+    try {
+      symlinkSync(outside, file);
+    } catch {
+      // No right to link a file on this machine; a folder it may.
+      symlinkSync(dirname(outside), file, "junction");
+    }
+    const m = new FileMemoryManager({ workspaceRoot: ws });
+    await expect(m.recall({})).rejects.toThrow(/no plain file/);
+    await expect(m.save(mkItem())).rejects.toThrow(/no plain file/);
+    expect(lstatSync(file).isSymbolicLink()).toBe(true);
+  });
+
+  it("a file far past what a store comes to is refused, and not written over", async () => {
+    const ws = folder();
+    const file = join(ws, ".herta", "memory", "project.jsonl");
+    mkdirSync(join(ws, ".herta", "memory"), { recursive: true });
+    writeFileSync(file, Buffer.alloc(4 * 1024 * 1024 + 1, 0x20));
+    const m = new FileMemoryManager({ workspaceRoot: ws });
+    await expect(m.recall({})).rejects.toThrow(/too large/);
+    await expect(m.save(mkItem())).rejects.toThrow(/too large/);
+    expect(readFileSync(file)).toHaveLength(4 * 1024 * 1024 + 1);
   });
 });

@@ -12,6 +12,7 @@
  * v0.3 Slice 2 Task 5 — uses SessionEventProjector for all subscription channels.
  */
 import { randomUUID } from "node:crypto";
+import { stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, relative } from "node:path";
 import {
@@ -55,6 +56,7 @@ import {
   serverNoteBlock,
   V2ActorDriver,
 } from "@herta/herta";
+import type { FileMemoryManager } from "@herta/memory";
 import {
   type ApiKey,
   deepseekVisionCaptioner,
@@ -157,9 +159,11 @@ import type {
   UndoTurnEditsResult,
   VoiceCueEvent,
   WorkspaceEvent,
+  WorkspaceMemory,
   WorkspaceSetResult,
 } from "./types.js";
 import { undoNoteBody } from "./undo-note.js";
+import { factKey, readWorkspaceMemory } from "./workspace-memory.js";
 
 /**
  * True when a withdrawn span includes a backend (板砖) done-marker that reports
@@ -428,6 +432,9 @@ export class SessionImpl implements Session {
   // switch; the resolver consults it directly.
   private readonly workspacePermissions: WorkspacePermissions;
 
+  /** What 板砖 keeps of the folder it works in, as that is now. */
+  private readonly memory: () => FileMemoryManager;
+
   // The narrative-completion actor driver — owns the growing TerminalRecord,
   // mood routing, the supervisor, and (via its persister) block persistence.
   // submitText delegates to driver.runTurn and broadcasts the driver's new
@@ -562,6 +569,7 @@ export class SessionImpl implements Session {
     projector: SessionEventProjector;
     overlayResolver: OverlayAskResolver;
     workspacePermissions: WorkspacePermissions;
+    memory: () => FileMemoryManager;
     transcriptDir: string;
     titler: SessionTitler;
     pendingOpening: TerminalRecordBlock | null;
@@ -633,6 +641,7 @@ export class SessionImpl implements Session {
     this.projector = opts.projector;
     this.overlayResolver = opts.overlayResolver;
     this.workspacePermissions = opts.workspacePermissions;
+    this.memory = opts.memory;
     this.transcriptDir = opts.transcriptDir;
     this.titler = opts.titler;
     this.pendingOpening = opts.pendingOpening;
@@ -1945,6 +1954,22 @@ export class SessionImpl implements Session {
     return this.getAutoReview();
   }
 
+  async workspaceMemory(): Promise<WorkspaceMemory> {
+    const ownFolder = this.backendWorkspaceIsDefault;
+    // A project that cannot be reached (a drive unplugged) is not one with
+    // nothing saved. The session's own folder is there from its first run on.
+    if (!ownFolder) await stat(this.backendWorkspace);
+    return readWorkspaceMemory(this.memory(), {
+      sessionId: this.sessionId,
+      lang: this.lang,
+      ownFolder,
+    });
+  }
+
+  async forgetWorkspaceFact(key: string): Promise<void> {
+    await this.memory().remove((fact) => factKey(fact) === key);
+  }
+
   async resolveApproval(opts: ResolveApprovalOpts): Promise<ApprovalResult> {
     return this.overlayResolver.resolveExternal({
       requestId: opts.requestId,
@@ -2884,6 +2909,7 @@ export class SessionImpl implements Session {
       projector,
       overlayResolver,
       workspacePermissions,
+      memory: backend.memory,
       transcriptDir: config.transcriptDir,
       titler: new SessionTitler({
         sessionId,

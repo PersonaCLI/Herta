@@ -44,6 +44,8 @@ export const CMD = {
   readWorkspaceDiff: "session:readWorkspaceDiff",
   readWorkspaceLog: "session:readWorkspaceLog",
   readWorkspaceBranches: "session:readWorkspaceBranches",
+  readWorkspaceMemory: "session:readWorkspaceMemory",
+  forgetWorkspaceFact: "session:forgetWorkspaceFact",
   openWorkspaceFile: "session:openWorkspaceFile",
   revealWorkspaceFile: "session:revealWorkspaceFile",
   // Every Settings row's value, by key (`shared/setting-keys.ts`).

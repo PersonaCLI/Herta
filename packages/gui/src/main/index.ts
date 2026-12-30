@@ -55,6 +55,7 @@ import { buildCsp } from "./csp.js";
 import createDocumentWorker from "./document-worker?nodeWorker";
 import { flowDirFor } from "./flow-host.js";
 import { registerFlowProtocol } from "./flow-protocol.js";
+import { clearOldGraphicsPrograms } from "./graphics-programs.js";
 import { hideToTray } from "./hide-to-tray.js";
 import { installMode } from "./install-mode.js";
 import {
@@ -315,6 +316,9 @@ const hasInstanceLock = app.requestSingleInstanceLock();
 if (!hasInstanceLock) {
   app.quit();
 } else {
+  // Before Chromium opens them, a moment from now: an older version's
+  // graphics programs made her room slow to open at every start.
+  clearOldGraphicsPrograms(app.getPath("userData"), process.versions.electron);
   app.on("second-instance", () => {
     showMainWindow();
   });

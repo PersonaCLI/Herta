@@ -19,7 +19,8 @@ import type { RoomEntry } from "./room-guard.js";
  *   seconds; a press meanwhile keeps the scene, and the page says `touch`
  *   again. In the rest view, the next press builds it again after a short
  *   wait: a press on the monitor is the way back, and the door cannot tell
- *   the two apart.
+ *   the two apart. Where too little memory is free by then, the rest view
+ *   stays, and a later press asks again.
  * - **Past the memory line** the scene ends at once and is not offered
  *   again until the app restarts.
  */
@@ -44,7 +45,7 @@ export const ROOM_SCENE_WAKE_WAIT_MS = 600;
  * a working set. An integrated GPU draws from the PC's memory: the study's
  * page alone peaked at 6.1 GiB there, and the app holds about 0.7 GiB
  * beside the room, so about 6.8 GiB is expected. The line sits above that.
- * On an integrated GPU the app itself was never measured.
+ * Measured in the app on a Radeon 780M (2026-12-30): 4.8 GiB at its peak.
  */
 export const ROOM_SCENE_MEMORY_LINE_BYTES = 7.5 * 1024 ** 3;
 
@@ -103,6 +104,10 @@ export interface RoomSceneFacts {
   readonly form: RoomForm | null;
   /** The room is still: reduced motion, or standby's rest. */
   readonly still: boolean;
+  /** Enough memory is free for the scene (`liveFitsFreeMemory`). Read for a
+   *  press alone: an entry was decided with it a moment before, and by its
+   *  end the page is building already. */
+  readonly memoryFree: boolean;
 }
 
 export type RoomSceneEvent =
@@ -163,6 +168,17 @@ function ask(
   };
 }
 
+/** The build a press asked for: `ask`, with the memory for it. */
+function wake(
+  state: RoomSceneState,
+  facts: RoomSceneFacts,
+  now: number,
+): RoomSceneStep {
+  return facts.memoryFree
+    ? ask(state, facts, now)
+    : same({ ...state, wakeAt: null });
+}
+
 export function stepRoomScene(
   state: RoomSceneState,
   event: RoomSceneEvent,
@@ -212,10 +228,10 @@ export function stepRoomScene(
     }
     case "due":
       if (state.wakeAt === null) return same(state);
-      return ask(state, facts, now);
+      return wake(state, facts, now);
     case "tick": {
       if (state.wakeAt !== null && now >= state.wakeAt)
-        return ask(state, facts, now);
+        return wake(state, facts, now);
       const loaded = state.phase === "building" || state.phase === "touch";
       if (
         loaded &&

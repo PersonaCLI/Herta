@@ -1206,6 +1206,10 @@ export const zh = {
   "room.name": "离屏",
   "room.howToLeave": "点击显示器或按 Esc 返回应用。",
   "room.opening": "正在进入",
+  "room.failed.open": "离屏未能打开。请再试一次。",
+  "room.failed.openSee": "离屏未能打开。请在设置 → 离屏中查看原因。",
+  "room.failed.stopped": "离屏出现故障，已关闭。请再试一次。",
+  "room.failed.stoppedSee": "离屏出现故障，已关闭。请在设置 → 离屏中查看原因。",
   "room.settings.intro":
     "离屏是黑塔的房间。应用的画面退入她桌上的显示器；点击显示器、按 Esc 或再次按下快捷键即可返回。",
   "room.settings.enable": "开启离屏",
@@ -1235,6 +1239,7 @@ export const zh = {
   "room.why.features": "图形适配器缺少所需的功能。",
   "room.why.limits": "图形适配器的上限低于所需。",
   "room.why.memory": "本机内存少于 16 GB。",
+  "room.why.free_memory": "当前可用内存不足。请关闭其他程序后再试。",
   "room.why.other": "原因未能确定。",
   "shortcut.focusComposer": "聚焦输入框",
   "shortcut.send": "发送",

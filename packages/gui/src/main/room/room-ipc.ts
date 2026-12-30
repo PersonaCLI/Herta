@@ -27,6 +27,9 @@ const MAX_FEATURES = 64;
 const MAX_LIMITS = 96;
 const MAX_NAME = 64;
 
+const short = (v: unknown, max: number): string | undefined =>
+  typeof v === "string" ? v.slice(0, max) : undefined;
+
 /** An adapter report, or null for none or for one that is not a report. */
 export function parseAdapterReport(v: unknown): RoomAdapterReport | null {
   if (typeof v !== "object" || v === null) return null;
@@ -47,11 +50,13 @@ export function parseAdapterReport(v: unknown): RoomAdapterReport | null {
     limits[name] = value;
     n += 1;
   }
-  return { isFallback: r.isFallback, features, limits };
+  return {
+    isFallback: r.isFallback,
+    features,
+    limits,
+    vendor: (short(r.vendor, MAX_NAME) ?? "").toLowerCase(),
+  };
 }
-
-const short = (v: unknown, max: number): string | undefined =>
-  typeof v === "string" ? v.slice(0, max) : undefined;
 
 /** A page report cut down to the words the host reads. */
 export function parsePageReport(v: unknown): RoomPageReport {

@@ -12,10 +12,12 @@ import { afterLaunch } from "../../lib/launch-gate.js";
 
 /**
  * Whether the room is offered (ADR 0090 §2, §11): the Trailblazer's
- * settings and main's decision, read once per bridge and kept here for the
- * top bar's button, the room's layer and Settings → 离屏. Main reads the
- * settings at every decision, so a change asks for the decision again and
- * the button comes or goes without a restart.
+ * settings and main's decision, kept here for the top bar's button, the
+ * room's layer and Settings → 离屏. Main reads the settings at every
+ * decision, so a change asks for the decision again and the button comes or
+ * goes without a restart. It is asked again too when a visit has ended,
+ * since a form that failed is not offered again in the run, and when
+ * Settings → 离屏 opens, since the memory that is free has changed.
  *
  * Before the first decision the interface reports the adapter WebGPU gives
  * this page, which the form rule needs: an adapter is asked for, never a
@@ -34,7 +36,10 @@ export interface RoomOffer {
 
 interface GpuAdapterLike {
   readonly isFallbackAdapter?: boolean;
-  readonly info?: { readonly isFallbackAdapter?: boolean };
+  readonly info?: {
+    readonly isFallbackAdapter?: boolean;
+    readonly vendor?: string;
+  };
   readonly features: Iterable<string>;
   readonly limits: object;
 }
@@ -64,6 +69,7 @@ export async function probeRoomAdapter(
         adapter.info?.isFallbackAdapter === true,
       features: [...adapter.features].filter((f) => typeof f === "string"),
       limits,
+      vendor: adapter.info?.vendor ?? "",
     };
   } catch {
     return null;
@@ -169,6 +175,19 @@ export async function setRoomSettings(
     update(s, { settings: before });
     return false;
   }
+}
+
+/**
+ * Ask main for its decision again, and resolve to the offer as it then
+ * stands. Nothing is asked before the first decision: main has no word of
+ * the adapter until then.
+ */
+export async function refreshRoomDecision(
+  bridge: HertaBridge,
+): Promise<RoomOffer> {
+  const s = storeFor(bridge);
+  if (s.value.decision !== null) await readDecision(bridge, s);
+  return s.value;
 }
 
 /** The room's offer for this bridge, loaded on first use. */

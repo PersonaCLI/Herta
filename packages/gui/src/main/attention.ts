@@ -20,7 +20,8 @@ import type { Locale } from "./app-global-settings.js";
  * notification always concerns the session the window shows.
  *
  * What notifies, and only while the window is not attended (hidden,
- * minimized, or not focused) and the setting is on:
+ * minimized, not focused, or covered by the room, `noticeAttended`) and the
+ * setting is on:
  *   - an approval waiting (each request once);
  *   - a 继续 on offer;
  *   - a turn that failed (not a Stop the user pressed);
@@ -29,6 +30,10 @@ import type { Locale } from "./app-global-settings.js";
  * A turn that ends with a 继续 on offer notifies the offer only: the offer
  * is checked after the turn ends (session.ts, `refreshResumable`), so the
  * reply notice waits `RESUME_SETTLE_MS` and yields to an offer that arrives.
+ *
+ * Beside the notice, `owed` is told of the same ends, and of her word while
+ * 板砖 works, whatever the setting says and whoever is looking: the room's
+ * monitor glows for them (ADR 0090 §8).
  */
 
 export interface AttentionPrefs {
@@ -51,14 +56,34 @@ export interface AttentionNotice {
   readonly body: string;
 }
 
+/**
+ * Whether the user is looking at what a notice of this kind is about. The
+ * window in front is not enough while the room is open: it covers the
+ * interface (ADR 0090 §8). An approval asks the window alone, because it
+ * closes the room by itself and its card is on screen a moment later.
+ */
+export function noticeAttended(
+  kind: AttentionKind,
+  facts: {
+    /** Visible, not minimized, focused. */
+    readonly windowInFront: boolean;
+    readonly roomOpen: boolean;
+  },
+): boolean {
+  return facts.windowInFront && (kind === "approval" || !facts.roomOpen);
+}
+
 export interface AttentionHost {
-  /** The user is looking at the window: visible, not minimized, focused. */
-  attended(): boolean;
+  /** The user is looking at what this notice is about (`noticeAttended`). */
+  attended(kind: AttentionKind): boolean;
   /** Read at every event, so a toggle applies to the next one. */
   prefs(): AttentionPrefs;
   /** The UI language the notices are written in. */
   locale(): Locale;
   notify(notice: AttentionNotice): void;
+  /** The user is owed something: a run that ended or failed, a 继续 on
+   *  offer, or her word while 板砖 works. */
+  owed?(): void;
   /** Keep the machine awake until the returned release is called. */
   holdAwake(): () => void;
   /** Take back every notice still on screen (the watcher stopped: the
@@ -141,6 +166,8 @@ export function watchAttention(
   // The turn in progress.
   let turnStartedAt: number | null = null;
   let ranBackend = false;
+  /** 板砖 works now: her speech meanwhile is a checkpoint or an answer. */
+  let running = false;
   let lastSpeech = "";
   let cancelReply: (() => void) | null = null;
   const notifiedRequests = new Set<string>();
@@ -163,6 +190,7 @@ export function watchAttention(
   if (session.turnInFlight) turnStartedAt = now();
   if (session.backendActive === true) {
     ranBackend = true;
+    running = true;
     awake(true);
   }
 
@@ -173,7 +201,10 @@ export function watchAttention(
       : attentionLabels(host.locale()).app;
   };
   const send = (kind: AttentionKind, body: string): void => {
-    if (!live || !host.prefs().notifications || host.attended()) return;
+    if (!live) return;
+    // An approval is no light on her desk: it closes the room.
+    if (kind !== "approval") host.owed?.();
+    if (!host.prefs().notifications || host.attended(kind)) return;
     host.notify({ kind, title: title(), body });
   };
   const dropReply = (): void => {
@@ -206,9 +237,11 @@ export function watchAttention(
       dropReply();
       turnStartedAt = now();
       ranBackend = false;
+      running = false;
       lastSpeech = "";
       return;
     }
+    running = false;
     awake(false);
     const long =
       turnStartedAt !== null && now() - turnStartedAt >= LONG_TURN_MS;
@@ -230,11 +263,13 @@ export function watchAttention(
     if (e.kind !== "agent" || e.event.layer !== "backend") return;
     if (e.event.type === "turn.started") {
       ranBackend = true;
+      running = true;
       awake(true);
     } else if (
       e.event.type === "turn.finished" ||
       e.event.type === "turn.failed"
     ) {
+      running = false;
       awake(false);
     }
   });
@@ -242,7 +277,9 @@ export function watchAttention(
   void pump<RecordEvent>(session.subscribeRecord(), (e) => {
     if (e.kind !== "block") return;
     const b = e.block;
-    if (b.kind === "herta" && b.surface === "speech") lastSpeech = b.text;
+    if (b.kind !== "herta" || b.surface !== "speech") return;
+    lastSpeech = b.text;
+    if (running) host.owed?.();
   });
 
   void pump<OverlayEvent>(session.subscribeOverlay(), (e) => {

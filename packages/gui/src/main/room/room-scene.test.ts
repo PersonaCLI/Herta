@@ -18,6 +18,7 @@ const HAND: RoomSceneFacts = {
   by: "hand",
   form: "live",
   still: false,
+  memoryFree: true,
 };
 const GB = 1024 ** 3;
 
@@ -129,6 +130,26 @@ describe("the touchable scene's keeper (ADR 0090 §6, §9)", () => {
       [tick(), 1000 + ROOM_SCENE_WAKE_WAIT_MS],
     ]);
     expect(r.actions).toEqual(["wait", "build"]);
+  });
+
+  it("a press builds nothing while too little memory is free, and a later one asks again", () => {
+    const short = { ...HAND, memoryFree: false };
+    const r = play([
+      [{ kind: "press" }, 1000, short],
+      [{ kind: "due" }, 1600, short],
+      [{ kind: "press" }, 5000, short],
+      [tick(), 9000, short],
+      [{ kind: "press" }, 20_000],
+      [{ kind: "due" }, 20_600],
+    ]);
+    expect(r.actions).toEqual(["wait", null, "wait", null, "wait", "build"]);
+  });
+
+  it("does not read the free memory at the move's end: the scene is being built from it", () => {
+    const short = { ...HAND, memoryFree: false };
+    expect(play([[{ kind: "entered" }, 1000, short]]).actions).toEqual([
+      "build",
+    ]);
   });
 
   it("does not build when the press was the way back: the room is no longer shown at the due time", () => {

@@ -1,10 +1,22 @@
 import { type BrowserWindow, Notification, powerSaveBlocker } from "electron";
 import type { Locale } from "./app-global-settings.js";
-import type {
-  AttentionHost,
-  AttentionNotice,
-  AttentionPrefs,
+import {
+  type AttentionHost,
+  type AttentionNotice,
+  type AttentionPrefs,
+  noticeAttended,
 } from "./attention.js";
+
+/** What the notices ask of the room, which covers the interface while it is
+ *  open (ADR 0090 §8). `room-main.ts` answers. */
+export interface AttentionRoom {
+  /** From the moment the room opens until it has left. */
+  covers(): boolean;
+  /** The user is owed something: the monitor on her desk glows. */
+  glow(): void;
+  /** A notice was clicked: the way back plays. */
+  leave(): void;
+}
 
 /**
  * The Electron half of the attention watcher (ADR 0072 §1): the OS
@@ -16,8 +28,9 @@ export function createElectronAttentionHost(deps: {
   readonly win: BrowserWindow;
   readonly prefs: () => AttentionPrefs;
   readonly locale: () => Locale;
+  readonly room?: AttentionRoom;
 }): AttentionHost {
-  const { win } = deps;
+  const { win, room } = deps;
   // A notification is referenced until it closes: on Windows one that is
   // garbage-collected loses its click handler while still on screen.
   const shown = new Set<Notification>();
@@ -26,13 +39,19 @@ export function createElectronAttentionHost(deps: {
     if (win.isMinimized()) win.restore();
     win.show();
     win.focus();
+    // What the notice tells of is in the interface, under the room.
+    room?.leave();
   };
   return {
-    attended: () =>
-      !win.isDestroyed() &&
-      win.isVisible() &&
-      !win.isMinimized() &&
-      win.isFocused(),
+    attended: (kind) =>
+      noticeAttended(kind, {
+        windowInFront:
+          !win.isDestroyed() &&
+          win.isVisible() &&
+          !win.isMinimized() &&
+          win.isFocused(),
+        roomOpen: room?.covers() === true,
+      }),
     prefs: deps.prefs,
     locale: deps.locale,
     notify: (notice: AttentionNotice) => {
@@ -50,6 +69,7 @@ export function createElectronAttentionHost(deps: {
       // (a denied app, Focus Assist).
       console.log(`[herta] notification: ${notice.kind}`);
     },
+    owed: () => room?.glow(),
     dismiss: () => {
       for (const n of shown) n.close();
       shown.clear();

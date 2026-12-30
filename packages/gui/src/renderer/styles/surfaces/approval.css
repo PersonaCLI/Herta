@@ -286,6 +286,14 @@
 .approval-panel.is-armed .approval-btn .keycaps--digit {
   opacity: 1;
 }
+/* A card that came from under the room (ADR 0090 §8): its Escape waits as
+   its digits do, and so does Escape's cap. */
+.approval-panel.is-from-room .approval-btn--deny .keycaps {
+  transition: opacity var(--dur-fast) var(--ease-standard);
+}
+.approval-panel.is-from-room:not(.is-armed) .approval-btn--deny .keycaps {
+  opacity: 0;
+}
 .approval-btn--allow .keycap {
   background: transparent;
   border: 1px solid color-mix(in srgb, var(--on-action) 40%, transparent);

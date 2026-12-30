@@ -7,16 +7,17 @@ import type {
 /**
  * The interface's side of the room (ADR 0090 §3, §6; amendment 2026-12-18,
  * 4): one pure step from a state and an event to the next state and what
- * must be done. The hook (`useRoom.ts`) feeds it what main, the frame's
- * door and the clock say, and carries the effects out; nothing here touches
- * the DOM, the bridge or a timer, so the whole order is tested in Node.
+ * must be done. `RoomLayer.tsx` feeds it what main, the frame's door and
+ * the clock say, and carries the effects out; nothing here touches the DOM,
+ * the bridge or a timer, so the whole order is tested in Node.
  *
  * The order of a visit by hand:
  *   idle → asking (roomEnter in flight) → opening (frame mounted, hidden;
  *   door hello, the port, `enter`) → laid (the app's picture is on her
  *   monitor: the frame is revealed) → entering (`go` sent) → shown →
  *   leaving (`leave` sent) → fading (the frame cross-fades out) → idle.
- * A cut, from main or from the watch, goes straight back to idle.
+ * A cut, from main or from the watch, goes straight back to idle. Where the
+ * room failed, whoever opened it by hand is told so (`tell_failed`).
  *
  * A visit by standby (§7) is main's own: its `open` comes with nothing
  * asked here, and is taken from idle when the interface has nothing
@@ -162,13 +163,16 @@ export type RoomEvent =
   | { readonly type: "leave_asked" }
   | { readonly type: "key"; readonly action: RoomKeyAction }
   | { readonly type: "play_back" }
-  | { readonly type: "cut" }
+  /** `failed`: the room broke down, by main's word. */
+  | { readonly type: "cut"; readonly failed?: boolean }
   | { readonly type: "data_gone"; readonly code: number }
   /** Main: hold the room's picture (standby's rest), or draw again. */
   | { readonly type: "still"; readonly on: boolean }
   /** Main: build the touchable scene, let it go once her hair is home
    *  (`letgo`, §6), or end it at once (`drop`, §9). */
   | { readonly type: "scene"; readonly do: "build" | "letgo" | "drop" }
+  /** Main: the Trailblazer is owed something (§8); the monitor glows. */
+  | { readonly type: "glow" }
   /** Settings turned the room off. */
   | { readonly type: "off" }
   /** The clock: `ms` since the last tick, and whether the document was
@@ -198,7 +202,10 @@ export type RoomEffect =
   /** The frame is gone: give the focus back (not over a waiting approval). */
   | { readonly do: "restore_focus" }
   | { readonly do: "left" }
-  | { readonly do: "dead" };
+  | { readonly do: "dead" }
+  /** A room opened by hand failed: say so in the app. `shown`: it had been
+   *  entered, and is gone from the screen. */
+  | { readonly do: "tell_failed"; readonly shown: boolean };
 
 export interface RoomStep {
   readonly state: RoomState;
@@ -221,6 +228,21 @@ function cut(state: RoomState, how: "left" | "dead"): RoomStep {
       ...(mounted ? [{ do: "restore_focus" } as const] : []),
       { do: how },
     ],
+  };
+}
+
+/** A cut because the room failed. Standby's room was asked for by nobody,
+ *  and nobody is told: Settings says what this PC draws from then on. */
+function fail(state: RoomState, how: "left" | "dead"): RoomStep {
+  const gone = cut(state, how);
+  if (state.open?.by === "standby") return gone;
+  const shown =
+    state.phase === "shown" ||
+    state.phase === "leaving" ||
+    state.phase === "fading";
+  return {
+    state: gone.state,
+    effects: [...gone.effects, { do: "tell_failed", shown }],
   };
 }
 
@@ -283,7 +305,7 @@ function onReport(state: RoomState, m: RoomPageReportWire): RoomStep {
     ) {
       // The page would not take `enter`, `go` or `leave`: the move it was
       // asked for will never end. Nothing waits for the watch.
-      const dead = cut(next, "dead");
+      const dead = fail(next, "dead");
       return { state: dead.state, effects: [...effects, ...dead.effects] };
     }
   } else if (m.kind === "closed") {
@@ -308,7 +330,13 @@ export function stepRoom(state: RoomState, event: RoomEvent): RoomStep {
     case "enter_answer":
       // A refusal (an approval waits, the window is not on screen, no form)
       // goes back to idle; a yes waits for `open`, which main sends first.
-      if (state.phase === "asking" && !event.ok) return same(idle(state));
+      // An approval that waits is no failure: the layer looks before it says
+      // anything.
+      if (state.phase === "asking" && !event.ok)
+        return {
+          state: idle(state),
+          effects: [{ do: "tell_failed", shown: false }],
+        };
       return same(state);
     case "open": {
       const asked = state.phase === "asking";
@@ -343,7 +371,7 @@ export function stepRoom(state: RoomState, event: RoomEvent): RoomStep {
     case "hello_answer":
       if (state.phase !== "opening" || !state.helloSeen) return same(state);
       // No port for the door: the room cannot read its data.
-      if (!event.ok) return cut(state, "left");
+      if (!event.ok) return fail(state, "left");
       return maybeEnter({ ...state, helloOk: true });
     case "port": {
       if (state.phase !== "opening" || !state.helloSeen || state.portPassed)
@@ -412,6 +440,8 @@ export function stepRoom(state: RoomState, event: RoomEvent): RoomStep {
       if (state.phase !== "fading") return same(state);
       return cut(state, "left");
     case "cut":
+      if (state.phase === "idle") return same(state);
+      return event.failed === true ? fail(state, "left") : cut(state, "left");
     case "off":
       if (state.phase === "idle") return same(state);
       return cut(state, "left");
@@ -443,6 +473,14 @@ export function stepRoom(state: RoomState, event: RoomEvent): RoomStep {
           },
         ],
       };
+    case "glow":
+      // Main sends it once the way in has played; a room on its way out
+      // needs no light.
+      if (state.phase !== "shown") return same(state);
+      return {
+        state,
+        effects: [{ do: "send", m: { kind: "breathe", on: true } }],
+      };
     case "tick": {
       if (!mounted || state.phase === "fading") return same(state);
       const ms = Number.isFinite(event.ms) && event.ms > 0 ? event.ms : 0;
@@ -452,12 +490,12 @@ export function stepRoom(state: RoomState, event: RoomEvent): RoomStep {
       let next = state;
       if (next.watch !== null) {
         const left = next.watch.left - counted;
-        if (left <= 0) return cut(state, "dead");
+        if (left <= 0) return fail(state, "dead");
         next = { ...next, watch: { ...next.watch, left } };
       }
       if (!next.helloSeen) return same(next);
       const sincePong = next.sincePong + counted;
-      if (sincePong > ROOM_PONG_DEAD_MS) return cut(state, "dead");
+      if (sincePong > ROOM_PONG_DEAD_MS) return fail(state, "dead");
       const sincePing = next.sincePing + ms;
       if (sincePing < ROOM_PING_EVERY_MS)
         return same({ ...next, sincePong, sincePing });

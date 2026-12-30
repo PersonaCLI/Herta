@@ -61,7 +61,10 @@ import {
   DEFAULT_ATTENTION_PREFS,
   watchAttention,
 } from "./attention.js";
-import { createElectronAttentionHost } from "./attention-electron.js";
+import {
+  type AttentionRoom,
+  createElectronAttentionHost,
+} from "./attention-electron.js";
 import { createBackupService } from "./backup.js";
 import { bootstrapOnce } from "./bootstrap-once.js";
 import { createFlowHost, flowDirFor } from "./flow-host.js";
@@ -549,6 +552,10 @@ export type SessionServiceHooks = SettingsHooks & {
     payload: unknown,
     waitingNow: () => boolean,
   ) => void;
+  /** The room, for the notices (ADR 0090 §8): it covers the interface, its
+   *  monitor glows for what the user is owed, and a notice's click leaves
+   *  it. */
+  readonly room?: AttentionRoom;
   /** The window's browser pages (ADR 0083): each session gets its page's
    *  driver for 板砖's steps, and a deleted session's page closes. */
   readonly browser?: {
@@ -605,6 +612,7 @@ export function createSessionService(
     win,
     prefs: () => attentionPrefs,
     locale: () => uiLocale,
+    ...(hooks.room !== undefined ? { room: hooks.room } : {}),
   });
 
   // Flow (ADR 0084): one issue a day for the app, the same from every

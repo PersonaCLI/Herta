@@ -19,9 +19,11 @@ export interface RoomAdapterWire {
   readonly isFallback: boolean;
   readonly features: readonly string[];
   readonly limits: Readonly<Record<string, number>>;
+  /** WebGPU's name for the adapter's maker, "" for none. */
+  readonly vendor: string;
 }
 
-/** The form this run offers, and why each higher one was passed over. */
+/** The form offered now, and why each higher one was passed over. */
 export interface RoomDecisionView {
   /** null: the room is not offered on this PC in this run. */
   readonly form: RoomFormName | null;
@@ -44,7 +46,9 @@ export type RoomEventWire =
       readonly picture: Uint8Array | null;
     }
   | { readonly type: "play_back" }
-  | { readonly type: "cut"; readonly why: string }
+  /** `failed`: the room broke down, which the interface tells whoever
+   *  opened it by hand. */
+  | { readonly type: "cut"; readonly why: string; readonly failed?: true }
   | { readonly type: "data_gone"; readonly code: number }
   /** Standby's rest (§7): the room holds its picture and steps the clock
    *  once a minute, or draws again before the way back. */
@@ -52,7 +56,10 @@ export type RoomEventWire =
   /** Build the touchable scene behind the rest view, let it go once her
    *  hair is home (`letgo`, §6), or end it at once (`drop`, the memory line
    *  of §9): main's decision. */
-  | { readonly type: "scene"; readonly do: "build" | "letgo" | "drop" };
+  | { readonly type: "scene"; readonly do: "build" | "letgo" | "drop" }
+  /** The Trailblazer is owed something (§8): the monitor on her desk glows
+   *  until the room is left. */
+  | { readonly type: "glow" };
 
 /** A report of the framed page, as its door passed it to the interface. */
 export interface RoomPageReportWire {

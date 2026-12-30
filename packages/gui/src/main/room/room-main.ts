@@ -1,4 +1,4 @@
-import { totalmem } from "node:os";
+import { freemem, totalmem } from "node:os";
 import {
   app,
   type BrowserWindow,
@@ -10,12 +10,14 @@ import {
   utilityProcess,
 } from "electron";
 import { EVT } from "../../preload/channels.js";
+import type { AttentionRoom } from "../attention-electron.js";
 import { ROOM_PAGE_ENGINE } from "./room-config.js";
 import { startRoomDataHost } from "./room-data-host.js";
 import type { RoomForm } from "./room-form.js";
 import {
   isInterfaceReload,
   type RoomWindow,
+  roomCoversApp,
   roomWindowState,
 } from "./room-guard.js";
 import { createRoomHost, type RoomHost } from "./room-host.js";
@@ -113,7 +115,8 @@ function appWorkingSetBytes(): number | null {
   }
 }
 
-export interface RoomMain {
+/** The notices ask it too, whether it covers the app (`AttentionRoom`). */
+export interface RoomMain extends AttentionRoom {
   /**
    * What the session sends the interface passes through here: the overlay's
    * events and a session's reset say whether an approval waits.
@@ -165,6 +168,7 @@ export function startRoomMain(opts: RoomMainOptions): RoomMain {
     made = createRoomHost<MessagePortMain>({
       platform: process.platform,
       totalMemoryBytes: totalmem(),
+      freeMemoryBytes: freemem,
       needs,
       hostParams: manifest.hostParams ?? {},
       dataPresent: () => roomDataPresent(opts.dataRoot),
@@ -330,6 +334,9 @@ export function startRoomMain(opts: RoomMainOptions): RoomMain {
       const waiting = approvalsWaiting(kind, payload, waitingNow);
       if (waiting !== null) made.approvals(waiting);
     },
+    covers: () => made !== null && roomCoversApp(made.state()),
+    glow: () => made?.glow(),
+    leave: () => made?.askLeave(),
     gpuGone: () => made?.gpuGone(),
     dispose() {
       disposed = true;

@@ -15,19 +15,6 @@ export type RoomEntry = "hand" | "standby";
 export type RoomWindow = "shown" | "minimized" | "hidden";
 
 /**
- * The window as the guard reads it, from the window's own facts. In the
- * lab's unseen run (`lab-unseen.ts`, a run from the source tree only) a
- * living window counts as on screen: it is never shown, and a room does
- * not open in a window that is not.
- *
- * "Minimised" is asked before "visible". On Windows a minimised window is
- * reported as not visible, so asked the other way round it read as closed
- * to the tray and its room was cut at once, where §9 keeps it five minutes
- * (ADR 0090 amendment 2026-12-20, question 45). A window minimised and
- * then closed to the tray reads as minimised too: its room goes with the
- * five minutes, counted from the minimising.
- */
-/**
  * Whether a navigation that starts in the window is the interface's own
  * page loading again, which takes the room's frame with it. The room's
  * frame loading, and the scene's frame inside it, start navigations in the
@@ -42,6 +29,19 @@ export function isInterfaceReload(nav: {
   return nav.isMainFrame && !nav.isSameDocument;
 }
 
+/**
+ * The window as the guard reads it, from the window's own facts. In the
+ * lab's unseen run (`lab-unseen.ts`, a run from the source tree only) a
+ * living window counts as on screen: it is never shown, and a room does
+ * not open in a window that is not.
+ *
+ * "Minimised" is asked before "visible". On Windows a minimised window is
+ * reported as not visible, so asked the other way round it read as closed
+ * to the tray and its room was cut at once, where §9 keeps it five minutes
+ * (ADR 0090 amendment 2026-12-20, question 45). A window minimised and
+ * then closed to the tray reads as minimised too: its room goes with the
+ * five minutes, counted from the minimising.
+ */
 export function roomWindowState(facts: {
   readonly destroyed: boolean;
   readonly visible: boolean;
@@ -212,8 +212,8 @@ export function stepRoomGuard(
 
 /**
  * While the room is open the window counts as not attended (ADR 0090 §8):
- * a run that ends, or her word at a checkpoint, sends ADR 0072's notice as
- * it would for a hidden window.
+ * a run that ends sends ADR 0072's notice as it would for a hidden window
+ * (`noticeAttended`, attention.ts).
  */
 export function roomCoversApp(state: RoomGuardState): boolean {
   return state.phase !== "closed";

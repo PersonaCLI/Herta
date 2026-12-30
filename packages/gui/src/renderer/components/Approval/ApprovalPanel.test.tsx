@@ -8,6 +8,11 @@ import {
   type MockHertaBridge,
 } from "../../ipc/mock-bridge.js";
 import { OVERLAY_Z, popOverlay, pushOverlay } from "../../lib/overlay-stack.js";
+import {
+  ROOM_JUST_LEFT_MS,
+  resetRoomStoreForTest,
+  setRoomPhase,
+} from "../Room/room-store.js";
 import { ApprovalPanel } from "./ApprovalPanel.js";
 
 function setup(): MockHertaBridge {
@@ -1057,5 +1062,170 @@ describe("ApprovalPanel — number keys (ADR 0082 §6)", () => {
     expect(panel().classList.contains("is-armed")).toBe(false);
     fireEvent.keyDown(panel(), { key: "1" });
     expect(mock.calls.resolveApproval).toEqual([]);
+  });
+});
+
+describe("ApprovalPanel — a card that came from under the room (ADR 0090 §8)", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    resetRoomStoreForTest();
+  });
+
+  const panel = (): HTMLElement => screen.getByTestId("approval-panel");
+  const armed = (): boolean => panel().classList.contains("is-armed");
+  const move = (x: number): void => {
+    fireEvent(
+      panel(),
+      new MouseEvent("pointermove", { bubbles: true, screenX: x, screenY: 5 }),
+    );
+  };
+
+  /** The request comes while the room is shown, and the room closes for it. */
+  async function fromUnderTheRoom(): Promise<MockHertaBridge> {
+    vi.useFakeTimers();
+    const mock = setup();
+    await settle();
+    act(() => {
+      setRoomPhase("shown", true);
+      pushOverlay("room", OVERLAY_Z.room);
+    });
+    emitPending(mock);
+    act(() => vi.advanceTimersByTime(2000));
+    act(() => {
+      popOverlay("room");
+      setRoomPhase("idle", false);
+    });
+    return mock;
+  }
+
+  it("the second Escape of a pair never denies: it is swallowed, and Escape denies once the keys have armed", async () => {
+    const mock = await fromUnderTheRoom();
+    expect(document.activeElement).toBe(panel());
+    expect(fireEvent.keyDown(panel(), { key: "Escape" })).toBe(false);
+    expect(mock.calls.resolveApproval).toEqual([]);
+    // Within its quiet another is swallowed too, and starts the wait again.
+    act(() => vi.advanceTimersByTime(700));
+    fireEvent.keyDown(panel(), { key: "Escape" });
+    act(() => vi.advanceTimersByTime(700));
+    expect(armed()).toBe(false);
+    act(() => vi.advanceTimersByTime(100));
+    expect(armed()).toBe(true);
+    fireEvent.keyDown(panel(), { key: "Escape" });
+    expect(mock.calls.resolveApproval).toEqual([
+      { requestId: "req-9", decision: "deny" },
+    ]);
+  });
+
+  it("does not arm in front of nobody, nor for a pointer at rest, a held key or the window coming forward", async () => {
+    const mock = await fromUnderTheRoom();
+    act(() => vi.advanceTimersByTime(60_000));
+    expect(armed()).toBe(false);
+    // The card comes up under a pointer that lies still.
+    move(100);
+    move(100);
+    act(() => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    fireEvent.keyDown(panel(), { key: "Escape", repeat: true });
+    act(() => vi.advanceTimersByTime(60_000));
+    expect(armed()).toBe(false);
+    // The first key is swallowed, whatever it is.
+    fireEvent.keyDown(panel(), { key: "1" });
+    expect(mock.calls.resolveApproval).toEqual([]);
+    act(() => vi.advanceTimersByTime(800));
+    fireEvent.keyDown(panel(), { key: "1" });
+    expect(mock.calls.resolveApproval).toEqual([
+      { requestId: "req-9", decision: "allow", persistence: "once" },
+    ]);
+  });
+
+  it("is one too when the room was cut for it: main sends the cut first, and the card is drawn with the room gone", async () => {
+    vi.useFakeTimers();
+    const mock = setup();
+    await settle();
+    act(() => setRoomPhase("entering", true));
+    act(() => setRoomPhase("idle", false));
+    act(() => vi.advanceTimersByTime(ROOM_JUST_LEFT_MS - 1));
+    emitPending(mock);
+    fireEvent.keyDown(panel(), { key: "Escape" });
+    expect(mock.calls.resolveApproval).toEqual([]);
+    expect(panel()).toHaveClass("is-from-room");
+  });
+
+  it("is an ordinary card once the room has been gone for a moment", async () => {
+    vi.useFakeTimers();
+    const mock = setup();
+    await settle();
+    act(() => setRoomPhase("shown", true));
+    act(() => setRoomPhase("idle", false));
+    act(() => vi.advanceTimersByTime(ROOM_JUST_LEFT_MS));
+    emitPending(mock);
+    expect(panel()).not.toHaveClass("is-from-room");
+    fireEvent.keyDown(panel(), { key: "Escape" });
+    expect(mock.calls.resolveApproval).toEqual([
+      { requestId: "req-9", decision: "deny" },
+    ]);
+  });
+
+  it("swallows the first key alone: what is typed elsewhere after it arrives, and starts the wait again", async () => {
+    const mock = await fromUnderTheRoom();
+    const field = document.createElement("textarea");
+    document.body.append(field);
+    try {
+      // false: the key was taken; true: it goes where it was typed.
+      expect(fireEvent.keyDown(field, { key: "a" })).toBe(false);
+      act(() => vi.advanceTimersByTime(400));
+      expect(fireEvent.keyDown(field, { key: "b" })).toBe(true);
+      act(() => vi.advanceTimersByTime(799));
+      expect(armed()).toBe(false);
+      act(() => vi.advanceTimersByTime(1));
+      expect(armed()).toBe(true);
+      expect(fireEvent.keyDown(field, { key: "c" })).toBe(true);
+      expect(armed()).toBe(false);
+      expect(fireEvent.keyDown(field, { key: "Escape" })).toBe(true);
+    } finally {
+      field.remove();
+    }
+    // A digit on the card before its keys arm answers nothing.
+    fireEvent.keyDown(panel(), { key: "1" });
+    fireEvent.keyDown(panel(), { key: "Escape" });
+    expect(mock.calls.resolveApproval).toEqual([]);
+  });
+
+  it("arms after the pointer has moved over it, with 800 ms of quiet", async () => {
+    await fromUnderTheRoom();
+    move(100);
+    move(104);
+    act(() => vi.advanceTimersByTime(799));
+    expect(armed()).toBe(false);
+    act(() => vi.advanceTimersByTime(1));
+    expect(armed()).toBe(true);
+  });
+
+  it("a click answers it as ever, and the next request is an ordinary one", async () => {
+    const mock = await fromUnderTheRoom();
+    fireEvent.click(screen.getByRole("button", { name: "Allow" }));
+    expect(mock.calls.resolveApproval).toHaveLength(1);
+    act(() => vi.advanceTimersByTime(ROOM_JUST_LEFT_MS));
+    act(() => {
+      mock.emitOverlay({
+        kind: "pending",
+        overlay: {
+          kind: "pending-permission",
+          requestId: "req-10",
+          risk: "network",
+          tool: "run_command",
+          summary: "fetch a page",
+          command: "curl https://example.com",
+          cacheable: false,
+        },
+      });
+    });
+    expect(panel()).not.toHaveClass("is-from-room");
+    fireEvent.keyDown(panel(), { key: "Escape" });
+    expect(mock.calls.resolveApproval.at(-1)).toEqual({
+      requestId: "req-10",
+      decision: "deny",
+    });
   });
 });

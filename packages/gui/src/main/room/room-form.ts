@@ -2,10 +2,11 @@
  * Which form of the room a PC draws (ADR 0090 §2): picture only, the rest
  * view, or the touchable scene.
  *
- * Main decides, once per start, from two sources: what the room's own page
- * reports of the adapter it was given, and what main knows (total memory,
- * the system). The rule is a table in harness code. It is pure, so it is
- * tested under plain Node; nothing here touches Electron.
+ * Main decides, at every entry and whenever the interface asks, from two
+ * sources: what the app's own page reports of the adapter it was given, and
+ * what main knows (the memory, the system). The rule is a table in harness
+ * code. It is pure, so it is tested under plain Node; nothing here touches
+ * Electron.
  *
  * A form is never raised by a page's word alone: the page reports what its
  * adapter offers, and this table says what that is enough for.
@@ -31,6 +32,8 @@ export interface RoomAdapterReport {
   readonly isFallback: boolean;
   readonly features: readonly string[];
   readonly limits: Readonly<Record<string, number>>;
+  /** WebGPU's name for the adapter's maker (`nvidia`), "" for none. */
+  readonly vendor: string;
 }
 
 export interface RoomFormFacts {
@@ -38,6 +41,9 @@ export interface RoomFormFacts {
   readonly platform: string;
   /** `os.totalmem()`. */
   readonly totalMemoryBytes: number;
+  /** `os.freemem()`, read now: on Windows the memory that is available,
+   *  what the system would give back at once counted in. */
+  readonly freeMemoryBytes: number;
   /** null: the page found no adapter, or its device failed. */
   readonly adapter: RoomAdapterReport | null;
   readonly needs: {
@@ -63,7 +69,8 @@ export type RoomFormReason =
   | "software_adapter"
   | "features"
   | "limits"
-  | "memory";
+  | "memory"
+  | "free_memory";
 
 export interface RoomFormDecision {
   /** null: the room is not offered on this PC in this run. */
@@ -82,6 +89,34 @@ export interface RoomFormDecision {
  * 2026-12-18, question 26).
  */
 export const LIVE_MIN_MEMORY_BYTES = 15 * 1024 ** 3;
+
+/**
+ * What must be free before the touchable scene is built, so that building it
+ * does not push the PC's other programs out of memory. With the scene the
+ * app took 1.4 GiB more at its peak on an RTX 5070 Laptop, whose memory is
+ * its own, and 4.2 GiB more on a Radeon 780M, which draws from the PC's
+ * (2026-12-25 and 2026-12-30); each line leaves about 1 GiB beside that.
+ *
+ * WebGPU names an adapter's maker and not whether it is integrated. On the
+ * PCs this app is built for, an NVIDIA adapter is a card with memory of its
+ * own, and its name is the only one read that way. Every other is taken for
+ * an integrated one: a card of AMD's or Intel's is then asked for more than
+ * it needs, and shows the rest view where less is free.
+ */
+export const LIVE_FREE_MEMORY_OWN_BYTES = 2.5 * 1024 ** 3;
+export const LIVE_FREE_MEMORY_SHARED_BYTES = 5 * 1024 ** 3;
+
+/** Whether the touchable scene may be built with what is free now. */
+export function liveFitsFreeMemory(
+  adapter: RoomAdapterReport | null,
+  freeBytes: number,
+): boolean {
+  const need =
+    adapter?.vendor === "nvidia"
+      ? LIVE_FREE_MEMORY_OWN_BYTES
+      : LIVE_FREE_MEMORY_SHARED_BYTES;
+  return freeBytes >= need;
+}
 
 /**
  * The highest form each system may be offered. The GPU forms are offered on
@@ -134,6 +169,7 @@ function refusal(form: RoomForm, f: RoomFormFacts): RoomFormReason | null {
   // WebGPU does not say whether an adapter is integrated or how much memory
   // it has, so the machine's memory is the only test.
   if (!(f.totalMemoryBytes >= LIVE_MIN_MEMORY_BYTES)) return "memory";
+  if (!liveFitsFreeMemory(f.adapter, f.freeMemoryBytes)) return "free_memory";
   return null;
 }
 

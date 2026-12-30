@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ROOM_STANDBY_MINUTES,
   type RoomDecisionView,
@@ -9,7 +9,11 @@ import {
 import { useHertaBridge } from "../../context/HertaBridgeContext.js";
 import type { MessageKey } from "../../i18n/keys.js";
 import { type TFn, useT } from "../../i18n/LocaleProvider.js";
-import { setRoomSettings, useRoomOffer } from "../Room/room-offer.js";
+import {
+  refreshRoomDecision,
+  setRoomSettings,
+  useRoomOffer,
+} from "../Room/room-offer.js";
 import { Toggle } from "../ui/index.js";
 import { Select } from "./Select.js";
 import { SettingRow } from "./SettingRow.js";
@@ -32,6 +36,7 @@ const WHY_KEY: Readonly<Record<string, MessageKey>> = {
   features: "room.why.features",
   limits: "room.why.limits",
   memory: "room.why.memory",
+  free_memory: "room.why.free_memory",
 };
 
 const isForm = (v: unknown): v is RoomFormName =>
@@ -73,6 +78,10 @@ export function RoomSettingsPane(): JSX.Element {
   const { bridge } = useHertaBridge();
   const offer = useRoomOffer();
   const [failed, setFailed] = useState(false);
+  // The memory that is free changes while the app runs.
+  useEffect(() => {
+    void refreshRoomDecision(bridge);
+  }, [bridge]);
   const settings = offer.settings;
   const save = (next: RoomSettings): void => {
     setFailed(false);

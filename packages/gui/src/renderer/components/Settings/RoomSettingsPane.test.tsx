@@ -54,6 +54,32 @@ describe("Settings → Off-screen (ADR 0090 §11)", () => {
     ).toBeInTheDocument();
   });
 
+  it("asks main again each time it opens: the memory that is free has changed", async () => {
+    const mock = createMockHertaBridge();
+    const room = withRoom(mock.bridge);
+    const page = (
+      <HertaBridgeProvider bridge={mock.bridge}>
+        <RoomSettingsPane />
+      </HertaBridgeProvider>
+    );
+    const first = renderWithLocale(page, { locale: "en" });
+    await screen.findByText("This PC draws: Touchable scene.");
+    first.unmount();
+    room.state.decision = {
+      form: "rest",
+      passed: [{ form: "live", why: "free_memory" }],
+    };
+    renderWithLocale(page, { locale: "en" });
+    expect(
+      await screen.findByText("This PC draws: Rest view."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Not Touchable scene: Too little memory is free at the moment. Please close other programs and try again.",
+      ),
+    ).toBeInTheDocument();
+  });
+
   it("turns standby on or off and sets its wait", async () => {
     const { room } = setup();
     await screen.findByText("This PC draws: Touchable scene.");
@@ -122,6 +148,7 @@ describe("roomDecisionLines", () => {
       "features",
       "limits",
       "memory",
+      "free_memory",
       "a_new_reason",
     ];
     const lines = roomDecisionLines(t, ROOM_SETTINGS_DEFAULT, {

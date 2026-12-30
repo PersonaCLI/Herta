@@ -588,6 +588,7 @@ function createWindow(): BrowserWindow {
     // An approval that waits closes the room and keeps it closed.
     onSessionSent: (channel, payload, waitingNow) =>
       room.sessionSent(channel, payload, waitingNow),
+    room,
     browser: pages,
     servers,
     // Settings → Language: the tray tooltip is OS-rendered on hover, so it

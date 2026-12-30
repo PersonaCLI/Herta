@@ -12,6 +12,7 @@ import {
   type AttentionNotice,
   type AttentionPrefs,
   LONG_TURN_MS,
+  noticeAttended,
   RESUME_SETTLE_MS,
   replyExcerpt,
   watchAttention,
@@ -87,12 +88,20 @@ function fixture(
   let held = 0;
   let released = 0;
   let dismissed = 0;
-  const state = { attended: opts.attended ?? false };
+  let owed = 0;
+  const state = { attended: opts.attended ?? false, roomOpen: false };
   const host: AttentionHost = {
-    attended: () => state.attended,
+    attended: (kind) =>
+      noticeAttended(kind, {
+        windowInFront: state.attended,
+        roomOpen: state.roomOpen,
+      }),
     prefs: () => ({ notifications: true, keepAwake: true, ...opts.prefs }),
     locale: () => "zh",
     notify: (n) => notices.push(n),
+    owed: () => {
+      owed += 1;
+    },
     dismiss: () => {
       dismissed += 1;
     },
@@ -131,6 +140,7 @@ function fixture(
     },
     awake: () => ({ held, released }),
     dismissed: () => dismissed,
+    owed: () => owed,
   };
 }
 
@@ -344,6 +354,99 @@ describe("the attention watcher (ADR 0072 §1)", () => {
       title: "黑塔",
       body: "@Brick finished the migration.",
     });
+    f.stop();
+  });
+});
+
+describe("the room over the window (ADR 0090 §8)", () => {
+  it("counts as not attended for everything but an approval", () => {
+    for (const kind of ["resume", "failed", "reply"] as const) {
+      expect(
+        noticeAttended(kind, { windowInFront: true, roomOpen: true }),
+      ).toBe(false);
+      expect(
+        noticeAttended(kind, { windowInFront: true, roomOpen: false }),
+      ).toBe(true);
+    }
+    // The room closes for an approval by itself: the window alone decides.
+    expect(
+      noticeAttended("approval", { windowInFront: true, roomOpen: true }),
+    ).toBe(true);
+    expect(
+      noticeAttended("approval", { windowInFront: false, roomOpen: true }),
+    ).toBe(false);
+  });
+
+  it("a run that ends while the room is open notifies, and she is told the user is owed it", async () => {
+    const f = fixture({ attended: true });
+    f.state.roomOpen = true;
+    f.turn.push({ kind: "started" } as TurnLifecycleEvent);
+    f.backend("turn.started");
+    await tick();
+    f.backend("turn.finished");
+    await tick();
+    f.record.push(speech("修好了。"));
+    f.turn.push({ kind: "finished" } as TurnLifecycleEvent);
+    await tick();
+    expect(f.owed()).toBe(0);
+    f.fireTimers();
+    expect(f.notices.map((n) => n.kind)).toEqual(["reply"]);
+    expect(f.owed()).toBe(1);
+    f.stop();
+  });
+
+  it("tells of what is owed whatever the setting and whoever looks, and never of an approval", async () => {
+    const f = fixture({ attended: true, prefs: { notifications: false } });
+    f.turn.push({
+      kind: "failed",
+      error: { code: "ProviderError", message: "x" },
+    } as TurnLifecycleEvent);
+    f.resume.push({ kind: "offer", resumable: true } as ResumeEvent);
+    await tick();
+    expect(f.owed()).toBe(2);
+    f.overlay.push({
+      kind: "pending",
+      overlay: { kind: "pending-permission", requestId: "r1" },
+    } as unknown as OverlayEvent);
+    // A Stop the user pressed, and a quick reply, are owed to nobody.
+    f.turn.push({
+      kind: "failed",
+      error: { code: "AbortError", message: "x" },
+    } as TurnLifecycleEvent);
+    f.turn.push({ kind: "started" } as TurnLifecycleEvent);
+    f.turn.push({ kind: "finished" } as TurnLifecycleEvent);
+    await tick();
+    f.fireTimers();
+    expect(f.owed()).toBe(2);
+    expect(f.notices).toEqual([]);
+    f.stop();
+  });
+
+  it("her word while 板砖 works is owed with no notice; her dispatch and her last word are not told twice", async () => {
+    const f = fixture();
+    f.turn.push({ kind: "started" } as TurnLifecycleEvent);
+    f.record.push(speech("@板砖 去看看。"));
+    await tick();
+    expect(f.owed()).toBe(0);
+    f.backend("turn.started");
+    await tick();
+    f.record.push(speech("第一处就错了。"));
+    await tick();
+    expect(f.owed()).toBe(1);
+    expect(f.notices).toEqual([]);
+    f.backend("turn.finished");
+    await tick();
+    f.record.push(speech("修好了。"));
+    await tick();
+    expect(f.owed()).toBe(1);
+    f.stop();
+  });
+
+  it("a watcher started mid-run counts her word at once", async () => {
+    const f = fixture({ midRun: true });
+    f.record.push(speech("还在跑。"));
+    await tick();
+    expect(f.owed()).toBe(1);
     f.stop();
   });
 });

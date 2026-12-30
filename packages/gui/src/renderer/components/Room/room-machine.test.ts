@@ -253,7 +253,10 @@ describe("the room refused, cut or failing", () => {
   it("goes back to idle when main refuses the entry", () => {
     const r = play([{ type: "ask" }, { type: "enter_answer", ok: false }]);
     expect(r.state.phase).toBe("idle");
-    expect(r.effects).toEqual([{ do: "enter" }]);
+    expect(r.effects).toEqual([
+      { do: "enter" },
+      { do: "tell_failed", shown: false },
+    ]);
     // A second ask while one is in flight is nothing.
     expect(
       stepRoom(play([{ type: "ask" }]).state, { type: "ask" }).effects,
@@ -271,6 +274,27 @@ describe("the room refused, cut or failing", () => {
     expect(asking.effects).toEqual([{ do: "left" }]);
     // A cut for a room already gone (after the watch's dead) is nothing.
     expect(stepRoom(ROOM_IDLE, { type: "cut" }).effects).toEqual([]);
+    expect(stepRoom(ROOM_IDLE, { type: "cut", failed: true }).effects).toEqual(
+      [],
+    );
+  });
+
+  it("says that the room failed where main's cut says so: could not open, or gone from the screen", () => {
+    const told = (events: RoomEvent[]) =>
+      stepRoom(play(events).state, { type: "cut", failed: true }).effects.at(
+        -1,
+      );
+    expect(told(TO_ENTER)).toEqual({ do: "tell_failed", shown: false });
+    // The move had begun and never ended: it was never entered.
+    expect(told(TO_SHOWN.slice(0, -1))).toEqual({
+      do: "tell_failed",
+      shown: false,
+    });
+    expect(told(TO_SHOWN)).toEqual({ do: "tell_failed", shown: true });
+    expect(told([...TO_SHOWN, { type: "play_back" }])).toEqual({
+      do: "tell_failed",
+      shown: true,
+    });
   });
 
   it("closes with a cut when Settings turns the room off", () => {
@@ -293,7 +317,11 @@ describe("the room refused, cut or failing", () => {
     ]);
     const r = stepRoom(state, { type: "hello_answer", ok: false });
     expect(r.state.phase).toBe("idle");
-    expect(r.effects).toEqual([{ do: "restore_focus" }, { do: "left" }]);
+    expect(r.effects).toEqual([
+      { do: "restore_focus" },
+      { do: "left" },
+      { do: "tell_failed", shown: false },
+    ]);
   });
 
   it("passes the data worker's death to the page, which drops a form itself", () => {
@@ -328,6 +356,7 @@ describe("the room refused, cut or failing", () => {
     expect(entering.effects.slice(1)).toEqual([
       { do: "restore_focus" },
       { do: "dead" },
+      { do: "tell_failed", shown: false },
     ]);
     // A refused breathe in a shown room is not a dead room.
     expect(
@@ -383,7 +412,11 @@ describe("the watch (ADR 0090 §3)", () => {
       expect(effects.filter((e) => e.do === "dead")).toEqual([]);
       const past = stepRoom(s, tick(600));
       expect(past.state.phase).toBe("idle");
-      expect(past.effects).toEqual([{ do: "restore_focus" }, { do: "dead" }]);
+      expect(past.effects).toEqual([
+        { do: "restore_focus" },
+        { do: "dead" },
+        { do: "tell_failed", shown: name === "leave to left" },
+      ]);
     });
   }
 
@@ -430,7 +463,10 @@ describe("the watch (ADR 0090 §3)", () => {
       shown,
     );
     expect(silent.state.phase).toBe("idle");
-    expect(silent.effects.at(-1)).toEqual({ do: "dead" });
+    expect(silent.effects.slice(-2)).toEqual([
+      { do: "dead" },
+      { do: "tell_failed", shown: true },
+    ]);
   });
 
   it("counts a late tick as one second at most: a window covered and seen again keeps its room", () => {
@@ -458,7 +494,10 @@ describe("the watch (ADR 0090 §3)", () => {
       back.state,
     );
     expect(silent.state.phase).toBe("idle");
-    expect(silent.effects.at(-1)).toEqual({ do: "dead" });
+    expect(silent.effects.slice(-2)).toEqual([
+      { do: "dead" },
+      { do: "tell_failed", shown: true },
+    ]);
   });
 
   it("counts a late tick as one second of a bound too", () => {
@@ -520,6 +559,14 @@ describe("the room's order by standby (ADR 0090 §7)", () => {
     }
   });
 
+  it("tells nobody that it failed: nobody asked for it", () => {
+    for (const events of [STANDBY_TO_ENTER, STANDBY_TO_SHOWN]) {
+      const r = stepRoom(play(events).state, { type: "cut", failed: true });
+      expect(r.state.phase).toBe("idle");
+      expect(r.effects).toEqual([{ do: "restore_focus" }, { do: "left" }]);
+    }
+  });
+
   it("takes no unasked open by hand, however clear", () => {
     const r = play([{ type: "open", open: OPEN, clear: true }]);
     expect(r.state.phase).toBe("idle");
@@ -574,6 +621,17 @@ describe("standby's rest", () => {
     expect(stepRoom(ROOM_IDLE, { type: "still", on: true }).effects).toEqual(
       [],
     );
+  });
+});
+
+describe("what the Trailblazer is owed (ADR 0090 §8)", () => {
+  it("lights the monitor of a shown room, and of no other", () => {
+    expect(stepRoom(play(TO_SHOWN).state, { type: "glow" }).effects).toEqual([
+      { do: "send", m: { kind: "breathe", on: true } },
+    ]);
+    const leaving = stepRoom(play(TO_SHOWN).state, { type: "play_back" });
+    for (const state of [ROOM_IDLE, play(TO_ENTER).state, leaving.state])
+      expect(stepRoom(state, { type: "glow" })).toEqual({ state, effects: [] });
   });
 });
 

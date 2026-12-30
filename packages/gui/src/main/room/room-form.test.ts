@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   decideRoomForm,
   formBelow,
+  LIVE_FREE_MEMORY_OWN_BYTES,
+  LIVE_FREE_MEMORY_SHARED_BYTES,
   LIVE_MIN_MEMORY_BYTES,
   type RoomAdapterReport,
   type RoomFormFacts,
@@ -21,12 +23,14 @@ const GOOD: RoomAdapterReport = {
   isFallback: false,
   features: ["float32-filterable", "timestamp-query"],
   limits: { maxStorageBufferBindingSize: 2_147_483_644 },
+  vendor: "nvidia",
 };
 
 function facts(over: Partial<RoomFormFacts> = {}): RoomFormFacts {
   return {
     platform: "win32",
     totalMemoryBytes: 32 * GIB,
+    freeMemoryBytes: 16 * GIB,
     adapter: GOOD,
     needs: NEEDS,
     data: { flat: true, rest: true, live: true },
@@ -111,6 +115,28 @@ describe("decideRoomForm", () => {
       form: "rest",
       passed: [{ form: "live", why: "memory" }],
     });
+  });
+
+  it.each([
+    [
+      "an NVIDIA card, whose memory is its own",
+      "nvidia",
+      LIVE_FREE_MEMORY_OWN_BYTES,
+    ],
+    [
+      "any other adapter, taken for an integrated one",
+      "amd",
+      LIVE_FREE_MEMORY_SHARED_BYTES,
+    ],
+    ["an adapter that names no maker", "", LIVE_FREE_MEMORY_SHARED_BYTES],
+  ])("shows the rest view while too little memory is free, on %s", (_, vendor, line) => {
+    const adapter = { ...GOOD, vendor };
+    expect(decideRoomForm(facts({ adapter, freeMemoryBytes: line })).form).toBe(
+      "live",
+    );
+    expect(
+      decideRoomForm(facts({ adapter, freeMemoryBytes: line - 1 })),
+    ).toEqual({ form: "rest", passed: [{ form: "live", why: "free_memory" }] });
   });
 
   it("counts a PC sold with 16 GB as having 16 GB", () => {

@@ -7,6 +7,7 @@ import { useT } from "../../i18n/LocaleProvider.js";
 import { OVERLAY_Z, useModalOverlay } from "../../lib/overlay-stack.js";
 import { DUR } from "../../styles/motion.js";
 import { KeyCaps } from "../common/KeyCaps.js";
+import { roomCoveredLately } from "../Room/room-store.js";
 import { Button } from "../ui/index.js";
 import { DiffBody } from "../Workspace/DiffBody.js";
 import { foldHeredocs } from "./fold-heredocs.js";
@@ -267,6 +268,24 @@ export function ApprovalPanel(): JSX.Element | null {
   const [armed, setArmed] = useState(false);
   const armedRef = useRef(false);
   const live = shown !== null && !leaving && isTop;
+
+  // A card that came while the room covered the app (ADR 0090 §8): the room
+  // closes for it, so it comes into view under whatever was meant to leave
+  // the room, "Esc Esc" or a digit, or in front of nobody. Its wait starts
+  // only once somebody is at the card: the pointer has moved over it, or a
+  // key has been pressed, which is swallowed. Its Escape does nothing until
+  // its number keys have armed: a denial is final. Decided once for each
+  // request, as it is first drawn.
+  const [origin, setOrigin] = useState<{
+    readonly id: string;
+    readonly fromRoom: boolean;
+  } | null>(null);
+  if (shownRequestId !== undefined && origin?.id !== shownRequestId)
+    setOrigin({ id: shownRequestId, fromRoom: roomCoveredLately() });
+  const fromRoom = origin?.id === shownRequestId && origin?.fromRoom === true;
+  /** The request somebody has been at. */
+  const metRef = useRef<string | null>(null);
+
   // biome-ignore lint/correctness/useExhaustiveDependencies: resolve closes over shown/resolving intentionally
   useEffect(() => {
     armedRef.current = false;
@@ -280,12 +299,43 @@ export function ApprovalPanel(): JSX.Element | null {
     const restart = (): void => {
       window.clearTimeout(timer);
       arm(false);
+      if (fromRoom && metRef.current !== shown.requestId) return;
       timer = window.setTimeout(() => arm(true), APPROVAL_ARM_MS);
     };
     restart();
+    // The pointer has moved once it was seen in two places: a card that
+    // comes up under a pointer at rest is told of it too.
+    let seenAt: string | null = null;
+    const onMove = (e: PointerEvent): void => {
+      if (!fromRoom || metRef.current === shown.requestId) return;
+      const at = `${e.screenX},${e.screenY}`;
+      if (seenAt !== null && seenAt !== at) {
+        metRef.current = shown.requestId;
+        restart();
+      }
+      seenAt = at;
+    };
     // Capture phase, so a key another surface stops still counts as typing;
     // the answer is decided here too, before the key could count as such.
     const onKey = (e: KeyboardEvent): void => {
+      if (fromRoom && !armedRef.current) {
+        const first = metRef.current !== shown.requestId;
+        const here =
+          e.target instanceof Node &&
+          panelRef.current?.contains(e.target) === true;
+        const swallowed =
+          e.key === "Escape"
+            ? first || here
+            : first && !(e.ctrlKey || e.metaKey || e.altKey);
+        if (swallowed) {
+          e.preventDefault();
+          e.stopPropagation();
+          // A key still held since the room is no new press.
+          if (!e.repeat) metRef.current = shown.requestId;
+          restart();
+          return;
+        }
+      }
       // Only in the panel, where the card puts the focus; never before the
       // keys arm, on a repeat, mid-IME, with a modifier, or while the answer
       // is in flight. A digit never denies.
@@ -316,16 +366,19 @@ export function ApprovalPanel(): JSX.Element | null {
     const onShown = (): void => {
       if (document.visibilityState === "visible") restart();
     };
+    const panel = panelRef.current;
+    panel?.addEventListener("pointermove", onMove);
     window.addEventListener("keydown", onKey, true);
     window.addEventListener("focus", onShown);
     document.addEventListener("visibilitychange", onShown);
     return () => {
       window.clearTimeout(timer);
+      panel?.removeEventListener("pointermove", onMove);
       window.removeEventListener("keydown", onKey, true);
       window.removeEventListener("focus", onShown);
       document.removeEventListener("visibilitychange", onShown);
     };
-  }, [live, shown, resolving]);
+  }, [live, shown, resolving, fromRoom]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: resolve closes over shown/resolving intentionally
   useEffect(() => {
@@ -354,6 +407,7 @@ export function ApprovalPanel(): JSX.Element | null {
         // Settings over a gate would otherwise deny the moment the panel
         // became topmost and took focus.
         if (e.repeat) return;
+        if (fromRoom && !armedRef.current) return;
         const target = e.target;
         const root = panelRef.current;
         if (root === null || !(target instanceof Node)) return;
@@ -390,7 +444,7 @@ export function ApprovalPanel(): JSX.Element | null {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [shown, leaving, isTop, resolving]);
+  }, [shown, leaving, isTop, resolving, fromRoom]);
 
   if (shown === null) return null;
 
@@ -428,7 +482,7 @@ export function ApprovalPanel(): JSX.Element | null {
   return (
     <div
       ref={panelRef}
-      className={`approval-panel${leaving ? " is-out" : ""}${armed ? " is-armed" : ""}`}
+      className={`approval-panel${leaving ? " is-out" : ""}${armed ? " is-armed" : ""}${fromRoom ? " is-from-room" : ""}`}
       data-testid="approval-panel"
       role="dialog"
       // The one place in the product where D4 puts the decision in the user's

@@ -32,6 +32,7 @@ import {
 import { afterMotion, DUR } from "../../styles/motion.js";
 import { useVoicePlaying } from "../../voice/useVoicePlaying.js";
 import { cx } from "../ui/cx.js";
+import { RoomNote } from "./RoomNote.js";
 import {
   ROOM_IDLE,
   ROOM_MOUNTED,
@@ -46,8 +47,13 @@ import {
   readPortMessage,
   roomKeyAction,
 } from "./room-messages.js";
-import { roomOffered, setRoomSettings, useRoomOffer } from "./room-offer.js";
-import { roomEdge, setRoomPhase } from "./room-store.js";
+import {
+  refreshRoomDecision,
+  roomOffered,
+  setRoomSettings,
+  useRoomOffer,
+} from "./room-offer.js";
+import { roomEdge, setRoomNote, setRoomPhase } from "./room-store.js";
 
 /**
  * The room's layer (ADR 0090 §3, §6; amendment 2026-12-18, 4): the frame on
@@ -211,11 +217,26 @@ export function RoomLayer(props: {
       case "restore_focus":
         restorePending.current = true;
         return;
+      // A visit has ended. A form that failed in it is not offered again in
+      // this run: main's decision is read again, for the button, Settings
+      // and the next entry.
       case "left":
         b.roomLeft?.();
+        void refreshRoomDecision(b);
         return;
       case "dead":
         b.roomDead?.();
+        void refreshRoomDecision(b);
+        return;
+      case "tell_failed":
+        void refreshRoomDecision(b).then((now) => {
+          // An approval refused the entry: its card is on screen. Or the
+          // room was asked for again, or turned off, in the meantime.
+          if (latest.current.approvalPending) return;
+          if (stateRef.current.phase !== "idle") return;
+          if (now.settings?.on !== true) return;
+          setRoomNote({ shown: fx.shown, again: roomOffered(now) });
+        });
         return;
     }
   }, []);
@@ -276,7 +297,9 @@ export function RoomLayer(props: {
             do: e.do === "letgo" || e.do === "drop" ? e.do : "build",
           });
         else if (e.type === "play_back") dispatch({ type: "play_back" });
-        else if (e.type === "cut") dispatch({ type: "cut" });
+        else if (e.type === "glow") dispatch({ type: "glow" });
+        else if (e.type === "cut")
+          dispatch({ type: "cut", failed: e.failed === true });
         else if (e.type === "data_gone")
           dispatch({ type: "data_gone", code: e.code });
       }),
@@ -445,10 +468,12 @@ export function RoomLayer(props: {
     if (back?.isConnected === true) back.focus({ preventScroll: true });
   }, [mounted]);
 
-  if (!mounted) return null;
+  const note = offer.available ? <RoomNote /> : null;
+  if (!mounted) return note;
   const fading = state.phase === "fading";
   return (
     <>
+      {note}
       <div
         ref={layerRef}
         className={cx(

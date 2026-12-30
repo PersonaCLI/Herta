@@ -56,6 +56,31 @@
 .app:not(.is-mac) .room-drag {
   right: 140px;
 }
+/* What the app says of a room that failed (amendment 2026-12-30): a tip
+   where the tip of the room's button shows. It is placed by the window's
+   edge, at the top bar's own end (its 140px for the window's buttons and
+   its 20px gutter, shell.css), since the button leaves the bar when no form
+   is left. Under the approval card and the tips. */
+.room-note {
+  position: fixed;
+  top: calc(var(--topbar-h, 52px) - 4px);
+  right: 160px;
+  z-index: 39;
+  max-width: 320px;
+  pointer-events: none;
+}
+.app.is-mac .room-note {
+  right: 20px;
+}
+.room-note .tip {
+  display: block;
+  animation: room-note-in var(--dur-base) var(--ease-out) both;
+}
+@keyframes room-note-in {
+  from {
+    opacity: 0;
+  }
+}
 /* The button while the room opens (amendment 2026-12-18, 4): a soft pulse of
    the icon from the click until the move starts; with reduced motion the
    button stays pressed instead (RoomButton). */
@@ -67,6 +92,9 @@
 @media (prefers-reduced-motion: reduce) {
   .room-layer.is-revealed.is-fading {
     transition: none;
+  }
+  .room-note .tip {
+    animation: none;
   }
 }
 @keyframes room-opening {

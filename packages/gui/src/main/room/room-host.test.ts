@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { RoomDataHost } from "./room-data-host.js";
-import type { RoomAdapterReport, RoomForm } from "./room-form.js";
+import {
+  LIVE_FREE_MEMORY_OWN_BYTES,
+  type RoomAdapterReport,
+  type RoomForm,
+} from "./room-form.js";
 import { ROOM_MINIMIZED_CLOSE_MS } from "./room-guard.js";
 import { createRoomHost, type RoomHostEvent } from "./room-host.js";
 import {
@@ -18,8 +22,14 @@ const STRONG: RoomAdapterReport = {
   isFallback: false,
   features: ["float32-filterable"],
   limits: { maxBufferSize: 4000 },
+  vendor: "nvidia",
 };
-const WEAK: RoomAdapterReport = { isFallback: false, features: [], limits: {} };
+const WEAK: RoomAdapterReport = {
+  isFallback: false,
+  features: [],
+  limits: {},
+  vendor: "nvidia",
+};
 
 interface FakeData extends RoomDataHost<string> {
   die(code: number): void;
@@ -41,11 +51,17 @@ function setup(
   const ports: string[] = [];
   const workers: FakeData[] = [];
   const timers: { ms: number; cb: () => void }[] = [];
-  const memory = { bytes: (1 * GB) as number | null, reads: 0 };
+  const memory = {
+    bytes: (1 * GB) as number | null,
+    reads: 0,
+    /** The PC's own, free now. */
+    free: 16 * GB,
+  };
   let clock = 1_000_000;
   const host = createRoomHost<string>({
     platform: over.platform ?? "win32",
     totalMemoryBytes: over.memory ?? 32 * GB,
+    freeMemoryBytes: () => memory.free,
     needs: NEEDS,
     hostParams: { restpack: "rtx", warmlist: "rtx" },
     dataPresent: async () => over.dataPresent ?? true,
@@ -351,6 +367,84 @@ describe("leaving", () => {
   });
 });
 
+describe("what the Trailblazer is owed (§8)", () => {
+  const glows = (s: ReturnType<typeof setup>) =>
+    s.types().filter((t) => t === "glow").length;
+
+  it("glows once in a room that is shown, and not again in the same visit", async () => {
+    const s = setup();
+    await opened(s);
+    s.host.glow();
+    s.host.glow();
+    expect(s.events.at(-1)).toEqual({ type: "glow" });
+    expect(glows(s)).toBe(1);
+  });
+
+  it("waits for the way in to have played", async () => {
+    const s = setup();
+    s.host.adapter(STRONG);
+    expect(await s.host.enter("hand")).toBe(true);
+    s.host.glow();
+    expect(glows(s)).toBe(0);
+    s.host.report({ kind: "screen", what: "entered" });
+    expect(glows(s)).toBe(1);
+    // The page says so once; said again it changes nothing.
+    s.host.report({ kind: "screen", what: "entered" });
+    expect(glows(s)).toBe(1);
+  });
+
+  it("is nothing for a closed room or one on its way out, and is forgotten with the visit", async () => {
+    const s = setup();
+    s.host.glow();
+    await opened(s);
+    expect(glows(s)).toBe(0);
+    s.host.glow();
+    s.host.askLeave();
+    s.host.glow();
+    expect(glows(s)).toBe(1);
+    s.host.left();
+    await opened(s);
+    expect(glows(s)).toBe(1);
+  });
+});
+
+describe("the memory that is free", () => {
+  it("is read at each entry: the rest view while there is too little, the scene again later", async () => {
+    const s = setup();
+    s.memory.free = LIVE_FREE_MEMORY_OWN_BYTES - 1;
+    await opened(s);
+    expect(s.events[0]).toMatchObject({ type: "open", form: "rest" });
+    expect(s.scene()).toEqual([]);
+    expect((await s.host.decision()).passed).toEqual([
+      { form: "live", why: "free_memory" },
+    ]);
+    s.host.askLeave();
+    s.host.left();
+    s.memory.free = LIVE_FREE_MEMORY_OWN_BYTES;
+    await opened(s);
+    expect(s.scene()).toEqual(["build"]);
+  });
+
+  it("is read again for the press that wakes a scene let go", async () => {
+    const s = setup();
+    await opened(s);
+    s.host.report({ kind: "state", state: "touch" });
+    s.advance(ROOM_SCENE_LET_GO_MS);
+    s.host.tick();
+    s.host.report({ kind: "state", state: "rest" });
+    s.memory.free = LIVE_FREE_MEMORY_OWN_BYTES - 1;
+    s.host.press();
+    s.advance(ROOM_SCENE_WAKE_WAIT_MS);
+    s.timers[0]?.cb();
+    expect(s.scene()).toEqual(["build", "letgo"]);
+    s.memory.free = LIVE_FREE_MEMORY_OWN_BYTES;
+    s.host.press();
+    s.advance(ROOM_SCENE_WAKE_WAIT_MS);
+    s.timers[1]?.cb();
+    expect(s.scene()).toEqual(["build", "letgo", "build"]);
+  });
+});
+
 describe("failures", () => {
   it("a room that stops answering is cut, and its form is not tried again", async () => {
     const s = setup();
@@ -359,6 +453,7 @@ describe("failures", () => {
     expect(s.events.at(-1)).toEqual({
       type: "cut",
       why: "the room stopped answering",
+      failed: true,
     });
     expect((await s.host.decision()).form).toBe("rest");
     expect(await s.host.enter("hand")).toBe(true);
@@ -369,6 +464,7 @@ describe("failures", () => {
     const s = setup();
     await opened(s);
     s.host.report({ kind: "failed", why: "device lost" });
+    expect(s.events.at(-1)).toMatchObject({ type: "cut", failed: true });
     expect((await s.host.decision()).form).toBe("rest");
     await opened(s);
     s.host.report({ kind: "screen", what: "failed" });

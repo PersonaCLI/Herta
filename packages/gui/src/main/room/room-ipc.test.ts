@@ -32,6 +32,7 @@ function setup(over: { host?: RoomHost | null; fromApp?: boolean } = {}) {
     left: vi.fn(),
     dead: vi.fn(),
     approvals: vi.fn(),
+    glow: vi.fn(),
     window: vi.fn(),
     tick: vi.fn(),
     reload: vi.fn(),
@@ -102,11 +103,13 @@ describe("registerRoomIpc", () => {
       isFallback: false,
       features: ["float32-filterable"],
       limits: { maxBufferSize: 4 },
+      vendor: "nvidia",
     });
     expect(host.adapter).toHaveBeenCalledWith({
       isFallback: false,
       features: ["float32-filterable"],
       limits: { maxBufferSize: 4 },
+      vendor: "nvidia",
     });
     expect(await call(CMD.roomDecision)).toEqual({
       form: "rest",
@@ -259,7 +262,25 @@ describe("parseAdapterReport", () => {
         features: ["a"],
         limits: { x: 2 },
       }),
-    ).toEqual({ isFallback: true, features: ["a"], limits: { x: 2 } });
+    ).toEqual({
+      isFallback: true,
+      features: ["a"],
+      limits: { x: 2 },
+      vendor: "",
+    });
+  });
+
+  it("reads the maker's name in small letters, cut to size, and none for anything else", () => {
+    const of = (vendor: unknown) =>
+      parseAdapterReport({
+        isFallback: false,
+        features: [],
+        limits: {},
+        vendor,
+      })?.vendor;
+    expect(of("NVIDIA")).toBe("nvidia");
+    expect(of("x".repeat(300))).toBe("x".repeat(64));
+    expect(of(7)).toBe("");
   });
 
   it("drops what is not a feature name or a number, and cuts the lists", () => {

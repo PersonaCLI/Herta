@@ -18,7 +18,7 @@ describe("probeRoomAdapter", () => {
       requestAdapter: async (opts) => {
         asked.push(opts);
         return {
-          info: { isFallbackAdapter: false },
+          info: { isFallbackAdapter: false, vendor: "nvidia" },
           features: new Set(["float32-filterable", "timestamp-query"]),
           limits: Object.assign(Object.create(proto), {
             label: "not a number",
@@ -33,6 +33,7 @@ describe("probeRoomAdapter", () => {
       isFallback: false,
       features: ["float32-filterable", "timestamp-query"],
       limits: { maxBufferSize: 1024, maxBindGroups: 4 },
+      vendor: "nvidia",
     });
     expect(asked).toEqual([{ powerPreference: "low-power" }]);
     expect(devices).toBe(0);
@@ -46,7 +47,9 @@ describe("probeRoomAdapter", () => {
         limits: {},
       }),
     };
-    expect((await probeRoomAdapter(gpu))?.isFallback).toBe(true);
+    const report = await probeRoomAdapter(gpu);
+    expect(report?.isFallback).toBe(true);
+    expect(report?.vendor).toBe("");
   });
 
   it("reports no adapter without WebGPU, without an adapter, or when the request throws", async () => {

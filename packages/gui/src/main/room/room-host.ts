@@ -8,6 +8,7 @@ import {
 import type { RoomDataHost } from "./room-data-host.js";
 import {
   decideRoomForm,
+  liveFitsFreeMemory,
   type RoomAdapterReport,
   type RoomForm,
   type RoomFormDecision,
@@ -38,7 +39,7 @@ import {
  * functions, and what it wants done goes out as events for the interface's
  * page, so the whole of it is tested under Node:
  *
- * - the form is decided once per run from the interface's adapter report
+ * - the form is decided at each entry from the interface's adapter report
  *   and the PC's memory (`room-form.ts`); a form that fails is not tried
  *   again in the run;
  * - an entry is refused over a waiting approval or in a window that is not
@@ -68,15 +69,19 @@ export type RoomHostEvent =
     }
   /** Play the way back now. */
   | { readonly type: "play_back" }
-  /** Remove the frame at once, without the move. */
-  | { readonly type: "cut"; readonly why: string }
+  /** Remove the frame at once, without the move. `failed`: the room broke
+   *  down, which the interface tells whoever opened it by hand. */
+  | { readonly type: "cut"; readonly why: string; readonly failed?: true }
   /** The data worker died: tell the room's page, which goes a form lower. */
   | { readonly type: "data_gone"; readonly code: number }
   /** Hold the room's picture (standby's rest), or draw again. */
   | { readonly type: "still"; readonly on: boolean }
   /** Build the touchable scene behind the rest view, let it go once her
    *  hair is home (`letgo`, §6), or end it at once (`drop`, §9). */
-  | { readonly type: "scene"; readonly do: "build" | "letgo" | "drop" };
+  | { readonly type: "scene"; readonly do: "build" | "letgo" | "drop" }
+  /** The Trailblazer is owed something (§8): the monitor on her desk glows
+   *  until the room is left. */
+  | { readonly type: "glow" };
 
 /** A report of the room's page, as its door passes it on. */
 export interface RoomPageReport {
@@ -91,6 +96,8 @@ export interface RoomPageReport {
 export interface RoomHostDeps<Port> {
   readonly platform: string;
   readonly totalMemoryBytes: number;
+  /** The PC's memory that is free now, in bytes (`os.freemem`). */
+  readonly freeMemoryBytes: () => number;
   /** What each GPU form needs of an adapter (`vk_ready/limits.json`). */
   readonly needs: RoomFormFacts["needs"];
   /** The manifest's `hostParams`. */
@@ -121,7 +128,7 @@ export interface RoomHostDeps<Port> {
 export interface RoomHost {
   /** The interface's page reports its adapter, or null for none. */
   adapter(report: RoomAdapterReport | null): void;
-  /** The form this run offers, and why higher ones were passed over. */
+  /** The form offered now, and why higher ones were passed over. */
   decision(): Promise<RoomFormDecision>;
   /** Ask for the room. Resolves to whether it opens. */
   enter(by: RoomEntry): Promise<boolean>;
@@ -136,6 +143,10 @@ export interface RoomHost {
   /** The room stopped answering, or never loaded (the interface's watch). */
   dead(): void;
   approvals(waiting: number): void;
+  /** A run ended or failed, or she spoke at a checkpoint, with the room
+   *  over the app (§8): the monitor glows, now or once the way in has
+   *  played. */
+  glow(): void;
   window(state: RoomWindow): void;
   tick(): void;
   /** The interface reloaded. */
@@ -171,6 +182,8 @@ export function createRoomHost<Port>(deps: RoomHostDeps<Port>): RoomHost {
   let resting = false;
   /** This entry's page was started still (reduced motion). */
   let openedStill = false;
+  /** The monitor glows in this entry, or will once the way in has played. */
+  let owed = false;
   let scene: RoomSceneState = ROOM_SCENE_START;
   let data: RoomDataHost<Port> | null = null;
   /** Counts entries, so that a late answer of an earlier one changes nothing. */
@@ -181,6 +194,7 @@ export function createRoomHost<Port>(deps: RoomHostDeps<Port>): RoomHost {
     return decideRoomForm({
       platform: deps.platform,
       totalMemoryBytes: deps.totalMemoryBytes,
+      freeMemoryBytes: deps.freeMemoryBytes(),
       adapter,
       needs: deps.needs,
       data: { flat: present, rest: present, live: present },
@@ -210,11 +224,18 @@ export function createRoomHost<Port>(deps: RoomHostDeps<Port>): RoomHost {
       if (resting) deps.send({ type: "still", on: false });
       resting = false;
       deps.send({ type: "play_back" });
-    } else if (next.action === "cut") deps.send({ type: "cut", why });
+    } else if (next.action === "cut") {
+      deps.send({
+        type: "cut",
+        why,
+        ...(event.kind === "dead" ? { failed: true as const } : {}),
+      });
+    }
     if (guard.phase === "closed" && was !== "closed") {
       entry += 1;
       form = null;
       resting = false;
+      owed = false;
       scene = ROOM_SCENE_START;
       stopData();
     }
@@ -234,6 +255,7 @@ export function createRoomHost<Port>(deps: RoomHostDeps<Port>): RoomHost {
         by: guard.by,
         form,
         still: openedStill || resting,
+        memoryFree: liveFitsFreeMemory(adapter, deps.freeMemoryBytes()),
       },
       deps.now(),
       deps.sceneLimits,
@@ -272,6 +294,7 @@ export function createRoomHost<Port>(deps: RoomHostDeps<Port>): RoomHost {
     const mine = ++entry;
     form = chosen;
     resting = false;
+    owed = false;
     scene = ROOM_SCENE_START;
     // Read once: the page is started with it, and the scene follows it.
     const still = iface?.reducedMotion === true;
@@ -336,8 +359,10 @@ export function createRoomHost<Port>(deps: RoomHostDeps<Port>): RoomHost {
   function report(m: RoomPageReport): void {
     if (m.kind === "screen") {
       if (m.what === "entered") {
+        const arrived = guard.phase === "opening";
         step({ kind: "entered" }, "");
         sceneStep({ kind: "entered" });
+        if (arrived && owed) deps.send({ type: "glow" });
       } else if (m.what === "ask leave") step({ kind: "ask_leave" }, "");
       else if (m.what === "left") step({ kind: "left" }, "");
       else if (m.what === "failed") {
@@ -386,6 +411,12 @@ export function createRoomHost<Port>(deps: RoomHostDeps<Port>): RoomHost {
     },
     approvals: (waiting) =>
       step({ kind: "approvals", waiting }, "an approval is waiting"),
+    glow() {
+      if (owed || (guard.phase !== "opening" && guard.phase !== "shown"))
+        return;
+      owed = true;
+      if (guard.phase === "shown") deps.send({ type: "glow" });
+    },
     window: (state) =>
       step({ kind: "window", window: state }, "the window is not on screen"),
     tick() {
@@ -422,6 +453,7 @@ export function createRoomHost<Port>(deps: RoomHostDeps<Port>): RoomHost {
       entry += 1;
       form = null;
       resting = false;
+      owed = false;
       scene = ROOM_SCENE_START;
       guard = stepRoomGuard(guard, { kind: "dead" }, deps.now()).state;
       stopData();

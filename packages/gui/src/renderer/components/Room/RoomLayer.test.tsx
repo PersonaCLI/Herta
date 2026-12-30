@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ROOM_FRAME_URL,
   ROOM_PORT_MESSAGE,
@@ -21,7 +21,7 @@ import {
 import { type RoomBridgeOpts, withRoom } from "../../test-utils/room-bridge.js";
 import { RoomLayer, type RoomTransportFor } from "./RoomLayer.js";
 import { setRoomSettings } from "./room-offer.js";
-import { resetRoomStoreForTest } from "./room-store.js";
+import { ROOM_NOTE_MS, resetRoomStoreForTest } from "./room-store.js";
 
 const ROOM = "herta-room://room";
 const PICTURE = new Uint8Array([9, 9]);
@@ -405,6 +405,104 @@ describe("RoomLayer: the way back", () => {
     });
     expect(frame()).toBeNull();
     expect(s.room.calls.left).toBe(1);
+  });
+});
+
+describe("RoomLayer: a room that fails says so (amendment 2026-12-30)", () => {
+  const note = (): string => screen.getByTestId("room-note").textContent ?? "";
+  const failNow = async (s: ReturnType<typeof setup>): Promise<void> => {
+    await act(async () => {
+      s.room.emit({ type: "cut", why: "the room failed", failed: true });
+    });
+  };
+
+  it("after an entry main refused, for a while, and takes it back when asked again", async () => {
+    const s = setup({ enter: false });
+    await ready(s.room);
+    expect(note()).toBe("");
+    act(() => {
+      runShortcut("toggleRoom");
+    });
+    await waitFor(() =>
+      expect(note()).toBe("Off-screen could not open. Please try again."),
+    );
+    expect(screen.getByTestId("room-note")).toHaveAttribute("role", "status");
+    act(() => {
+      runShortcut("toggleRoom");
+    });
+    expect(note()).toBe("");
+    await waitFor(() => expect(note()).not.toBe(""));
+    vi.useFakeTimers();
+    try {
+      // The words' own clock started with the real timers: say them again.
+      act(() => {
+        runShortcut("toggleRoom");
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10);
+      });
+      expect(note()).not.toBe("");
+      act(() => {
+        vi.advanceTimersByTime(ROOM_NOTE_MS);
+      });
+      expect(note()).toBe("");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("points to Settings when no form is left, though the button is gone", async () => {
+    const s = setup();
+    await toShown(s);
+    s.room.state.decision = { form: null, passed: [] };
+    await failNow(s);
+    expect(frame()).toBeNull();
+    await waitFor(() =>
+      expect(note()).toBe(
+        "Off-screen stopped working and was closed. Please see Settings → Off-screen for the reason.",
+      ),
+    );
+  });
+
+  it("says nothing of a refusal over a waiting approval, or of a room that closed for one", async () => {
+    const s = setup();
+    await toShown(s);
+    const read = s.room.calls.decision;
+    act(() => s.room.emit({ type: "cut", why: "an approval is waiting" }));
+    // The decision is read again all the same: a visit has ended.
+    await waitFor(() => expect(s.room.calls.decision).toBe(read + 1));
+    await act(async () => {});
+    expect(note()).toBe("");
+    act(() => {
+      s.mock.emitOverlay({
+        kind: "pending",
+        overlay: {
+          kind: "pending-permission",
+          requestId: "r1",
+          risk: "network",
+          tool: "bash",
+          summary: "x",
+        },
+      });
+    });
+    await failNow(s);
+    expect(note()).toBe("");
+  });
+});
+
+describe("RoomLayer: what the Trailblazer is owed (ADR 0090 §8)", () => {
+  it("lights her monitor on main's word, though the way back is known", async () => {
+    const s = setup({
+      settings: { ...ROOM_SETTINGS_DEFAULT, knowsWayBack: true },
+    });
+    await toShown(s);
+    const lit = () =>
+      s.msgs().filter((m) => (m.m as { kind?: string })?.kind === "breathe");
+    expect(lit()).toEqual([]);
+    act(() => s.room.emit({ type: "glow" }));
+    expect(lit()).toEqual([
+      { kind: "herta-room", t: "msg", m: { kind: "breathe", on: true } },
+    ]);
   });
 });
 

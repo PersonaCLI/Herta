@@ -1226,6 +1226,13 @@ export const en = {
   "room.name": "Off-screen",
   "room.howToLeave": "Click the monitor or press Esc to return to the app.",
   "room.opening": "Opening",
+  "room.failed.open": "Off-screen could not open. Please try again.",
+  "room.failed.openSee":
+    "Off-screen could not open. Please see Settings → Off-screen for the reason.",
+  "room.failed.stopped":
+    "Off-screen stopped working and was closed. Please try again.",
+  "room.failed.stoppedSee":
+    "Off-screen stopped working and was closed. Please see Settings → Off-screen for the reason.",
   "room.settings.intro":
     "Off-screen is Herta's room. The app's picture moves into the monitor on her desk; click the monitor, press Esc or press the shortcut again to return.",
   "room.settings.enable": "Turn on Off-screen",
@@ -1260,6 +1267,8 @@ export const en = {
   "room.why.features": "The graphics adapter lacks a feature it needs.",
   "room.why.limits": "The graphics adapter's limits are below what it needs.",
   "room.why.memory": "This PC has less than 16 GB of memory.",
+  "room.why.free_memory":
+    "Too little memory is free at the moment. Please close other programs and try again.",
   "room.why.other": "The reason could not be determined.",
   "shortcut.focusComposer": "Focus the composer",
   "shortcut.send": "Send",

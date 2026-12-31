@@ -200,6 +200,26 @@ describe("classifyIntent — the line of time (ADR 0095)", () => {
   });
 });
 
+describe("classifyIntent — a speech the turn was stopped in (ADR 0036 amendment 2026-12-31)", () => {
+  it("reads what she said, and not that it was interrupted: its rules take an interruption for an annoyance", async () => {
+    const said: TerminalRecord = [
+      { kind: "user", text: "从头给我讲讲。" },
+      { kind: "herta", surface: "speech", text: "那要从四个人" },
+      { kind: "user", text: "直接说重点。" },
+    ];
+    for (const lang of ["zh", "en"] as const) {
+      const sent = async (stopped: boolean): Promise<string> => {
+        const recentRecord = said.map((b) =>
+          b.kind === "herta" && stopped ? { ...b, stopped: true as const } : b,
+        );
+        return (await classifyIntent(baseInput({ lang, recentRecord }))).prompt;
+      };
+      expect(await sent(true)).toContain("那要从四个人");
+      expect(await sent(true)).toBe(await sent(false));
+    }
+  });
+});
+
 describe("classifyIntent — prompt language (EN interaction slice 3b)", () => {
   it('defaults to the zh classifier prompt (lang omitted ≡ lang:"zh")', async () => {
     const a = mkRouterProvider("默认");

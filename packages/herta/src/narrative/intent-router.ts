@@ -208,6 +208,26 @@ Output one word. It must be one of these eight state names: 默认 / 被烦版 /
 };
 
 /**
+ * The conversation as the classifier reads it: what the two of them said,
+ * without the lines of prose the record sets around it.
+ *
+ * The line of time: the rules were tuned on a record without one. The line
+ * under a speech the turn was stopped in, which says that the Trailblazer
+ * did not wait for her to finish (ADR 0036 amendment 2026-12-31): the rules
+ * take an interruption for an annoyance. On the real classifier "直接说重点"
+ * after a Stop was 被烦版 three times of three with the line and never without
+ * it. ("太长了，一句话说完" was so mostly either way, nine other messages
+ * neither way.)
+ */
+function asClassified(record: TerminalRecord): TerminalRecord {
+  return withoutTimeLines(record).map((b) => {
+    if (b.kind !== "herta" || b.stopped === undefined) return b;
+    const { stopped: _stopped, ...rest } = b;
+    return rest;
+  });
+}
+
+/**
  * Build the user message containing the recent conversation to
  * classify. The conversation is rendered through the existing
  * TerminalRecord serializer so the model sees `（开拓者 说）` /
@@ -217,10 +237,9 @@ function buildRouterUserMessage(
   input: ClassifyIntentInput,
   lang: PromptLang,
 ): string {
-  const serialized = serializeTerminalRecord(
-    withoutTimeLines(input.recentRecord),
-    { lang },
-  );
+  const serialized = serializeTerminalRecord(asClassified(input.recentRecord), {
+    lang,
+  });
   if (lang === "en") {
     return `Below is the recent conversation (Trailblazer + Herta speech blocks):
 

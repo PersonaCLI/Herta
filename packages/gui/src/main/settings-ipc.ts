@@ -217,6 +217,9 @@ export interface SettingsIpcDeps {
   /** How a typed model is checked (ADR 0088 amendment 2026-12-04). Test
    *  seam; absent = `checkModel`, one short call on the provider's key. */
   readonly checkModel?: typeof checkModel;
+  /** The system's dialog for the voice model's file (ADR 0061 amendment
+   *  2026-12-31); null when it was closed. Optional for tests. */
+  readonly pickVoiceModel?: () => Promise<string | null>;
   /** DeepSeek's key for that check. Test seam; absent = the store's. */
   readonly deepseekKey?: () => string;
   /** DeepSeek's dev base URL for that check. Test seam; absent =
@@ -927,6 +930,13 @@ export function registerSettingsHandlers(deps: SettingsIpcDeps): void {
     if (voice.voiceModel === null)
       throw new Error("voice model service not up");
     return voice.voiceModel.download();
+  });
+  // Or from a file, which the system's dialog names, never the window.
+  handle(CMD.installVoiceModelFile, async () => {
+    const service = voice.voiceModel;
+    if (service === null) throw new Error("voice model service not up");
+    const file = (await deps.pickVoiceModel?.()) ?? null;
+    return file === null ? service.state() : service.install(file);
   });
   handle(CMD.cancelVoiceModelDownload, async () => {
     voice.voiceModel?.cancel();

@@ -1,4 +1,10 @@
-import { type CSSProperties, useEffect, useState } from "react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { useHertaBridge } from "../../context/HertaBridgeContext.js";
 import { useT } from "../../i18n/LocaleProvider.js";
 import type {
@@ -13,6 +19,7 @@ import { useVoiceVolume } from "../../voice/useVoiceVolume.js";
 import { setVoiceMuted, setVoiceVolume } from "../../voice/voice-prefs.js";
 import { Button, Toggle } from "../ui/index.js";
 import { KeyRow } from "./KeyRow.js";
+import { NetdiskLink } from "./NetdiskLink.js";
 import { Select } from "./Select.js";
 import { SettingRow } from "./SettingRow.js";
 import { useRememberedSetting } from "./settings-snapshot.js";
@@ -94,6 +101,10 @@ function failureKey(reason: VoiceModelFailure) {
       return "voice.modelFailed.disk" as const;
     case "cancelled":
       return "voice.modelFailed.cancelled" as const;
+    case "not_model":
+      return "voice.modelFailed.not_model" as const;
+    case "unreadable":
+      return "voice.modelFailed.unreadable" as const;
   }
 }
 
@@ -188,8 +199,8 @@ function HelpTip(p: {
 
 /**
  * The Voice settings section — the real-time voice (ADR 0042), its engine
- * (ADR 0062: the local model with its download, ADR 0061, or the MiniMax
- * clone on the user's key), master mute, master volume.
+ * (ADR 0062: the local model with its download or its file, ADR 0061, or the
+ * MiniMax clone on the user's key), master mute, master volume.
  *
  * The clone itself is machinery the user never operates (owner,
  * 2026-09-08): main makes it when the engine is MiniMax and a key exists,
@@ -277,7 +288,7 @@ export function VoiceSettings(): JSX.Element {
       // A phase change may have changed what the synthesizer can see — the
       // downloaded copy landed, or went — so re-read the facts rather than
       // infer them here (a dev workspace copy would be inferred wrong).
-      if (m.phase !== "downloading") refresh();
+      if (m.phase !== "downloading" && m.phase !== "installing") refresh();
     });
     const unsubClone = bridge.onMiniMaxVoice?.((c) => {
       if (!alive) return;
@@ -351,21 +362,61 @@ export function VoiceSettings(): JSX.Element {
     });
   };
 
+  // One system dialog at a time: a second click would queue another behind it.
+  const picking = useRef(false);
+  const onInstallFile = (): void => {
+    const install = bridge.installVoiceModelFile;
+    if (install === undefined || picking.current) return;
+    picking.current = true;
+    void install().finally(() => {
+      picking.current = false;
+    });
+  };
+
   const modelRow = ((): {
-    readonly description: string;
-    readonly control: JSX.Element | null;
+    readonly description: ReactNode;
+    readonly control: ReactNode;
   } => {
     if (model === null) return { description: "—", control: null };
     const size = mb(model.unpackedBytes);
+    // Each way to get it by its own name, after a failure too: 重试 would not
+    // say which of the two it repeats.
+    const ways = [
+      bridge.installVoiceModelFile !== undefined && (
+        <Button
+          key="file"
+          className="settings-btn"
+          disabled={!runtime}
+          onClick={onInstallFile}
+        >
+          {t("voice.modelFromFile")}
+        </Button>
+      ),
+      <Button
+        key="main"
+        variant="primary"
+        className="settings-btn"
+        disabled={!runtime}
+        onClick={() => void bridge.downloadVoiceModel?.()}
+      >
+        {t("voice.modelDownload")}
+      </Button>,
+    ];
     switch (model.phase) {
       case "downloading":
+      case "installing":
         return {
-          description: t("voice.modelDownloading", {
-            received: mb(model.receivedBytes),
-            total: mb(model.totalBytes),
-          }),
+          description:
+            model.phase === "installing"
+              ? t("voice.modelInstalling")
+              : t("voice.modelDownloading", {
+                  received: mb(model.receivedBytes),
+                  total: mb(model.totalBytes),
+                }),
           control: (
             <Button
+              // The button that was pressed, so that it keeps the focus.
+              key={model.phase === "installing" ? "file" : "main"}
               className="settings-btn"
               onClick={() => void bridge.cancelVoiceModelDownload?.()}
             >
@@ -378,6 +429,7 @@ export function VoiceSettings(): JSX.Element {
           description: t("voice.modelReady", { size }),
           control: (
             <Button
+              key="main"
               className="settings-btn"
               onClick={() => {
                 stopAllVoice();
@@ -388,39 +440,32 @@ export function VoiceSettings(): JSX.Element {
             </Button>
           ),
         };
-      case "failed":
+      case "failed": {
+        const reason = model.error ?? "disk";
+        const why = t(failureKey(reason));
+        // Of the download itself: the same file from elsewhere gets round it.
+        const ofDownload =
+          reason === "network" ||
+          reason === "http" ||
+          reason === "size" ||
+          reason === "hash";
         return {
-          description:
-            model.error !== undefined
-              ? t(failureKey(model.error))
-              : t("voice.modelFailed.disk"),
-          control: (
-            <Button
-              variant="primary"
-              className="settings-btn"
-              disabled={!runtime}
-              onClick={() => void bridge.downloadVoiceModel?.()}
-            >
-              {t("voice.modelRetry")}
-            </Button>
+          description: (
+            <>
+              {ofDownload ? t("voice.modelNetdisk", { why }) : why}
+              {(ofDownload || reason === "not_model") && <NetdiskLink />}
+            </>
           ),
+          control: ways,
         };
+      }
       default:
         // Absent. In dev the workspace's own copy may already be answering.
         return bundle
           ? { description: t("voice.modelDev"), control: null }
           : {
               description: t("voice.modelAbsent", { size }),
-              control: (
-                <Button
-                  variant="primary"
-                  className="settings-btn"
-                  disabled={!runtime}
-                  onClick={() => void bridge.downloadVoiceModel?.()}
-                >
-                  {t("voice.modelDownload")}
-                </Button>
-              ),
+              control: ways,
             };
     }
   })();
@@ -522,7 +567,9 @@ export function VoiceSettings(): JSX.Element {
               <SettingRow
                 title={t("voice.model")}
                 description={modelRow.description}
-                control={modelRow.control}
+                control={
+                  <div className="settings-row-actions">{modelRow.control}</div>
+                }
               />
               {progress !== null && (
                 <div

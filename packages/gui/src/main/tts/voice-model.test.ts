@@ -4,6 +4,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -15,6 +16,7 @@ import {
   createVoiceModelService,
   downloadVoiceModel,
   type FetchLike,
+  installVoiceModelFile,
   VoiceModelError,
   type VoiceModelState,
   voiceModelPaths,
@@ -266,6 +268,62 @@ describe("downloadVoiceModel", { timeout: 30_000 }, () => {
   });
 });
 
+// The same archive from a file the user picked (ADR 0061 amendment
+// 2026-12-31): a real install too, the same budget.
+describe("installVoiceModelFile", { timeout: 30_000 }, () => {
+  /** `bytes` as a picked file, and what installing it needs. */
+  function picked(bytes: Buffer, archive = makeArchive().archive) {
+    const root = tmp();
+    const file = join(tmp(), "voice (1).tar.gz");
+    writeFileSync(file, bytes);
+    const signal = new AbortController().signal;
+    return { root, file, bundleId: BUNDLE_ID, archive, signal };
+  }
+
+  it("installs the archive and leaves the user's file as it was", async () => {
+    const { gz, archive } = makeArchive();
+    const opts = picked(gz, archive);
+    expect((await installVoiceModelFile(opts)).files).toBe(10);
+    const p = voiceModelPaths(opts.root, BUNDLE_ID);
+    expect(existsSync(join(p.final, "voices.bin"))).toBe(true);
+    expect(readdirSync(opts.root)).toEqual([BUNDLE_ID]);
+    expect(readFileSync(opts.file).equals(gz)).toBe(true);
+  });
+
+  it("refuses a file of another size before a byte is copied", async () => {
+    const { gz, archive } = makeArchive();
+    for (const bytes of [gz.subarray(0, 100), Buffer.concat([gz, gz])]) {
+      const opts = picked(bytes, archive);
+      await expect(installVoiceModelFile(opts)).rejects.toMatchObject({
+        reason: "not_model",
+        message: `picked ${bytes.length} bytes`,
+      });
+      expect(readdirSync(opts.root)).toEqual([]);
+    }
+  });
+
+  it("refuses a file of the right size with one byte changed", async () => {
+    const { gz, archive } = makeArchive();
+    const altered = Buffer.from(gz);
+    altered[200] = (altered[200] ?? 0) ^ 1;
+    const opts = picked(altered, archive);
+    await expect(installVoiceModelFile(opts)).rejects.toMatchObject({
+      reason: "not_model",
+    });
+    expect(readdirSync(opts.root)).toEqual([]);
+  });
+
+  it("tells a file that is gone from one that is the wrong kind", async () => {
+    const opts = picked(makeArchive().gz);
+    await expect(
+      installVoiceModelFile({ ...opts, file: join(opts.root, "gone.gz") }),
+    ).rejects.toMatchObject({ reason: "unreadable" });
+    await expect(
+      installVoiceModelFile({ ...opts, file: tmp() }),
+    ).rejects.toMatchObject({ reason: "not_model" });
+  });
+});
+
 // The service over the same real installs: the same budget.
 describe("createVoiceModelService", { timeout: 30_000 }, () => {
   function service(
@@ -373,12 +431,63 @@ describe("createVoiceModelService", { timeout: 30_000 }, () => {
     expect(changes[changes.length - 1]?.phase).toBe("absent");
   });
 
-  it("concurrent download() calls share one run", async () => {
+  it("a picked file: installing, then ready, with nothing fetched", async () => {
     const { gz, archive } = makeArchive();
-    const { svc } = service(fetchOf(gz), archive);
-    const [a, b] = await Promise.all([svc.download(), svc.download()]);
-    expect(a.phase).toBe("ready");
-    expect(b.phase).toBe("ready");
+    const file = join(tmp(), "voice.tar.gz");
+    let after = 0;
+    const { svc, changes } = service(
+      () => Promise.reject(new Error("fetched")),
+      archive,
+      {
+        afterChange: () => {
+          after += 1;
+        },
+      },
+    );
+    // The wrong file first: said, and the right one still goes in.
+    writeFileSync(file, "not it");
+    expect(await svc.install(file)).toMatchObject({
+      phase: "failed",
+      error: "not_model",
+    });
+    writeFileSync(file, gz);
+    expect((await svc.install(file)).phase).toBe("ready");
+    expect(changes.map((c) => c.phase)).toEqual([
+      "installing",
+      "failed",
+      "installing",
+      "ready",
+    ]);
+    expect(after).toBe(2);
+    expect(existsSync(file)).toBe(true);
+  });
+
+  it("cancel ends an install from a file as absent, the file untouched", async () => {
+    const { gz, archive } = makeArchive();
+    const file = join(tmp(), "voice.tar.gz");
+    writeFileSync(file, gz);
+    const { svc, root } = service(fetchOf(gz), archive, {
+      onChange: (s) => {
+        if (s.phase === "installing") svc.cancel();
+      },
+    });
+    const end = await svc.install(file);
+    expect(end.phase).toBe("absent");
+    expect(end.error).toBeUndefined();
+    expect(readdirSync(root)).toEqual([]);
+    expect(existsSync(file)).toBe(true);
+  });
+
+  it("concurrent calls share one run, a picked file's with a download's", async () => {
+    const { gz, archive } = makeArchive();
+    const { svc, changes } = service(fetchOf(gz), archive);
+    const ends = await Promise.all([
+      svc.download(),
+      svc.download(),
+      svc.install(join(tmp(), "nothing here.gz")),
+    ]);
+    expect(ends.map((s) => s.phase)).toEqual(["ready", "ready", "ready"]);
+    expect(changes.some((c) => c.phase === "installing")).toBe(false);
   });
 
   // The bundle is looked at asynchronously now (the service runs on the

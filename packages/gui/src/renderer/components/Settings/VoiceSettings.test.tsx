@@ -1,5 +1,6 @@
 import { act, fireEvent } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { NETDISK_URL } from "../../../shared/links.js";
 import { HertaBridgeProvider } from "../../context/HertaBridgeContext.js";
 import { renderWithLocale } from "../../i18n/test-util.js";
 import {
@@ -268,21 +269,123 @@ describe("VoiceSettings", () => {
     ).toBeTruthy();
   });
 
-  it("a failed download names the reason and offers Retry", async () => {
+  it("a failed download names the reason and the netdisk, and offers both ways again", async () => {
     const { findByText, getByRole, mock } = setup({
       realtimeVoiceResult: {
         enabled: true,
         bundle: false,
         runtime: true,
         failed: false,
-        model: { ...ABSENT, phase: "failed", error: "hash" },
+        model: { ...ABSENT, phase: "failed", error: "network" },
       },
     });
     expect(
-      await findByText("The downloaded file failed its checksum; discarded."),
+      await findByText(
+        /^GitHub could not be reached .* The model file is also on Baidu Netdisk/,
+      ),
     ).toBeTruthy();
-    fireEvent.click(getByRole("button", { name: "Retry" }));
+    fireEvent.click(getByRole("button", { name: "Open Baidu Netdisk" }));
+    expect(mock.calls.openExternal).toEqual([NETDISK_URL]);
+    expect(getByRole("button", { name: "Install from file…" })).toBeTruthy();
+    fireEvent.click(getByRole("button", { name: "Download" }));
     expect(mock.calls.downloadVoiceModel).toBe(1);
+  });
+
+  it("Install from file: its own words while it checks, no bar, Cancel; then ready", async () => {
+    const { findByText, getByRole, queryByRole, mock } = setup({
+      realtimeVoiceResult: {
+        enabled: true,
+        bundle: false,
+        runtime: true,
+        failed: false,
+        model: ABSENT,
+      },
+    });
+    await findByText("About 116 MB; available once downloaded.");
+    getByRole("button", { name: "Install from file…" }).focus();
+    act(() => mock.emitVoiceModel({ ...ABSENT, phase: "installing" }));
+    expect(await findByText("Checking and installing…")).toBeTruthy();
+    expect(queryByRole("progressbar")).toBeNull();
+    // The pressed button became Cancel, under the same focus.
+    const cancel = getByRole("button", { name: "Cancel" });
+    expect(document.activeElement).toBe(cancel);
+    fireEvent.click(cancel);
+    expect(mock.calls.cancelVoiceModelDownload).toBe(1);
+    expect(document.activeElement?.textContent).toBe("Install from file…");
+    fireEvent.click(getByRole("button", { name: "Install from file…" }));
+    expect(mock.calls.installVoiceModelFile).toBe(1);
+    expect(mock.calls.downloadVoiceModel).toBe(0);
+    expect(await findByText("Installed, about 116 MB on disk.")).toBeTruthy();
+  });
+
+  it("a second click while the file dialog is open opens no other", async () => {
+    const { findByRole, mock } = setup({
+      realtimeVoiceResult: {
+        enabled: true,
+        bundle: false,
+        runtime: true,
+        failed: false,
+        model: ABSENT,
+      },
+    });
+    let close = (): void => undefined;
+    const install = vi.fn(
+      () =>
+        new Promise<typeof ABSENT>((resolve) => {
+          close = () => resolve(ABSENT);
+        }),
+    );
+    Object.assign(mock.bridge, { installVoiceModelFile: install });
+    const button = await findByRole("button", { name: "Install from file…" });
+    await vi.waitFor(() =>
+      expect((button as HTMLButtonElement).disabled).toBe(false),
+    );
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(install).toHaveBeenCalledTimes(1);
+    await act(async () => close());
+    fireEvent.click(button);
+    expect(install).toHaveBeenCalledTimes(2);
+  });
+
+  it("the netdisk is linked where another copy of the file helps, and nowhere else", async () => {
+    const { findByText, queryByRole, mock } = setup({
+      realtimeVoiceResult: {
+        enabled: true,
+        bundle: false,
+        runtime: true,
+        failed: false,
+        model: ABSENT,
+      },
+    });
+    await findByText("About 116 MB; available once downloaded.");
+    const linked: Record<string, boolean> = {};
+    for (const error of [
+      "network",
+      "http",
+      "size",
+      "hash",
+      "not_model",
+      "unreadable",
+      "archive",
+      "verify",
+      "disk",
+    ] as const) {
+      act(() => mock.emitVoiceModel({ ...ABSENT, phase: "failed", error }));
+      linked[error] =
+        queryByRole("button", { name: "Open Baidu Netdisk" }) !== null;
+    }
+    expect(linked).toEqual({
+      network: true,
+      http: true,
+      size: true,
+      hash: true,
+      not_model: true,
+      unreadable: false,
+      archive: false,
+      verify: false,
+      disk: false,
+    });
   });
 
   it("a ready model offers Remove, which silences playback and goes back to absent", async () => {
@@ -299,7 +402,7 @@ describe("VoiceSettings", () => {
     ).toBe(true);
   });
 
-  it("without the runtime the Download button is inert — nothing could play it", async () => {
+  it("without the runtime both ways to the model are inert — nothing could play it", async () => {
     const { findByText, getByRole } = setup({
       realtimeVoiceResult: {
         enabled: true,
@@ -310,9 +413,11 @@ describe("VoiceSettings", () => {
       },
     });
     await findByText("About 116 MB; available once downloaded.");
-    expect(
-      (getByRole("button", { name: "Download" }) as HTMLButtonElement).disabled,
-    ).toBe(true);
+    for (const name of ["Download", "Install from file…"]) {
+      expect(
+        (getByRole("button", { name }) as HTMLButtonElement).disabled,
+      ).toBe(true);
+    }
   });
 
   // ── The engine and the cloud voice (ADR 0062) ────────────────────────────

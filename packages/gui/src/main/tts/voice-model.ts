@@ -2,8 +2,9 @@ import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { mkdir, open, rename, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
+import { pipeline } from "node:stream";
 import { createGunzip } from "node:zlib";
-import { errorMessage, isAbortError } from "@herta/core";
+import { errorMessage } from "@herta/core";
 import { verifyBundle } from "./bundle-verify.js";
 import { extractTar } from "./tar-extract.js";
 import { ttsBundleCompleteAsync } from "./tts-path.js";
@@ -16,13 +17,23 @@ import { ttsBundleCompleteAsync } from "./tts-path.js";
  * it into place. Nothing partial ever answers to the bundle's path:
  * `available()` sees either the previous state or the whole new one.
  *
+ * Or from a file the user picks (amendment 2026-12-31): the same archive,
+ * got where GitHub cannot be reached, through the same checks.
+ *
  * Pure Node — `fetch` is injected (Electron's proxy-aware `net.fetch` in the
  * app, a fake in tests), so this unit-tests without electron.
  */
-export type VoiceModelPhase = "absent" | "downloading" | "ready" | "failed";
+export type VoiceModelPhase =
+  | "absent"
+  | "downloading"
+  /** A picked file is being checked and put in place. */
+  | "installing"
+  | "ready"
+  | "failed";
 
-/** Why a download did not end in a bundle — a KEY the Settings row
- *  localizes, never a raw message (the user cannot act on a stack). */
+/** Why a download or a picked file did not end in a bundle — a KEY the
+ *  Settings row localizes, never a raw message (the user cannot act on a
+ *  stack). */
 export type VoiceModelFailure =
   | "network"
   | "http"
@@ -31,7 +42,11 @@ export type VoiceModelFailure =
   | "archive"
   | "verify"
   | "disk"
-  | "cancelled";
+  | "cancelled"
+  /** A picked file that is not this build's archive, or not all of it. */
+  | "not_model"
+  /** A picked file that could not be read. */
+  | "unreadable";
 
 export interface VoiceModelArchive {
   readonly url: string;
@@ -65,14 +80,27 @@ export type FetchLike = (
   init: { readonly signal: AbortSignal },
 ) => Promise<Response>;
 
-export interface DownloadVoiceModelOptions {
+interface InstallOptions {
   /** The directory that holds bundles (`<userData>/tts`). */
   readonly root: string;
   readonly bundleId: string;
   readonly archive: VoiceModelArchive;
-  readonly fetch: FetchLike;
   readonly signal: AbortSignal;
+}
+
+export interface DownloadVoiceModelOptions extends InstallOptions {
+  readonly fetch: FetchLike;
   readonly onProgress: (receivedBytes: number, totalBytes: number) => void;
+}
+
+export interface InstallVoiceModelFileOptions extends InstallOptions {
+  /** The archive the user picked. It is read and never changed. */
+  readonly file: string;
+}
+
+interface InstalledVoiceModel {
+  readonly files: number;
+  readonly bytes: number;
 }
 
 /** Paths a bundle id owns under the root. */
@@ -136,15 +164,111 @@ async function* abortable(
   }
 }
 
+/** Where the archive's bytes come from, with the names of what can go wrong
+ *  among them: a user whose download broke needs other advice than one who
+ *  picked the wrong file. */
+interface ArchiveSource {
+  readonly bytes: AsyncIterable<Uint8Array>;
+  /** They stopped coming, or never came. */
+  readonly broken: VoiceModelFailure;
+  readonly wrongSize: VoiceModelFailure;
+  readonly wrongHash: VoiceModelFailure;
+  readonly onProgress?: (receivedBytes: number, totalBytes: number) => void;
+}
+
+/** The source's bytes, its own failure under its own name: a disk that fills
+ *  up while it is written to is not a broken network, and a stick pulled out
+ *  while it is read is not a full disk. 取消 is answered at once, whatever
+ *  the source is doing: a read from a drive gone quiet comes back in its own
+ *  time, or never. */
+async function* arriving(
+  source: AsyncIterable<Uint8Array>,
+  signal: AbortSignal,
+  broken: VoiceModelFailure,
+): AsyncGenerator<Uint8Array> {
+  const bytes = source[Symbol.asyncIterator]();
+  const cancelled = new Promise<never>((_, reject) => {
+    const stop = (): void =>
+      reject(new VoiceModelError("cancelled", "cancelled"));
+    if (signal.aborted) stop();
+    else signal.addEventListener("abort", stop, { once: true });
+  });
+  cancelled.catch(() => undefined);
+  try {
+    for (;;) {
+      const next = await Promise.race([bytes.next(), cancelled]);
+      if (next.done === true) return;
+      yield next.value;
+    }
+  } catch (err) {
+    if (err instanceof VoiceModelError) throw err;
+    throw new VoiceModelError(broken, errorMessage(err));
+  } finally {
+    // After a 取消 not waited for: it queues behind the read that hangs.
+    const closed = bytes.return?.().catch(() => undefined);
+    if (!signal.aborted) await closed;
+  }
+}
+
+async function* bytesFromHost(
+  opts: DownloadVoiceModelOptions,
+): AsyncGenerator<Uint8Array> {
+  const res = await opts.fetch(opts.archive.url, { signal: opts.signal });
+  if (!res.ok) throw new VoiceModelError("http", `HTTP ${res.status}`);
+  if (res.body === null) throw new Error("empty body");
+  yield* res.body as unknown as AsyncIterable<Uint8Array>;
+}
+
+/** Download the archive and install it. */
+export function downloadVoiceModel(
+  opts: DownloadVoiceModelOptions,
+): Promise<InstalledVoiceModel> {
+  return installArchive(opts, {
+    bytes: bytesFromHost(opts),
+    broken: "network",
+    wrongSize: "size",
+    wrongHash: "hash",
+    onProgress: opts.onProgress,
+  });
+}
+
+async function* bytesOfFile(
+  opts: InstallVoiceModelFileOptions,
+): AsyncGenerator<Uint8Array> {
+  const st = await stat(opts.file);
+  // Before a byte is copied: the wrong file may be a film.
+  if (!st.isFile() || st.size !== opts.archive.bytes) {
+    throw new VoiceModelError("not_model", `picked ${st.size} bytes`);
+  }
+  // Made where it is read: a stream that fails to open while nobody listens
+  // yet is an uncaught error in main.
+  yield* createReadStream(opts.file);
+}
+
+/** Install the archive from a file the user picked (ADR 0061 amendment
+ *  2026-12-31). It is copied as a download lands, so what is unpacked is the
+ *  copy that was checked, whatever becomes of the file meanwhile. */
+export function installVoiceModelFile(
+  opts: InstallVoiceModelFileOptions,
+): Promise<InstalledVoiceModel> {
+  return installArchive(opts, {
+    bytes: bytesOfFile(opts),
+    broken: "unreadable",
+    wrongSize: "not_model",
+    wrongHash: "not_model",
+  });
+}
+
 /**
- * Download, verify, extract, verify again, swap in. Resolves with the
+ * To disk, verify, extract, verify again, swap in. Resolves with the
  * bundle's size; throws a `VoiceModelError` naming why (the temp files are
  * removed before it does). A previously installed bundle survives every
  * failure — it is replaced only in the final rename.
  */
-export async function downloadVoiceModel(
-  opts: DownloadVoiceModelOptions,
-): Promise<{ readonly files: number; readonly bytes: number }> {
+async function installArchive(
+  opts: InstallOptions,
+  from: ArchiveSource,
+): Promise<InstalledVoiceModel> {
   const { archive, signal } = opts;
   const paths = voiceModelPaths(opts.root, opts.bundleId);
   const cleanup = async (): Promise<void> => {
@@ -155,59 +279,48 @@ export async function downloadVoiceModel(
     await mkdir(opts.root, { recursive: true });
     await cleanup();
 
-    // ── 1. fetch to disk, hashing as it lands ─────────────────────────────
-    let res: Response;
-    try {
-      res = await opts.fetch(archive.url, { signal });
-    } catch (err) {
-      throw new VoiceModelError(
-        isAbortError(err) || signal.aborted ? "cancelled" : "network",
-        errorMessage(err),
-      );
-    }
-    if (!res.ok) throw new VoiceModelError("http", `HTTP ${res.status}`);
-    const body = res.body as unknown as AsyncIterable<Uint8Array> | null;
-    if (body === null) throw new VoiceModelError("network", "empty body");
+    // ── 1. to disk, hashing as it lands ───────────────────────────────────
     const hash = createHash("sha256");
     let received = 0;
     const fh = await open(paths.download, "w").catch((err: unknown) => {
       throw new VoiceModelError("disk", String(err));
     });
     try {
-      for await (const chunk of body) {
-        if (signal.aborted) throw new VoiceModelError("cancelled", "cancelled");
+      for await (const chunk of arriving(from.bytes, signal, from.broken)) {
         received += chunk.length;
         if (received > archive.bytes) {
-          throw new VoiceModelError("size", "archive larger than pinned");
+          throw new VoiceModelError(
+            from.wrongSize,
+            "archive larger than pinned",
+          );
         }
         hash.update(chunk);
         await fh.write(chunk);
-        opts.onProgress(received, archive.bytes);
+        from.onProgress?.(received, archive.bytes);
       }
-    } catch (err) {
-      if (err instanceof VoiceModelError) throw err;
-      throw new VoiceModelError(
-        isAbortError(err) || signal.aborted
-          ? "cancelled"
-          : isDiskError(err)
-            ? "disk"
-            : "network",
-        errorMessage(err),
-      );
     } finally {
       await fh.close();
     }
     if (received !== archive.bytes) {
-      throw new VoiceModelError("size", `got ${received} of ${archive.bytes}`);
+      throw new VoiceModelError(
+        from.wrongSize,
+        `got ${received} of ${archive.bytes}`,
+      );
     }
     if (hash.digest("hex") !== archive.sha256) {
-      throw new VoiceModelError("hash", "archive hash mismatch");
+      throw new VoiceModelError(from.wrongHash, "archive hash mismatch");
     }
 
     // ── 2. extract beside the final directory ─────────────────────────────
     let extracted: { files: number; bytes: number };
     try {
-      const source = createReadStream(paths.download).pipe(createGunzip());
+      // `pipeline`, not `pipe`: a copy that will not open again fails the
+      // unpacking, and stopping early closes the copy too.
+      const source = pipeline(
+        createReadStream(paths.download),
+        createGunzip(),
+        () => undefined,
+      );
       extracted = await extractTar(
         abortable(source, signal),
         paths.installing,
@@ -232,6 +345,7 @@ export async function downloadVoiceModel(
     }
 
     // ── 4. swap in ────────────────────────────────────────────────────────
+    signal.throwIfAborted();
     try {
       await rmRetry(paths.final);
       await rename(paths.installing, paths.final);
@@ -242,6 +356,10 @@ export async function downloadVoiceModel(
     return { files: extracted.files, bytes: verdict.bytes };
   } catch (err) {
     await cleanup();
+    // Whatever fails after a 取消 is the 取消.
+    if (signal.aborted) {
+      throw new VoiceModelError("cancelled", errorMessage(err));
+    }
     if (err instanceof VoiceModelError) throw err;
     throw new VoiceModelError("disk", errorMessage(err));
   }
@@ -287,11 +405,13 @@ export interface VoiceModelService {
   /** The sweep of a crashed install's leftovers, started when the service
    *  was made (ADR 0061 §4.4); a download waits for it. */
   sweep(): Promise<void>;
-  /** Start a download unless one runs or the bundle is present; resolves
-   *  with the state it ended in. Never rejects. */
+  /** Start a download unless something runs or the bundle is present;
+   *  resolves with the state it ended in. Never rejects. */
   download(): Promise<VoiceModelState>;
+  /** The same from a file the user picked. */
+  install(file: string): Promise<VoiceModelState>;
   cancel(): void;
-  /** Cancel any download, then delete the bundle. Never rejects. */
+  /** Cancel what runs, then delete the bundle. Never rejects. */
   remove(): Promise<VoiceModelState>;
 }
 
@@ -302,7 +422,7 @@ export function createVoiceModelService(
   const now = opts.now ?? (() => Date.now());
   const every = opts.progressEveryMs ?? 200;
   const paths = voiceModelPaths(opts.root, opts.bundleId);
-  let live: VoiceModelState | null = null; // set while downloading
+  let live: VoiceModelState | null = null; // set while one is on its way
   let inFlight: Promise<VoiceModelState> | null = null;
   let controller: AbortController | null = null;
   let lastError: VoiceModelFailure | null = null;
@@ -348,7 +468,8 @@ export function createVoiceModelService(
       : base("absent");
   };
 
-  const run = async (): Promise<VoiceModelState> => {
+  /** From GitHub, or from a picked file. */
+  const run = async (file: string | null): Promise<VoiceModelState> => {
     const ac = new AbortController();
     controller = ac;
     // A bundle already in place has nothing to fetch and nothing to
@@ -361,37 +482,45 @@ export function createVoiceModelService(
       return state();
     }
     lastError = null;
-    live = base("downloading");
+    live = base(file === null ? "downloading" : "installing");
     opts.onChange(live);
     let lastPush = now();
+    const how = {
+      root: opts.root,
+      bundleId: opts.bundleId,
+      archive: opts.archive,
+      signal: ac.signal,
+    };
     try {
       await swept;
-      await downloadVoiceModel({
-        root: opts.root,
-        bundleId: opts.bundleId,
-        archive: opts.archive,
-        fetch: opts.fetch,
-        signal: ac.signal,
-        onProgress: (received, total) => {
-          live = {
-            ...base("downloading"),
-            receivedBytes: received,
-            totalBytes: total,
-          };
-          const t = now();
-          if (t - lastPush >= every || received === total) {
-            lastPush = t;
-            opts.onChange(live);
-          }
-        },
-      });
+      if (file !== null) {
+        await installVoiceModelFile({ ...how, file });
+      } else {
+        await downloadVoiceModel({
+          ...how,
+          fetch: opts.fetch,
+          onProgress: (received, total) => {
+            live = {
+              ...base("downloading"),
+              receivedBytes: received,
+              totalBytes: total,
+            };
+            const t = now();
+            if (t - lastPush >= every || received === total) {
+              lastPush = t;
+              opts.onChange(live);
+            }
+          },
+        });
+      }
       log(`voice model ${opts.bundleId} installed at ${paths.final}`);
     } catch (err) {
       const reason =
         err instanceof VoiceModelError ? err.reason : ("disk" as const);
       if (reason !== "cancelled") {
         lastError = reason;
-        log(`voice model download failed (${reason}): ${errorMessage(err)}`);
+        const what = file === null ? "download" : "file";
+        log(`voice model ${what} failed (${reason}): ${errorMessage(err)}`);
       }
     } finally {
       live = null;
@@ -404,14 +533,16 @@ export function createVoiceModelService(
     return s;
   };
 
+  const start = (file: string | null): Promise<VoiceModelState> => {
+    inFlight ??= run(file);
+    return inFlight;
+  };
+
   return {
     state,
     sweep: () => swept,
-    download(): Promise<VoiceModelState> {
-      if (inFlight !== null) return inFlight;
-      inFlight = run();
-      return inFlight;
-    },
+    download: () => start(null),
+    install: (file) => start(file),
     cancel(): void {
       controller?.abort(new DOMException("cancelled", "AbortError"));
     },

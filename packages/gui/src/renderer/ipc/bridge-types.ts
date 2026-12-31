@@ -406,9 +406,15 @@ export type SetKeyResult =
     }
   | { readonly ok: false; readonly reason: KeyRefusal };
 
-export type VoiceModelPhase = "absent" | "downloading" | "ready" | "failed";
+export type VoiceModelPhase =
+  | "absent"
+  | "downloading"
+  /** A picked file is being checked and put in place. */
+  | "installing"
+  | "ready"
+  | "failed";
 
-/** Why a model download did not end in a bundle — a key the row
+/** Why a download or a picked file did not end in a bundle — a key the row
  *  localizes (mirrors `VoiceModelFailure` in main's voice-model.ts). */
 export type VoiceModelFailure =
   | "network"
@@ -418,13 +424,16 @@ export type VoiceModelFailure =
   | "archive"
   | "verify"
   | "disk"
-  | "cancelled";
+  | "cancelled"
+  | "not_model"
+  | "unreadable";
 
 /**
  * The voice model as a download (ADR 0061): not in the installer, fetched
- * on the user's say-so from Settings → Voice, verified against the hash the
- * app carries. `totalBytes` is the archive; `unpackedBytes` what it becomes
- * on disk (the number the row quotes).
+ * on the user's say-so from Settings → Voice, or taken from a file they
+ * picked, and verified against the hash the app carries. `totalBytes` is the
+ * archive; `unpackedBytes` what it becomes on disk (the number the row
+ * quotes).
  */
 export interface VoiceModelState {
   readonly phase: VoiceModelPhase;
@@ -1039,7 +1048,12 @@ export interface HertaBridge {
    *  Progress streams through `onVoiceModel`. OPTIONAL — the website demo
    *  and fakes omit the set, and the model row hides with it. */
   downloadVoiceModel?(): Promise<VoiceModelState>;
-  /** Abort a running download; the partial file is discarded. */
+  /** Install the model from a file the user picks in the system's dialog
+   *  (ADR 0061 amendment 2026-12-31), checked as a download is; `installing`
+   *  meanwhile. Resolves like a download, and with the state as it was when
+   *  the dialog was closed. OPTIONAL — without it the row only downloads. */
+  installVoiceModelFile?(): Promise<VoiceModelState>;
+  /** Abort a running download or install; the partial copy is discarded. */
   cancelVoiceModelDownload?(): Promise<void>;
   /** Delete the downloaded model (stops the voice worker first). */
   removeVoiceModel?(): Promise<VoiceModelState>;

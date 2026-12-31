@@ -5,8 +5,8 @@ import { quotedPageUrls } from "@herta/core/quoted-pages";
  * process opens ONLY these hosts through the OS browser (`shell:openExternal`
  * is allowlisted, not a general "open any URL" door), and the renderer
  * names the pages by these constants. The netdisk is the owner's mirror of
- * the installer for networks that cannot reach GitHub — the website's
- * download page carries the same link.
+ * the installer and of the voice model (ADR 0061), for networks that cannot
+ * reach GitHub — the website's download page carries the same link.
  */
 export const NETDISK_URL =
   "https://pan.baidu.com/s/1k-47zy6TTDWl0OaT2WCFUg?pwd=y195";

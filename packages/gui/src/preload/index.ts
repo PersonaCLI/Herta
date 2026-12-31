@@ -115,6 +115,7 @@ const bridge: Required<HertaBridge> = {
   // GPU can is the renderer's probe. No setting since 2026-10-01.
   getDeviceScene: () => Promise.resolve(true),
   downloadVoiceModel: () => ipcRenderer.invoke(CMD.downloadVoiceModel),
+  installVoiceModelFile: () => ipcRenderer.invoke(CMD.installVoiceModelFile),
   cancelVoiceModelDownload: () =>
     ipcRenderer.invoke(CMD.cancelVoiceModelDownload),
   removeVoiceModel: () => ipcRenderer.invoke(CMD.removeVoiceModel),

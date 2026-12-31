@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import { NETDISK_URL } from "../../../shared/links.js";
 import { useHertaBridge } from "../../context/HertaBridgeContext.js";
 import type { MessageKey } from "../../i18n/keys.js";
 import { useT } from "../../i18n/LocaleProvider.js";
 import type { UpdateState } from "../../ipc/bridge-types.js";
 import { Button, Toggle } from "../ui/index.js";
+import { NetdiskLink } from "./NetdiskLink.js";
 import { SettingRow } from "./SettingRow.js";
 import { useRememberedSetting } from "./settings-snapshot.js";
 
@@ -205,20 +205,7 @@ export function UpdateSettings(): JSX.Element {
       {supported && (
         <p className="settings-note" data-testid="update-status">
           {statusText}
-          {state.phase === "error" &&
-            state.network === true &&
-            bridge.openExternal !== undefined && (
-              <>
-                {" "}
-                <button
-                  type="button"
-                  className="settings-note-action"
-                  onClick={() => void bridge.openExternal?.(NETDISK_URL)}
-                >
-                  {t("update.netdisk")}
-                </button>
-              </>
-            )}
+          {state.phase === "error" && state.network === true && <NetdiskLink />}
         </p>
       )}
       {/* Attribution (audit S12). The app carries the character's name, her

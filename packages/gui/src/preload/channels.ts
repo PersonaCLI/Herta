@@ -52,6 +52,7 @@ export const CMD = {
   getSetting: "settings:get",
   setSetting: "settings:set",
   downloadVoiceModel: "voice:downloadModel",
+  installVoiceModelFile: "voice:installModelFile",
   cancelVoiceModelDownload: "voice:cancelModelDownload",
   removeVoiceModel: "voice:removeModel",
   setVoiceEngine: "voice:setEngine",

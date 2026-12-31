@@ -519,6 +519,7 @@ export interface MockHertaBridge {
     setCleanVoice: boolean[];
     setSpokenEnglish: boolean[];
     downloadVoiceModel: number;
+    installVoiceModelFile: number;
     cancelVoiceModelDownload: number;
     removeVoiceModel: number;
     setVoiceEngine: VoiceEngine[];
@@ -678,6 +679,7 @@ export function createMockHertaBridge(
     setCleanVoice: [],
     setSpokenEnglish: [],
     downloadVoiceModel: 0,
+    installVoiceModelFile: 0,
     cancelVoiceModelDownload: 0,
     removeVoiceModel: 0,
     setVoiceEngine: [],
@@ -1433,6 +1435,12 @@ export function createMockHertaBridge(
         phase: "ready",
         receivedBytes: voiceModel.totalBytes,
       });
+      return voiceModel;
+    },
+    installVoiceModelFile: async () => {
+      calls.installVoiceModelFile += 1;
+      pushVoiceModel({ ...voiceModel, phase: "installing", receivedBytes: 0 });
+      pushVoiceModel({ ...voiceModel, phase: "ready" });
       return voiceModel;
     },
     cancelVoiceModelDownload: async () => {

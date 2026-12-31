@@ -29,6 +29,7 @@ import {
   app,
   type BrowserWindow,
   dialog,
+  type FileFilter,
   ipcMain,
   shell,
   type WebContents,
@@ -643,9 +644,19 @@ export function createSessionService(
     openExternal: (url) => shell.openExternal(url),
   });
 
+  /** A file the user picks in the system's own dialog; null when they closed
+   *  it. */
+  const pickFile = async (filter: FileFilter): Promise<string | null> => {
+    const r = await dialog.showOpenDialog(win, {
+      properties: ["openFile"],
+      filters: [filter],
+    });
+    return r.canceled ? null : (r.filePaths[0] ?? null);
+  };
+
   // Settings → 备份 (ADR 0097): the user's data into one file and back. The
   // system's own dialogs name the file, never the window.
-  const zipFilters = [{ name: "ZIP", extensions: ["zip"] }];
+  const zip = { name: "ZIP", extensions: ["zip"] };
   const backup = createBackupService({
     root: appWorkspaceRoot,
     home: homedir(),
@@ -656,17 +667,11 @@ export function createSessionService(
     pickTarget: async (name) => {
       const r = await dialog.showSaveDialog(win, {
         defaultPath: join(app.getPath("documents"), name),
-        filters: zipFilters,
+        filters: [zip],
       });
       return r.canceled || r.filePath === "" ? null : r.filePath;
     },
-    pickSource: async () => {
-      const r = await dialog.showOpenDialog(win, {
-        properties: ["openFile"],
-        filters: zipFilters,
-      });
-      return r.canceled ? null : (r.filePaths[0] ?? null);
-    },
+    pickSource: () => pickFile(zip),
     send: (state) => send(EVT.backup, state),
     sessionsAdded: (sessionIds) => send(EVT.sessionsAdded, { sessionIds }),
     // An older backup holds 板砖's facts in one file.
@@ -1013,6 +1018,7 @@ export function createSessionService(
       workspaceRoot: appWorkspaceRoot,
       dreamRunning: () => dreamRunning,
       voice: voice.settings,
+      pickVoiceModel: () => pickFile({ name: "TAR.GZ", extensions: ["gz"] }),
     });
     flow.register(handle);
     handle(CMD.backupState, () => backup.state());

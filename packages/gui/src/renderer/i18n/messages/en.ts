@@ -204,11 +204,12 @@ export const en = {
   "voice.modelAbsent": "About {size} MB; available once downloaded.",
   "voice.modelDev": "Using the model in the workspace's data/tts.",
   "voice.modelDownload": "Download",
+  "voice.modelFromFile": "Install from file…",
   "voice.modelDownloading": "Downloaded {received} / {total} MB",
+  "voice.modelInstalling": "Checking and installing…",
   "voice.modelCancel": "Cancel",
   "voice.modelReady": "Installed, about {size} MB on disk.",
   "voice.modelRemove": "Remove",
-  "voice.modelRetry": "Retry",
   "voice.modelFailed.network":
     "GitHub could not be reached to download the model. Check the network or VPN and retry.",
   "voice.modelFailed.http": "The server did not return the model file.",
@@ -217,10 +218,16 @@ export const en = {
   "voice.modelFailed.hash":
     "The downloaded file failed its checksum; discarded.",
   "voice.modelFailed.archive":
-    "The model archive could not be unpacked; discarded.",
-  "voice.modelFailed.verify": "The model files failed verification; discarded.",
+    "The model archive could not be unpacked. Try again.",
+  "voice.modelFailed.verify": "The model files failed verification. Try again.",
   "voice.modelFailed.disk": "Writing to this machine failed; check disk space.",
   "voice.modelFailed.cancelled": "Cancelled.",
+  "voice.modelFailed.not_model":
+    "The chosen file is not the voice model this version needs, or its download is incomplete. Download it again, then choose it.",
+  "voice.modelFailed.unreadable":
+    "The chosen file could not be read. Check that it can be opened and try again.",
+  "voice.modelNetdisk":
+    "{why} The model file is also on Baidu Netdisk; download it there, then install from the file.",
   "voice.engine": "Voice engine",
   "voice.engineDesc":
     "The downloaded local model, or the cloud model that sounds better.",

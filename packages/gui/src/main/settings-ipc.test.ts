@@ -99,6 +99,35 @@ describe("settings IPC — 实时语音 off mid-reply (ADR 0042 §7c)", () => {
   });
 });
 
+describe("settings IPC — the voice model from a file (ADR 0061 amendment 2026-12-31)", () => {
+  it("installs what the system's dialog named, whatever the window sends; a closed dialog changes nothing", async () => {
+    userData.dir = mkdtempSync(join(tmpdir(), "herta-settings-"));
+    const handlers = new Map<string, Handler>();
+    const absent = { phase: "absent" as const };
+    const install = vi.fn(async () => ({ phase: "ready" as const }));
+    let picked: string | null = null;
+    registerSettingsHandlers({
+      handle: ((channel: string, fn: Handler) => {
+        handlers.set(channel, fn);
+      }) as never,
+      hooks: {},
+      host: () => null,
+      workspaceRoot: () => userData.dir,
+      voice: {
+        voiceModel: { state: async () => absent, install },
+      } as unknown as VoiceSettingsState,
+      pickVoiceModel: async () => picked,
+    });
+    const press = () =>
+      handlers.get(CMD.installVoiceModelFile)?.(null, "C:/not/this.gz");
+    expect(await press()).toBe(absent);
+    expect(install).not.toHaveBeenCalled();
+    picked = "D:/voice.tar.gz";
+    expect(await press()).toEqual({ phase: "ready" });
+    expect(install.mock.calls).toEqual([["D:/voice.tar.gz"]]);
+  });
+});
+
 describe("settings IPC — the voice's two switches (ADR 0042 amendment 2026-12-25)", () => {
   it("both default off; a write is kept, reaches the running voice, and ignores anything but a boolean", async () => {
     userData.dir = mkdtempSync(join(tmpdir(), "herta-settings-"));

@@ -134,6 +134,18 @@ export function attachmentFoldsFor(record: TerminalRecord): AttachmentFolds {
 }
 
 /**
+ * The line of her prose under a speech the turn was stopped in (`stopped`,
+ * ADR 0036 amendment 2026-12-31), so that whoever reads the record next, she
+ * first of all, reads why the words break off. It says only what holds for
+ * every way a turn is stopped: the Stop button, another session opened over
+ * it, the app closed.
+ */
+const STOPPED_LINE: Record<PromptLang, string> = {
+  zh: "开拓者没等我说完，话停在了这里。",
+  en: "The Trailblazer did not wait for me to finish; my words stop here.",
+};
+
+/**
  * Render a single TerminalRecordBlock as a chunk of narrative text.
  * Output does NOT include trailing blank-line separators — callers (e.g.
  * `serializeTerminalRecord`) join blocks with the appropriate spacing.
@@ -173,7 +185,11 @@ export function serializeBlock(
         block.surface === "thought"
           ? ["（我 想）", "（/我 想）"]
           : ["（我 说）", "（/我 说）"];
-      const body = `${openTag}\n${block.text}\n${closeTag}`;
+      const said = `${openTag}\n${block.text}\n${closeTag}`;
+      const body =
+        block.stopped === true
+          ? `${said}\n\n${STOPPED_LINE[opts?.lang ?? "zh"]}`
+          : said;
       // Self-correction prose annotation (N8b, 2026-05-23): when the
       // speech block was committed via the supervisor-veto retry
       // path, prepend the veto reason as `——<text>` prose before

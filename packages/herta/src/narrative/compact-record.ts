@@ -1,4 +1,5 @@
 import type {
+  HertaBlock,
   SystemBlock,
   SystemBlockDigest,
   TerminalRecord,
@@ -751,6 +752,16 @@ function foldStrandedDetail(
 }
 
 /**
+ * A speech of hers that was said to its end. One the turn was stopped in
+ * (`stopped`, ADR 0036 amendment 2026-12-31) may have broken off before it
+ * came to what it was about, so nothing folds on its account: a verdict cut
+ * after three words must not take the run's own details from the next one.
+ */
+function saidToTheEnd(b: TerminalRecordBlock | undefined): b is HertaBlock {
+  return b?.kind === "herta" && b.surface === "speech" && b.stopped !== true;
+}
+
+/**
  * The record positions the two-state lanes count from: the newest herta
  * SPEECH and every user block, in order.
  *
@@ -772,8 +783,7 @@ function recordLandmarks(record: TerminalRecord): {
 } {
   let lastSpeechIdx = -1;
   for (let k = record.length - 1; k >= 0; k--) {
-    const b = record[k];
-    if (b !== undefined && b.kind === "herta" && b.surface === "speech") {
+    if (saidToTheEnd(record[k])) {
       lastSpeechIdx = k;
       break;
     }
@@ -861,7 +871,7 @@ export function compactRecordForPrompt(
   let lastSpeechIdx = -1;
   for (let k = record.length - 1; k >= 0; k--) {
     const b = record[k];
-    if (b?.kind === "herta" && b.surface === "speech" && b.duringRun !== true) {
+    if (saidToTheEnd(b) && b.duringRun !== true) {
       lastSpeechIdx = k;
       break;
     }
@@ -904,8 +914,7 @@ export function compactRecordForPrompt(
     // therefore precisely the one generating Herta's SYNTHESIS speech: she
     // reported the run without naming which files changed or what was still
     // open, and ADR 0025's unfinished-todo inheritance was cut at that point.
-    if (b.kind === "herta" && b.surface === "speech" && b.duringRun !== true)
-      break;
+    if (saidToTheEnd(b) && b.duringRun !== true) break;
     if (b.kind === "system" && b.role === "done-marker") {
       passThroughIdx = k;
       break;

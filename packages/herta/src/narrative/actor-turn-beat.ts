@@ -99,8 +99,8 @@ export function makeFireBeat(
     const beatPrompt = serializeActorPrompt(beatDoc);
     deps.onPrompt?.("beat", beatPrompt);
     deps.onCompletionPrompt?.(beatPrompt);
-    const text = await streamInRunSpeech(deps, beatPrompt, abortSignal, 220);
-    if (text === null) return null;
+    const said = await streamInRunSpeech(deps, beatPrompt, abortSignal, 220);
+    if (said === null) return null;
     // Slice 6: beats bypass the supervisor BY DESIGN (a full pass mid-run
     // costs a round-trip exactly where latency shows), so the deterministic
     // guards do the work instead:
@@ -119,8 +119,9 @@ export function makeFireBeat(
       kind: "herta",
       surface: "speech",
       text: neutralizeBanzhuanTrigger(
-        sanitizeActorText(text, { role: "speech" }),
+        sanitizeActorText(said.text, { role: "speech" }),
       ),
+      ...(said.stopped ? { stopped: true } : {}),
     };
   };
 }
@@ -170,15 +171,15 @@ export function makeFireAnswer(
     deps.onCompletionPrompt?.(prompt);
     // A reply, so one cut at its cap is continued as her speech is (owner
     // 2026-11-12); a beat is not.
-    const raw = await streamInRunSpeech(
+    const said = await streamInRunSpeech(
       deps,
       prompt,
       abortSignal,
       600,
       MAX_SPEECH_CONTINUATIONS,
     );
-    if (raw === null) return null;
-    let text = sanitizeActorText(raw, { role: "speech" });
+    if (said === null) return null;
+    let text = sanitizeActorText(said.text, { role: "speech" });
     let steered = "";
     if (parseHertaBlock(text).hasBanzhuanTrigger) {
       // Only a run that can still take a steer, and only a call the recheck
@@ -231,6 +232,7 @@ export function makeFireAnswer(
       text,
       duringRun: true,
       ...(steered.length > 0 ? { steered } : {}),
+      ...(said.stopped ? { stopped: true } : {}),
     };
   };
 }
@@ -239,6 +241,8 @@ export function makeFireAnswer(
  * One in-run speech, streamed: a beat's or an answer's. Returns the text to
  * commit (trimmed, or raw when trimming would empty what was already shown),
  * or null when nothing should be committed. Every stream it opens it closes.
+ * `stopped`: the turn was stopped while she was writing it, and the text is
+ * what had gone to the screen by then.
  *
  * `continuations`: how many times a speech cut at `maxTokens` is written on
  * from its last character — the block so far goes onto the end of the prompt
@@ -251,7 +255,7 @@ async function streamInRunSpeech(
   abortSignal: AbortSignal,
   maxTokens: number,
   continuations = 0,
-): Promise<string | null> {
+): Promise<{ readonly text: string; readonly stopped: boolean } | null> {
   let beatBuffered = "";
   let beatEmittedTail = 0;
   let beginCalled = false; // deferred until first emit
@@ -364,7 +368,10 @@ async function streamInRunSpeech(
       `${beatPrompt}${salvaged}[salvaged: ${String(err)}]`,
     );
     const trimmedSalvage = salvaged.trim();
-    return trimmedSalvage.length > 0 ? trimmedSalvage : salvaged;
+    return {
+      text: trimmedSalvage.length > 0 ? trimmedSalvage : salvaged,
+      stopped: abortSignal.aborted,
+    };
   }
 
   // Cut exactly at the FIRST complete stop marker when one exists
@@ -442,5 +449,5 @@ async function streamInRunSpeech(
   // block MUST be committed at that position. The caller applies the
   // deterministic guards (sanitize; the trigger rule of its lane).
   const trimmed = beatText.trim();
-  return trimmed.length > 0 ? trimmed : beatText;
+  return { text: trimmed.length > 0 ? trimmed : beatText, stopped: false };
 }

@@ -608,6 +608,8 @@ export const en = {
   "workspace.copyReply": "Copy reply",
   "workspace.copied": "Copied",
   "workspace.copyFailed": "Copy failed",
+  // Under a reply the turn was stopped in (ADR 0036 amendment 2026-12-31).
+  "workspace.replyStopped": "Interrupted",
   "workspace.editsNotReverted": "Edited files were not reverted",
   "workspace.rewindFailed": "Rewind failed",
   "workspace.undoEdits": "Undo changes",

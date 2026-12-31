@@ -356,6 +356,8 @@ describe("makeFireAnswer — her answer to talk during a run", () => {
       });
       expect(block?.text).toContain("三点。");
       expect(block?.steered).toBeUndefined();
+      // Said to its end: only the check of its call was cut.
+      expect(block?.stopped).toBeUndefined();
       expect(parseHertaBlock(block?.text ?? "").hasBanzhuanTrigger).toBe(false);
     });
 

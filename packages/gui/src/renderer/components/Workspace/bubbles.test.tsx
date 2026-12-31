@@ -217,6 +217,29 @@ describe("HertaBubble", () => {
     expect(screen.getByLabelText("Copy reply")).toBeInTheDocument();
   });
 
+  it("a stopped reply says so under its last bubble, and keeps the copy and the time", () => {
+    const { container } = renderWithLocale(
+      <HertaBubble text={"第一段。\n\n第二段说到"} at={justNow()} stopped />,
+    );
+    const rows = container.querySelectorAll(".message-actions");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.classList.contains("is-stopped")).toBe(true);
+    expect(rows[0]?.firstElementChild?.textContent).toBe("Interrupted");
+    expect(screen.getByLabelText("Copy reply")).toBeInTheDocument();
+    expect(screen.getByText("just now")).toBeInTheDocument();
+    // The mark is the window's, never a word of hers.
+    expect(
+      container.querySelector(".message-bubble:last-of-type")?.textContent,
+    ).not.toContain("Interrupted");
+  });
+
+  it("a reply said to its end carries no mark; a code-only one that was stopped does", () => {
+    const { rerender } = renderWithLocale(<HertaBubble text="说完了。" />);
+    expect(screen.queryByText("Interrupted")).toBeNull();
+    rerender(<HertaBubble text={"```\nplain()\n```"} stopped />);
+    expect(screen.getByText("Interrupted")).toBeInTheDocument();
+  });
+
   it("copies her prose only — the code stays behind (ADR 0072 §3) — and confirms", async () => {
     const writeText = vi.fn(async () => undefined);
     Object.defineProperty(navigator, "clipboard", {

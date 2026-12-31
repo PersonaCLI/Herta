@@ -294,9 +294,9 @@ export function stripStrayOpenTags(text: string, surface: Surface): string {
  * and disarm right after: on abort, `flushRemainder` lands the remaining
  * tail in ONE delta (fast-forward, never truncate — the flushed text equals
  * the text the turn commits) and resolves the drain's `done`, unblocking
- * the await. Scoped to post-verdict drains ONLY: an abort while the verdict
- * is pending takes the interrupt-during-supervisor cancel path instead, so
- * an unapproved candidate never flashes fully on screen.
+ * the await. Scoped to post-verdict drains ONLY: an abort before the text is
+ * released keeps it as far as it was shown (`recordAsStopped`), so an
+ * unapproved candidate never flashes fully on screen.
  */
 export function armAbortFlush(
   signal: AbortSignal,
@@ -313,7 +313,8 @@ export function armAbortFlush(
 }
 
 /** Best-effort terminal call for a live/slow controller that is being
- *  abandoned on a THROW path (interrupt, provider error): the sink contract
+ *  abandoned on a THROW path (a provider error, an interrupt with nothing of
+ *  the line to keep): the sink contract
  *  requires exactly one terminal method or its output stream stays parked in
  *  the verdict hold. The contractual done-rejection is swallowed (it is the
  *  expected outcome of cancelling); sink teardown errors are best-effort. */
@@ -788,6 +789,12 @@ export async function runPhaseTwo(opts: {
    * `deferStreaming`; only valid for `surface: "speech"`.
    */
   onLiveToken?: (chunk: string) => void;
+  /**
+   * Told of every chunk of speech as it goes to the sink directly (no
+   * controller: the supervisor is off), so that a line whose turn is stopped
+   * can be kept as far as it went (`recordAsStopped`).
+   */
+  onSinkToken?: (chunk: string) => void;
 }): Promise<{ surface: Surface; text: string }> {
   const retryIdx = opts.retryAttemptIndex ?? 0;
   const isRetry = opts.isThoughtRetry === true || opts.isSpeechRetry === true;
@@ -893,6 +900,9 @@ export async function runPhaseTwo(opts: {
           signal: opts.signal,
           ...(effectiveSink !== undefined ? { sink: effectiveSink } : {}),
           ...(liveFeeding ? { onLiveToken: opts.onLiveToken } : {}),
+          ...(opts.onSinkToken !== undefined
+            ? { onSinkToken: opts.onSinkToken }
+            : {}),
           ...(opts.temperature !== undefined
             ? { temperature: opts.temperature }
             : {}),
@@ -969,6 +979,8 @@ async function consumePhaseTwoStream(opts: {
    * applies, so the controller never receives the blank line above the speech.
    */
   onLiveToken?: (chunk: string) => void;
+  /** Each speech chunk that went to `sink`. See `runPhaseTwo`. */
+  onSinkToken?: (chunk: string) => void;
 }): Promise<{
   surface: Surface;
   text: string;
@@ -1049,6 +1061,7 @@ async function consumePhaseTwoStream(opts: {
         ensureBegin(opts.surface, chunk);
         if (beginCalled && opts.sink !== undefined) {
           opts.sink.streamHertaToken(chunk);
+          opts.onSinkToken?.(chunk);
         }
       } else {
         ensureBegin(opts.surface, chunk);
@@ -1164,6 +1177,7 @@ async function consumePhaseTwoStream(opts: {
           ensureBegin(opts.surface, tailChunk);
           if (beginCalled && opts.sink !== undefined) {
             opts.sink.streamHertaToken(tailChunk);
+            opts.onSinkToken?.(tailChunk);
           }
         } else {
           ensureBegin(opts.surface, tailChunk);

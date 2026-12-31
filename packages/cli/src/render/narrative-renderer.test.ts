@@ -1487,6 +1487,75 @@ describe("NarrativeRenderer.slowStreamSpeech — forward emission (TTY)", () => 
   });
 });
 
+describe("NarrativeRenderer.slowStreamSpeech — a stopped line (ADR 0036 amendment 2026-12-31)", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function mkTty(lang: "zh" | "en" = "zh") {
+    const out = new MockWritable();
+    const r = new NarrativeRenderer(out, plainStyle, {
+      isTTY: true,
+      random: () => 0.5,
+      lang,
+    });
+    return { out, r };
+  }
+
+  it("ends on the line it stands on, and its block is not printed again", async () => {
+    const { out, r } = mkTty();
+    const ctrl = r.slowStreamSpeech("在。不过我正忙", {
+      verdictPending: new Promise<void>(() => {}),
+    });
+    await vi.advanceTimersByTimeAsync(3_000);
+    const shown = out.full();
+    expect(shown.length).toBeGreaterThan(0);
+    expect(ctrl.stopHere?.()).toBe(shown);
+    await ctrl.done;
+    r.flushBlocks([
+      { kind: "herta", surface: "speech", text: shown, stopped: true },
+    ]);
+    r.cancelStream(); // the REPL's own clean-up after the abort
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(out.full()).toBe(`${shown}\n`);
+  });
+
+  it("answers in the record's words, not the screen's: Brick is 板砖 there", async () => {
+    const said = "ask @板砖 to fix `板砖.md`, then @板砖 again";
+    for (const units of [1, 2, 3, 6, 40]) {
+      const { out, r } = mkTty("en");
+      const ctrl = r.slowStreamSpeech(said);
+      // Whole words at a time: advance until that many are out.
+      const words = "ask @Brick to fix `板砖.md`, then @Brick again".split(" ");
+      const upTo = words.slice(0, units).join(" ");
+      while (!out.full().startsWith(upTo)) {
+        await vi.advanceTimersByTimeAsync(10);
+      }
+      const kept = ctrl.stopHere?.() ?? "";
+      expect(said.startsWith(kept)).toBe(true);
+      expect(kept.replaceAll("@板砖", "@Brick").trimEnd()).toBe(upTo);
+    }
+  });
+
+  it("shows nothing before the verdict where the screen is no terminal, so nothing is kept", async () => {
+    const out = new MockWritable();
+    const r = new NarrativeRenderer(out, plainStyle, { isTTY: false });
+    expect(r.slowStreamSpeech("在。").stopHere).toBeUndefined();
+  });
+
+  it("printed again later, the line says that it was interrupted", () => {
+    const { out, r } = mkTty();
+    r.update([
+      { kind: "herta", surface: "speech", text: "在。不过", stopped: true },
+      { kind: "herta", surface: "speech", text: "说完了。" },
+    ]);
+    expect(out.full()).toBe("在。不过\n  (interrupted)\n说完了。\n");
+  });
+});
+
 describe("NarrativeRenderer.slowStreamSpeech — non-TTY deferred path", () => {
   // Pre-2026-05-22 the non-TTY branch emitted synchronously on
   // construction, breaking verdict gating (the rejected speech showed

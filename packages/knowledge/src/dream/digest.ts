@@ -312,6 +312,9 @@ export function buildEpisodeDigest(
       parts.push(
         `${b.surface === "thought" ? "我（内心独白）" : "我"}：${b.text}`,
       );
+      // Where the turn was stopped the line breaks off mid-sentence, and
+      // unsaid it would read as how she talks (ADR 0036 amendment 2026-12-31).
+      if (b.stopped === true) parts.push("〔话没说完，被打断〕");
     } else {
       const row = rows.get(i);
       if (row === undefined) return;

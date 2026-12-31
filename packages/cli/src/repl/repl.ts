@@ -9,7 +9,10 @@ import { errorMessage, isAbortError } from "@herta/core";
 import type { PromptLang, V2ActorDriver } from "@herta/herta";
 import { ProviderError } from "@herta/providers";
 import { aliasBrickInput } from "../render/banzhuan-alias.js";
-import type { NarrativeRenderer } from "../render/narrative-renderer.js";
+import {
+  INTERRUPTED_LINE,
+  type NarrativeRenderer,
+} from "../render/narrative-renderer.js";
 import type { Style } from "../render/style.js";
 import type { Input } from "./input.js";
 import { type CliModels, handleSlashCommand } from "./slash-commands.js";
@@ -137,7 +140,7 @@ export async function repl(deps: ReplDeps): Promise<void> {
       // it was simply discarded. The GUI path treats the same throw as an
       // interrupt.
       if (isAbortError(err)) {
-        deps.out.write(deps.style.dim("  (interrupted)\n"));
+        deps.out.write(deps.style.dim(`${INTERRUPTED_LINE}\n`));
       } else if (err instanceof ProviderError) {
         const status = err.status !== undefined ? ` ${err.status}` : "";
         deps.out.write(deps.style.red(`✗ provider${status}: ${msg}\n`));

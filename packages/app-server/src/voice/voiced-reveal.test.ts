@@ -323,6 +323,28 @@ describe("createVoicedReveal", () => {
     expect(h.finished()).toEqual([true]);
   });
 
+  it("stopHere (a stop before the text was released) ends voice and text where they stand", async () => {
+    const h = harness({ verdictPending: new Promise<void>(() => {}) });
+    h.ctl.pushToken("第一句话说得很长很长。第二句还在生成");
+    h.synth.resolve(0, 1000);
+    await vi.advanceTimersByTimeAsync(PREROLL_MAX_MS);
+    await vi.advanceTimersByTimeAsync(400);
+    const shown = h.text();
+    expect(shown.length).toBeGreaterThan(0);
+    expect(shown.length).toBeLessThan(11);
+    // The stop click silences it first, then the actor asks what was shown.
+    h.ctl.silence();
+    expect(h.ctl.stopHere()).toBe(shown);
+    await h.ctl.done;
+    expect(h.finished()).toEqual([true]);
+    expect(h.stops().length).toBeGreaterThan(0);
+    expect(h.synth.cancelled).toContain("u1");
+    await vi.advanceTimersByTimeAsync(5000);
+    h.ctl.flushTail();
+    expect(h.text()).toBe(shown);
+    expect(h.ctl.stopHere()).toBe(shown);
+  });
+
   it("a failed synthesis types that unit unvoiced at the fallback cadence (no audio event)", async () => {
     const h = harness({ fallbackBaseMs: 100 });
     h.ctl.pushToken("坏掉的一句。");

@@ -120,6 +120,13 @@ function resolveDiffPreviewMaxLines(): number {
  * still keeping the LLM's prompt compact.
  */
 
+/**
+ * What says that a turn was stopped (Ctrl+C): under the turn as it ends
+ * (`repl.ts`), and under the line it cut short whenever the record is printed
+ * again (ADR 0036 amendment 2026-12-31).
+ */
+export const INTERRUPTED_LINE = "  (interrupted)";
+
 /** Base per-character delay during slow-stream forward emission, in ms (~10 chars/s — a read-along pace; user-tuned 2026-06-11, was 35ms). */
 export const SLOW_STREAM_BASE_DELAY_MS = 100;
 /** Per-character delay during retract animation, in ms (uniform, no jitter). */
@@ -168,6 +175,31 @@ function charWidth(ch: string): 1 | 2 {
   // CJK Radicals Supplement, Kangxi Radicals — wide.
   if (cp >= 0x2e80 && cp <= 0x2fdf) return 2;
   return 1;
+}
+
+/**
+ * How much of `text`, the record's own words, is covered by `shown`, the
+ * beginning of the form a terminal shows it in: 板砖 reads Brick there in an
+ * English session, and what a terminal must not be sent is left out. A cut
+ * inside "Brick" keeps the whole name.
+ */
+function wordsBehind(text: string, shown: string): string {
+  const said = Array.from(text);
+  const seen = Array.from(shown);
+  let i = 0;
+  let j = 0;
+  while (i < said.length && j < seen.length) {
+    if (said[i] === seen[j]) {
+      i += 1;
+      j += 1;
+    } else if (said[i] === "板" && said[i + 1] === "砖" && seen[j] === "B") {
+      i += 2;
+      j += "Brick".length;
+    } else {
+      i += 1;
+    }
+  }
+  return said.slice(0, i).join("");
 }
 
 export class NarrativeRenderer implements ActorStreamingSink {
@@ -582,6 +614,10 @@ export class NarrativeRenderer implements ActorStreamingSink {
       // before `endHertaStream` advances the cursor (2026-05-23
       // double-render regression).
       fastForward: () => driver.fastForward(),
+      // The line ends where it stands: `onFinish` writes its newline and
+      // counts the block, so the one the actor commits next is not printed
+      // again. The non-TTY controller above has none: nothing was shown.
+      stopHere: () => wordsBehind(text, driver.stopHere()),
       cancelAndBackspace: async () => {
         // driver.cancel() stops the loop and rejects `done`; false → a
         // repeat call (idempotent). It returns true after natural completion
@@ -770,6 +806,9 @@ export class NarrativeRenderer implements ActorStreamingSink {
       case "herta":
         if (block.surface === "thought") return;
         this.renderHerta(block.text);
+        if (block.stopped === true) {
+          this.out.write(`${this.style.dim(INTERRUPTED_LINE)}\n`);
+        }
         return;
       case "system":
         this.renderSystem(block);

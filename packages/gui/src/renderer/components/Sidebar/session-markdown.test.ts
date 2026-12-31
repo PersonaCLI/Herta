@@ -107,6 +107,28 @@ describe("buildSessionMarkdown (ADR 0072 §3)", () => {
     );
   });
 
+  it("marks a reply that was stopped beside its time, in the session's language", () => {
+    const stopped: TerminalRecord = [
+      {
+        kind: "herta",
+        surface: "speech",
+        text: "它的核心是",
+        at: "2026-09-29T06:03:20.000Z",
+        stopped: true,
+      },
+    ];
+    expect(
+      buildSessionMarkdown(src({ record: stopped }), makeT("zh"), opts),
+    ).toContain("**黑塔** · 2026-09-29 06:03 · 已打断\n\n它的核心是");
+    expect(
+      buildSessionMarkdown(
+        src({ record: stopped, lang: "en" }),
+        makeT("en"),
+        opts,
+      ),
+    ).toContain("**Herta** · 2026-09-29 06:03 · Interrupted\n\n它的核心是");
+  });
+
   it("names an untitled session as the sidebar does, and a session with no stamps by its export alone", () => {
     const md = buildSessionMarkdown(
       src({ title: null, record: [{ kind: "user", text: "hi" }] }),

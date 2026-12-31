@@ -74,6 +74,19 @@ export interface SlowStreamController {
    * sink without it keeps the old loop-boundary-only interrupt behavior.
    */
   flushRemainder?(): void;
+  /**
+   * The turn was stopped before this text was released (ADR 0036 amendment
+   * 2026-12-31): end the stream where the reveal stands and answer the text
+   * it had shown, in the record's own words. Nothing more is shown, so a
+   * candidate that nobody has checked never appears past what was already
+   * read. "" when nothing had been shown, and after a cancel.
+   *
+   * A terminal call like the others, synchronous and idempotent, with one
+   * thing allowed after it: `cancelAndBackspace`, for a text that turned out
+   * to hold nothing worth keeping. Optional — a sink without it keeps
+   * nothing of a stopped line, as before.
+   */
+  stopHere?(): string;
 }
 
 /**

@@ -62,7 +62,11 @@ export function buildSessionMarkdown(
     if (text === "") continue;
     const who = t(b.kind === "user" ? "export.user" : "export.herta");
     const when = b.at !== undefined ? ` · ${stamp(b.at)}` : "";
-    out.push(`**${who}**${when}\n\n${text}`);
+    const cut =
+      b.kind === "herta" && b.stopped === true
+        ? ` · ${t("workspace.replyStopped")}`
+        : "";
+    out.push(`**${who}**${when}${cut}\n\n${text}`);
   }
   return `${out.join("\n\n")}\n`;
 }

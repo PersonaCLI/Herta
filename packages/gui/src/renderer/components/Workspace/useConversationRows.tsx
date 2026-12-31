@@ -91,6 +91,7 @@ function renderBlock(
           text={block.text}
           at={block.at}
           lang={lang}
+          stopped={block.stopped}
         />
       );
     default:

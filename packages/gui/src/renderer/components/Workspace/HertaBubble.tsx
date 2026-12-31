@@ -94,6 +94,9 @@ export interface HertaBubbleProps {
    *  the stack, so the find can reach her words and mark them (ADR 0096).
    *  Not the user rows' `data-abs-index`: those are read in order. */
   readonly absIndex?: number;
+  /** The turn was stopped while she was saying it (ADR 0036 amendment
+   *  2026-12-31): the row under the reply says so, and always shows it. */
+  readonly stopped?: boolean;
 }
 
 /**
@@ -172,6 +175,7 @@ export const SegmentBody = memo(function SegmentBody(props: {
 export const HertaBubble = memo(function HertaBubble(
   props: HertaBubbleProps,
 ): JSX.Element | null {
+  const t = useT();
   // stripDisplayUnsafe: render-side scrub for bidi/control chars — covers
   // disk-loaded legacy blocks the commit-side sanitizer (slice 2) never saw.
   // Identity for normal text.
@@ -179,7 +183,8 @@ export const HertaBubble = memo(function HertaBubble(
   const segments = segmentSpeech(safe);
   if (segments.length === 0) return null;
   const prose = replyProse(safe, props.lang ?? "zh");
-  const hasActions = prose.length > 0 || props.at !== undefined;
+  const stopped = props.stopped === true;
+  const hasActions = prose.length > 0 || props.at !== undefined || stopped;
   return (
     <>
       {segments.map((seg, i) => {
@@ -194,9 +199,15 @@ export const HertaBubble = memo(function HertaBubble(
             <SegmentBody seg={seg} lang={props.lang} />
             {/* Hover-revealed action row below the bubble — once per
                 utterance, on the stack tail: copy (her prose; ADR 0072 §3)
-                and the timestamp. Rewind is a user-turn affordance. */}
+                and the timestamp. Rewind is a user-turn affordance. A reply
+                that was cut short says so in front of them, at all times. */}
             {isLast && hasActions && (
-              <div className="message-actions">
+              <div className={`message-actions${stopped ? " is-stopped" : ""}`}>
+                {stopped && (
+                  <span className="message-stopped">
+                    {t("workspace.replyStopped")}
+                  </span>
+                )}
                 {prose.length > 0 && <CopyReply text={prose} />}
                 {props.at !== undefined && <BubbleTime at={props.at} />}
               </div>

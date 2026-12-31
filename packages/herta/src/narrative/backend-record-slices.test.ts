@@ -58,6 +58,22 @@ describe("extractRecentDialogue", () => {
     );
   });
 
+  it("says where a line of hers was stopped, so 板砖 does not take the half of it for the whole", () => {
+    const record: TerminalRecord = [
+      { kind: "user", text: "怎么修" },
+      {
+        kind: "herta",
+        surface: "speech",
+        text: "先把测试",
+        stopped: true,
+      },
+      { kind: "user", text: "@板砖 照她说的做" },
+    ];
+    expect(extractRecentDialogue(record, -1)).toBe(
+      "开拓者：怎么修\n\n黑塔：先把测试（话没说完，被打断）\n\n开拓者：@板砖 照她说的做",
+    );
+  });
+
   it("excludes Herta thoughts and system blocks", () => {
     const record: TerminalRecord = [
       { kind: "herta", surface: "thought", text: "（盘算）" },

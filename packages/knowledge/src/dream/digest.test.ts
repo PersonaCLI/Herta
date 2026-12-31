@@ -210,6 +210,18 @@ describe("buildEpisodeDigest", () => {
     expect(markerIdx).toBeGreaterThanOrEqual(0);
     expect(markerIdx).toBeLessThan(speechIdx);
   });
+  it("says after a line the turn was stopped in that it broke off (ADR 0036 amendment 2026-12-31)", () => {
+    const d = buildEpisodeDigest([
+      { kind: "user", text: "讲讲你的模拟宇宙" },
+      { kind: "herta", surface: "speech", text: "它的核心是", stopped: true },
+      { kind: "user", text: "算了" },
+    ]);
+    const lines = d.split("\n").filter((l) => l.length > 0);
+    const said = lines.indexOf("我：它的核心是");
+    expect(said).toBeGreaterThanOrEqual(0);
+    expect(lines[said + 1]).toBe("〔话没说完，被打断〕");
+    expect(buildEpisodeDigest(blocks)).not.toContain("被打断");
+  });
   it("adds no self-correction marker for a thought block or a plain speech", () => {
     const plain: TerminalRecordBlock[] = [
       { kind: "herta", surface: "speech", text: "在。" },

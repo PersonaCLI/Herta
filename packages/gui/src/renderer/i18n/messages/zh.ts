@@ -582,6 +582,8 @@ export const zh = {
   "workspace.copyReply": "复制回复",
   "workspace.copied": "已复制",
   "workspace.copyFailed": "复制失败",
+  // Under a reply the turn was stopped in (ADR 0036 amendment 2026-12-31).
+  "workspace.replyStopped": "已打断",
   "workspace.editsNotReverted": "改动的文件未撤销",
   "workspace.rewindFailed": "撤回失败",
   "workspace.undoEdits": "撤销改动",

@@ -136,6 +136,12 @@ export interface HertaBlock {
    *  sentence, not the whole reply). The text keeps them; this names what
    *  板砖 was handed, for the card's steer row. Never enters the prompt. */
   readonly steered?: string;
+  /** The turn was stopped while she was saying this: `text` ends where the
+   *  screen did (ADR 0036 amendment 2026-12-31). Set by Stop, by opening
+   *  another session over the turn and by quitting alike, and whatever
+   *  reads the line words it for itself. Such a line dispatched nothing,
+   *  and on DeepSeek it may stand without the supervisor's check. */
+  readonly stopped?: true;
   /** Wall-clock ISO time the block was emitted/persisted. See `UserBlock.at`. */
   readonly at?: string;
 }

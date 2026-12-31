@@ -23,7 +23,8 @@ import {
  *
  * Same controller contract as the shared text reveal driver
  * (`createRevealDriver` in @herta/herta — pushToken / finishInput /
- * fastForward / flushTail / cancel, deferred begin, exactly-one finish), so
+ * fastForward / flushTail / stopHere / cancel, deferred begin, exactly-one
+ * finish), so
  * the actor turn loop cannot tell the two apart. What differs is the clock:
  * the text driver paces by a per-character cadence; this one paces by the
  * AUDIO. Each sentence-sized unit (`segmentSpeechUnits`) is synthesized the
@@ -98,9 +99,13 @@ export interface VoicedReveal {
   finishInput(): void;
   fastForward(): Promise<void>;
   flushTail(): void;
+  /** Stop where the reveal stands, the audio too: what has not been shown is
+   *  let go, the stream finishes, and the text shown is answered ("" after a
+   *  cancel). Synchronous, idempotent; `cancel` may still follow. */
+  stopHere(): string;
   cancel(): boolean;
   /** Stop the AUDIO now and leave the text to the stream's own terminal
-   *  call (the actor's `cancel` or `flushTail`, which follow an abort
+   *  call (the actor's `stopHere` or `flushTail`, which follow an abort
    *  within the same tick or the next few). The stop click (ADR 0042):
    *  silence at once, without landing text the actor has not released —
    *  a supervised candidate under its hold must not flash. Units still
@@ -604,6 +609,20 @@ export function createVoicedReveal(deps: VoicedRevealDeps): VoicedReveal {
     finish();
   };
 
+  const stopHere = (): string => {
+    if (cancelled) return "";
+    if (!finished) {
+      clearActive();
+      clearStall();
+      inputFinished = true;
+      chars.length = cursor;
+      deps.emitVoice({ kind: "ttsStop", utteranceId: deps.utteranceId });
+      deps.synth.cancel(deps.utteranceId);
+      finish();
+    }
+    return chars.join("");
+  };
+
   return {
     done,
     get cursor(): number {
@@ -632,6 +651,7 @@ export function createVoicedReveal(deps: VoicedRevealDeps): VoicedReveal {
       await done;
     },
     flushTail,
+    stopHere,
     silence: (): void => {
       if (cancelled || finished) return;
       deps.emitVoice({ kind: "ttsStop", utteranceId: deps.utteranceId });

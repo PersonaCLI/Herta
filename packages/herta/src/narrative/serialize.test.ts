@@ -95,6 +95,57 @@ describe("serializeBlock — herta blocks", () => {
   });
 });
 
+describe("a line the turn was stopped in (ADR 0036 amendment 2026-12-31)", () => {
+  const cut: TerminalRecordBlock = {
+    kind: "herta",
+    surface: "speech",
+    text: "它的核心是",
+    stopped: true,
+  };
+
+  it("is followed by a line of her own prose saying why it breaks off, in the page's language", () => {
+    expect(serializeBlock(cut)).toBe(
+      "（我 说）\n它的核心是\n（/我 说）\n\n开拓者没等我说完，话停在了这里。",
+    );
+    expect(serializeBlock(cut, { lang: "en" })).toBe(
+      "（我 说）\n它的核心是\n（/我 说）\n\nThe Trailblazer did not wait for me to finish; my words stop here.",
+    );
+    // The reason it was said again stands before it, as before.
+    expect(
+      serializeBlock({ ...cut, selfCorrection: "我刚才说错了。" }),
+    ).toMatch(
+      /^——我刚才说错了。\n\n（我 说）\n它的核心是\n（\/我 说）\n\n开拓者/u,
+    );
+  });
+
+  const marker: TerminalRecordBlock = {
+    kind: "system",
+    label: "差分协处理器",
+    body: "完成 · 1 个文件",
+    role: "done-marker",
+    evidenceDetail: "↳ changed: src/parser.ts",
+  };
+  const run: TerminalRecord = [
+    { kind: "user", text: "@板砖 修一下" },
+    { kind: "system", label: "差分协处理器", body: "Reading src/parser.ts" },
+    { kind: "system", label: "差分协处理器", body: "Reading src/lexer.ts" },
+    marker,
+  ];
+
+  it("a report cut short does not count as given: the run keeps its details for the next one", () => {
+    const next: TerminalRecordBlock = { kind: "user", text: "你继续" };
+    const view = serializeTerminalRecord([...run, cut, next]);
+    expect(view).toContain("↳ changed: src/parser.ts");
+    // Said to its end, it does, and the run folds as it always did.
+    const said = serializeTerminalRecord([
+      ...run,
+      { kind: "herta", surface: "speech", text: "修好了。" },
+      next,
+    ]);
+    expect(said).not.toContain("↳ changed: src/parser.ts");
+  });
+});
+
 describe("serializeBlock — herta thought blocks", () => {
   it("wraps thought text in （我 想）...（/我 想）", () => {
     const block: TerminalRecordBlock = {

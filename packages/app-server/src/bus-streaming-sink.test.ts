@@ -932,6 +932,46 @@ describe("BusActorStreamingSink.slowStreamSpeechLive", () => {
     vi.useRealTimers();
   });
 
+  it("stopHere keeps what the chat was sent: no retract, and its block follows (ADR 0036 amendment 2026-12-31)", async () => {
+    vi.useFakeTimers();
+    const { sink, deltas, speech, records } = mk();
+    const c = sink.slowStreamSpeechLive({
+      verdictPending: new Promise<void>(() => {}),
+    });
+    const said = "零一二三四五六七八九拾壹貳叁肆伍陸柒捌玖";
+    c.pushToken(said);
+    c.finishInput();
+    await vi.advanceTimersByTimeAsync(TARGET_VISIBLE_MS + 500);
+    const shown = deltas.join("");
+    expect(shown.length).toBeGreaterThan(0);
+    expect(shown.length).toBeLessThan(said.length);
+    expect(c.stopHere?.()).toBe(shown);
+    await c.done;
+    const block: TerminalRecordBlock = {
+      kind: "herta",
+      surface: "speech",
+      text: shown,
+      stopped: true,
+    };
+    sink.flushBlocks([block]);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(deltas.join("")).toBe(shown);
+    expect(speech).toEqual([]);
+    expect(records).toMatchObject([{ kind: "block", block }]);
+    vi.useRealTimers();
+  });
+
+  it("a fixed-text reveal answers the same", async () => {
+    vi.useFakeTimers();
+    const { sink, deltas } = mk();
+    const c = sink.slowStreamSpeech("一二三四五");
+    await vi.advanceTimersByTimeAsync(SLOW_MS_PER_CHAR * 2);
+    expect(c.stopHere?.()).toBe("一二");
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(deltas.join("")).toBe("一二");
+    vi.useRealTimers();
+  });
+
   // ── Front-gate (2026-07-11 live-reveal-front-load spec) ────────────────
 
   it("a SUPERVISED short candidate reveals nothing until finishInput (front-load)", async () => {

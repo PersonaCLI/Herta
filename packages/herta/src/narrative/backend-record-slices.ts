@@ -32,7 +32,8 @@ export function findLastDispatchBoundary(record: TerminalRecord): number {
  * The interleaved user + Herta-speech exchange AFTER the boundary — the
  * conversation that shaped the current dispatch (so the backend can resolve an
  * elliptical "好"/"就这个" against the proposal it confirmed). Herta thoughts
- * and system blocks are excluded. Bounded to the last DIALOGUE_MAX_BLOCKS /
+ * and system blocks are excluded; a line of hers the turn was stopped in says
+ * that it breaks off. Bounded to the last DIALOGUE_MAX_BLOCKS /
  * DIALOGUE_MAX_CHARS. Returns "" when there is nothing to show.
  */
 export function extractRecentDialogue(
@@ -45,7 +46,9 @@ export function extractRecentDialogue(
     if (b === undefined) continue;
     if (b.kind === "user") lines.push(`开拓者：${b.text}`);
     else if (b.kind === "herta" && b.surface === "speech")
-      lines.push(`黑塔：${b.text}`);
+      lines.push(
+        `黑塔：${b.text}${b.stopped === true ? "（话没说完，被打断）" : ""}`,
+      );
   }
   return boundContent(lines, DIALOGUE_MAX_BLOCKS, DIALOGUE_MAX_CHARS);
 }

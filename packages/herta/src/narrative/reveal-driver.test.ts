@@ -288,6 +288,41 @@ describe("createRevealDriver — starvation, ceiling, flushTail, cancel", () => 
     expect(h.emits.length).toBe(count);
   });
 
+  it("stopHere ends the stream where it stands: the rest is let go, and what was shown is the answer", async () => {
+    const h = mk();
+    h.driver.pushToken("一二三四五");
+    await vi.advanceTimersByTimeAsync(200); // 2 chars out, input still open
+    expect(h.driver.stopHere()).toBe("一二");
+    await Promise.resolve();
+    expect(h.resolved()).toBe(true); // finished as any stream is
+    expect(h.calls).toEqual(["begin", "finish:true"]);
+    // Nothing brings the rest back.
+    h.driver.pushToken("六");
+    h.driver.finishInput();
+    h.driver.flushTail();
+    await h.driver.fastForward();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(joined(h)).toBe("一二");
+    expect(h.driver.stopHere()).toBe("一二"); // idempotent
+    expect(h.calls).toEqual(["begin", "finish:true"]);
+    // A text that turned out not worth keeping may still be taken back.
+    expect(h.driver.cancel()).toBe(true);
+    expect(h.driver.stopHere()).toBe("");
+  });
+
+  it("stopHere before the first unit shows nothing; after the last one it is the whole text", async () => {
+    const early = mk({ verdictPending: new Promise<void>(() => {}) });
+    early.driver.pushToken("好。");
+    expect(early.driver.stopHere()).toBe("");
+    expect(early.calls).toEqual(["finish:false"]);
+    const late = mk();
+    late.driver.pushToken("好。");
+    late.driver.finishInput();
+    await vi.runAllTimersAsync();
+    expect(late.driver.stopHere()).toBe("好。");
+    expect(late.calls).toEqual(["begin", "finish:true"]);
+  });
+
   it("cancel stops the loop, rejects done, and reports the transition exactly once", async () => {
     const h = mk();
     h.driver.pushToken("一二三四五");

@@ -57,6 +57,7 @@ import {
   type PreparedRecap,
   prepareTurnRecap,
 } from "./session-recap-runtime.js";
+import { recordAsStopped } from "./stopped-speech.js";
 import type {
   LiveSlowStreamController,
   SlowStreamController,
@@ -357,9 +358,19 @@ async function recoverFromVeto(ctx: {
         // Retry generation threw with the live re-speak controller
         // possibly holding pushed tokens: terminal-call it, then abort
         // record-carrying on interrupt (audit 2026-07-13 T2.5, same
-        // D7 reasoning as the first-pass catch above).
+        // D7 reasoning as the first-pass catch above). What the re-speak
+        // had shown stays, with why the version before it was taken back.
+        if (signal.aborted) {
+          throw new ActorTurnAbortedError(
+            await recordAsStopped({
+              deps,
+              record,
+              controller: live,
+              vetoReason: supervisorVetoReasonForRecord,
+            }),
+          );
+        }
         await abandonController(live);
-        if (signal.aborted) throw new ActorTurnAbortedError(record);
         throw err;
       }
       if (streamResult.text.trim().length > 0) live.finishInput();
@@ -454,13 +465,20 @@ async function recoverFromVeto(ctx: {
       // Mirrors the first-pass gate's catch: an escaping throw is the
       // interrupt (the judge fail-softs everything else). The live
       // re-speak controller gets its terminal call first (undefined on
-      // the empty-recovery path — abandonController tolerates that),
-      // then the abort carries the record (audit 2026-07-13 T2.5, D7).
+      // the empty-recovery path, where nothing has been shown yet), then
+      // the abort carries the record (audit 2026-07-13 T2.5, D7), with
+      // the re-speak as far as it was shown.
       // This teardown-then-throw was the OLD re-pass's own contract,
       // lost when 2026-07-29 folded it into the shared judge.
       if (signal.aborted) {
-        await abandonController(retryLive);
-        throw new ActorTurnAbortedError(record);
+        throw new ActorTurnAbortedError(
+          await recordAsStopped({
+            deps,
+            record,
+            controller: retryLive,
+            vetoReason: supervisorVetoReasonForRecord,
+          }),
+        );
       }
       throw err;
     }
@@ -873,6 +891,9 @@ async function runTurn(
       }
     };
 
+    // Her words as they went to the sink with the supervisor off, where no
+    // controller can say what was shown.
+    let streamed = "";
     let streamResult: { surface: Surface; text: string };
     try {
       streamResult = await runPhaseTwo({
@@ -883,7 +904,12 @@ async function runTurn(
         signal,
         ...(useLiveFeed
           ? { onLiveToken: onLiveSpeechToken }
-          : { deferStreaming: supervisorEnabled }),
+          : {
+              deferStreaming: supervisorEnabled,
+              onSinkToken: (chunk: string): void => {
+                streamed += chunk;
+              },
+            }),
         recap,
         recapBoundaryIndex,
       });
@@ -892,13 +918,24 @@ async function runTurn(
       // controller possibly holding pushed tokens and an armed timer: give it
       // its exactly-one terminal call so the sink's stream isn't left parked
       // (begin without end / a hold nothing can release), then re-throw.
-      await abandonController(liveController);
+      //
       // Interrupt mid-generation → record-carrying abort (audit 2026-07-13
       // T2.5, mirrors the iteration-boundary check at the loop head): after
       // a committed @板砖 dispatch the accumulated blocks are already on
       // screen and disk; a raw throw reverts the driver to its pre-turn
-      // record and the next prompt loses the backend run (D7).
-      if (signal.aborted) throw new ActorTurnAbortedError(record);
+      // record and the next prompt loses the backend run (D7). What she had
+      // said of this line stays too.
+      if (signal.aborted) {
+        throw new ActorTurnAbortedError(
+          await recordAsStopped({
+            deps,
+            record,
+            controller: liveController,
+            streamed,
+          }),
+        );
+      }
+      await abandonController(liveController);
       throw err;
     }
 
@@ -1261,13 +1298,19 @@ async function runTurn(
       // Both judges are fail-soft on everything EXCEPT an aborted turn, so
       // an escaping throw is the interrupt. Same contract as the supervisor
       // catch: the parked slow-stream gets its terminal call, then the abort
-      // carries the record (audit 2026-07-13 T2.5) — a raw rethrow reverts
-      // the driver to its pre-turn record, losing blocks an earlier @板砖
-      // dispatch in this turn already put on screen and disk (D7).
+      // carries the record (audit 2026-07-13 T2.5) with the line as far as
+      // it was shown — a raw rethrow reverts the driver to its pre-turn
+      // record, losing blocks an earlier @板砖 dispatch in this turn already
+      // put on screen and disk (D7).
       const rethrowJudgeFailure = async (error: unknown): Promise<never> => {
         if (signal.aborted) {
-          await abandonController(slowStreamController);
-          throw new ActorTurnAbortedError(record);
+          throw new ActorTurnAbortedError(
+            await recordAsStopped({
+              deps,
+              record,
+              controller: slowStreamController,
+            }),
+          );
         }
         throw error;
       };

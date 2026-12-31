@@ -7,8 +7,10 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { type ProviderAdapter, readSessionFile } from "@herta/core";
 import { describe, expect, it } from "vitest";
 import { SessionImpl } from "./session.js";
+import { createSessionHost } from "./session-host.js";
 import {
   slowStubCompletionProvider,
   stubChatProvider,
@@ -342,5 +344,153 @@ describe("Session — idle-only workspace ops (audit finding 13)", () => {
     expect(await session.resetWorkspace()).toEqual({ ok: true });
 
     await cleanup();
+  });
+});
+
+describe("Session — a reply that is stopped stays (ADR 0036 amendment 2026-12-31)", () => {
+  // Longer than the reveal's start-up asks for, so it shows from the first
+  // character on; no punctuation, so its pace is even.
+  const REPLY = "这一句足够长".repeat(12);
+
+  /** A check that never answers: it ends when the turn does. */
+  const holdingSupervisor: ProviderAdapter = {
+    async *streamChat(_frame, signal) {
+      await new Promise<void>((_, reject) => {
+        const cut = (): void =>
+          reject(new DOMException("Aborted", "AbortError"));
+        if (signal?.aborted === true) cut();
+        signal?.addEventListener("abort", cut, { once: true });
+      });
+      yield { type: "finish" as const, reason: "stop" as const };
+    },
+  };
+
+  async function speaking(cfg: AppServerConfig, supervised: boolean) {
+    const { V2RecordPersister } = await import("@herta/core");
+    const { randomUUID } = await import("node:crypto");
+    const sessionId = randomUUID();
+    let calls = 0;
+    const said = supervised
+      ? stubCompletionProvider([{ deltas: [REPLY, "（/我 说）"] }])
+      : slowStubCompletionProvider({
+          deltas: ["在。", "不过", "我正忙，", "说重点。", "（/我 说）"],
+          delayMs: 300,
+        });
+    const session = await SessionImpl.create({
+      sessionId,
+      workspaceRoot: cfg.workspaceRoot,
+      effectiveWorkspace: cfg.workspaceRoot,
+      isDefaultWorkspace: false,
+      config: cfg,
+      persister: V2RecordPersister.forNewSession({
+        sessionId,
+        workspaceRoot: cfg.workspaceRoot,
+        startedAt: new Date(),
+        transcriptDir: cfg.transcriptDir,
+      }),
+      deps: {
+        providerOverrides: {
+          actor: {
+            streamCompletion: (req, signal) => {
+              calls += 1;
+              return said.streamCompletion(req, signal);
+            },
+          },
+          title: stubChatProvider([]),
+          ...(supervised ? { supervisor: holdingSupervisor } : {}),
+        },
+        staticPrefixOverride: { bio: "[test-bio]", env: "", fewShots: [] },
+        ...scriptedPostureDeps(),
+        ...(supervised ? { supervisorReferenceOverride: "REF" } : {}),
+      },
+    });
+    let screen = "";
+    let shownSome: () => void = () => {};
+    const shown = new Promise<void>((resolve) => {
+      shownSome = resolve;
+    });
+    const watching = (async () => {
+      for await (const ev of session.subscribeAgentEvents()) {
+        if (ev.kind !== "agent" || ev.event.type !== "assistant.delta") {
+          continue;
+        }
+        screen += ev.event.text;
+        if (screen.length >= 3) shownSome();
+      }
+    })();
+    const turn = session.submitText("在吗").then(
+      () => "finished",
+      (err: Error) => err.name,
+    );
+    await shown;
+    return {
+      session,
+      sessionId,
+      turn,
+      file: join(cfg.transcriptDir, `${sessionId}.jsonl`),
+      calls: () => calls,
+      /** What the chat had been sent, once the session is closed. */
+      async screen() {
+        await watching;
+        return screen;
+      },
+    };
+  }
+
+  it("the chat, the record and the disk hold the same words, and the same mark", async () => {
+    const cfg = mkConfig();
+    const h = await speaking(cfg, true);
+    expect(await h.session.interrupt()).toEqual({ ok: true });
+    expect(await h.turn).not.toBe("finished");
+    const line = h.session.record.at(-1);
+    expect(line).toMatchObject({
+      kind: "herta",
+      surface: "speech",
+      stopped: true,
+    });
+    const text = line?.kind === "herta" ? line.text : "";
+    expect(REPLY.startsWith(text)).toBe(true);
+    expect(text.length).toBeLessThan(REPLY.length);
+    expect(readSessionFile(h.file).record.at(-1)).toMatchObject({
+      ...line,
+    });
+    // She answered, if not to the end: opening the session again runs nothing.
+    const calls = h.calls();
+    await h.session.regenerateLastReplyIfOrphaned();
+    expect(h.calls()).toBe(calls);
+    await h.session.close();
+    expect(await h.screen()).toBe(text);
+  });
+
+  it("opened again, the session still shows it as interrupted; a rewind takes it with its message", async () => {
+    const cfg = mkConfig();
+    const h = await speaking(cfg, true);
+    // Closing the session (another one opened, the app quit) stops it too.
+    await h.session.close();
+    await h.turn;
+    const text = await h.screen();
+    const host = createSessionHost(cfg);
+    const again = await host.openSession({ sessionId: h.sessionId });
+    expect(again.record.at(-1)).toMatchObject({
+      kind: "herta",
+      surface: "speech",
+      text,
+      stopped: true,
+    });
+    const back = await again.rewindLastTurn?.();
+    expect(back).toMatchObject({ ok: true, userText: "在吗" });
+    expect(readSessionFile(h.file).record).toEqual([]);
+    await host.closeActiveSession();
+    host.dispose();
+  });
+
+  it("with the supervisor off the same: what she had written so far", async () => {
+    const h = await speaking(mkConfig(), false);
+    await h.session.interrupt();
+    await h.turn;
+    const line = h.session.record.at(-1);
+    expect(line).toMatchObject({ stopped: true });
+    await h.session.close();
+    expect(await h.screen()).toBe(line?.kind === "herta" ? line.text : "");
   });
 });

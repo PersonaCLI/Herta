@@ -17,10 +17,11 @@ import {
   type ActorTurnDeps,
   MAX_DISPATCHES_PER_TURN,
 } from "./actor-turn-deps.js";
-import { abandonController, stripStrayOpenTags } from "./actor-turn-stream.js";
+import { stripStrayOpenTags } from "./actor-turn-stream.js";
 import { sanitizeActorText } from "./escape.js";
 import { lastNTurnsForSupervisor } from "./intent-router.js";
 import { neutralizeBanzhuanTrigger, parseHertaBlock } from "./parse.js";
+import { recordAsStopped } from "./stopped-speech.js";
 import type { SlowStreamController } from "./streaming-sink.js";
 import {
   formatSupervisorOutDump,
@@ -141,10 +142,12 @@ export interface SupervisorVerdict {
  * body, return OK, so the candidate commits as-is. A USER INTERRUPT is not a
  * supervisor failure: fail-softing it committed the candidate as if approved
  * (the speech persisted, a @板砖 in it dispatched on a dead signal), so an
- * interrupt tears the visible slow-stream down (exactly-one-terminal-call
- * contract) and aborts record-carrying (audit 2026-07-13 T2.5 — a raw
- * rethrow reverted the driver to its pre-turn record, losing blocks a prior
- * @板砖 dispatch already put on screen and disk, D7).
+ * interrupt ends the visible slow-stream where it stands
+ * (exactly-one-terminal-call contract), keeps what it had shown as a stopped
+ * line (`recordAsStopped`: marked, dispatching nothing) and aborts
+ * record-carrying (audit 2026-07-13 T2.5 — a raw rethrow reverted the driver
+ * to its pre-turn record, losing blocks a prior @板砖 dispatch already put on
+ * screen and disk, D7).
  *
  * Every verdict reached leaves one line in the usage log (`SupervisorNote`,
  * review 2026-11-10): what it was, how long the call held the speech, and —
@@ -159,7 +162,7 @@ export async function runSupervisorVerdict(opts: {
   supervisorFrame: Parameters<ProviderAdapter["streamChat"]>[0];
   signal: AbortSignal;
   record: TerminalRecord;
-  /** The paced controller rendering the candidate (torn down on interrupt). */
+  /** The paced controller rendering the candidate (ended on interrupt). */
   controller: SlowStreamController | undefined;
 }): Promise<SupervisorVerdict> {
   const { deps, signal } = opts;
@@ -203,8 +206,13 @@ export async function runSupervisorVerdict(opts: {
       return verdict;
     } catch (err) {
       if (signal.aborted) {
-        await abandonController(opts.controller);
-        throw new ActorTurnAbortedError(opts.record);
+        throw new ActorTurnAbortedError(
+          await recordAsStopped({
+            deps,
+            record: opts.record,
+            controller: opts.controller,
+          }),
+        );
       }
       const timedOut = judgeSignal.aborted;
       const errorMsg = errorMessage(err);

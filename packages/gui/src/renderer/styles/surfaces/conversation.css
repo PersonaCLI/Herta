@@ -756,7 +756,8 @@
 .herta-row .message-actions {
   left: 0;
 }
-.message-actions__time {
+.message-actions__time,
+.message-stopped {
   font-size: var(--type-caption);
   color: var(--text-3);
   white-space: nowrap;
@@ -803,6 +804,25 @@
 .message-actions:focus-within {
   opacity: 1;
   pointer-events: auto;
+}
+/* A reply the turn was stopped in (ADR 0036 amendment 2026-12-31) says so at
+   all times: its row stays drawn, and what waits for the pointer is the rest
+   of it, the copy button and the time. */
+.message-actions.is-stopped {
+  opacity: 1;
+}
+.message-actions.is-stopped > * {
+  transition: opacity var(--dur-fast) var(--ease-standard);
+}
+:is(.message-bubble, .code-standalone):not(:hover)
+  + .message-actions.is-stopped:not(:hover, :focus-within)
+  > :not(.message-stopped) {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .message-actions.is-stopped > * {
+    transition: none;
+  }
 }
 .message-row.is-withdrawing,
 .activity-line-group.is-withdrawing {

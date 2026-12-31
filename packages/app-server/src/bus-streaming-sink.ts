@@ -46,6 +46,7 @@ interface RevealLike {
   finishInput(): void;
   fastForward(): Promise<void>;
   flushTail(): void;
+  stopHere(): string;
   cancel(): boolean;
 }
 
@@ -291,8 +292,8 @@ export class BusActorStreamingSink implements ActorStreamingSink {
    * way — its audio has no other path to the abort — but a CONTROLLER lane
    * driver only falls silent. Its text belongs to the actor's own abort
    * path, which follows the abort at once: `flushRemainder` for a
-   * post-verdict drain (the same one-emit landing), `cancelAndBackspace`
-   * while the verdict is pending. Landing the controller's text here too
+   * post-verdict drain (the same one-emit landing), `stopHere` while the
+   * verdict is pending. Landing the controller's text here too
    * flashed a supervised candidate under its hold — the full, unapproved
    * sentence appeared on the click and was retracted a beat later.
    */
@@ -716,11 +717,11 @@ export class BusActorStreamingSink implements ActorStreamingSink {
       flushRemainder: (): void => {
         // Interrupt path (slice 3): the whole tail in one delta, right now.
         // The actor arms this on turn abort / post-verdict paced drains — an
-        // abort while the verdict is still pending takes the
-        // interrupt-during-supervisor path (cancelAndBackspace), so an
+        // abort before the text is released takes `stopHere` instead, so an
         // unapproved candidate never flashes fully on screen.
         driver.flushTail();
       },
+      stopHere: (): string => driver.stopHere(),
       cancelAndBackspace: async (): Promise<void> => {
         // driver.cancel() stops the loop and rejects `done`; false → a
         // repeat call (idempotent, no second retract event).
@@ -757,8 +758,9 @@ export class BusActorStreamingSink implements ActorStreamingSink {
     c.finishInput();
     // Return only the SlowStreamController surface (no pushToken/finishInput
     // on a fixed-text stream).
-    const { done, fastForward, flushRemainder, cancelAndBackspace } = c;
-    return { done, fastForward, flushRemainder, cancelAndBackspace };
+    const { done, fastForward, flushRemainder, stopHere, cancelAndBackspace } =
+      c;
+    return { done, fastForward, flushRemainder, stopHere, cancelAndBackspace };
   }
 
   /**

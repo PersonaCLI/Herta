@@ -382,7 +382,7 @@ export function predictionPrompt(
   if (messages < 2 && runs === 0) return null;
   const mode: PredictionMode = runs > 0 || called ? "work" : "chat";
   const turns = withoutTimeLines(picked)
-    .map((b) => serializeBlock(b))
+    .map((b) => serializeBlock(b, { lang }))
     .join("\n\n");
   const page =
     notes === undefined ? "" : `〔${NOTES_LEAD[lang]}\n${notes}〕\n\n`;

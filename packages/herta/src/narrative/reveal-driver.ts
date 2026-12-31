@@ -38,8 +38,9 @@ import {
  *     hold cap WITH the fastForwarding escape)
  *   - the char branch (one code point per emit, humanized cadence)
  *   - pacingDecision ramp/hold, the wall-clock reveal ceiling
- *   - flushTail (interrupt/ceiling), fastForward (paced OK-verdict drain),
- *     cancel (terminal reject; the SINK owns its own retract/erase visuals)
+ *   - flushTail (interrupt/ceiling), stopHere (a stop before the text was
+ *     released), fastForward (paced OK-verdict drain), cancel (terminal
+ *     reject; the SINK owns its own retract/erase visuals)
  *
  * The driver is LIVE-shaped. A fixed-text stream is the degenerate call
  * pattern `pushToken(text); finishInput()` — with `inputFinished` true from
@@ -112,7 +113,7 @@ export interface RevealDriverDeps {
   /** Called exactly once, before the first emit (deferred-begin). */
   onBegin(): void;
   /** Called exactly once on any completing path (natural drain, flushTail,
-   *  ceiling). `begun` = whether `onBegin` fired (the CLI skips its
+   *  stopHere, ceiling). `begun` = whether `onBegin` fired (the CLI skips its
    *  endHertaStream bookkeeping for a zero-emit stream). NOT called on
    *  cancel — the sink owns its cancel visuals. */
   onFinish(begun: boolean): void;
@@ -125,7 +126,8 @@ export interface RevealDriverDeps {
  * `cancelAndBackspace` — retract events / erase animations are sink-owned.
  */
 export interface RevealDriver {
-  /** Resolves when the full buffered text has reached the sink; rejects with
+  /** Resolves when the full buffered text has reached the sink, or the
+   *  stream ended at `stopHere`; rejects with
    *  `Error("slow-stream cancelled")` on cancel. A no-op catch is attached,
    *  so a never-awaited rejection is not an unhandled rejection. */
   readonly done: Promise<void>;
@@ -144,6 +146,10 @@ export interface RevealDriver {
   /** Interrupt/ceiling drain: the whole remaining tail in ONE emit, right
    *  now. Marks input finished. Synchronous, idempotent. */
   flushTail(): void;
+  /** Stop where the reveal stands: what has not been shown is let go, the
+   *  stream finishes, and the text shown is answered ("" after a cancel).
+   *  Synchronous, idempotent; `cancel` may still follow. */
+  stopHere(): string;
   /** Terminal cancel: stops the loop and rejects `done`. Returns true iff
    *  THIS call performed the transition (false on repeats — the sink uses
    *  it for idempotency of its retract). Works after natural completion too
@@ -265,6 +271,19 @@ export function createRevealDriver(deps: RevealDriverDeps): RevealDriver {
       emit(cursor, chars.length);
     }
     finish();
+  };
+
+  const stopHere = (): string => {
+    if (cancelled) return "";
+    if (!finished) {
+      stop();
+      inputFinished = true;
+      // The rest is let go: with nothing left to show, every later call
+      // finds a stream that has drained.
+      chars.length = cursor;
+      finish();
+    }
+    return chars.join("");
   };
 
   const tick = (delay: number): void => {
@@ -500,6 +519,7 @@ export function createRevealDriver(deps: RevealDriverDeps): RevealDriver {
       await done;
     },
     flushTail,
+    stopHere,
     cancel: (): boolean => {
       if (cancelled) return false;
       stop();

@@ -394,6 +394,20 @@ describe("predictionPrompt — the last few turns, 板砖's runs folded, with gu
     );
   });
 
+  it("a reply that was stopped says so in the page's own language", () => {
+    const record: TerminalRecord = [
+      { kind: "user", text: "one" },
+      { kind: "herta", surface: "speech", text: "First, you", stopped: true },
+      { kind: "user", text: "two" },
+    ];
+    expect(predictionPrompt(record, "en")?.text).toContain(
+      "First, you\n（/我 说）\n\nThe Trailblazer did not wait for me",
+    );
+    expect(predictionPrompt(record, "zh")?.text).toContain(
+      "First, you\n（/我 说）\n\n开拓者没等我说完",
+    );
+  });
+
   it("a long reply keeps its end, and a long run its header and last lines", () => {
     const long = `开头${"很".repeat(MAX_REPLY_CHARS)}结尾。`;
     const rows: TerminalRecord = Array.from(

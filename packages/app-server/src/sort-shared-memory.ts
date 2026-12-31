@@ -19,9 +19,9 @@ import { FileMemoryManager, parseStore } from "@herta/memory";
  * What has no folder, or found its store full, and any line that could not be
  * read stay beside the file as `unsorted.jsonl`, which nothing reads; the file
  * itself goes. So its being there is the only mark this needs: a start that
- * finds none reads one name and is done, a backup made before this puts it
- * back and is sorted, and one cut short does it all again, which adds no fact
- * twice.
+ * finds none reads one name and is done, and one cut short does it all again,
+ * which adds no fact twice. No backup holds it, and no restore puts one here:
+ * another person's would name the user's own folders for its facts.
  *
  * Returns how many facts found a folder. A record or a folder it cannot use
  * is passed over. It throws where the file or the list of records cannot be

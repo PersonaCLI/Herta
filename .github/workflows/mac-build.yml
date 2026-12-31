@@ -96,12 +96,16 @@ jobs:
       # what a deleted session takes along (ADR 0091). The guard tests that
       # run only on darwin were a step of their own at the end of the run
       # (0.1.10 pre-release review, H1); they are among these.
-      - name: the tools and what a deletion takes, under macOS and its own bash (ADR 0040, 0064, 0091)
+      # Since 0.2.2 also what stands on the disk's own rules, which are a Mac's
+      # alone here (names that differ only in case, links, file modes): a
+      # backup and its restore (ADR 0097), 板砖's notes per folder (ADR 0060),
+      # a missing folder (ADR 0094) and the mode a written file keeps.
+      - name: the tools and the files the app keeps, under macOS and its own bash (ADR 0040, 0060, 0064, 0091, 0094, 0097)
         env:
           HERTA_BASH: /bin/bash
         run: |
           /bin/bash --version | head -1
-          pnpm exec vitest run packages/tools/src packages/core/src/session-io/managed-workspace.test.ts packages/core/src/session-io/delete-session-files.test.ts
+          pnpm exec vitest run packages/tools/src packages/core/src/session-io/managed-workspace.test.ts packages/core/src/session-io/delete-session-files.test.ts packages/core/src/atomic-write.test.ts packages/memory/src packages/app-server/src/backup packages/app-server/src/sort-shared-memory.test.ts packages/app-server/src/workspace-ready.test.ts
 
       # The App Store Connect key has to be a FILE on disk — electron-builder
       # passes APPLE_API_KEY to notarytool as a path, not as key material. Kept

@@ -19,10 +19,6 @@ describe("placeOf", () => {
     expect(placeOf(`attachments/${ID}/图.png`, "win32")?.kind).toBe(
       "attachment",
     );
-    expect(placeOf("memory/project.jsonl", "win32")).toEqual({
-      kind: "memory",
-      path: ["project.jsonl"],
-    });
     expect(placeOf("dreams/en/pages/a.txt", "win32")).toEqual({
       kind: "page",
       lang: "en",
@@ -59,6 +55,8 @@ describe("placeOf", () => {
     "dreams/zh/ledger/pass.lock",
     "dreams/fr/pages/a.txt",
     "dreams/zh/pages",
+    // Sorted into the folders its sessions name (ADR 0060), wherever they are.
+    "memory/project.jsonl",
     "review-choices.json",
     "/etc/passwd",
     "keys/deepseek.txt",

@@ -15,7 +15,6 @@ import { isPathInsideWith } from "@herta/core";
  * attachments/<id>/…           what was attached, for a session that worked
  *                              in the app's own folder
  * workspaces/<id>/…            the workspace the app made for it
- * memory/…                     facts all sessions once shared (ADR 0060)
  * dreams/<zh|en>/pages/…       her 废案 and her page on the Trailblazer
  * dreams/<zh|en>/ledger/…      which sessions were dreamed, the archive
  * ```
@@ -68,7 +67,6 @@ export type Place =
       readonly id: string;
       readonly path: readonly string[];
     }
-  | { readonly kind: "memory"; readonly path: readonly string[] }
   | {
       readonly kind: "page" | "ledger";
       readonly lang: Lang;
@@ -162,7 +160,6 @@ export function placeOf(name: string, platform: string): Place | null {
       ? { kind: "workspace", id: second, path }
       : null;
   }
-  if (top === "memory") return { kind: "memory", path: [second, ...path] };
   if (top === "dreams") {
     const [part, ...rest] = path;
     if ((second !== "zh" && second !== "en") || rest.length === 0) return null;

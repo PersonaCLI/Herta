@@ -176,6 +176,26 @@ interface ArchiveSource {
   readonly onProgress?: (receivedBytes: number, totalBytes: number) => void;
 }
 
+/** What `read` brings, or 取消 before it. Each read has a listener of its own:
+ *  one promise raced against all of them holds every chunk that came, the
+ *  whole archive, until the install ends. */
+async function unlessCancelled<T>(
+  read: Promise<T>,
+  signal: AbortSignal,
+): Promise<T> {
+  let stop = (): void => undefined;
+  const cancelled = new Promise<never>((_, reject) => {
+    stop = () => reject(new VoiceModelError("cancelled", "cancelled"));
+  });
+  if (signal.aborted) stop();
+  else signal.addEventListener("abort", stop, { once: true });
+  try {
+    return await Promise.race([read, cancelled]);
+  } finally {
+    signal.removeEventListener("abort", stop);
+  }
+}
+
 /** The source's bytes, its own failure under its own name: a disk that fills
  *  up while it is written to is not a broken network, and a stick pulled out
  *  while it is read is not a full disk. 取消 is answered at once, whatever
@@ -187,16 +207,9 @@ async function* arriving(
   broken: VoiceModelFailure,
 ): AsyncGenerator<Uint8Array> {
   const bytes = source[Symbol.asyncIterator]();
-  const cancelled = new Promise<never>((_, reject) => {
-    const stop = (): void =>
-      reject(new VoiceModelError("cancelled", "cancelled"));
-    if (signal.aborted) stop();
-    else signal.addEventListener("abort", stop, { once: true });
-  });
-  cancelled.catch(() => undefined);
   try {
     for (;;) {
-      const next = await Promise.race([bytes.next(), cancelled]);
+      const next = await unlessCancelled(bytes.next(), signal);
       if (next.done === true) return;
       yield next.value;
     }

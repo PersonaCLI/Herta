@@ -2045,10 +2045,12 @@ export function createDemoBridge(
     // would make the demo diverge from the app it is showing), each entry
     // point dead-ends honestly.
     //
-    // `pathForFile` returning "" is the load-bearing one: the composer filters
-    // empty paths, so a visitor dragging a file onto the demo gets a no-op
-    // instead of a refusal notice for something they could never do here.
-    // `pickAttachments` returning null is the same as cancelling the picker.
+    // `pathForFile` returning "" is the load-bearing one: of a file with no
+    // path the composer takes a picture alone, so a visitor dragging a
+    // document onto the demo gets a no-op instead of a refusal notice for
+    // something they could never do here. A picture, dropped or pasted, is
+    // refused by `stageImages` below. `pickAttachments` returning null is the
+    // same as cancelling the picker.
     pickAttachments: async () => null,
     attachFiles: async () => ({
       ok: false,

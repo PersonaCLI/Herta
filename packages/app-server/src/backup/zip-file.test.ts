@@ -168,7 +168,8 @@ describe("ZipWriter and ZipFile", () => {
     expect(zip.entries).toHaveLength(65_536);
     expect(zip.entries[65_535]?.name).toBe("f65535/");
     await zip.close();
-  }, 30_000);
+    // Seconds alone; with the whole suite beside it, it has passed 30.
+  }, 120_000);
 
   it("finds a file past 4 GB, and one larger than that", async () => {
     const GB = 1024 ** 3;

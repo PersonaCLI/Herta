@@ -674,18 +674,7 @@ export function createSessionService(
     pickSource: () => pickFile(zip),
     send: (state) => send(EVT.backup, state),
     sessionsAdded: (sessionIds) => send(EVT.sessionsAdded, { sessionIds }),
-    // An older backup holds 板砖's facts in one file.
-    restored: sortSharedMemory,
   });
-
-  /** What the installed app's sessions once shared of 板砖's facts goes to the
-   *  folders they were saved in (ADR 0060 amendment 2026-12-30). Not waited
-   *  for: a run begun in the meantime is given what is there. */
-  function sortSharedMemory(): void {
-    if (storeIsAppData(installMode().installed)) {
-      void host?.sortSharedMemory?.();
-    }
-  }
 
   // Interaction language (slice 4): resolved FRESH here per activation (like
   // the theme setting reads per call) — stored choice, else follow the UI locale.
@@ -1167,7 +1156,12 @@ export function createSessionService(
       // it reads is empty unless a run was cut off, so this costs a file read;
       // the process query it may spawn runs off this thread.
       void host.reapOrphanedProcesses();
-      sortSharedMemory();
+      // What the installed app's sessions once shared of 板砖's facts goes to
+      // the folders they were saved in (ADR 0060 amendment 2026-12-30). Not
+      // waited for: a run begun in the meantime is given what is there.
+      if (storeIsAppData(installMode().installed)) {
+        void host.sortSharedMemory?.();
+      }
       // Flow's clock (ADR 0084 §6): its first tick a minute from now.
       void flow.start().catch(() => undefined);
     } catch (err) {

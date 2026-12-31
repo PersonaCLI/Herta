@@ -17,6 +17,7 @@ import { ensureHertaGitignore, pageMarkerShape } from "@herta/core";
 import { sanitizeSystemBlock } from "@herta/herta";
 import {
   decodeFileText,
+  digestSidecarFor,
   type FileText,
   isCredentialBasename,
   isSensitiveSegment,
@@ -554,6 +555,19 @@ async function storeBytes(opts: {
   return `${dir}/${opts.storedName}`;
 }
 
+/** Take away the digest of a stored text that is about to be written anew
+ *  (ADR 0043): it names the lines of the text it was made of. The same
+ *  document reads differently under a later version of the app, as a Word
+ *  table does since 0.2.2, and its stored name stays the same. */
+async function dropStaleDigest(
+  stored: string,
+  next: Uint8Array,
+): Promise<void> {
+  const before = await readFile(stored).catch(() => null);
+  if (before === null || before.equals(next)) return;
+  await rm(digestSidecarFor(stored), { force: true }).catch(() => undefined);
+}
+
 /**
  * The document path (ADR 0038): decode once, store the TEXT. The stored
  * name keeps the source extension visible (`report-<hash>.pdf.txt`), hashed
@@ -660,11 +674,20 @@ async function ingestDocument(opts: {
     ...source,
   };
   const storedName = `${baseName}.txt`;
+  const textBytes = Buffer.from(text, "utf8");
+  await dropStaleDigest(
+    join(
+      opts.workspaceRoot,
+      ...attachmentDirFor(opts.sessionId).split("/"),
+      storedName,
+    ),
+    textBytes,
+  );
   const relPath = await storeBytes({
     workspaceRoot: opts.workspaceRoot,
     sessionId: opts.sessionId,
     storedName,
-    bytes: Buffer.from(text, "utf8"),
+    bytes: textBytes,
     signal,
   });
   if (relPath === null) return notStored(displayName, "read_error", doc);

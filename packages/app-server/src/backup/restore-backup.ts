@@ -91,7 +91,6 @@ interface Contents {
   readonly manifest: BackupManifest;
   readonly settings: ZipEntry | undefined;
   readonly sessions: ReadonlyMap<string, Parts>;
-  readonly memory: readonly Placed[];
   readonly dreams: ReadonlyMap<Lang, readonly Placed[]>;
   /** Entries with no place on this machine. */
   readonly placeless: number;
@@ -123,7 +122,6 @@ async function contentsOf(zip: ZipFile): Promise<Contents> {
     throw new BackupError("newer_version");
   }
   const sessions = new Map<string, Parts>();
-  const memory: Placed[] = [];
   const dreams = new Map<Lang, Placed[]>();
   let placeless = 0;
   for (const [i, entry] of zip.entries.entries()) {
@@ -137,19 +135,16 @@ async function contentsOf(zip: ZipFile): Promise<Contents> {
       sessions.set(place.id, parts);
       if ("path" in place) parts.files.push({ entry, place });
       else parts[place.kind] = entry;
-    } else if ("lang" in place) {
+    } else {
       const pages = dreams.get(place.lang) ?? [];
       dreams.set(place.lang, pages);
       pages.push({ entry, place });
-    } else {
-      memory.push({ entry, place });
     }
   }
   return {
     manifest,
     settings: named.get(SETTINGS_NAME),
     sessions,
-    memory,
     dreams,
     placeless,
   };
@@ -476,9 +471,7 @@ export async function restoreBackup(
           n +
           bytesOf([p.record, p.title, p.recap, ...p.files.map((f) => f.entry)]),
         0,
-      ) +
-      bytesOf(contents.memory.map((f) => f.entry)) +
-      bytesOf([...contents.dreams.values()].flat().map((f) => f.entry));
+      ) + bytesOf([...contents.dreams.values()].flat().map((f) => f.entry));
     for (const dir of [opts.root, opts.home]) {
       const fs = await statfs(dir).catch(() => null);
       if (fs !== null && fs.bavail * fs.bsize < total + SPARE_BYTES) {
@@ -505,13 +498,6 @@ export async function restoreBackup(
       if (!(await putSession(id, parts, put, opts, move))) continue;
       added.push(id);
       opts.onSession?.(id);
-    }
-    if (contents.memory.length > 0) {
-      const memory = join(opts.root, ".herta", "memory");
-      await mkdir(memory, { recursive: true });
-      for (const { entry, place } of contents.memory) {
-        await put.put(entry, memory, pathOf(place));
-      }
     }
     let dreams: BackupRestored["dreams"] = "none";
     for (const [lang, entries] of contents.dreams) {

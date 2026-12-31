@@ -372,9 +372,10 @@ export function digestDocumentTool(opts: DigestDocumentToolOpts): HertaTool {
         };
       }
 
-      // Cache: the stored name is content-hashed (ADR 0033), so an existing
-      // sidecar describes exactly this text — but for one made before a file
-      // in another encoding was read as what it is, whose summaries are of
+      // Cache: the stored name is content-hashed (ADR 0033) and storing another
+      // text under it takes the sidecar away (`dropStaleDigest`, app-server), so
+      // an existing one describes exactly this text — but for one made before a
+      // file in another encoding was read as what it is, whose summaries are of
       // U+FFFD. One made since names the encoding.
       try {
         const existing = await readFile(digestAbs, "utf8");

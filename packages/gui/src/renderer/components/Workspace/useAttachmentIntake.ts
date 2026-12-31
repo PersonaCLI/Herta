@@ -320,7 +320,11 @@ export function useAttachmentIntake(
       for (const file of Array.from(e.dataTransfer.files)) {
         const path = bridge.pathForFile(file);
         if (path.length > 0) paths.push(path);
-        else pathless.push(file);
+        // The host takes the bytes of pictures alone: anything else would be
+        // read whole for nothing. A picture may come without its type.
+        else if (file.type === "" || file.type.startsWith("image/")) {
+          pathless.push(file);
+        }
       }
       sendAttachments(paths);
       if (pathless.length > 0) stageBytesOf(pathless);

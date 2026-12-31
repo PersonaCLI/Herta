@@ -47,7 +47,7 @@ export const en = {
   "backup.intro":
     "A backup is one ZIP file with all your sessions, attachments, Herta's Dream memories, the workspaces the app made, and your settings.",
   "backup.limits":
-    "API keys and the project folders you chose are not in it. The file is not encrypted, and anyone who has it can read your conversations, so keep it somewhere safe.",
+    "API keys and the project folders you chose, with the session attachments kept in them, are not in it. The file is not encrypted, and anyone who has it can read your conversations, so keep it somewhere safe.",
   "backup.save": "Back up",
   "backup.saveDesc": "Save all of this to a place you choose",
   "backup.saveButton": "Back up…",

@@ -202,7 +202,6 @@ async function find(
     await one(`sessions/${id}.recap.json`, recapCachePath(root, id));
   }
 
-  await walk(join(state, "memory"), "memory", found, opts);
   for (const id of ids) {
     const dir = join(state, "attachments", id);
     await walk(dir, `attachments/${id}`, found, opts);

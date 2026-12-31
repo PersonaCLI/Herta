@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { BackupState } from "../shared/backup-state.js";
 import {
   type BackupServiceDeps,
@@ -31,7 +31,6 @@ async function machine(name: string, over: Partial<BackupServiceDeps> = {}) {
   await mkdir(home, { recursive: true });
   const sent: BackupState[] = [];
   const added: string[][] = [];
-  const restored = vi.fn();
   const offered: string[] = [];
   const log: string[] = [];
   const service = createBackupService({
@@ -48,12 +47,11 @@ async function machine(name: string, over: Partial<BackupServiceDeps> = {}) {
     pickSource: async () => zip,
     send: (s) => sent.push(s),
     sessionsAdded: (ids) => added.push([...ids]),
-    restored,
     now: () => NOW,
     log: (line) => log.push(line),
     ...over,
   });
-  return { root, transcripts, service, sent, added, restored, offered, log };
+  return { root, transcripts, service, sent, added, offered, log };
 }
 
 type Machine = Awaited<ReturnType<typeof machine>>;
@@ -113,13 +111,11 @@ describe("the backup service", () => {
     });
     expect(fresh.added).toEqual([[ID]]);
     expect(await readdir(fresh.transcripts)).toEqual([`${ID}.jsonl`]);
-    expect(fresh.restored).toHaveBeenCalledTimes(1);
 
-    // Once more, with no session to add: other files may have come back.
+    // Once more, with no session to add: nobody is told of any.
     await fresh.service.step("choose");
     await fresh.service.step("restore");
     expect(fresh.added).toEqual([[ID]]);
-    expect(fresh.restored).toHaveBeenCalledTimes(2);
   });
 
   it("does not save while a turn runs, also one begun behind the dialog", async () => {
@@ -199,7 +195,6 @@ describe("the backup service", () => {
       added: 1,
     });
     expect(fresh.added).toEqual([[ID]]);
-    expect(fresh.restored).toHaveBeenCalledTimes(1);
     expect(await readdir(fresh.transcripts)).toEqual([`${ID}.jsonl`]);
   });
 

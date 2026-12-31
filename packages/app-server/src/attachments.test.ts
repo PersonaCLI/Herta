@@ -566,6 +566,23 @@ describe("document attachments — PDF / Word (ADR 0038)", {
     expect(a.block.body.split(" · ")).not.toContain(a.source);
   });
 
+  it("attached again, a document keeps its digest while its text is the same, and loses it when it reads differently", async () => {
+    const docx = makeDocx(docxParagraphs(["需求一", "需求二"]));
+    const first = await ingest(seed("spec.docx", docx));
+    const stored = join(ws, ...first.relPath.split("/"));
+    const digest = stored.replace(/\.txt$/, ".digest.txt");
+    writeFileSync(digest, "# 文档摘要");
+    await ingest(seed("spec.docx", docx));
+    expect(existsSync(digest)).toBe(true);
+
+    // As an earlier version of the app read it, on other lines.
+    writeFileSync(stored, "需求一\n\n需求二");
+    const again = await ingest(seed("spec.docx", docx));
+    expect(again.relPath).toBe(first.relPath);
+    expect(readFileSync(stored, "utf8")).toBe("需求一\n需求二");
+    expect(existsSync(digest)).toBe(false);
+  });
+
   it("a scanned (image-only) PDF is `empty` with the page count; no text is stored, the original is (for the viewer)", async () => {
     // ADR 0033 §5's named hazard: "the first scanned PDF produces a confident
     // summary of nothing". The block says so, in words a user can act on.

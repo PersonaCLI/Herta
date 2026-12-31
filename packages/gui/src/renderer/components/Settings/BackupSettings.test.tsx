@@ -29,7 +29,11 @@ describe("Settings → 备份 (ADR 0097)", () => {
   it("says what a backup holds and what it does not", () => {
     pane(createMockHertaBridge().bridge);
     expect(screen.getByText(/包含全部会话、附件/)).toBeTruthy();
-    expect(screen.getByText(/API 密钥和你选择的项目文件夹不在/)).toBeTruthy();
+    expect(
+      screen.getByText(
+        /API 密钥和你选择的项目文件夹（包括存放在其中的会话附件）不在/,
+      ),
+    ).toBeTruthy();
     expect(screen.getByText(/备份文件未加密/)).toBeTruthy();
   });
 

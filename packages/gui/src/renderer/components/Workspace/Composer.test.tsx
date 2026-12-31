@@ -1712,6 +1712,20 @@ describe("Composer — attachments (ADR 0033)", () => {
     ]);
   });
 
+  it("a dropped file that is neither on the disk nor a picture is not read", async () => {
+    const { mock } = renderAttached();
+    const arrayBuffer = vi.fn(async () => new ArrayBuffer(8));
+    await act(async () => {
+      fireEvent.drop(
+        screen.getByTestId("chat"),
+        fileDrop([{ name: "", type: "video/mp4", arrayBuffer }]),
+      );
+    });
+    expect(arrayBuffer).not.toHaveBeenCalled();
+    expect(mock.calls.stageImages).toHaveLength(0);
+    expect(mock.calls.attachFiles).toHaveLength(0);
+  });
+
   it("surfaces a refusal instead of no-opping silently", async () => {
     // The M6 lesson applied to a new surface: a drop that quietly does nothing
     // reads as a broken drop target.

@@ -35,8 +35,6 @@ export interface BackupServiceDeps {
   readonly send: (state: BackupState) => void;
   /** These sessions are on the disk now and were not before. */
   readonly sessionsAdded: (ids: readonly string[]) => void;
-  /** A restore has ended, whole or not, with a session added or none. */
-  readonly restored: () => void;
   readonly now?: () => Date;
   readonly log?: (line: string) => void;
 }
@@ -205,9 +203,7 @@ export function createBackupService(deps: BackupServiceDeps): BackupService {
           },
           () => added.length,
         );
-        if (disposed) return;
-        if (added.length > 0) deps.sessionsAdded(added);
-        deps.restored();
+        if (added.length > 0 && !disposed) deps.sessionsAdded(added);
       }),
     cancel: async () => {
       if (work !== null) work.stop.abort();

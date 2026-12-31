@@ -190,7 +190,7 @@ describe("sortSharedMemory (ADR 0060 amendment 2026-12-30)", () => {
       lastSeen: "2026-12-29T00:00:00.000Z",
     });
     writeFileSync(memoryFile(a), `${JSON.stringify(own)}\n`);
-    // A backup of an older app, restored, brings the file back.
+    // Another start of an older app has left the file again.
     const once = fact("nobody's");
     shared(once);
     expect(await sort()).toBe(0);
